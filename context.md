@@ -235,7 +235,7 @@ Purpose: B can write known-answer tests in `auditor/verification/` against these
 **Metric definitions** (shared, so tests and code agree)
 - `total_return = prod(1 + r) − 1`; `sharpe = sqrt(252) × mean(r) / std(r)` on daily net returns, sample std (`ddof=1`), zero risk-free rate; NaN if fewer than 2 returns or zero std.
 - `annual_turnover = 252 × mean(Σ|traded_value| / equity)`, counting every buy and sell. The denominator on day t is the **previous** end-of-day equity (`initial_capital` on day 1), i.e. the capital in place when the trades happen; days without trades count as 0.
-- `break_even_bps = 10⁴ × (252 × mean(gross_returns)) / annual_turnover`: the per-side cost at which mean net return is zero. With the turnover denominator above this is exact, not an approximation (`net_t = gross_t − c × turnover_t`). Negative if the strategy loses before costs; NaN if it never trades.
+- `break_even_bps = 10⁴ × (252 × mean(gross_returns)) / annual_turnover`: the per-side cost at which mean net return is zero. Within one run `net_t = gross_t − c × turnover_t` holds exactly with the turnover denominator above. The engine pays costs from cash (positions keep their shares), which raises exposure very slightly, so break-even computed from a cost-free run is accurate to a small relative error rather than exact. Negative if the strategy loses before costs; NaN if it never trades.
 
 ### 6.2 `config.yaml` (DRAFT: values are starting defaults, not decisions)
 

@@ -25,7 +25,8 @@ include = ["auditor*", "training*"]
 
 [tool.pytest.ini_options]
 testpaths = ["auditor/tests", "auditor/verification", "training/tests"]
-addopts = "-q"
+addopts = "-q -m 'not network'"
+markers = ["network: needs internet access to Yahoo Finance (run with -m network)"]
 
 [tool.ruff]
 line-length = 100
