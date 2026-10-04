@@ -209,6 +209,13 @@ Purpose: B can write known-answer tests in `auditor/verification/` against these
 - `prices`: `pd.DataFrame` indexed by (`date`, `ticker`) with columns `open, high, low, close, volume` (one adjustment setting for all OHLC columns).
 - A strategy template exposes `run(prices, **knobs) -> BacktestResult`. Knobs are the methodology details diagnostics change: `signal_lag`, `fill` (`"same_close" | "next_open" | "next_close"`), `cost_model`, `fit_window` (`"full" | "expanding"`), `split` (`"shuffled" | "time"`), `embargo_days`, `universe`.
 - `BacktestResult`: `gross_returns` and `net_returns` (`pd.Series`, daily, DatetimeIndex), `weights` (date × ticker, after fill timing), `trades` (`date, ticker, traded_value` signed, in dollars), `equity` (`pd.Series`), `meta` (dict).
+- **Precise conventions (proposed in PR `a/interface`; code in `auditor/types.py`, `auditor/metrics.py`):**
+  - `prices`: sorted, unique index; a missing bar is a missing row, NaN is not allowed (`validate_prices`).
+  - Returns are simple daily returns with no NaN; `gross_returns`, `net_returns`, `equity` and `weights` share one index.
+  - `equity` is end-of-day **net** equity: `equity[t] = meta["initial_capital"] × prod(1 + net_returns[:t])` (checked on construction; `meta["initial_capital"]` is required).
+  - `trades`: one row per buy and per sell, buys > 0, sells < 0; trade dates lie on the returns index.
+  - A strategy also exposes `name` and `default_knobs`; `before` in every diagnostic is the run with `default_knobs`. `signal_lag` is *extra* delay on top of the signal as written (0 = as written).
+  - The `evidence.cost_model` string is built by `auditor.costs.cost_model_name` (e.g. `"EDGE-21d-lag1 + fees-v2026.10"`, or `"none"`).
 
 **Diagnostic functions** (all return a `DiagnosticResult` dict: `diagnostic, metric, before, after, cost_model, details`)
 - `shift_test(strategy, prices, shift=1, metric="sharpe")`: `LOOKAHEAD_SHIFT`
@@ -226,9 +233,9 @@ Purpose: B can write known-answer tests in `auditor/verification/` against these
 - `break_even_bps(result) -> float`
 
 **Metric definitions** (shared, so tests and code agree)
-- `total_return = prod(1 + r) − 1`; `sharpe = sqrt(252) × mean(r) / std(r)` on daily net returns.
-- `annual_turnover = 252 × mean(Σ|traded_value| / equity)`, counting every buy and sell.
-- `break_even_bps = 10⁴ × (252 × mean(gross_returns)) / annual_turnover`: the per-side cost at which mean net return is zero.
+- `total_return = prod(1 + r) − 1`; `sharpe = sqrt(252) × mean(r) / std(r)` on daily net returns, sample std (`ddof=1`), zero risk-free rate; NaN if fewer than 2 returns or zero std.
+- `annual_turnover = 252 × mean(Σ|traded_value| / equity)`, counting every buy and sell. The denominator on day t is the **previous** end-of-day equity (`initial_capital` on day 1), i.e. the capital in place when the trades happen; days without trades count as 0.
+- `break_even_bps = 10⁴ × (252 × mean(gross_returns)) / annual_turnover`: the per-side cost at which mean net return is zero. With the turnover denominator above this is exact, not an approximation (`net_t = gross_t − c × turnover_t`). Negative if the strategy loses before costs; NaN if it never trades.
 
 ### 6.2 `config.yaml` (DRAFT: values are starting defaults, not decisions)
 
@@ -526,3 +533,4 @@ quant-auditor/
 | 2026-10-04 | 8-K drop confirmed by B. B runs the week-1 timing benchmark |
 | 2026-10-04 | Extractor data: ~250 companies, split by company and time; 4K-token chunks, one statement/table per chunk with headers repeated |
 | 2026-10-04 | Drafts added for review: diagnostics interface (6.1), `config.yaml` (6.2), naming (6.3) |
+| 2026-10-04 | A: 6.1 conventions made precise and implemented (`auditor/types.py`, `metrics.py`, `contracts.py`); 6.2 config loader with validation (`training/config.py`); `schemas/auditor_v2.json`. Proposed in PR `a/interface`, pending B's review |
