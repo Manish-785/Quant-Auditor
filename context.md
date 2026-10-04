@@ -1,0 +1,528 @@
+# Project Context & Plan of Action: Quant Auditor
+
+> This file is the single source of truth for the project. Both team members and their AI coding assistants (Claude Code or others) should read it before starting work. Update it when decisions change.
+
+---
+
+## 1. Project in one paragraph
+
+**Title:** *A Locally Fine-Tuned Multi-Agent System for Auditing Trading Backtests and Grounded Analysis of Financial Filings* (IE624 course project, 2 people, ~6.5 weeks, ~20 hrs/week each).
+
+We build a system of small open-weight language models (~4B parameters; Qwen3-4B-Instruct-2507), fine-tuned under limited compute (two free Kaggle GPU accounts for training, a GTX 1650 laptop for development and the demo, no frontier APIs). The core is a **Backtest Auditor agent** that detects, locates and quantifies methodological flaws in trading backtests (look-ahead bias, missing costs, same-bar fills, leakage, selection bias) by **running diagnostic experiments**, not just reading code. A second **Filing Extraction agent** turns SEC filings into structured data with a verifiable source citation for every number. A deterministic **Statistical Validator** produces all numbers, and a **Strategy Generation agent** supplies candidate strategies as a stress test. Models are trained with SFT, then GRPO, using automatically generated labels: injected bugs with matched clean controls (auditor) and XBRL ground truth (extractor).
+
+**Positioning:** we do not try to find profitable strategies or give investment advice. The goal is making strategy research and filing analysis more reliable, for individual and AI-assisted analysts who lack institutional review.
+
+---
+
+## 2. Why this problem is real (evidence we already have)
+
+We manually audited 30 popular public backtest notebooks (`data/backtest_notebook_audit.csv`; repos include backtesting.py, vectorbt, fastquant, pybroker, zipline, backtrader, ML4T 2nd ed., QuantConnect Research, Quantopian research_public).
+
+| Finding (27 notebooks that simulate P&L) | Count |
+|---|---|
+| Transaction costs missing | 17 (63%) |
+| Same-bar fills (fill at the close of the signal bar) | 6 (22%) |
+| Confirmed look-ahead / leakage (P&L notebooks) | 1 |
+| **At least one major issue** (costs, same-bar fill, or leakage) | **19 (~70%)** |
+| Confirmed leakage across all 30 notebooks | 3 (rows 3, 28, 29) |
+| Unclear / unverifiable by reading alone | 4 (rows 7, 19, 21, 24) |
+
+**Key takeaways**
+1. **Library defaults spread flaws**: fastquant defaults to cheat-on-close with zero commission; vectorbt fills at the same bar's close by default. Users inherit flaws without writing a bug.
+2. **Costs and fill timing dominate** in curated code; classic look-ahead is rarer but most damaging.
+3. **Unclear cases need executed diagnostics**: reading code wasn't enough for rows 7, 19, 21. This is the core argument for our design.
+4. **Caveats**: these are mostly tutorials (simplifications are sometimes deliberate); this is a best-case sample of well-maintained repos; one annotator so far.
+
+---
+
+## 3. Goals and non-goals
+
+**Goals**
+- Fine-tuned ~4B auditor that detects and localizes flaws with high recall **and a low false-alarm rate on matched clean controls**.
+- Multi-step agentic auditor that chooses which diagnostics to run and decides from evidence.
+- Fine-tuned ~4B extractor matching XBRL ground truth with lower hallucination than its base model.
+- Real-world validation on public notebooks and AI-generated strategies.
+- A demo understandable by non-finance audiences.
+
+**Non-goals**
+- Finding alpha or recommending trades.
+- Full US-GAAP taxonomy coverage (limit extractor to the fixed concept list in section 7.1).
+- Production deployment.
+- Markets other than US-listed stocks and ETFs (no India, crypto, futures or FX), and intraday strategies.
+
+---
+
+## 4. System architecture
+
+```
+                 ┌────────────────────────────┐
+ strategy code ─▶│  Backtest Auditor (LLM)    │──▶ audit report (JSON → UI)
+ (user / gen.)   │  chooses diagnostics,      │
+                 │  reads results, decides    │
+                 └──────────┬─────────────────┘
+                            │ tool calls
+                 ┌──────────▼─────────────────┐
+                 │  Diagnostic tools (Python) │  shift test, cost injection,
+                 │  + Statistical Validator   │  fill-lag test, purge check,
+                 │  (deterministic, sandboxed)│  universe check, in/out split
+                 └────────────────────────────┘
+
+ SEC filing ───▶ Filing Extractor (LLM) ──▶ JSON facts + source spans
+                         │
+                         └─▶ checks: XBRL match, unit/scale, span contains number,
+                             accounting identities (e.g., assets = liabilities + equity)
+
+ Strategy Generation agent (LLM, JSON DSL) ──▶ candidate strategies ──▶ Auditor
+```
+
+**Rule:** no number shown to the user is produced by an LLM. Numbers come from the validator or from cited source text.
+
+---
+
+## 5. Bug taxonomy (grounded in our audit)
+
+Sample injected bugs roughly in proportion to how often we observed them. Every flawed item gets a **matched clean control**: same strategy, dates, code style and reporting, differing in exactly one methodology detail.
+
+| ID | Flaw | Example from audit | Diagnostic that exposes it |
+|---|---|---|---|
+| `COSTS_MISSING` | No commission/slippage, or defined but disabled | Rows 5–8, 12, 14–16, 18–23, 25–27; row 22 commented out; row 19 set to 0 | Break-even cost + turnover (headline), cost sweep, point-in-time spread + fee model (see 5.2) |
+| `SAME_BAR_FILL` | Signal from bar t's close filled at bar t's close | Rows 5–8 (cheat-on-close), 10, 12 | Lag fills by one bar; compare |
+| `LOOKAHEAD_SHIFT` | Missing/incorrect `shift`, using future data in a signal | (synthetic) | Shift signal by +1; check whether performance collapses |
+| `FWD_LABEL_OVERLAP` | Forward-return labels (`shift(-n)`) overlap the train/test boundary | Row 3 | Purge/embargo the boundary; compare |
+| `SHUFFLED_CV` | Random shuffled split on overlapping time-series labels | Row 3 | Replace with time-ordered split |
+| `FULL_SAMPLE_FIT` | Parameters (hedge ratio, mean/std, scaler) fitted on full sample | Rows 28, 29 | Refit on expanding window only |
+| `HINDSIGHT_UNIVERSE` | Tickers or universe chosen with hindsight (today's winners) | Rows 14–17 | Flag fixed hindsight lists; re-run on a broader or point-in-time universe where possible |
+| `IN_SAMPLE_REPORT` | Optimized parameters reported on the same data | Rows 1, 4, 8, 24 | Split in/out-of-sample; report OOS only |
+
+Known limitation: data snooping ("tried 500 variants, kept the best") is usually invisible in final code. We flag warning signs only.
+
+### 5.1 Auditor dataset design (decided)
+
+**Templates: 16 = 4 families × 4 templates** (12 is the acceptable minimum). Families exist because each bug only makes sense on some strategy types, and the split by template must leave every bug type represented in the test set.
+
+| Family | Example templates | Bugs that apply |
+|---|---|---|
+| Single-asset technical | MA crossover, RSI reversion, Bollinger bands, Donchian breakout | `COSTS_MISSING`, `SAME_BAR_FILL`, `LOOKAHEAD_SHIFT`, `IN_SAMPLE_REPORT` |
+| Cross-sectional | Momentum ranking, low-volatility, short-term reversal, ETF sector rotation | above + `HINDSIGHT_UNIVERSE` |
+| Stat-arb / normalization | Pairs z-score, rolling z-score reversion, volatility targeting, spread trading | above + `FULL_SAMPLE_FIT` |
+| ML | Classifier on lagged features with forward labels, regression, random forest, gradient boosting | `FWD_LABEL_OVERLAP`, `SHUFFLED_CV`, `FULL_SAMPLE_FIT` (scaler), `LOOKAHEAD_SHIFT` |
+
+- **Split per family: 2 train / 1 val / 1 test template.**
+- **Two code styles per template:** plain pandas, and one backtesting library (backtrader or backtesting.py). Flaws in the audit often come from library defaults (fastquant cheat-on-close, vectorbt same-bar close fills), so training data must include flaws that come from a default setting, not only hand-written bugs.
+
+**Pairs per bug type** (one pair = flawed item + matched clean control):
+
+| Split | Pairs per bug type | Total items (8 types) |
+|---|---|---|
+| Train | ~250 (floor 150 for the rarest types) | ~4,000 |
+| Val | ~30 | ~480 |
+| Test | 50, **balanced across types** | 800 |
+
+- Training mix is roughly proportional to observed frequency, but with the floor above so rare types are learnable.
+- The test set is balanced because per-type F1 is a headline metric; report a prevalence-weighted score separately.
+- Add ~10% items with two bugs at once (e.g., `COSTS_MISSING` + `SAME_BAR_FILL`, the most common real-world combination).
+
+### 5.2 Cost model (decided)
+
+The cost model is part of our own pipeline and must not contain the flaws we audit for. Three rules follow from that: no cost number comes from an LLM or from an unsourced table; costs are computed point-in-time (no future data); and results are reported with their uncertainty, not as one "realistic" point.
+
+The model has four layers, from assumption-free to assumption-heavy.
+
+**Layer 1: break-even cost (headline, no assumptions).** The per-side cost at which the strategy's mean net return falls to zero, reported together with annual turnover: "this strategy survives only if your all-in cost is below X bps per side." Computed from gross returns and traded value; cross-checked with a sweep over **0 / 2 / 5 / 10 / 20 / 50 bps per side**. This is the main number in the audit report and the UI.
+
+**Layer 2: point-in-time spread estimate per asset per day.**
+- Primary estimator: EDGE (Ardia, Guidotti & Kroencke, JFE 2024), which estimates the effective bid-ask spread from daily open, high, low and close prices. Python package: `bidask` (`edge_rolling`).
+- Secondary estimator: Corwin–Schultz (2012) high-low estimator, used to form the uncertainty range.
+- Trailing window of 21–63 trading days, **then shifted by one bar**, so the cost charged at bar t uses data up to t−1 only. Never use full-sample or centred windows.
+- Cost per side = half the estimated spread. Handle negative, missing or zero-volume estimates explicitly (floor at zero and log them; never silently drop).
+- Scope: daily-bar strategies only. OHLC-based estimates say little about intraday execution; intraday strategies get break-even only.
+
+**Layer 3: fixed fees from dated official schedules (US stocks and ETFs).** Rules, not estimates: broker commission (a configurable setting taken from one named broker's published schedule, with its source link), plus the SEC Section 31 fee and FINRA Trading Activity Fee, which apply to sells only. Both regulatory rates change over time, so they are stored in a versioned table (`data/fees/`) with effective dates and source links and applied by trade date (no applying today's rates to past trades).
+
+**Layer 4: market impact, reported only as a capacity statement.** Square-root law (cost ∝ daily volatility × √(order size / ADV); Almgren et al. 2005; Frazzini, Israel & Moskowitz 2018). Off by default, because our users are individual analysts whose orders are small. Reported at stated portfolio sizes ($100K, $1M, $10M) as "the strategy stops working above roughly X." Short positions are flagged as needing borrow costs; we do not invent a borrow rate.
+
+**Severity rule for cost findings** (fills `severity` in section 6). Compute a plausible cost range per strategy, `[low, high]`: the lower and higher of the two spread estimators (traded-value weighted across the strategy's assets), each plus Layer 3 fees. Then:
+- **high** if break-even < `low`
+- **medium** if `low` ≤ break-even ≤ `high`
+- **low** if break-even > `high`
+
+**Verification (must pass before the cost model is used for training or reported numbers):**
+- **Known-answer test:** simulate OHLC prices with a known spread; both estimators must recover it within tolerance (B writes this, per section 10).
+- **Truncation test:** costs at date t computed on data truncated at t must equal costs at t computed on the full data. This is our own look-ahead test applied to our own code.
+- **Sanity check:** compare estimates against the open spread estimates published in the `bidask` repository and against ranges reported in the literature.
+
+---
+
+## 6. Shared contracts (agree on day 1, do not change silently)
+
+**Auditor output**
+```json
+{
+  "verdict": "flawed | clean",
+  "findings": [
+    {
+      "flaw_type": "SAME_BAR_FILL",
+      "line": 42,
+      "evidence": {"diagnostic": "fill_lag_test", "metric": "total_return", "before": 1.84, "after": 0.07,
+                   "cost_model": "EDGE-21d-lag1 + fees-v2026.10"},
+      "severity": "high | medium | low",
+      "explanation": "Plain-English sentence for the UI"
+    }
+  ],
+  "trust_grade": "A | B | C | D | F"
+}
+```
+
+- `evidence.cost_model` (required, contract v2): names the cost model and fee-table version behind `before`/`after`, so every reported number states its assumptions. Use `"none"` when both runs are cost-free.
+- For `COSTS_MISSING` findings, `evidence` also carries `break_even_bps`, `cost_range_bps` (`[low, high]`) and `annual_turnover` (section 5.2).
+
+**Extractor output**
+```json
+{
+  "facts": [
+    {"concept": "Revenues", "value": 81462, "scale": 1000000, "unit": "USD",
+     "period_start": "2025-01-01", "period_end": "2025-12-31", "period_label": "FY2025",
+     "source_span": "exact verbatim text from filing"}
+  ]
+}
+```
+
+- `value` is the number **as printed** in the filing, with commas removed and parentheses turned into a minus sign ("(1,234)" → -1234).
+- `scale` is the multiplier to plain units, taken from the filing's presentation (e.g., "in millions" → 1000000; per-share values → 1).
+- **Match rule:** a fact matches XBRL if |value × scale − XBRL value| ≤ 0.5 × scale (exact at the printed precision).
+- `period_start` / `period_end` are authoritative. `period_start` is `null` for balance-sheet (instant) facts. `period_label` is derived from the dates, never copied from companyfacts `fy`/`fp`.
+- If a concept is not in the chunk, omit it; never infer or compute a missing value.
+
+**Training example (shared by both agents)**
+```json
+{"id": "...", "task": "audit | extract", "prompt": "...", "target": {...},
+ "meta": {"split": "train|val|test", "group": "template_id or company_cik", "bug_type": "..."}}
+```
+
+Multi-step auditor trajectories store the full sequence of (tool call, tool result, reasoning) turns in `target.trajectory`.
+
+### 6.1 Diagnostics interface (DRAFT: A proposes, B reviews)
+
+Purpose: B can write known-answer tests in `auditor/verification/` against these signatures before A's code exists.
+
+**Data and strategy inputs**
+- `prices`: `pd.DataFrame` indexed by (`date`, `ticker`) with columns `open, high, low, close, volume` (one adjustment setting for all OHLC columns).
+- A strategy template exposes `run(prices, **knobs) -> BacktestResult`. Knobs are the methodology details diagnostics change: `signal_lag`, `fill` (`"same_close" | "next_open" | "next_close"`), `cost_model`, `fit_window` (`"full" | "expanding"`), `split` (`"shuffled" | "time"`), `embargo_days`, `universe`.
+- `BacktestResult`: `gross_returns` and `net_returns` (`pd.Series`, daily, DatetimeIndex), `weights` (date × ticker, after fill timing), `trades` (`date, ticker, traded_value` signed, in dollars), `equity` (`pd.Series`), `meta` (dict).
+
+**Diagnostic functions** (all return a `DiagnosticResult` dict: `diagnostic, metric, before, after, cost_model, details`)
+- `shift_test(strategy, prices, shift=1, metric="sharpe")`: `LOOKAHEAD_SHIFT`
+- `fill_lag_test(strategy, prices, lag=1, metric="total_return")`: `SAME_BAR_FILL`
+- `cost_test(strategy, prices, sweep_bps=(0,2,5,10,20,50))`: `COSTS_MISSING`; `details` holds `break_even_bps`, `cost_range_bps`, `annual_turnover`, the sweep curve
+- `purge_test(strategy, prices, embargo_days)`: `FWD_LABEL_OVERLAP`
+- `time_split_test(strategy, prices)`: `SHUFFLED_CV`
+- `expanding_refit_test(strategy, prices)`: `FULL_SAMPLE_FIT`
+- `universe_test(strategy, prices, universe)`: `HINDSIGHT_UNIVERSE`
+- `oos_test(strategy, prices, split_date)`: `IN_SAMPLE_REPORT`
+
+**Cost functions** (`auditor/costs/`)
+- `half_spread(prices, estimator="edge" | "corwin_schultz", window=21) -> pd.DataFrame` (date × ticker, fraction per side, already lagged one bar)
+- `fees(trades, fee_table_version) -> pd.Series`
+- `break_even_bps(result) -> float`
+
+**Metric definitions** (shared, so tests and code agree)
+- `total_return = prod(1 + r) − 1`; `sharpe = sqrt(252) × mean(r) / std(r)` on daily net returns.
+- `annual_turnover = 252 × mean(Σ|traded_value| / equity)`, counting every buy and sell.
+- `break_even_bps = 10⁴ × (252 × mean(gross_returns)) / annual_turnover`: the per-side cost at which mean net return is zero.
+
+### 6.2 `config.yaml` (DRAFT: values are starting defaults, not decisions)
+
+```yaml
+run:   {name: auditor-sft-q3-4b-d1-s3407, task: audit, seed: 3407, output_dir: /kaggle/working/ckpt}
+model: {base: Qwen/Qwen3-4B-Instruct-2507, load_in_4bit: true, dtype: float16, max_seq_length: 4096}
+lora:  {r: 16, alpha: 16, dropout: 0.0,
+        target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]}
+data:  {dataset: qa-auditor-sft-data, version: 1, train_split: train, eval_split: val}
+train: {method: sft, epochs: 2, max_steps: null, batch_size: 1, grad_accum: 16, lr: 2.0e-4,
+        warmup_ratio: 0.03, save_every_steps: 100, max_session_hours: 8.5, resume: auto}
+grpo:  {num_generations: 8, max_completion_length: 512,
+        reward_weights: {verdict: 1.0, flaw_type: 1.0, line: 0.5, false_alarm: -2.0}}
+inference: {engine: vllm, gpu_memory_utilization: 0.6, json_schema: schemas/auditor_v2.json}
+logging:   {runs_md: training/runs.md}
+```
+
+- `max_session_hours: 8.5` makes the job checkpoint and stop before the 9-hour session cap; `resume: auto` picks up the latest checkpoint.
+
+### 6.3 Naming conventions (DRAFT)
+
+- **Kaggle Datasets:** `qa-{component}-{artifact}`, versioned with Kaggle's own dataset versions (e.g., `qa-auditor-sft-data`, `qa-extractor-data`, `qa-auditor-lora-sft`). Share each private dataset with the other person's account.
+- **Run names:** `{component}-{method}-{model}-d{data_version}-s{seed}`, e.g., `auditor-grpo-q3-4b-d2-s3407`. Same name in `training/runs.md`.
+- **Schemas:** JSON Schemas for constrained decoding live in `schemas/`, named by contract version (`auditor_v2.json`, `extractor_v2.json`).
+- **Fee table:** `fees-v{YYYY.MM}`, matching the `cost_model` string.
+- **Git branches:** `a/<feature>` and `b/<feature>`; any change under `schemas/` or section 6 goes through a pull request reviewed by the other person.
+
+---
+
+## 7. Data
+
+| Source | Use |
+|---|---|
+| SEC EDGAR filings (10-K, 10-Q only) | Extractor inputs. 8-Ks dropped: numbers in earnings press releases are mostly not XBRL-tagged, so there is no ground truth to check against |
+| SEC XBRL companyfacts / frames APIs | Extractor ground truth (value, unit, period, filing date) |
+| Free price data (yfinance): **US stocks and ETFs only**, daily bars | Running strategies; known survivorship gaps (delisted tickers missing) are a documented audit case. Use one price-adjustment setting consistently for all OHLC columns, since the spread estimators in 5.2 use open, high and low as well as close |
+| Fama-French factors (Ken French library) | Validator factor regressions |
+| Official fee schedules (SEC Section 31, FINRA TAF, one named broker's commission schedule) | Versioned fee table `data/fees/` with effective dates (section 5.2, Layer 3) |
+| `data/backtest_notebook_audit.csv` | Held-out real-world test set for the auditor |
+
+**Data integrity rules**
+- Strip inline XBRL tags from filing HTML before training (otherwise the answer leaks).
+- Split extractor data **by company and time**, never randomly (decided). ~250 companies in total. Proposed (B to confirm): 200 train / 25 val / 25 test companies; cutoff year Y = FY2023. Train uses train companies up to Y. **Main test** uses held-out companies after Y. Train companies' filings after Y never enter training; they form a second, easier test slice (known company, new year).
+- **Chunking (decided):** max 4K tokens per chunk, chunked by structure: one financial statement or table per chunk, with its scale line ("in millions, except per-share data") and column headers repeated at the top. Before locking this in, B counts tokens for the statement tables in ~20 real filings; switch to 8K only if many don't fit.
+- In companyfacts, `fy`/`fp` describe the *filing*, not the period of the fact, and a 10-K repeats prior-year comparatives. Identify each fact by its `start`/`end` dates and deduplicate by period.
+- Split auditor data **by strategy template**, so test strategies are not near-copies of training ones.
+- Never train on the 30 audited notebooks.
+
+### 7.1 Extractor concept list (decided: 22 concepts)
+
+| Statement | Concepts |
+|---|---|
+| Income | Revenues\*, CostOfRevenue, GrossProfit, ResearchAndDevelopmentExpense, SellingGeneralAndAdministrativeExpense, OperatingIncomeLoss, IncomeTaxExpenseBenefit, NetIncomeLoss, EarningsPerShareBasic, EarningsPerShareDiluted, WeightedAverageNumberOfDilutedSharesOutstanding |
+| Balance sheet | Assets, AssetsCurrent, Liabilities, LiabilitiesCurrent, StockholdersEquity, LiabilitiesAndStockholdersEquity, CashAndCashEquivalentsAtCarryingValue, LongTermDebtNoncurrent |
+| Cash flow | NetCashProvidedByUsedInOperatingActivities, NetCashProvidedByUsedInInvestingActivities, PaymentsToAcquirePropertyPlantAndEquipment |
+
+\*Revenue is tagged inconsistently across companies. Map `Revenues`, `RevenueFromContractWithCustomerExcludingAssessedTax` and `SalesRevenueNet` to one canonical concept.
+
+**Identity checks:** use `Assets = LiabilitiesAndStockholdersEquity` (many companies don't report a total `Liabilities`) and `GrossProfit = Revenues − CostOfRevenue` where all three are tagged.
+
+---
+
+## 8. Models and training
+
+- **Base model (decided):** `BASE_MODEL = Qwen/Qwen3-4B-Instruct-2507`, `FALLBACK_MODEL = Qwen/Qwen3-1.7B` (run with thinking disabled).
+  - Why: plain dense transformer that works on T4/fp16 with Unsloth and vLLM; native tool calling (needed for S1); non-thinking, so outputs stay short and GRPO rollouts are cheap. The fallback shares the tokenizer and chat template, so data, grammar and reward code carry over unchanged.
+  - **Rejected: Qwen3.5-4B.** Unsloth supports Qwen3.5 GRPO only with `fast_inference=False` (no vLLM rollouts); the TRL + vLLM colocate bug for text-only Qwen3.5-4B (vllm-project/vllm#36275) is still open; Gated DeltaNet kernels compile slowly on T4 and there are fp16/T4 reports in vLLM. GRPO would be several times slower within our quota. Revisit only if vLLM rollout support lands.
+  - Rejected: Gemma 4 E4B (8B total parameters despite the name; Gemma history of fp16 overflow).
+- **Larger open baseline (section 9):** Qwen3-14B, AWQ 4-bit, served with vLLM on one T4. Same family, so the comparison isolates the effect of fine-tuning.
+- **Fine-tuning:** QLoRA via Unsloth/TRL. Kaggle T4 GPUs have no bf16: use fp16.
+- **GPU type (decided): Kaggle "GPU T4 x2" only, never P100.** vLLM and Unsloth require CUDA capability ≥ 7.0; the P100 is 6.0. Use the second T4 either as a vLLM generation server for GRPO (TRL server mode) or to run a second eval job in parallel.
+
+**Compute plan**
+
+| Where | Used for | Notes |
+|---|---|---|
+| Kaggle, A's account | Auditor SFT/GRPO, auditor eval | Plan on 30 GPU hrs/week per account (guaranteed; bonus hours sometimes). Session cap is reported as 9 or 12 hours: **design every job to checkpoint and resume within 9 hours** |
+| Kaggle, B's account | Extractor SFT/GRPO, all evaluation runs, ablations | Same limits; running both quotas in parallel roughly doubles weekly GPU time |
+| A's laptop (GTX 1650, 4 GB) | Development, running backtests and diagnostics (CPU), quick model checks, demo | Run a Q4_K_M GGUF (~2.5 GB) of the fine-tuned model with llama.cpp or Ollama; use JSON-schema / grammar-constrained output there too. VRAM is tight: use a q8_0 KV cache or cap context at ~6K tokens |
+
+- **Serving on Kaggle:** vLLM (fast batched generation for GRPO rollouts and evaluation) with JSON-schema constrained decoding; target ≥95% valid outputs.
+- **Serving on the laptop:** llama.cpp/Ollama, not vLLM, since 4 GB of VRAM is too tight for vLLM's memory needs.
+- **Budget rule:** before each GRPO run, time one step and estimate total hours; if a run won't fit in the remaining weekly quota, shorten it or switch to the fallback model rather than start it.
+- **Week-1 timing protocol (B runs it):** SFT: 25 steps at the real sequence length, discard the first 5 as warm-up, log tokens/s and peak VRAM. GRPO: 5 steps with real settings (`num_generations=8`, completion length ~512, real prompt length), log s/step. Estimated hours = steps × s/step × 1.15. Log in `training/runs.md`.
+  - Planning numbers until measured: ~1,000 tokens/s for 4B QLoRA SFT on a T4 (≈3.5 h/epoch for ~4K examples × ~2.5K tokens) and 30–60 s per GRPO step (≈2.5–5 h for 300 steps). If measured GRPO time is >2× worse, use the 1.7B fallback for GRPO.
+
+**Auditor rewards (GRPO)**
+- \+ correct verdict; + correct flaw type; + correct line (within tolerance)
+- − false accusation on a clean control (weighted heavily: calibration is the headline metric)
+- Multi-step version: − small cost per diagnostic call (rewards efficient investigation)
+
+**Extractor rewards (GRPO)**
+- \+ schema valid; + value matches XBRL by the match rule in section 6 (exact at printed precision); + correct unit and scale
+- \+ `source_span` exists verbatim in the filing **and contains the number**
+- − any number not supported by its span
+
+---
+
+## 9. Evaluation
+
+| Component | Metrics | Compared against |
+|---|---|---|
+| Auditor | Detection F1 per flaw type, localization accuracy, **false-alarm rate on clean controls**, accuracy of estimated P&L impact | Base 4B, larger open model (Qwen3-14B, prompted), single-step vs. multi-step, with vs. without diagnostics |
+| Extractor | Value accuracy, unit/scale error rate, citation-verified hallucination rate | Base 4B, larger open model (Qwen3-14B) |
+| Real world | Auditor findings vs. our manual labels on 30 notebooks; prevalence in second sample | Manual labels (with inter-annotator agreement) |
+| System | Fraction of generated spurious strategies correctly rejected | Pipeline without auditor |
+
+**Ablations:** no diagnostics (read-only auditor), SFT only vs. SFT + GRPO, single-step vs. multi-step, no citation reward.
+
+---
+
+## 10. Team roles
+
+Both people write code (A with Claude Code, B with other LLM assistants). The split is by **component ownership**, with A taking the strategy side. Each person also **cross-checks the other's most critical code**, since this project is about bugs that look correct.
+
+**Person A: Auditor + Strategies owner (Claude Code; laptop with GTX 1650)**
+- Strategy templates, bug injection + matched clean controls, diagnostics, validator, sandbox
+- Auditor SFT data, auditor training runs on A's Kaggle account
+- Multi-turn audit environment, privileged teacher, trajectories (S1)
+- Strategy generation agent: JSON DSL, deterministic engine, generator, swarm loop (S3)
+- Demo audit view (red-line highlights, collapsing money curve, trust grade)
+- Real-world evidence: impact measurement on audited notebooks (S2)
+
+**Person B: Training infra + Extractor owner (other LLM assistants)**
+- Kaggle training pipelines: config-driven SFT and GRPO notebooks, vLLM serving with constrained JSON, checkpoint/resume (used by both agents)
+- Extractor end to end: XBRL companyfacts pull, filing chunking, inline-tag stripping, company/time splits, reward functions, checks (unit/scale, span verification, accounting identities), training on B's Kaggle account
+- Evaluation harness: metrics, baselines (base model, larger open model), ablations (S4)
+- Demo app shell + filing view with clickable citations
+- Real-world evidence: second-sample audit, Cohen's kappa labels (S2)
+
+**Cross-checks (each person verifies the other's critical code)**
+- B writes small, hand-computed known-answer tests for each of A's diagnostics and reviews ~50 generated flawed/clean pairs ("do they differ in exactly one detail?").
+- B writes the cost-model verification tests (simulated known-spread test and truncation test, section 5.2) and checks the fee table against its source links.
+- A spot-checks ~50 of B's extractor examples against the filings and checks that no company or time period leaks across splits.
+- Both label a shared subset of notebooks independently for Cohen's kappa.
+
+**Handoff mechanics**
+- One GitHub repo; each person works in their own folders and opens a pull request when touching a shared contract (section 6).
+- Datasets and LoRA adapters are shared as versioned Kaggle Datasets (or on the Hugging Face Hub).
+- Every Kaggle notebook reads a `config.yaml` (model, data version, seed, hyperparameters) and logs results to `training/runs.md`.
+
+**Parallelism rules**
+- B ships the config-driven SFT notebook by end of week 1 and GRPO by mid week 2, so A is not blocked on training.
+- A builds and fully tests diagnostics without any LLM in week 1.
+- Cross-check tests must pass before any component's output is used in training or reported.
+- Split GPU work: A's Kaggle quota runs auditor jobs, B's runs extractor and evaluation jobs.
+- Weekly 30-minute sync on checkpoint items only.
+- Compute is the bottleneck, not coding: keep both Kaggle quotas busy; queue a run before starting the next feature.
+
+---
+
+## 11. Timeline (LLM-assisted coding, with stretch goals 1–4 included)
+
+Stretch goals: **S1** multi-step agentic auditor · **S2** presentation evidence · **S3** strategy generation agent + swarm loop · **S4** larger evaluation and ablations.
+
+| Week | Person A (Auditor + Strategies) | Person B (Training infra + Extractor) | Checkpoint |
+|---|---|---|---|
+| **1** | Repo + config system (6.2); finalize the diagnostics interface (6.1) with B; strategy templates (5–8 types); bug injection with matched clean controls for all taxonomy types; diagnostics + validator + sandbox; A's test suite | Kaggle setup on both accounts; vLLM + constrained JSON; config-driven SFT notebook; XBRL pull, chunking, tag stripping, splits; extractor concept list and unit/scale rules; **known-answer tests for A's diagnostics** (against the 6.1 interface); week-1 timing benchmark; token-length check on ~20 filings | Diagnostics pass both test suites; base model returns valid JSON; extractor dataset ready |
+| **2** | Auditor SFT data (diagnostic results + verdicts); auditor SFT on A's Kaggle; **spot-check B's extractor data** | GRPO notebook; extractor SFT on B's Kaggle; extractor reward functions and checks | Both SFT models beat their base models |
+| **3** | Auditor GRPO on A's Kaggle; run auditor on the 30 audited notebooks vs. manual labels | Extractor GRPO on B's Kaggle; evaluation harness and baselines for both agents; demo app shell with filing view and clickable citations | **Core project complete** |
+| **4** | **S1:** multi-turn environment (agent picks diagnostics); privileged teacher; trajectory generation. **S3:** strategy JSON DSL + deterministic engine + generation agent | **S4:** ablation runs (no diagnostics, SFT only, no citation reward); multi-turn support in the training pipeline for S1. **S2:** collect and audit second sample (15–20 Kaggle/user notebooks) | Multi-turn env runs; generator produces valid strategies |
+| **5** | **S1:** multi-step rejection-sampling SFT, then GRPO with per-call cost if compute allows. **S3:** swarm loop (generate → validate → audit); prompt the base model to write 10–15 raw pandas strategies | **S1/S3 evaluation runs** on B's Kaggle; **S4:** ablation analysis + comparison with the rigged-backtest benchmark setup; label the AI-generated strategies | Multi-step vs. single-step results; swarm rejection rate |
+| **6** | **S2:** measure P&L impact on rows 3, 5–8, 10 with fixes applied; demo audit view (red-line highlights, collapsing money curve, trust grade, base vs. fine-tuned side-by-side) | **S2:** independently label 10–15 of the original 30 for Cohen's kappa; add `selection_bias` and `in_sample_reporting` columns; finalize prevalence numbers; integrate demo views | Demo runs end-to-end; all evidence numbers final |
+| **6.5** | Report: auditor, strategies/swarm, real-world evidence | Report: extractor, training/system design, evaluation; slides | Rehearse demo together |
+
+**Fallbacks**
+- Behind at end of week 3 → stretch goals shrink; protect core auditor results first.
+- GRPO on 4B too slow or unstable on Kaggle → GRPO on Qwen3-1.7B, or keep SFT + rejection sampling.
+- S1 multi-turn GRPO unstable → keep rejection-sampling SFT version.
+- Extractor GRPO weak → keep extractor at SFT.
+
+---
+
+## 12. Presentation plan (non-finance friendly)
+
+- **Hook:** a "too good to be true" strategy. "Would you invest?"
+- **Analogies:** look-ahead = seeing the answer key; survivorship = interviewing only successful alumni; no costs = road trip budget without fuel; overfitting = picking the lucky coin-flip streak; leakage = studying the exact test questions (familiar to engineering students from ML).
+- **Visuals:** money curve (e.g., "₹1 lakh becomes ₹8 lakh… actually ₹1.05 lakh") collapsing one fix at a time; spell-checker-style red underline on the faulty line; time-axis arrow for look-ahead; trust grade A–F.
+- **Interactive:** "spot the cheater" vote between two strategies; base vs. fine-tuned on the same code.
+- **Extractor:** questions about familiar companies; click a number → highlighted source sentence; base model's unsupported number vs. fine-tuned model's citation.
+- **Opening evidence slide:** "~70% of popular public backtest notebooks we audited have at least one major flaw," with library-defaults finding and caveats.
+
+---
+
+## 13. Related work (must cite)
+
+**Closest prior work (position against these)**
+- *Can LLMs Catch a Rigged Backtest? A Clean-Control Calibration Benchmark* (arXiv, Sept 2026): 96 paired flawed/clean backtests; prompted LLMs produce many false alarms on clean controls. We adopt matched clean controls and contribute a trained small model with executed diagnostics.
+- *AQuA: Recursively Self-Improving Quantitative Trading Research Agents* (arXiv, Aug 2026): a reviewer agent approved a leaking feature by reasoning about intent instead of the data actually touched. This motivates executed diagnostics.
+- Terminology note: much "LLM look-ahead bias" work (e.g., Gao, Jiang & Yan, *Detecting Lookahead Bias in LLM Forecasts*) concerns model memorization of future outcomes, not code-level backtest bias. State the distinction.
+
+**Backtest methodology**
+- Bailey, Borwein, López de Prado & Zhu, *The Probability of Backtest Overfitting* (2017)
+- Bailey & López de Prado, *The Deflated Sharpe Ratio* (2014)
+- López de Prado, *Advances in Financial Machine Learning* (2018): purging, embargo, leakage
+- Harvey, Liu & Zhu, *…and the Cross-Section of Expected Returns* (2016)
+- Hou, Xue & Zhang, *Replicating Anomalies* (2020)
+- Wiecki et al., *All That Glitters Is Not Gold* (2016)
+- White, *A Reality Check for Data Snooping* (2000)
+
+**Trading costs**
+- Ardia, Guidotti & Kroencke, *Efficient Estimation of Bid–Ask Spreads from Open, High, Low, and Close Prices* (JFE, 2024): EDGE estimator
+- Corwin & Schultz, *A Simple Way to Estimate Bid-Ask Spreads from Daily High and Low Prices* (2012)
+- Novy-Marx & Velikov, *A Taxonomy of Anomalies and Their Trading Costs* (2016)
+- Chen & Velikov, *Zeroing in on the Expected Returns of Anomalies* (2023)
+- Frazzini, Israel & Moskowitz, *Trading Costs* (2018)
+- Almgren, Thum, Hauptmann & Li, *Direct Estimation of Equity Market Impact* (2005)
+
+**Bug detection, agents, training**
+- Allamanis et al., *Self-Supervised Bug Detection and Repair* (BugLab, 2021)
+- Chen et al., *Teaching Large Language Models to Self-Debug* (2023)
+- Yao et al., *ReAct* (2023)
+- Shao et al., *DeepSeekMath* (GRPO, 2024); DeepSeek-AI, *DeepSeek-R1* (2025)
+- Dettmers et al., *QLoRA* (2023)
+
+**Financial extraction and grounding**
+- Loukas et al., *FiNER* (2022); *FinTagging* (2025); *XBRL Agent* (2024)
+- Chen et al., *FinQA* (2021); Zhu et al., *TAT-QA* (2021); Islam et al., *FinanceBench* (2023)
+- Gao et al., *Enabling LLMs to Generate Text with Citations* (ALCE, 2023)
+
+---
+
+## 14. Repository structure
+
+```
+quant-auditor/
+├── context.md                 # this file
+├── data/
+│   ├── backtest_notebook_audit.csv   # held-out real-world labels
+│   ├── xbrl/                  # companyfacts pulls
+│   ├── fees/                  # versioned fee schedules with effective dates + source links
+│   └── filings/               # raw + cleaned filings
+├── auditor/
+│   ├── templates/             # clean strategy templates
+│   ├── inject/                # bug injection + clean controls
+│   ├── diagnostics/           # shift, cost, fill-lag, purge, universe, split
+│   ├── costs/                 # break-even, spread estimators (EDGE, Corwin–Schultz), fees, impact
+│   ├── validator/             # deterministic stats (walk-forward, deflated Sharpe, factors)
+│   ├── env/                   # multi-turn audit environment (S1)
+│   ├── tests/                 # A's diagnostics test suite on flawed/clean pairs
+│   └── verification/          # B's known-answer tests for A's diagnostics (hand-computed)
+├── extractor/
+│   ├── build_dataset/
+│   └── checks/                # unit/scale, span verification, accounting identities
+├── strategy_gen/              # JSON DSL + engine + generator (S3)
+├── schemas/                   # versioned JSON Schemas for constrained decoding (auditor_v2, extractor_v2)
+├── training/                  # shared SFT + GRPO pipelines, configs, runs.md
+├── kaggle/                    # config-driven training/eval notebooks (run on either account)
+├── eval/                      # metrics, baselines, ablations
+├── demo/                      # app
+└── report/
+```
+
+---
+
+## 15. Rules for working with AI coding assistants
+
+1. **Distrust generated code that touches time.** This project is about subtle temporal bugs; our own pipeline can have them too, including the cost model (rolling estimates must be lagged). Every diagnostic, split and cost estimate must have a test with a known answer.
+2. **Never let an LLM produce reported numbers.** Numbers come from the validator or cited text.
+3. **Respect the shared contracts** (section 6). Changing a schema requires telling the other person and updating this file.
+4. **Keep splits clean:** by template (auditor), by company/time (extractor). Never touch the 30 audited notebooks during training.
+5. **Log every training run** (config, data version, seed, metrics) in `training/runs.md`.
+6. **Prefer simple, deterministic code** for anything evaluated; save cleverness for the agent.
+7. **Cross-verification:** no component is used for training or reported results until the other person's known-answer tests pass. Don't let an AI assistant edit the other person's tests (e.g., B's tests in `auditor/verification/`).
+8. **Kaggle-ready by default:** every training or eval script must run from `config.yaml`, checkpoint regularly, and resume after a session ends.
+
+---
+
+## 16. Open decisions
+
+- [x] Base model and fallback → `Qwen/Qwen3-4B-Instruct-2507` / `Qwen/Qwen3-1.7B`; Qwen3.5-4B rejected (section 8)
+- [x] Kaggle GPU quota and GPU type → 30 h/week/account, design for 9-h sessions, T4 x2 only (section 8)
+- [ ] Time one SFT and one GRPO step on Kaggle in week 1, to size runs to the weekly quota (protocol in section 8; **B owns**)
+- [x] Concept list for the extractor → 22 concepts, 10-K/10-Q only (section 7.1)
+- [x] Number of strategy templates and injected pairs per bug type → 16 templates, ~250/30/50 pairs per type (section 5.1)
+- [x] Cost model for diagnostics → break-even headline, point-in-time EDGE spreads, dated fee table, impact as capacity only, interval-based severity (section 5.2)
+- [x] Contract v2 → approved by B (auditor cost fields; extractor period dates + label, value as printed with scale multiplier)
+- [ ] Review drafts 6.1 (diagnostics interface), 6.2 (`config.yaml`), 6.3 (naming) and mark them decided
+- [ ] Confirm extractor split counts and cutoff year (section 7)
+- [ ] Include or exclude financial companies (banks, insurers) from the ~250: most of the 22 concepts don't apply to them (B decides)
+- [ ] Token-length check on ~20 filings to confirm the 4K chunk limit (B)
+
+### Decision log
+
+| Date | Decision |
+|---|---|
+| 2026-10-04 | Base model Qwen3-4B-Instruct-2507, fallback Qwen3-1.7B; Qwen3.5-4B rejected (no vLLM rollouts for GRPO in Unsloth; open TRL + vLLM bug; T4/fp16 issues) |
+| 2026-10-04 | Kaggle: T4 x2 only (P100 unsupported by vLLM/Unsloth); plan 30 GPU-h/week/account; 9-h session design |
+| 2026-10-04 | Extractor: 22 concepts, 10-K/10-Q only (8-K dropped) |
+| 2026-10-04 | Auditor data: 16 templates in 4 families, two code styles, balanced test set, ~10% double-bug items |
+| 2026-10-04 | Costs (revised same day): flat base-case table removed (unsourced, LLM-produced numbers); replaced by four-layer cost model in 5.2 with verification tests; severity based on a cost range, not a point |
+| 2026-10-04 | Asset scope: US stocks and ETFs from yfinance, daily bars only; fee table limited to broker commission, SEC Section 31 and FINRA TAF |
+| 2026-10-04 | Contract v2 proposed: `evidence.cost_model`, plus `break_even_bps`, `cost_range_bps`, `annual_turnover` for cost findings |
+| 2026-10-04 | Contract v2 approved by A and B. Extractor schema: `value` as printed + `scale` multiplier, `period_start`/`period_end` (authoritative) + derived `period_label`; match rule exact at printed precision |
+| 2026-10-04 | 8-K drop confirmed by B. B runs the week-1 timing benchmark |
+| 2026-10-04 | Extractor data: ~250 companies, split by company and time; 4K-token chunks, one statement/table per chunk with headers repeated |
+| 2026-10-04 | Drafts added for review: diagnostics interface (6.1), `config.yaml` (6.2), naming (6.3) |

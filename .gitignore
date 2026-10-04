@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+build/
+dist/
+
+# Data caches and large pulls (keep data/fees and the audit CSV tracked)
+data/cache/
+data/prices/
+data/xbrl/*
+!data/xbrl/.gitkeep
+data/filings/*
+!data/filings/.gitkeep
+
+# Training outputs
+ckpt/
+outputs/
+wandb/
+*.safetensors
+*.gguf
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

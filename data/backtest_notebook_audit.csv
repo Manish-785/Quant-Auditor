@@ -1,0 +1,31 @@
+id,repo,notebook,simulates_pnl,lookahead_or_leakage,same_bar_fill,costs,notes
+1,kernc/backtesting.py,Quick Start User Guide,yes,no,no,present,0.2% commission; parameter optimisation is in-sample only (notebook warns about overfitting)
+2,kernc/backtesting.py,Strategies Library,yes,no,no,present,0.2% commission
+3,kernc/backtesting.py,Trading with Machine Learning,yes,YES,no,present,Label is a 48-bar forward return (shift(-48)); last training rows peek into the test period; standalone accuracy check uses a random shuffled split on overlapping labels; 0.02% commission only
+4,kernc/backtesting.py,Multiple Time Frames,yes,no,no,present,0.2% commission; resample_apply lags weekly values; in-sample optimize
+5,enzoampil/fastquant,2020-05-10 multi-strategy backtest,yes,no,YES,MISSING,Library sets broker cheat-on-close (fills at the signal bar's close); commission defaults to 0
+6,enzoampil/fastquant,lesson2 backtest your trading strategy,yes,no,YES,MISSING,Same engine defaults: cheat-on-close and commission 0
+7,enzoampil/fastquant,backtest news sentiment,yes,unclear,YES,MISSING,Cheat-on-close; sentiment-to-bar date alignment not verifiable; commission 0
+8,enzoampil/fastquant,2020-05-20 backtest crypto,yes,no,YES,MISSING,Cheat-on-close; best params picked from grid on the same data and re-reported (in-sample); commission 0
+9,polakowo/vectorbt,BitcoinDMAC,yes,no,no,present,0.25% fees + 0.25% slippage; signals from Open-based MA and filled later
+10,polakowo/vectorbt,MACDVolume,yes,no,YES,present,Signals from close are filled at the same bar's close (vectorbt default); 0.1% fees no slippage
+11,polakowo/vectorbt,PairsTrading,yes,no,no,present,0.5% commission; parity test against backtrader
+12,polakowo/vectorbt,WalkForwardOptimization,yes,no,YES,MISSING,Proper in/out-of-sample split but no fees or slippage; same-bar close fills
+13,polakowo/vectorbt,PortingBTStrategy,yes,no,no,present,0.075% fees; slippage explicitly 0; fills lagged with fshift(1)
+14,edtechre/pybroker,2. Backtesting a Strategy,yes,no,no,MISSING,No fees or slippage configured; hindsight-picked large-cap tickers
+15,edtechre/pybroker,6. Training a Model,yes,no,no,MISSING,Walk-forward done correctly but no fees or slippage; NVDA/AMD chosen with hindsight
+16,edtechre/pybroker,10. Rotational Trading,yes,no,no,MISSING,No fees or slippage; today's mega-cap universe
+17,quantopian/zipline,Beginner tutorial,yes,no,no,present,Zipline default commission/slippage models apply implicitly; single hindsight stock (AAPL)
+18,mementum/backtrader,backtrader-pyfolio,yes,no,no,MISSING,Random-trade demo for pyfolio plumbing; commission 0
+19,cuemacro/finmarketpy,backtest_example,yes,not verified,no,MISSING,spot_tc_bp set to 0 (comment mentions 2.5bp); signal lag not verified
+20,QuantConnect/Research,EMA Cross Strategy Based on VXX,yes,no,no,MISSING,Notebook states fees are ignored; signals lagged with shift(1)
+21,PacktPublishing/ML4T 2nd ed,08 vectorized_backtest,yes,not verifiable,no,MISSING,No costs; depends on when stored predictions were generated
+22,PacktPublishing/ML4T 2nd ed,08 backtesting_with_backtrader,yes,no,no,MISSING,Commission scheme defined but commented out
+23,PacktPublishing/ML4T 2nd ed,09 pairs_trading_backtest,yes,no,no,MISSING,Broker only setcash; no commission
+24,PacktPublishing/ML4T 2nd ed,12 backtesting_with_zipline,yes,partly disclosed,no,present,0.001/share commission but slippage 0; window includes in-sample (train) predictions (OOS split flagged via live_start_date)
+25,rolling-panda-san/notebooks,equity_short_term_trading_connors,yes,no,no,MISSING,Gross of costs (calculate_net=False); signals lagged
+26,rolling-panda-san/notebooks,trend_following_moskowitz2012,yes,no,no,MISSING,Notebook says gross of costs; 2-day signal shift
+27,rolling-panda-san/notebooks,equity_etf_intraday_momentum,yes,no,no,MISSING,Gross of costs (calculate_net=False); expanding-window regressions
+28,QuantConnect/Research,Kalman Filter Based Pairs Trading,no (signal analysis),YES,no,n/a,Hedge ratio and mean/std bands fitted on full 2003-2009 sample
+29,quantopian/research_public,Introduction to Pairs Trading,no (lecture),YES,no,n/a,Pairs chosen and z-scored on the same sample (full-sample statistics)
+30,quantopian/research_public,Price Momentum Factor Notebook,no (factor ranking draft),no,no,n/a,Not a backtest
