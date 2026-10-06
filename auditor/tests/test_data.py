@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from auditor.data import from_yfinance_frame, synthetic_prices
+from auditor.data import from_yfinance_frame, split_factor_from_events, synthetic_prices
 from auditor.types import validate_prices
 
 
@@ -75,3 +75,36 @@ def test_real_download_smoke(tmp_path):
     validate_prices(p)
     assert set(p.index.get_level_values("ticker")) == {"AAPL", "SPY"}
     assert load_prices(["AAPL", "SPY"], "2024-01-01", "2024-02-01", cache_dir=tmp_path).equals(p)
+
+
+def test_split_factor_is_product_of_later_splits():
+    dates = pd.bdate_range("2020-01-01", periods=6)
+    events = pd.Series({dates[2]: 4.0, dates[4]: 0.5})  # 4:1 split, then 1:2 reverse split
+    f = split_factor_from_events(dates, events)
+    assert f.tolist() == [2.0, 2.0, 0.5, 0.5, 1.0, 1.0]
+
+
+def test_splits_after_the_download_window_are_counted():
+    """Yahoo adjusts prices for splits up to the download date, so a split after the last
+    row still changes the price actually traded on every row."""
+    raw = yf_frame()
+    tz_events = pd.Series(
+        [3.0, 2.0],
+        index=pd.DatetimeIndex(["2024-01-03", "2026-06-01"]).tz_localize("America/New_York"),
+    )
+    p = from_yfinance_frame(raw, splits={"AAA": tz_events})
+    aaa = p.xs("AAA", level="ticker")["split_factor"]
+    assert aaa.tolist() == [6.0, 2.0, 2.0]
+    # without the full history only the in-window column (none here) is used
+    assert (p.xs("BBB", level="ticker")["split_factor"] == 1.0).all()
+
+
+def test_in_window_split_column_matches_event_history():
+    raw = yf_frame()
+    raw[("Stock Splits", "AAA")] = [0.0, 0.0, 2.0]
+    raw[("Stock Splits", "BBB")] = [0.0, 0.0, 0.0]
+    from_column = from_yfinance_frame(raw)
+    from_events = from_yfinance_frame(
+        raw, splits={"AAA": pd.Series({pd.Timestamp("2024-01-04"): 2.0})}
+    )
+    pd.testing.assert_series_equal(from_column["split_factor"], from_events["split_factor"])

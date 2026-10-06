@@ -9,7 +9,6 @@ import pytest
 import auditor.costs.spreads as spreads
 from auditor.costs import (
     cost_model_name,
-    cost_per_side,
     cost_severity,
     fees,
     flat_cost_per_side,
@@ -183,10 +182,8 @@ def test_bad_cost_model_names():
             parse_cost_model(bad)
     with pytest.raises(ValueError, match="not a flat"):
         flat_cost_per_side("VOV-63d-lag1")
-    with pytest.raises(NotImplementedError):
-        cost_per_side("VOV-63d-lag1 + fees-v2026.10", synthetic_prices(("A",), n_days=50))
-    with pytest.raises(NotImplementedError):
-        fees(pd.DataFrame(), "fees-v2026.10")
+    with pytest.raises(ValueError, match="unknown fee table"):
+        fees(pd.DataFrame({"date": [], "traded_value": [], "price": []}), "fees-v1999.01")
 
 
 def test_traded_cost_is_value_weighted():

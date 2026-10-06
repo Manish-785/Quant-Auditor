@@ -1,6 +1,7 @@
-"""Cost-model sensitivity table (paper): does the COSTS_MISSING severity change when every cost
-is halved or doubled? Runs clean template instances, plus fast 1-day reversal strategies (the
-regime where costs matter), on real prices.
+"""Cost-model sensitivity table (paper): does the COSTS_MISSING severity change when the spread
+estimate is halved or doubled? Fees come from official schedules and are added unscaled. Runs
+clean template instances, plus fast 1-day reversal strategies (the regime where costs matter),
+on real prices.
 
     python scripts/cost_sensitivity.py [--seeds 10]
 
@@ -47,7 +48,7 @@ def main() -> None:
     for name, t in TEMPLATES.items():
         for seed in range(args.seeds):
             inst = t.sample(seed)
-            r = inst.run(prices, cost_model="none")
+            r = inst.run(prices, cost_model="none")  # $100,000 account (template default)
             traded = prices[prices.index.get_level_values("ticker").isin(r.weights.columns)]
             rows.append({"strategy": name, "seed": seed, **sensitivity_row(r, traded)})
     rng = np.random.default_rng(0)
@@ -57,7 +58,7 @@ def main() -> None:
         start, end = random_period(rng, 6, "2005-01-01", "2025-12-31")
         w = reversal_strategy(prices, tickers, start, end, k=2)
         px = slice_prices(prices, tickers, start, end)
-        r = backtest(w, px, fill="next_open")
+        r = backtest(w, px, fill="next_open", initial_capital=100_000.0)
         traded = prices[prices.index.get_level_values("ticker").isin(tickers)]
         rows.append(
             {"strategy": f"reversal_1d ({uni})", "seed": seed, **sensitivity_row(r, traded)}
@@ -67,8 +68,9 @@ def main() -> None:
     df.to_csv(OUT / "cost_sensitivity.csv", index=False)
 
     df["family"] = df["strategy"].str.replace(r" \(.*\)", "", regex=True)
-    head = ["strategy", "n", "median break-even (bps)", "median cost range (bps/side)",
-            "high/medium/low at x1", "label changes at x0.5 or x2"]  # fmt: skip
+    head = ["strategy", "n", "median break-even (bps)", "median spread range (bps/side)",
+            "median fees (bps/side)", "high/medium/low at x1",
+            "label changes at x0.5 or x2"]  # fmt: skip
     lines = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
     for fam, x in df.groupby("family"):
         counts = "/".join(
@@ -78,16 +80,18 @@ def main() -> None:
             fam,
             str(len(x)),
             f"{x.break_even_bps.median():.1f}",
-            f"{x.cost_low_bps.median():.2f}-{x.cost_high_bps.median():.2f}",
+            f"{x.spread_low_bps.median():.2f}-{x.spread_high_bps.median():.2f}",
+            f"{x.fee_bps.median():.2f}",
             counts,
             f"{x.flips.mean():.0%}",
         ]
         lines.append("| " + " | ".join(cells) + " |")
     md = (
         "# Cost-model sensitivity\n\n"
-        "COSTS_MISSING severity (context.md 5.2) recomputed with every cost x0.5 and x2. "
-        "Spread model v1 only (no fees yet). Clean template instances and 1-day reversal "
-        f"strategies on real prices, {args.seeds} instances each.\n\n"
+        "COSTS_MISSING severity (context.md 5.2) recomputed with the spread estimate x0.5 and "
+        "x2; fees (fees-v2026.10: SEC Section 31, FINRA TAF, IBKR Pro Fixed) added unscaled. "
+        "Clean template instances and 1-day reversal strategies on real prices, $100,000 "
+        f"account, {args.seeds} instances each.\n\n"
         + "\n".join(lines)
         + f"\n\nOverall: {df['flips'].mean():.0%} of {len(df)} strategies change label.\n"
     )

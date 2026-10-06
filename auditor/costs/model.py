@@ -8,7 +8,9 @@ Names (also the ``cost_model`` knob and ``evidence.cost_model``):
   volume), EDGE / CS (daily-bar EDGE / Corwin-Schultz; biased high on liquid assets, kept for
   comparison): half the estimated spread per side, per asset and day, from a ``w``-day
   trailing window lagged one bar (:mod:`auditor.costs.spreads`);
-* ``"... + fees-vYYYY.MM"``: plus regulatory and broker fees (fee table: not built yet).
+* ``"... + fees-vYYYY.MM"``: plus SEC section 31, FINRA TAF and IBKR Pro Fixed commission from
+  the dated fee table ``data/fees/fees-vYYYY.MM.json`` (:mod:`auditor.costs.fees`); fees are
+  charged in dollars per trade through the engine's ``fee_fn``, not as bps per side.
 """
 
 from __future__ import annotations
@@ -129,11 +131,10 @@ def cached_half_spread(prices: pd.DataFrame, estimator: str, window: int) -> pd.
 
 
 def cost_per_side(cost_model: str, prices: pd.DataFrame) -> float | pd.DataFrame | None:
-    """What the engine charges per side for ``cost_model`` (``prices``: the traded assets, full
-    history, so estimates exist before the backtest starts)."""
+    """The proportional per-side cost the engine charges for ``cost_model`` (``prices``: the
+    traded assets, full history, so estimates exist before the backtest starts). Fixed fees
+    from a fee table are charged separately through :func:`fee_fn_for`."""
     cm = parse_cost_model(cost_model)
-    if cm.fee_table is not None:
-        raise NotImplementedError("fee tables (Layer 3) are not built yet")
     if cm.spread_model is not None:
         return cached_spread_model(prices).half().point
     if cm.estimator is not None:
@@ -157,6 +158,16 @@ def traded_cost_bps(result: BacktestResult, per_side: pd.DataFrame) -> float:
         raise ValueError("some trades have no cost estimate (warm-up or missing bars)")
     w = np.abs(tr["traded_value"].to_numpy(dtype=float))
     return float(1e4 * (w @ c) / w.sum())
+
+
+def fee_fn_for(cost_model: str, prices: pd.DataFrame):
+    """The engine ``fee_fn`` for ``cost_model``'s fee table (None if it has none)."""
+    cm = parse_cost_model(cost_model)
+    if cm.fee_table is None:
+        return None
+    from auditor.costs.fees import make_fee_fn
+
+    return make_fee_fn(cm.fee_table, prices)
 
 
 def cached_spread_model(prices: pd.DataFrame):

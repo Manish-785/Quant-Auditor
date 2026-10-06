@@ -43,7 +43,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from auditor.costs import cost_per_side, flat_cost_model
+from auditor.costs import cost_per_side, fee_fn_for, flat_cost_model
 from auditor.engine import backtest
 from auditor.types import FILL_MODES, BacktestResult
 from auditor.universe import DATA_END, DATA_START
@@ -54,6 +54,7 @@ REPORT_MARKER = "# %% report"
 COMMON_KNOBS = ("fill", "signal_lag", "cost_model")
 CLEAN_FILLS = ("next_open", "next_close")
 CLEAN_COST_BPS = (2, 5, 10)
+DEFAULT_CAPITAL = 100_000.0  # an individual analyst's account; fixed fees depend on order size
 DRIFT_BAND = 0.10  # absolute weight deviation that triggers a rebalance back to target
 _SLOT_LINE = re.compile(r"^(\s*)#@slot (\w+)\s*$")
 
@@ -219,7 +220,11 @@ class TemplateInstance:
         return weights.astype(float), ns
 
     def run(
-        self, prices: pd.DataFrame, rebalance: str = "on_change", **knobs: Any
+        self,
+        prices: pd.DataFrame,
+        rebalance: str = "on_change",
+        initial_capital: float = DEFAULT_CAPITAL,
+        **knobs: Any,
     ) -> BacktestResult:
         k = self.knobs(**knobs)
         weights, ns = self.signal(prices, **k)
@@ -249,6 +254,8 @@ class TemplateInstance:
             fill=k["fill"],
             signal_lag=int(k["signal_lag"]),
             cost_per_side=cost_per_side(k["cost_model"], traded),
+            fee_fn=fee_fn_for(k["cost_model"], traded),
+            initial_capital=initial_capital,
             cost_model=k["cost_model"],
             drift_band=DRIFT_BAND if rebalance == "on_change" else None,
             meta=meta,

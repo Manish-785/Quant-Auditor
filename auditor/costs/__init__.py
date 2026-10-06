@@ -2,7 +2,7 @@
 
 * Layer 1, break-even cost: :func:`auditor.metrics.break_even_bps` (re-exported here).
 * Layer 2, point-in-time spreads: :func:`half_spread` (EDGE, Corwin-Schultz; lagged one bar).
-* Layer 3, dated fee table: :func:`fees` (not built yet).
+* Layer 3, dated fee table: :func:`fees` (SEC Section 31, FINRA TAF, IBKR Pro Fixed).
 * Severity: :func:`cost_range_bps` and :func:`cost_severity`.
 
 All spread estimates are point-in-time: the value used on day t depends on data up to t-1.
@@ -10,8 +10,7 @@ All spread estimates are point-in-time: the value used on day t depends on data 
 
 from __future__ import annotations
 
-import pandas as pd
-
+from auditor.costs.fees import DEFAULT_FEE_TABLE, fee_bps, fee_breakdown, fees, make_fee_fn
 from auditor.costs.model import (
     NO_COST,
     SPREAD_MODEL,
@@ -20,6 +19,7 @@ from auditor.costs.model import (
     cost_per_side,
     cost_range_bps,
     cost_severity,
+    fee_fn_for,
     flat_cost_model,
     flat_cost_per_side,
     parse_cost_model,
@@ -34,6 +34,11 @@ __all__ = [
     "NO_COST",
     "SPREAD_MODEL",
     "CostModel",
+    "DEFAULT_FEE_TABLE",
+    "fee_bps",
+    "fee_breakdown",
+    "fee_fn_for",
+    "make_fee_fn",
     "break_even_bps",
     "cost_model_name",
     "cost_per_side",
@@ -47,9 +52,3 @@ __all__ = [
     "spread_model_range_bps",
     "traded_cost_bps",
 ]
-
-
-def fees(trades: pd.DataFrame, fee_table_version: str) -> pd.Series:
-    """Regulatory + broker fees in dollars per trade row (SEC §31 and FINRA TAF on sells only),
-    applied with the rates in force on each trade date."""
-    raise NotImplementedError("week 1 step 4: fee table (Layer 3)")

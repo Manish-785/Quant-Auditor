@@ -114,6 +114,11 @@ def test_severity_under_scaling(be, expected):
     assert severity_under_scaling(be, 2.0, 3.0) == expected
 
 
+def test_fees_are_added_unscaled():
+    # spread [1, 2] x0.5 = [0.5, 1] + fees 1 = [1.5, 2]: break-even 1.8 is "medium"
+    assert severity_under_scaling(1.8, 1.0, 2.0, fixed=1.0)[0.5] == "medium"
+
+
 def test_sensitivity_row(setup, monkeypatch):
     px, dates = setup
     w = pd.DataFrame({"AAA": np.tile([1.0, 0.0], len(dates) // 2)}, index=dates)
@@ -122,7 +127,8 @@ def test_sensitivity_row(setup, monkeypatch):
         "auditor.costs.sensitivity.spread_model_range_bps", lambda *a, **k: (1.0, 1.5, 2.0)
     )
     row = sensitivity_row(r, px)
-    assert row["cost_low_bps"] == 1.0 and row["cost_high_bps"] == 2.0
+    assert row["spread_low_bps"] == 1.0 and row["spread_high_bps"] == 2.0
+    assert row["fee_bps"] > 0
     assert set(row) >= {"break_even_bps", "severity_x0.5", "severity_x1", "severity_x2", "flips"}
 
 

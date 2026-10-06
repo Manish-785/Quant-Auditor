@@ -12,6 +12,11 @@ changing defaults.
 A column ``adj_factor`` (Adj Close / Close; 1.0 for ``"split_only"``) is kept, so
 ``close / adj_factor`` is the split-adjusted, dividend-unadjusted close and
 ``close / adj_factor * volume`` the dollar volume actually traded (used by the cost model).
+A column ``split_factor`` (product of later split ratios) gives the price actually traded,
+``close / adj_factor * split_factor`` (:func:`traded_price`), needed for per-share fees.
+Yahoo adjusts prices for every split up to the day of download, including splits after the
+requested ``end``, so :func:`load_prices` takes the split history up to the download date
+(``yf.Ticker(t).splits``), not only the splits inside the download window.
 
 Missing data is never dropped silently: rows with a missing or non-positive OHLC value, or a
 missing/negative volume, are removed (a missing bar is a missing row, section 6.1), counted
@@ -25,7 +30,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal
@@ -42,9 +47,17 @@ DEFAULT_CACHE = Path(__file__).resolve().parents[1] / "data" / "cache" / "prices
 _YF_FIELDS = {"Open": "open", "High": "high", "Low": "low", "Close": "close", "Volume": "volume"}
 
 
-def from_yfinance_frame(raw: pd.DataFrame, adjustment: Adjustment = "total_return") -> pd.DataFrame:
+def from_yfinance_frame(
+    raw: pd.DataFrame,
+    adjustment: Adjustment = "total_return",
+    splits: Mapping[str, pd.Series] | None = None,
+) -> pd.DataFrame:
     """Convert ``yf.download(..., auto_adjust=False)`` output (columns: (field, ticker)) to the
-    section 6.1 format."""
+    section 6.1 format.
+
+    ``splits`` maps a ticker to its split history up to the download date (date -> ratio, as
+    ``yf.Ticker(t).splits``). Tickers not in it use the ``Stock Splits`` column of ``raw``,
+    which only covers the download window."""
     if adjustment not in ("total_return", "split_only"):
         raise ValueError(f"unknown adjustment {adjustment!r}")
     if not isinstance(raw.columns, pd.MultiIndex):
@@ -74,11 +87,62 @@ def from_yfinance_frame(raw: pd.DataFrame, adjustment: Adjustment = "total_retur
             f["adj_factor"] = factor
         else:
             f["adj_factor"] = 1.0
+        if splits is not None and ticker in splits:
+            f["split_factor"] = split_factor_from_events(raw.index, splits[ticker])
+        else:
+            f["split_factor"] = _future_split_factor(raw, ticker)
         f["ticker"] = ticker
         frames.append(f)
     out = pd.concat(frames).set_index("ticker", append=True)
     out.index = out.index.set_names(["date", "ticker"])
     return _clean(out)
+
+
+def _future_split_factor(raw: pd.DataFrame, ticker: str) -> pd.Series:
+    """Product of all split ratios strictly after each date (1.0 if yfinance gave no actions).
+    Yahoo prices are split-adjusted, so the price actually traded on day t is
+    ``close_split_adjusted[t] * split_factor[t]`` (a 4:1 split later -> 4x the adjusted price)."""
+    if ("Stock Splits", ticker) not in raw.columns:
+        log.warning("%s: no split data (download with actions=True); split_factor = 1", ticker)
+        return pd.Series(1.0, index=raw.index)
+    return split_factor_from_events(raw.index, raw[("Stock Splits", ticker)])
+
+
+def split_factor_from_events(dates: pd.Index, events: pd.Series) -> pd.Series:
+    """For each date, the product of split ratios dated strictly after it. ``events``: date ->
+    ratio (4.0 for a 4:1 split, 0.5 for a 1:2 reverse split); 0, NaN and 1 mean no split."""
+    dates = pd.DatetimeIndex(dates)
+    ev = pd.Series(events, dtype=float).dropna()
+    ev = ev[(ev > 0) & (ev != 1.0)]
+    when = pd.DatetimeIndex(ev.index)
+    if when.tz is not None:
+        when = when.tz_localize(None)
+    order = np.argsort(when.normalize().to_numpy(), kind="stable")
+    when = when.normalize()[order]
+    ratios = ev.to_numpy()[order]
+    # suffix[i] = product of ratios[i:], suffix[n] = 1
+    suffix = np.append(np.cumprod(ratios[::-1])[::-1], 1.0)
+    return pd.Series(suffix[when.searchsorted(dates, side="right")], index=dates)
+
+
+def fetch_split_history(tickers: Sequence[str]) -> dict[str, pd.Series]:
+    """Each ticker's full split history from Yahoo, up to today (raises if a request fails)."""
+    import yfinance as yf
+
+    out = {}
+    for t in tickers:
+        s = yf.Ticker(t).splits
+        out[t] = pd.Series(s, dtype=float) if s is not None else pd.Series(dtype=float)
+    return out
+
+
+def traded_price(prices: pd.DataFrame, column: str = "close") -> pd.Series:
+    """The price actually traded (no dividend or split adjustment):
+    ``price / adj_factor * split_factor``; needs both columns from :func:`from_yfinance_frame`."""
+    missing = [c for c in ("adj_factor", "split_factor") if c not in prices.columns]
+    if missing:
+        raise ValueError(f"prices lack {missing}; re-run scripts/download_prices.py")
+    return prices[column] / prices["adj_factor"] * prices["split_factor"]
 
 
 def _clean(prices: pd.DataFrame) -> pd.DataFrame:
@@ -138,10 +202,24 @@ def load_prices(
     import yfinance as yf  # optional dependency: pip install -e ".[auditor]"
 
     raw = yf.download(
-        tickers, start=start, end=end, auto_adjust=False, actions=False,
+        tickers, start=start, end=end, auto_adjust=False, actions=True,
         progress=False, group_by="column", multi_level_index=True,
     )  # fmt: skip
-    prices = from_yfinance_frame(raw, adjustment)
+    splits = fetch_split_history(tickers)
+    prices = from_yfinance_frame(raw, adjustment, splits=splits)
+    late_splits = {}
+    for t, s in splits.items():
+        when = pd.DatetimeIndex(s.index)
+        when = when.tz_localize(None) if when.tz is not None else when
+        late = [
+            f"{d.date()}:{r:g}"
+            for d, r in zip(when, s.to_numpy(), strict=True)
+            if d >= pd.Timestamp(end)
+        ]
+        if late:
+            late_splits[t] = late
+    if late_splits:
+        log.info("splits after the download window (already in Yahoo's prices): %s", late_splits)
     missing = sorted(set(tickers) - set(prices.index.get_level_values("ticker")))
     if missing:
         log.warning("no data for tickers %s", missing)
@@ -154,6 +232,7 @@ def load_prices(
         "start": start,
         "end": end,
         "adjustment": adjustment,
+        "splits_after_end": late_splits,
         "dropped_rows": prices.attrs["dropped_rows"],
         "ohlc_widened": prices.attrs["ohlc_widened"],
     }
@@ -200,6 +279,8 @@ def synthetic_prices(
             )
         )  # fmt: skip
     prices = pd.concat(frames).set_index(["date", "ticker"]).sort_index()
+    prices["adj_factor"] = 1.0  # synthetic prices are unadjusted
+    prices["split_factor"] = 1.0
     prices.attrs = {"source": "synthetic", "seed": seed, "dropped_rows": {}}
     validate_prices(prices)
     return prices
