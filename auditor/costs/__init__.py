@@ -5,13 +5,21 @@ All spread estimates are point-in-time: the value used on day t depends on data 
 
 from __future__ import annotations
 
+import re
 from typing import Literal
 
 import pandas as pd
 
 from auditor.metrics import break_even_bps
 
-__all__ = ["half_spread", "fees", "break_even_bps", "cost_model_name"]
+__all__ = [
+    "half_spread",
+    "fees",
+    "break_even_bps",
+    "cost_model_name",
+    "flat_cost_model",
+    "flat_cost_per_side",
+]
 
 Estimator = Literal["edge", "corwin_schultz"]
 _ESTIMATOR_LABEL = {"edge": "EDGE", "corwin_schultz": "CS"}
@@ -30,6 +38,29 @@ def cost_model_name(estimator: Estimator | None, window: int, fee_table_version:
             raise ValueError("fee table versions look like 'fees-v2026.10'")
         parts.append(fee_table_version)
     return " + ".join(parts) if parts else "none"
+
+
+_FLAT = re.compile(r"^flat-(\d+(?:\.\d+)?)bps$")
+
+
+def flat_cost_model(bps: float) -> str:
+    """Name of a flat per-side cost, e.g. ``flat_cost_model(5) == "flat-5bps"``."""
+    if bps < 0:
+        raise ValueError("bps must be >= 0")
+    return f"flat-{bps:g}bps"
+
+
+def flat_cost_per_side(cost_model: str) -> float | None:
+    """Per-side cost fraction for ``"none"`` (None) or ``"flat-<x>bps"`` (x / 1e4)."""
+    if cost_model == "none":
+        return None
+    m = _FLAT.match(cost_model)
+    if m is None:
+        raise ValueError(
+            f"cost model {cost_model!r} is not runnable yet; use 'none' or 'flat-<x>bps' "
+            "(spread + fee models arrive with the cost model, week 1 step 4)"
+        )
+    return float(m.group(1)) / 1e4
 
 
 def half_spread(

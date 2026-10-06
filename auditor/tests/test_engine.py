@@ -173,6 +173,22 @@ def test_daily_rebalance_is_constant_mix():
     assert r.meta["n_rebalances"] == 60
 
 
+def test_drift_band_rebalances_a_growing_short():
+    # short 1x at close 0 (100); the asset rises 10% then -10%: weights -1 -> -1.2222 ...
+    r_free = backtest(target({0: -1.0}), one_asset(), fill="same_close", initial_capital=100.0)
+    assert r_free.weights["X"].iloc[1] == pytest.approx(-1.1 / 0.9)
+    r_band = backtest(
+        target({0: -1.0}), one_asset(), fill="same_close", drift_band=0.1, initial_capital=100.0
+    )
+    # day 1 drift is 0.222 > 0.1 -> trade back to -1 at the close of day 1
+    assert r_band.weights["X"].iloc[1] == pytest.approx(-1.0)
+    assert r_band.meta["n_band_rebalances"] >= 1
+    assert r_band.trades["date"].iloc[1] == D[1]
+    # small drift (long 1x in one asset never drifts) triggers nothing
+    r_long = backtest(BUY_DAY0, one_asset(), fill="same_close", drift_band=0.1)
+    assert r_long.meta["n_band_rebalances"] == 0 and len(r_long.trades) == 1
+
+
 # ------------------------------------------------------------------ no look-ahead in our own code
 
 

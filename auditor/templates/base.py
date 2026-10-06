@@ -1,0 +1,253 @@
+"""Strategy templates: one source gives both the readable code and the runnable twin.
+
+A template is notebook-style Python with ``${PARAM}`` placeholders and ``#@slot NAME`` lines.
+Rendering fills both in and records the line span of every slot, so a bug injected into a
+slot (week 1, step 5) has an exact line label. The rendered code has three cells:
+
+* setup + ``# %% signal``: loads ``close``/``open_`` from ``prices`` and computes ``weights``,
+  the portfolio decided at each day's close (Series for one asset, DataFrame for many);
+* ``# %% backtest``: turns ``weights`` into ``gross_returns`` / ``net_returns`` in plain pandas
+  (fill timing and costs are slots);
+* ``# %% report``: prints summary statistics.
+
+The **twin** (:meth:`TemplateInstance.run`) executes the code only up to ``# %% backtest`` and
+hands ``weights`` to :func:`auditor.engine.backtest`, with fill timing, signal lag and costs
+taken from the knobs. Signal logic therefore exists once; diagnostics change a knob, which
+re-renders the affected slot and re-runs.
+
+Holding convention: the twin rebalances on days the decided weights change and lets positions
+drift in between (``rebalance="on_change"``, the default), as a trader holding shares would,
+but trades back to the decided weights whenever any weight drifts more than ``DRIFT_BAND``
+from them (so a held short cannot grow without limit). The pandas backtest cell instead
+assumes constant weights every day (the usual vectorized shortcut), so its returns differ from
+the twin's by small drift terms. With ``rebalance="daily"`` the twin trades back to the
+weights every day; gross returns then match the code exactly for close fills (and up to an
+overnight x intraday cross term for ``next_open``), which ``auditor/tests/test_templates.py``
+uses to check fill timing.
+
+Slot texts never contain comments: a comment that only appears in clean (or flawed) variants
+would leak the label to the model.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import re
+import string
+import textwrap
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+from auditor.costs import flat_cost_model, flat_cost_per_side
+from auditor.engine import backtest
+from auditor.types import FILL_MODES, BacktestResult
+from auditor.universe import DATA_END, DATA_START
+
+SIGNAL_MARKER = "# %% signal"
+BACKTEST_MARKER = "# %% backtest"
+REPORT_MARKER = "# %% report"
+COMMON_KNOBS = ("fill", "signal_lag", "cost_model")
+CLEAN_FILLS = ("next_open", "next_close")
+CLEAN_COST_BPS = (2, 5, 10)
+DRIFT_BAND = 0.10  # absolute weight deviation that triggers a rebalance back to target
+_SLOT_LINE = re.compile(r"^(\s*)#@slot (\w+)\s*$")
+
+SlotFn = Callable[[Mapping[str, Any], Mapping[str, Any]], str]
+
+
+@dataclass(frozen=True)
+class RenderedCode:
+    text: str
+    slot_lines: dict[str, tuple[int, int]]  # slot -> (first, last) line, 1-based, inclusive
+
+    @property
+    def n_lines(self) -> int:
+        return len(self.text.splitlines())
+
+    def lines_of(self, slot: str) -> list[str]:
+        first, last = self.slot_lines[slot]
+        return self.text.splitlines()[first - 1 : last]
+
+
+def _fmt(value: Any) -> str:
+    if isinstance(value, list | tuple):
+        return repr(list(value))
+    if isinstance(value, float):
+        return repr(value)
+    return str(value)
+
+
+def render_source(
+    source: str, params: Mapping[str, Any], slots: Mapping[str, SlotFn], knobs: Mapping[str, Any]
+) -> RenderedCode:
+    text = string.Template(source).substitute({k: _fmt(v) for k, v in params.items()})
+    out: list[str] = []
+    spans: dict[str, tuple[int, int]] = {}
+    for line in text.splitlines():
+        m = _SLOT_LINE.match(line)
+        if not m:
+            out.append(line)
+            continue
+        indent, name = m.groups()
+        body = textwrap.dedent(slots[name](params, knobs)).strip("\n")
+        if not body:
+            raise ValueError(f"slot {name!r} rendered empty")
+        if "#" in body:
+            raise ValueError(f"slot {name!r} contains a comment; slot texts must not")
+        start = len(out) + 1
+        out.extend(indent + b if b.strip() else "" for b in body.splitlines())
+        spans[name] = (start, len(out))
+    return RenderedCode("\n".join(out).rstrip() + "\n", spans)
+
+
+def execute(code: str, prices: pd.DataFrame, until: str | None = None) -> dict[str, Any]:
+    """Run rendered strategy code with ``prices`` in scope; return its namespace.
+
+    ``until`` cuts the code at a cell marker (the twin stops before ``# %% backtest``).
+    Output from ``print`` is swallowed. Runs in-process: only for code we generated ourselves
+    (untrusted code goes through the sandbox, week 1 step 6).
+    """
+    if until is not None:
+        if until not in code:
+            raise ValueError(f"marker {until!r} not in code")
+        code = code.split(until)[0]
+    ns: dict[str, Any] = {"prices": prices, "__name__": "__strategy__"}
+    with contextlib.redirect_stdout(io.StringIO()):
+        exec(compile(code, "<strategy>", "exec"), ns)  # noqa: S102
+    return ns
+
+
+def slice_prices(
+    prices: pd.DataFrame, tickers: Sequence[str], start: str, end: str
+) -> pd.DataFrame:
+    tick = prices.index.get_level_values("ticker")
+    dates = prices.index.get_level_values("date")
+    mask = tick.isin(list(tickers)) & (dates >= pd.Timestamp(start)) & (dates <= pd.Timestamp(end))
+    return prices.loc[mask]
+
+
+def random_period(
+    rng: np.random.Generator, min_years: int, data_start: str, data_end: str
+) -> tuple[str, str]:
+    """A random [START, END] of at least ``min_years`` whole years inside the data range."""
+    y0, y1 = pd.Timestamp(data_start).year + 1, pd.Timestamp(data_end).year - 1
+    if y1 - y0 + 1 < min_years:
+        raise ValueError(f"data range too short for {min_years} years")
+    start_year = int(rng.integers(y0, y1 - min_years + 2))
+    end_year = int(rng.integers(start_year + min_years - 1, y1 + 1))
+    return f"{start_year}-01-01", f"{end_year}-12-31"
+
+
+@dataclass(frozen=True)
+class Template:
+    """A strategy template. ``family_knobs(params)`` gives the clean defaults of the
+    family-specific knobs; ``tickers(params, knobs)`` the assets the twin trades."""
+
+    name: str
+    family: str
+    source: str
+    slots: Mapping[str, SlotFn]
+    sample_params: Callable[[np.random.Generator, str, str], dict[str, Any]]
+    family_knobs: Callable[[Mapping[str, Any]], dict[str, Any]]
+    tickers: Callable[[Mapping[str, Any], Mapping[str, Any]], list[str]]
+    bug_types: tuple[str, ...]
+
+    @property
+    def knob_names(self) -> tuple[str, ...]:
+        return COMMON_KNOBS + tuple(self.family_knobs(self._example_params()))
+
+    def _example_params(self) -> dict[str, Any]:
+        return self.sample_params(np.random.default_rng(0), DATA_START, DATA_END)
+
+    def sample(
+        self,
+        rng: np.random.Generator | int,
+        data_start: str = DATA_START,
+        data_end: str = DATA_END,
+    ) -> TemplateInstance:
+        """A random clean instance (parameters, dates, fill timing and cost level vary)."""
+        rng = np.random.default_rng(rng)
+        params = self.sample_params(rng, data_start, data_end)
+        knobs = {
+            "fill": str(rng.choice(CLEAN_FILLS)),
+            "signal_lag": 0,
+            "cost_model": flat_cost_model(int(rng.choice(CLEAN_COST_BPS))),
+            **self.family_knobs(params),
+        }
+        return TemplateInstance(self, params, knobs)
+
+
+@dataclass
+class TemplateInstance:
+    """One concrete strategy (implements :class:`auditor.types.Strategy`)."""
+
+    template: Template
+    params: dict[str, Any]
+    default_knobs: dict[str, Any]
+    _cache: dict = field(default_factory=dict, repr=False, compare=False)
+
+    @property
+    def name(self) -> str:
+        return self.template.name
+
+    def knobs(self, **overrides: Any) -> dict[str, Any]:
+        unknown = set(overrides) - set(self.default_knobs)
+        if unknown:
+            raise TypeError(f"{self.name} does not accept knobs {sorted(unknown)}")
+        k = {**self.default_knobs, **overrides}
+        if k["fill"] not in FILL_MODES:
+            raise ValueError(f"fill must be one of {FILL_MODES}")
+        return k
+
+    def render(self, **knobs: Any) -> RenderedCode:
+        return render_source(
+            self.template.source, self.params, self.template.slots, self.knobs(**knobs)
+        )
+
+    def signal(self, prices: pd.DataFrame, **knobs: Any) -> tuple[pd.DataFrame, dict[str, Any]]:
+        """Execute the code up to ``# %% backtest``: the target weights and the namespace."""
+        k = self.knobs(**knobs)
+        ns = execute(self.render(**k).text, prices, until=BACKTEST_MARKER)
+        weights = ns["weights"]
+        if isinstance(weights, pd.Series):
+            weights = weights.to_frame(self.template.tickers(self.params, k)[0])
+        return weights.astype(float), ns
+
+    def run(
+        self, prices: pd.DataFrame, rebalance: str = "on_change", **knobs: Any
+    ) -> BacktestResult:
+        k = self.knobs(**knobs)
+        weights, ns = self.signal(prices, **k)
+        if rebalance == "on_change":
+            same = weights.diff().abs().max(axis=1) <= 1e-12
+            same.iloc[0] = False
+            weights = weights.mask(same)
+        elif rebalance != "daily":
+            raise ValueError("rebalance must be 'on_change' or 'daily'")
+        px = slice_prices(
+            prices, self.template.tickers(self.params, k), self.params["START"], self.params["END"]
+        )
+        meta = {
+            "template": self.name,
+            "family": self.template.family,
+            "params": dict(self.params),
+            "knobs": dict(k),
+            "rebalance": rebalance,
+        }
+        if "accuracy" in ns:
+            meta["accuracy"] = float(ns["accuracy"])
+        return backtest(
+            weights,
+            px,
+            fill=k["fill"],
+            signal_lag=int(k["signal_lag"]),
+            cost_per_side=flat_cost_per_side(k["cost_model"]),
+            cost_model=k["cost_model"],
+            drift_band=DRIFT_BAND if rebalance == "on_change" else None,
+            meta=meta,
+        )

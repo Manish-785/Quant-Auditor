@@ -20,7 +20,10 @@ Timing model (daily bars; returns are close-to-close; the first day's return is 
   ============  ====================  ====================================================
 
 * Between rebalances, weights drift with prices (buy-and-hold); a rebalance trades from the
-  drifted weights to the target, so traded value is exact.
+  drifted weights to the target, so traded value is exact. With ``drift_band=b``, a day
+  without a new target still trades back to the last target if any weight has drifted more
+  than ``b`` away from it (tolerance-band rebalancing; keeps e.g. a held short from growing
+  without limit).
 * Costs: ``cost_per_side`` (fraction of traded value; scalar or date x ticker) plus an
   optional dollar ``fee_fn(trades_of_the_day) -> fees``. Trades are sized on equity before
   the day's costs, and costs are paid from cash at the close of the trade date, as in a real
@@ -104,6 +107,7 @@ def backtest(
     signal_lag: int = 0,
     cost_per_side: CostPerSide = None,
     fee_fn: FeeFn | None = None,
+    drift_band: float | None = None,
     cost_model: str = "none",
     initial_capital: float = 1_000_000.0,
     meta: Mapping[str, Any] | None = None,
@@ -118,6 +122,8 @@ def backtest(
         raise ValueError("signal_lag must be >= 0")
     if not initial_capital > 0:
         raise ValueError("initial_capital must be positive")
+    if drift_band is not None and not drift_band > 0:
+        raise ValueError("drift_band must be positive")
 
     close = prices["close"].unstack("ticker")
     dates, tickers = close.index, close.columns
@@ -138,8 +144,14 @@ def backtest(
     n, m = C.shape
     gross, net, equity = np.zeros(n), np.zeros(n), np.zeros(n)
     W = np.zeros((n, m))
-    trade_parts: list[pd.DataFrame] = []
+    t_idx: list[np.ndarray] = []  # per trade day: row index, ticker indices, values, prices
+    t_k: list[np.ndarray] = []
+    t_val: list[np.ndarray] = []
+    t_px: list[np.ndarray] = []
+    t_fee: list[np.ndarray] = []
     pos, E = np.zeros(m), float(initial_capital)
+    last_target = np.zeros(m)
+    n_band_rebalances = 0
 
     def hold(w: np.ndarray, r: np.ndarray, t: int, what: str) -> tuple[float, np.ndarray]:
         """Portfolio return of weights ``w`` over one period, and the drifted weights."""
@@ -162,8 +174,17 @@ def backtest(
         p_a, drifted = hold(pos, r_on[t] if at_open else r_cc[t], t, "pre-fill")
         E_fill = E_prev * (1.0 + p_a)
 
-        if rebalance[t]:
-            new = F[t].copy()
+        band_hit = (
+            drift_band is not None
+            and not rebalance[t]
+            and float(np.max(np.abs(drifted - last_target))) > drift_band
+        )
+        if rebalance[t] or band_hit:
+            if rebalance[t]:
+                last_target = F[t].copy()
+            else:
+                n_band_rebalances += 1
+            new = last_target.copy()
             delta = new - drifted
             delta[np.abs(delta) < _TINY] = 0.0
         else:
@@ -186,24 +207,27 @@ def backtest(
             if np.isnan(c).any():
                 bad = tickers[k[np.isnan(c)][0]]
                 raise ValueError(f"no cost estimate for {bad} on {dates[t].date()}")
-            day = pd.DataFrame(
-                {
-                    "date": dates[t],
-                    "ticker": tickers[k],
-                    "traded_value": traded,
-                    "shares": traded / px,
-                    "price": px,
-                    "fill": "open" if at_open else "close",
-                }
-            )
             day_cost = float(np.abs(traded) @ c)
             if fee_fn is not None:
+                day = pd.DataFrame(
+                    {
+                        "date": dates[t],
+                        "ticker": tickers[k],
+                        "traded_value": traded,
+                        "shares": traded / px,
+                        "price": px,
+                        "fill": "open" if at_open else "close",
+                    }
+                )
                 f = np.asarray(fee_fn(day), dtype=float)
                 if f.shape != (k.size,) or not np.isfinite(f).all() or (f < 0).any():
                     raise ValueError("fee_fn must return one finite, non-negative fee per trade")
-                day["fee"] = f
                 day_cost += float(f.sum())
-            trade_parts.append(day)
+                t_fee.append(f)
+            t_idx.append(np.full(k.size, t))
+            t_k.append(k)
+            t_val.append(traded)
+            t_px.append(px)
 
         E_pre = E_prev * (1.0 + g)
         E = E_pre - day_cost
@@ -214,11 +238,23 @@ def backtest(
         pos = end_pos * (E_pre / E)
         gross[t], net[t], equity[t], W[t] = g, E / E_prev - 1.0, E, pos
 
-    trades = (
-        pd.concat(trade_parts, ignore_index=True)
-        if trade_parts
-        else pd.DataFrame({c: [] for c in TRADE_FRAME_COLUMNS})
-    )
+    if t_idx:
+        rows, cols = np.concatenate(t_idx), np.concatenate(t_k)
+        values, fill_prices = np.concatenate(t_val), np.concatenate(t_px)
+        trades = pd.DataFrame(
+            {
+                "date": dates[rows],
+                "ticker": tickers[cols],
+                "traded_value": values,
+                "shares": values / fill_prices,
+                "price": fill_prices,
+                "fill": "open" if at_open else "close",
+            }
+        )
+        if fee_fn is not None:
+            trades["fee"] = np.concatenate(t_fee)
+    else:
+        trades = pd.DataFrame({c: [] for c in TRADE_FRAME_COLUMNS})
     result_meta = {
         "initial_capital": float(initial_capital),
         "fill": fill,
@@ -226,6 +262,8 @@ def backtest(
         "cost_model": cost_model,
         "engine_version": ENGINE_VERSION,
         "n_rebalances": int(rebalance.sum()),
+        "n_band_rebalances": n_band_rebalances,
+        "drift_band": drift_band,
         "n_trades": len(trades),
         "avg_gross_exposure": float(np.abs(W).sum(axis=1).mean()),
         **(dict(meta) if meta else {}),
