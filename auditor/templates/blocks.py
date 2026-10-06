@@ -16,7 +16,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from auditor.costs import flat_cost_per_side
+from auditor.costs import parse_cost_model
 
 IMPORTS = "import numpy as np\nimport pandas as pd\n"
 
@@ -75,11 +75,18 @@ def cost_slot(multi: bool):
     agg = ".sum(axis=1)" if multi else ""
 
     def slot(params: Mapping[str, Any], knobs: Mapping[str, Any]) -> str:
-        per_side = flat_cost_per_side(knobs["cost_model"])
-        if per_side is None:
+        cm = parse_cost_model(knobs["cost_model"])
+        if cm.is_free:
             return "net_returns = gross_returns"
+        if cm.flat_bps is None:
+            # spread/fee models are applied by the engine; the code names the model it uses
+            return (
+                f'COST_MODEL = "{knobs["cost_model"]}"\n'
+                f"turnover = position.diff().abs(){agg}.fillna(0.0)\n"
+                "net_returns = gross_returns - cost_per_side(COST_MODEL, prices) * turnover"
+            )
         return (
-            f"COST_BPS = {per_side * 1e4:g}\n"
+            f"COST_BPS = {cm.flat_bps:g}\n"
             f"turnover = position.diff().abs(){agg}.fillna(0.0)\n"
             "net_returns = gross_returns - COST_BPS / 10_000 * turnover"
         )

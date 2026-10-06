@@ -43,7 +43,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from auditor.costs import flat_cost_model, flat_cost_per_side
+from auditor.costs import cost_per_side, flat_cost_model
 from auditor.engine import backtest
 from auditor.types import FILL_MODES, BacktestResult
 from auditor.universe import DATA_END, DATA_START
@@ -229,9 +229,11 @@ class TemplateInstance:
             weights = weights.mask(same)
         elif rebalance != "daily":
             raise ValueError("rebalance must be 'on_change' or 'daily'")
-        px = slice_prices(
-            prices, self.template.tickers(self.params, k), self.params["START"], self.params["END"]
-        )
+        tickers = self.template.tickers(self.params, k)
+        px = slice_prices(prices, tickers, self.params["START"], self.params["END"])
+        # spread estimates use each asset's full history (point-in-time, lagged), so they
+        # exist from the backtest's first day
+        traded = prices[prices.index.get_level_values("ticker").isin(tickers)]
         meta = {
             "template": self.name,
             "family": self.template.family,
@@ -246,7 +248,7 @@ class TemplateInstance:
             px,
             fill=k["fill"],
             signal_lag=int(k["signal_lag"]),
-            cost_per_side=flat_cost_per_side(k["cost_model"]),
+            cost_per_side=cost_per_side(k["cost_model"], traded),
             cost_model=k["cost_model"],
             drift_band=DRIFT_BAND if rebalance == "on_change" else None,
             meta=meta,

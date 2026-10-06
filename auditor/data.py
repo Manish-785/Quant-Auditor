@@ -9,6 +9,10 @@ are unchanged. ``"split_only"`` keeps Yahoo's split-adjusted prices as they are.
 with ``auto_adjust=False`` and adjust ourselves so the result does not depend on yfinance's
 changing defaults.
 
+A column ``adj_factor`` (Adj Close / Close; 1.0 for ``"split_only"``) is kept, so
+``close / adj_factor`` is the split-adjusted, dividend-unadjusted close and
+``close / adj_factor * volume`` the dollar volume actually traded (used by the cost model).
+
 Missing data is never dropped silently: rows with a missing or non-positive OHLC value, or a
 missing/negative volume, are removed (a missing bar is a missing row, section 6.1), counted
 per ticker and logged; counts are kept in ``prices.attrs["dropped_rows"]``. Bars whose open or
@@ -65,6 +69,11 @@ def from_yfinance_frame(raw: pd.DataFrame, adjustment: Adjustment = "total_retur
             factor = raw[("Adj Close", ticker)].astype(float) / raw[("Close", ticker)].astype(float)
             for col in ("open", "high", "low", "close"):
                 f[col] = f[col] * factor
+            # kept so dollar volume can use split-adjusted (not dividend-adjusted) prices:
+            # close / adj_factor * volume is the dollar volume actually traded
+            f["adj_factor"] = factor
+        else:
+            f["adj_factor"] = 1.0
         f["ticker"] = ticker
         frames.append(f)
     out = pd.concat(frames).set_index("ticker", append=True)

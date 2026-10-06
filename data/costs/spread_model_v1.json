@@ -1,0 +1,27 @@
+{
+  "model": "SPREAD-v1",
+  "vov_scale": 4.712,
+  "fit_years": [
+    2016,
+    2018
+  ],
+  "n_fit_ticker_years": 230,
+  "out_of_time": {
+    "years": [
+      2019,
+      2025
+    ],
+    "n_ticker_years": 428,
+    "median_abs_log_error": 0.4554,
+    "median_ratio": 1.2068,
+    "share_within_2x": 0.6986
+  },
+  "excluded_nonpositive_edge_ticker_years": 112,
+  "note": "share_within_2x counts ticker-years with a positive EDGE median only; noise-floor ticker-years (tiny true spreads) are excluded, so it is optimistic",
+  "created": "2026-10-06",
+  "inputs": {
+    "edge_1m_tickers": 77,
+    "vov_window": 63,
+    "prices": "universe-v1 (adj_factor)"
+  }
+}
