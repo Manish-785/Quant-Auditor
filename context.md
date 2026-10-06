@@ -20,6 +20,15 @@
 
 Models are trained with SFT, then GRPO, using automatically generated labels: injected bugs with matched clean controls (auditor) and XBRL ground truth (extractor). A headline pipeline experiment measures **how extraction errors propagate into backtest results**.
 
+**Contributions** (scoped after a prior-work check on 2026-10-06; section 13):
+1. A **trained**, small, locally run backtest auditor (SFT + GRPO) that **chooses and interprets executed diagnostics** across 9 flaw types, evaluated on matched clean controls at scale (thousands of pairs; false-alarm rate as a headline metric). The closest work evaluates prompted API models on 96 items with no training and no code execution.
+2. **Materiality, not just detection:** every flaw is measured by how much it inflates results, and severity follows the measured effect. On real prices the same flaw is immaterial on slow strategies and decisive on fast ones (section 5.3).
+3. **The pipeline:** auditing strategies for use of financial data before publication (`PUBLICATION_LAG`), and measuring how extraction errors propagate into backtest results and audit verdicts.
+
+Not claimed as new on their own: running diagnostics or truncation tests on backtests (an open-source agent skill already does this for look-ahead), and extraction from 10-Ks scored against XBRL (existing benchmarks do this). Our extractor's additions are citation-verified, dated output from a small fine-tuned model, and its role in the pipeline.
+
+**External test (planned):** if the 96 items of the rigged-backtest benchmark are public, evaluate our trained auditor on them against the paper's prompted models.
+
 **Positioning:** we do not try to find profitable strategies or give investment advice. The goal is making strategy research and filing analysis more reliable, for individual and AI-assisted analysts who lack institutional review.
 
 ---
@@ -394,7 +403,7 @@ logging:   {runs_md: training/runs.md}
 
 | Component | Metrics | Compared against |
 |---|---|---|
-| Auditor | Detection F1 per flaw type (incl. `PUBLICATION_LAG`), localization accuracy, **false-alarm rate on clean controls**, accuracy of estimated P&L impact | Base 4B, larger open model (Qwen3-14B, prompted), single-step vs. multi-step, with vs. without diagnostics |
+| Auditor | Detection F1 per flaw type (incl. `PUBLICATION_LAG`), localization accuracy, **false-alarm rate on clean controls**, accuracy of estimated P&L impact; external test on the rigged-backtest benchmark's 96 items if released | Base 4B, larger open model (Qwen3-14B, prompted), single-step vs. multi-step, with vs. without diagnostics |
 | Extractor | Value accuracy, unit/scale error rate, citation-verified hallucination rate | Base 4B, larger open model (Qwen3-14B) |
 | Real world | Auditor findings vs. our manual labels on 30 notebooks; prevalence in second sample | Manual labels (with inter-annotator agreement) |
 | System | Fraction of generated spurious strategies correctly rejected | Pipeline without auditor |
@@ -485,7 +494,9 @@ Stretch goals: **S1** multi-step agentic auditor · **S2** presentation evidence
 **Closest prior work (position against these)**
 - *Can LLMs Catch a Rigged Backtest? A Clean-Control Calibration Benchmark* (arXiv, Sept 2026): 96 paired flawed/clean backtests; prompted LLMs produce many false alarms on clean controls. We adopt matched clean controls and contribute a trained small model with executed diagnostics.
 - *AQuA: Recursively Self-Improving Quantitative Trading Research Agents* (arXiv, Aug 2026): a reviewer agent approved a leaking feature by reasoning about intent instead of the data actually touched. This motivates executed diagnostics.
-- Terminology note: much "LLM look-ahead bias" work (e.g., Gao, Jiang & Yan, *Detecting Lookahead Bias in LLM Forecasts*) concerns model memorization of future outcomes, not code-level backtest bias. State the distinction.
+- `lookahead-audit` (GitHub, lllyp78): a reusable Codex agent skill plus scripts that audit look-ahead and leakage with a static scan and **truncation experiments** (re-running on data cut at different end dates). Closest to our "run experiments, don't just read" idea; differs in being a prompt-based skill for look-ahead only, with no trained model and no evaluation. Cite it and do not claim executed diagnostics alone as new.
+- Gençay, *What Survives Honest Evaluation? Leakage-Safe, Search-Aware Assessment of LLM-Driven Trading Strategy Discovery* (arXiv 2608.27734, 2026): prevents look-ahead by construction (registry-validated tools) and deflates for search; prevention, complementary to auditing.
+- Terminology note: much "LLM look-ahead bias" work concerns model memorization of future outcomes, not code-level backtest bias: e.g. Gao, Jiang & Yan, *Detecting Lookahead Bias in LLM Forecasts*; *Look-Ahead-Bench: a Standardized Benchmark of Look-ahead Bias in Point-in-Time LLMs for Finance* (arXiv 2601.13770, Jan 2026). State the distinction.
 
 **Backtest methodology**
 - Bailey, Borwein, López de Prado & Zhu, *The Probability of Backtest Overfitting* (2017)
@@ -521,6 +532,8 @@ Stretch goals: **S1** multi-step agentic auditor · **S2** presentation evidence
 - Loukas et al., *FiNER* (2022); *FinTagging* (2025); *XBRL Agent* (2024)
 - Chen et al., *FinQA* (2021); Zhu et al., *TAT-QA* (2021); Islam et al., *FinanceBench* (2023)
 - Gao et al., *Enabling LLMs to Generate Text with Citations* (ALCE, 2023)
+- `filing-extraction-benchmark` (GitHub, JAYANSHUBADLANI): 144 10-Ks from 24 companies, 9 fields, inline-XBRL tags stripped and companyfacts used as label-free ground truth; regex rules vs a prompted model (~93% for the model, ~86% for rules). Same evaluation idea as our extractor; no citations, dates or fine-tuning. Cite it; our extractor's novelty is citations + dates + small fine-tuned model + the pipeline.
+- *Lessons from Training Grounded LLMs with Verifiable Rewards* (arXiv 2506.15522, 2025): RL with verifiable rewards for grounded generation; related to our citation reward.
 
 ---
 
@@ -589,6 +602,7 @@ quant-auditor/
 - [ ] Extractor contract v3 (`filing` block attached from EDGAR metadata) and the fundamentals table schema (section 6; Arpita reviews)
 - [ ] Add `RESTATED_DATA` as a 10th flaw type? (decide in week 2, once the fundamentals table shows how often restatements occur)
 - [ ] Walk-forward ML template so `FWD_LABEL_OVERLAP` has a measurable effect (week 2, A)
+- [ ] Check whether the rigged-backtest benchmark's 96 items are released; if so, add them as an external auditor test set (section 9)
 - [ ] Confirm extractor split counts and cutoff year (section 7)
 - [ ] Include or exclude financial companies (banks, insurers) from the ~250: most of the 22 concepts don't apply to them, and factor research usually excludes them from value/quality strategies (B decides; exclusion recommended)
 - [ ] Token-length check on ~20 filings to confirm the 4K chunk limit (B)
@@ -613,3 +627,4 @@ quant-auditor/
 | 2026-10-06 | Templates: two forms from one source (rendered notebook code + engine twin), comment-free slots, rebalance on change with a 0.10 drift band; clean cross-sectional universes are ETFs; ML `FULL_SAMPLE_FIT` example = full-sample trend fit (scaler rejected: no effect) |
 | 2026-10-06 | Real-price effect sizes measured (section 5.3): timing and cost flaws are immaterial on slow templates; week 2 adds fast/high-turnover templates, a walk-forward ML template and effect-based severity in bug injection |
 | 2026-10-06 | **Reframed as one pipeline**: extractor → point-in-time fundamentals → strategies → auditor. Added `PUBLICATION_LAG` (+ optional `RESTATED_DATA`), a fundamental template family, the fundamentals table, extractor contract v3 proposal and the pipeline error-propagation experiment; S3 reduced to make room. Team names: A = Manish, B = Arpita |
+| 2026-10-06 | Prior-work check: novelty stands but is scoped to (1) a trained auditor that chooses and interprets executed diagnostics, evaluated at scale on clean controls, (2) materiality-based severity, (3) the pipeline (`PUBLICATION_LAG`, error propagation). Executed diagnostics alone and XBRL-scored extraction are not claimed as new; related work added to section 13 |
