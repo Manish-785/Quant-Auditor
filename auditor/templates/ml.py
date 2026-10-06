@@ -118,7 +118,8 @@ features = pd.DataFrame({
 """
     + LABELS
     + """scaler = StandardScaler().fit(train[FEATURES])
-model = LogisticRegression(C=${C}).fit(scaler.transform(train[FEATURES]), train["label"])
+model = LogisticRegression(C=${C}, class_weight="balanced")
+model.fit(scaler.transform(train[FEATURES]), train["label"])
 """
     + PREDICT_AND_TRADE
 )
@@ -177,7 +178,7 @@ features = pd.DataFrame({
     + LABELS
     + """model = RandomForestClassifier(
     n_estimators=${N_TREES}, max_depth=${MAX_DEPTH}, min_samples_leaf=${MIN_LEAF},
-    random_state=0, n_jobs=1,
+    class_weight="balanced", random_state=0, n_jobs=1,
 ).fit(train[FEATURES], train["label"])
 """
     + PREDICT_AND_TRADE

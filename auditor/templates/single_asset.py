@@ -70,14 +70,20 @@ weights = state.ffill().fillna(0.0)
 """
 
 
+# Oversold thresholds scale with the window: short RSIs swing to extremes, RSI(14) rarely
+# drops below 25 on a broad ETF (RSI(14) < 10 never triggered on SPY-like data).
+RSI_ENTRY = {2: (5, 10, 15), 5: (15, 20, 25), 7: (20, 25, 30), 14: (25, 30, 35)}
+
+
 def _rsi_params(rng, data_start, data_end):
+    window = int(rng.choice(sorted(RSI_ENTRY)))
     start, end = random_period(rng, 6, data_start, data_end)
     return {
         "TICKER": str(rng.choice(SINGLE_ASSET)),
         "START": start,
         "END": end,
-        "RSI_WINDOW": int(rng.choice([2, 5, 7, 14])),
-        "ENTRY": int(rng.choice([10, 20, 30])),
+        "RSI_WINDOW": window,
+        "ENTRY": int(rng.choice(RSI_ENTRY[window])),
         "EXIT": int(rng.choice([50, 60, 70])),
     }
 
