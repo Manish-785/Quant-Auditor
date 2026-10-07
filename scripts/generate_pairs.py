@@ -32,7 +32,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import pandas as pd  # noqa: E402
 
 from auditor.inject import COMBINATIONS, Degenerate, make_pair  # noqa: E402
-from auditor.inject.checks import check_items, signatures  # noqa: E402
+from auditor.inject.checks import (  # noqa: E402
+    check_evidence,
+    check_items,
+    evidence_baseline,
+    signatures,
+)
 from auditor.templates import TEMPLATES  # noqa: E402
 from auditor.universe import load_universe_prices  # noqa: E402
 
@@ -48,6 +53,7 @@ def seed_for(template: str, flaws: tuple[str, ...], index: int, attempt: int) ->
 
 
 CODE_FILES = ("auditor/templates/*.py", "auditor/inject/*.py", "auditor/costs/*.py",
+              "auditor/diagnostics/*.py", "auditor/types.py",
               "auditor/engine.py", "auditor/data.py", "auditor/metrics.py", "auditor/universe.py",
               "data/fees/*.json", "data/costs/*.json")  # fmt: skip
 
@@ -101,6 +107,16 @@ def _cell_path(out: Path, template: str, flaws: tuple[str, ...]) -> Path:
     return out / "cells" / f"{template}__{'+'.join(flaws)}.jsonl"
 
 
+def _effect_size(e: dict) -> float:
+    """The number severity is graded on: Sharpe / accuracy difference, expected selection
+    inflation (IN_SAMPLE_REPORT) or break-even cost (COSTS_MISSING)."""
+    if e.get("rule") == "selection":
+        return e["expected_inflation"]
+    if e["metric"] == "break_even_bps":
+        return e["break_even_bps"]
+    return e["delta"]
+
+
 def _is_done(path: Path, n: int, version: str) -> bool:
     if not path.exists():
         return False
@@ -123,7 +139,7 @@ def effect_table(items: list[dict]) -> pd.DataFrame:
                 "combined": len(it["injected"]) > 1,
                 "severity": f["severity"],
                 "metric": e["metric"],
-                "delta": e.get("delta", e.get("break_even_bps")),
+                "delta": _effect_size(e),
                 "z": e.get("z"),
                 "form": (it["variant"].get("lookahead_form") or it["variant"].get("no_cost_form")),
             })  # fmt: skip
@@ -137,7 +153,8 @@ def markdown(df: pd.DataFrame, n_pairs: int) -> str:
         f"Pilot: {n_pairs} pairs per template and flaw type on real prices (universe-v1), "
         "single-flaw pairs. Effect = flawed minus fixed on the reported period, net of the "
         "strategy's costs: Sharpe (annualised) for most flaws, accuracy (percentage points) "
-        "for SHUFFLED_CV, break-even cost (bps per side) for COSTS_MISSING. Severity rules: "
+        "for SHUFFLED_CV, expected selection inflation of the Sharpe for IN_SAMPLE_REPORT, "
+        "break-even cost (bps per side) for COSTS_MISSING. Severity rules: "
         "auditor/inject/effects.py.",
         "",
         "| flaw type | template | pairs | high / medium / low | median effect | "
@@ -207,11 +224,15 @@ def main() -> None:
             fh.write(json.dumps(it) + "\n")
 
     report = check_items(items)
+    evidence = check_evidence(items)
+    report["errors"] += evidence["errors"]
     df = effect_table(items)
     summary = {
         "n_pairs": len(items) // 2,
         "code_version": version,
         "checks": report,
+        "lookahead_detected_by_truncation": evidence["lookahead_detected_by_truncation"],
+        "evidence_only_baseline": evidence_baseline(items),
         "rejected_instances": dict(rejected),
         "severity_counts": {
             f: dict(x.severity.value_counts()) for f, x in df[~df.combined].groupby("flaw_type")
@@ -222,7 +243,8 @@ def main() -> None:
     TABLES.mkdir(parents=True, exist_ok=True)
     df.to_csv(TABLES / "injection_effects.csv", index=False)
     (TABLES / "injection_effects.md").write_text(markdown(df, args.pairs))
-    keys = ("n_pairs", "rejected_instances", "severity_counts")
+    keys = ("n_pairs", "rejected_instances", "severity_counts",
+            "lookahead_detected_by_truncation", "evidence_only_baseline")  # fmt: skip
     print(json.dumps({k: summary[k] for k in keys}, indent=1, default=int))
     print(f"checks: {len(report['errors'])} errors, {report['contradictions']} contradictions, "
           f"{report['repeated_code_items']} repeated code items")  # fmt: skip

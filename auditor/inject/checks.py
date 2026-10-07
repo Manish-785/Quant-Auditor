@@ -102,3 +102,116 @@ def signatures(items: Iterable[dict[str, Any]]) -> dict[str, Counter]:
                 a, b = _normalise(clean.lines_of(slot)), _normalise(flawed.lines_of(slot))
                 out[f["flaw_type"]][f"{slot}: {a}  ->  {b}"] += 1
     return out
+
+
+SHARPE_DIAGNOSTICS = ("fill_lag_test", "expanding_refit_test", "purge_test", "universe_test")
+
+
+def _close(a, b, tol: float = 1e-9) -> bool:
+    if a is None or b is None:
+        return a is None and b is None
+    return abs(float(a) - float(b)) <= tol * max(1.0, abs(float(a)))
+
+
+def check_evidence(items: Iterable[dict[str, Any]]) -> dict[str, Any]:
+    """Labels vs diagnostics (context.md 5.4/6.1): for every finding, the cited diagnostic on
+    the flawed item reproduces the label's severity, and (single-flaw pairs) its before/after
+    are exactly the flawed and control items' reported numbers; clean controls never fail the
+    truncation test; both items of a pair carry the same diagnostics. Returns a report with
+    ``errors`` and the truncation test's look-ahead detection rate."""
+    from auditor import diagnostics as dg
+
+    items = list(items)
+    by_pair: dict[str, dict] = defaultdict(dict)
+    for it in items:
+        by_pair[it["pair_id"]][it["role"]] = it
+    errors: list[str] = []
+    detected: dict[str, list[bool]] = defaultdict(list)
+    for pid, pair in by_pair.items():
+        fl, ct = pair["flawed"], pair["control"]
+        if set(fl.get("diagnostics", {})) != set(ct.get("diagnostics", {})):
+            errors.append(f"{pid}: flawed and control carry different diagnostics")
+        for role, it in (("flawed", fl), ("control", ct)):
+            cost = it.get("diagnostics", {}).get("cost_test")
+            if (
+                cost is not None
+                and cost["after"] is None
+                and cost["details"].get("annual_turnover")
+            ):
+                # a null shown only for some items would itself tell the label apart
+                errors.append(f"{pid}: realistic cost run failed on the {role} item")
+        trunc = ct.get("diagnostics", {}).get("truncation_test")
+        if trunc is not None and trunc["after"] != 0:
+            errors.append(f"{pid}: clean control fails the truncation test")
+        single = len(fl["findings"]) == 1
+        for f in fl["findings"]:
+            ev = fl["diagnostics"].get(f["diagnostic"])
+            if ev is None:
+                errors.append(f"{pid}: {f['flaw_type']} cites missing {f['diagnostic']}")
+                continue
+            if f["flaw_type"] == "LOOKAHEAD_SHIFT":
+                detected[it_key(fl)].append(ev["after"] > 0)
+                continue
+            if dg.severity(ev) != f["severity"]:
+                errors.append(
+                    f"{pid}: {f['diagnostic']} gives {dg.severity(ev)}, label {f['severity']}"
+                )
+            if not single:
+                continue
+            fm, cm, d = fl["metrics"], ct["metrics"], ev["details"]
+            name = ev["diagnostic"]
+            if name in SHARPE_DIAGNOSTICS:
+                pairs_ = [(d["sharpe_before"], fm["sharpe"]), (d["sharpe_after"], cm["sharpe"])]
+            elif name == "oos_test":
+                pairs_ = [(ev["before"], fm["sharpe"]), (ev["after"], cm["sharpe"])]
+            elif name == "cost_test":
+                pairs_ = [(ev["before"], fm["sharpe"])]
+            elif name == "time_split_test":
+                pairs_ = [(d["reported_accuracy_before"], fm["accuracy"]),
+                          (d["reported_accuracy_after"], cm["accuracy"])]  # fmt: skip
+            else:
+                pairs_ = []
+            for got, want in pairs_:
+                if not _close(got, want):
+                    errors.append(f"{pid}: {name} reports {got}, item metric is {want}")
+    return {
+        "n_pairs": len(by_pair),
+        "lookahead_detected_by_truncation": {
+            k: f"{sum(v)}/{len(v)}" for k, v in sorted(detected.items())
+        },
+        "errors": errors,
+    }
+
+
+def it_key(item: dict[str, Any]) -> str:
+    return item["template"]
+
+
+def _baseline_says_flawed(item: dict[str, Any]) -> bool:
+    d = item.get("diagnostics", {})
+    if d.get("truncation_test", {}).get("after", 0):
+        return True
+    charged = d.get("cost_test", {}).get("details", {}).get("cost_charged_bps")
+    if charged is not None and abs(charged) < 1e-9:
+        return True
+    for name in ("purge_test", "time_split_test", "expanding_refit_test", "oos_test"):
+        r = d.get(name)
+        if r and r["before"] is not None and r["after"] is not None:
+            if abs(r["before"] - r["after"]) > 1e-9:
+                return True
+    return False
+
+
+def evidence_baseline(items: Iterable[dict[str, Any]]) -> dict[str, Any]:
+    """How far a fixed rule gets from the evidence alone, without reading the code: flawed if
+    the truncation test fires, the code charges no cost, or a diagnostic that only fixes a
+    detail changes the result. The trained auditor must beat this; the paper reports it."""
+    items = list(items)
+    hits = [(_baseline_says_flawed(it) == (it["verdict"] == "flawed")) for it in items]
+    per_type: dict[str, list[bool]] = defaultdict(list)
+    for it, ok in zip(items, hits, strict=True):
+        per_type["+".join(it["injected"])].append(ok)
+    return {
+        "accuracy": sum(hits) / max(len(hits), 1),
+        "by_injected_flaw": {k: round(sum(v) / len(v), 3) for k, v in sorted(per_type.items())},
+    }

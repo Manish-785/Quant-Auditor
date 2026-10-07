@@ -1,6 +1,6 @@
 # Injected flaws: effect and severity
 
-Pilot: 20 pairs per template and flaw type on real prices (universe-v1), single-flaw pairs. Effect = flawed minus fixed on the reported period, net of the strategy's costs: Sharpe (annualised) for most flaws, accuracy (percentage points) for SHUFFLED_CV, break-even cost (bps per side) for COSTS_MISSING. Severity rules: auditor/inject/effects.py.
+Pilot: 20 pairs per template and flaw type on real prices (universe-v1), single-flaw pairs. Effect = flawed minus fixed on the reported period, net of the strategy's costs: Sharpe (annualised) for most flaws, accuracy (percentage points) for SHUFFLED_CV, expected selection inflation of the Sharpe for IN_SAMPLE_REPORT, break-even cost (bps per side) for COSTS_MISSING. Severity rules: auditor/inject/effects.py.
 
 | flaw type | template | pairs | high / medium / low | median effect | share with abs(z) >= 2 |
 |---|---|---|---|---|---|
@@ -24,23 +24,23 @@ Pilot: 20 pairs per template and flaw type on real prices (universe-v1), single-
 | FWD_LABEL_OVERLAP | ml_logistic | 20 | 1/0/19 | -0.01 | 5% |
 | FWD_LABEL_OVERLAP | ml_random_forest | 20 | 0/0/20 | -0.00 | 0% |
 | FWD_LABEL_OVERLAP | ml_walk_forward | 20 | 0/0/20 | 0.10 | 0% |
-| HINDSIGHT_UNIVERSE | low_vol | 20 | 3/0/17 | 0.36 | 15% |
-| HINDSIGHT_UNIVERSE | momentum | 20 | 6/0/14 | 0.61 | 30% |
-| HINDSIGHT_UNIVERSE | reversal | 20 | 4/0/16 | 0.35 | 20% |
-| IN_SAMPLE_REPORT | low_vol | 20 | 0/0/20 | 0.24 | 0% |
-| IN_SAMPLE_REPORT | ma_crossover | 20 | 0/0/20 | 0.23 | 0% |
-| IN_SAMPLE_REPORT | momentum | 20 | 0/0/20 | 0.12 | 0% |
-| IN_SAMPLE_REPORT | pairs_zscore | 20 | 0/0/20 | 0.03 | 0% |
-| IN_SAMPLE_REPORT | reversal | 20 | 0/0/20 | 0.21 | 0% |
-| IN_SAMPLE_REPORT | rsi_reversion | 20 | 0/0/20 | 0.18 | 5% |
-| IN_SAMPLE_REPORT | vol_target | 20 | 0/0/20 | 0.13 | 0% |
-| IN_SAMPLE_REPORT | zscore_reversion | 20 | 0/0/20 | 0.11 | 0% |
+| HINDSIGHT_UNIVERSE | low_vol | 20 | 2/0/18 | 0.49 | 10% |
+| HINDSIGHT_UNIVERSE | momentum | 20 | 5/0/15 | 0.59 | 25% |
+| HINDSIGHT_UNIVERSE | reversal | 20 | 2/0/18 | 0.38 | 10% |
+| IN_SAMPLE_REPORT | low_vol | 20 | 0/16/4 | 0.15 | n/a |
+| IN_SAMPLE_REPORT | ma_crossover | 20 | 0/19/1 | 0.20 | n/a |
+| IN_SAMPLE_REPORT | momentum | 20 | 0/17/3 | 0.19 | n/a |
+| IN_SAMPLE_REPORT | pairs_zscore | 20 | 0/15/5 | 0.30 | n/a |
+| IN_SAMPLE_REPORT | reversal | 20 | 1/10/9 | 0.22 | n/a |
+| IN_SAMPLE_REPORT | rsi_reversion | 20 | 1/16/3 | 0.16 | n/a |
+| IN_SAMPLE_REPORT | vol_target | 20 | 0/12/8 | 0.11 | n/a |
+| IN_SAMPLE_REPORT | zscore_reversion | 20 | 0/17/3 | 0.33 | n/a |
 | LOOKAHEAD_SHIFT | low_vol | 20 | 2/9/9 | 0.29 | 55% |
 | LOOKAHEAD_SHIFT | ma_crossover | 20 | 13/3/4 | 0.59 | 80% |
 | LOOKAHEAD_SHIFT | ml_logistic | 20 | 11/0/9 | 2.58 | 60% |
 | LOOKAHEAD_SHIFT | ml_random_forest | 20 | 10/1/9 | 0.55 | 55% |
 | LOOKAHEAD_SHIFT | ml_walk_forward | 20 | 9/2/9 | 0.60 | 55% |
-| LOOKAHEAD_SHIFT | momentum | 20 | 10/0/10 | 0.39 | 55% |
+| LOOKAHEAD_SHIFT | momentum | 20 | 18/2/0 | 1.48 | 100% |
 | LOOKAHEAD_SHIFT | pairs_zscore | 20 | 15/0/5 | 1.67 | 75% |
 | LOOKAHEAD_SHIFT | rsi_reversion | 20 | 10/0/10 | 0.98 | 50% |
 | LOOKAHEAD_SHIFT | vol_target | 20 | 7/8/5 | 0.40 | 75% |
@@ -66,8 +66,8 @@ Totals by flaw type (single-flaw pairs):
 | COSTS_MISSING | 220 | 9 | 3 | 208 |
 | FULL_SAMPLE_FIT | 120 | 5 | 0 | 115 |
 | FWD_LABEL_OVERLAP | 60 | 1 | 0 | 59 |
-| HINDSIGHT_UNIVERSE | 60 | 13 | 0 | 47 |
-| IN_SAMPLE_REPORT | 160 | 0 | 0 | 160 |
-| LOOKAHEAD_SHIFT | 200 | 106 | 23 | 71 |
+| HINDSIGHT_UNIVERSE | 60 | 9 | 0 | 51 |
+| IN_SAMPLE_REPORT | 160 | 2 | 122 | 36 |
+| LOOKAHEAD_SHIFT | 200 | 114 | 25 | 61 |
 | SAME_BAR_FILL | 220 | 5 | 2 | 213 |
 | SHUFFLED_CV | 40 | 9 | 1 | 30 |

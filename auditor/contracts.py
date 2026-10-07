@@ -1,6 +1,6 @@
-"""Constants and validation for the auditor's shared contract (context.md section 6, v2).
+"""Constants and validation for the auditor's shared contract (context.md section 6, v3).
 
-The JSON Schema in ``schemas/auditor_v2.json`` is used for constrained decoding, so it only
+The JSON Schema in ``schemas/auditor_v3.json`` is used for constrained decoding, so it only
 uses simple features (enums, required keys, no if/then). Rules a decoder cannot enforce live
 in :func:`validate_audit_output`. A test keeps the schema's enums equal to the constants here.
 """
@@ -14,7 +14,7 @@ from typing import Any
 
 from jsonschema import Draft202012Validator
 
-CONTRACT_VERSION = 2
+CONTRACT_VERSION = 3
 SCHEMA_PATH = Path(__file__).resolve().parents[1] / "schemas" / f"auditor_v{CONTRACT_VERSION}.json"
 
 # Bug taxonomy (section 5) -> the diagnostic that exposes it (section 6.1).
@@ -29,7 +29,12 @@ FLAW_TO_DIAGNOSTIC: dict[str, str] = {
     "IN_SAMPLE_REPORT": "oos_test",
 }
 FLAW_TYPES: tuple[str, ...] = tuple(FLAW_TO_DIAGNOSTIC)
-DIAGNOSTICS: tuple[str, ...] = tuple(FLAW_TO_DIAGNOSTIC.values())
+# v3: evidence may cite any of these; look-ahead also has a direct detector
+FLAW_DIAGNOSTICS: dict[str, tuple[str, ...]] = {
+    **{f: (d,) for f, d in FLAW_TO_DIAGNOSTIC.items()},
+    "LOOKAHEAD_SHIFT": ("shift_test", "truncation_test"),
+}
+DIAGNOSTICS: tuple[str, ...] = (*FLAW_TO_DIAGNOSTIC.values(), "truncation_test")
 VERDICTS = ("flawed", "clean")
 SEVERITIES = ("high", "medium", "low")
 TRUST_GRADES = ("A", "B", "C", "D", "F")
@@ -75,10 +80,11 @@ def audit_output_errors(obj: Any, n_code_lines: int | None = None) -> list[str]:
     for i, f in enumerate(findings):
         where = f"findings/{i}"
         ev = f["evidence"]
-        expected_diag = FLAW_TO_DIAGNOSTIC[f["flaw_type"]]
-        if ev["diagnostic"] != expected_diag:
+        allowed = FLAW_DIAGNOSTICS[f["flaw_type"]]
+        if ev["diagnostic"] not in allowed:
             errors.append(
-                f"{where}: {f['flaw_type']} must cite {expected_diag}, not {ev['diagnostic']}"
+                f"{where}: {f['flaw_type']} must cite {' or '.join(allowed)}, "
+                f"not {ev['diagnostic']}"
             )
         if f["flaw_type"] == "COSTS_MISSING":
             missing = [k for k in COST_EVIDENCE_KEYS if k not in ev]

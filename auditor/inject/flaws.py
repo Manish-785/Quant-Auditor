@@ -29,7 +29,7 @@ import numpy as np
 from auditor.costs import parse_cost_model
 from auditor.templates import TemplateInstance
 from auditor.templates.blocks import ONE_BAR_FORMS
-from auditor.universe import HINDSIGHT_WINNERS, LARGE_CAPS_2005
+from auditor.universe import HINDSIGHT_WINNERS, reference_universe
 
 Knobs = dict[str, Any]
 
@@ -128,10 +128,14 @@ def prepare(
         knobs["oos_start"] = params["SPLIT_DATE"]
     if "LOOKAHEAD_SHIFT" in flaws and params["LOOKAHEAD_FORM"] in ONE_BAR_FORMS:
         knobs["fill"] = "next_open"
+    if "LOOKAHEAD_SHIFT" in flaws and "SKIP" in params:
+        # momentum skipping the latest month ranks on data a month old, so back-filling or
+        # shifting its targets one month would not look ahead at all: rank on the latest month
+        params["SKIP"] = 0
     if "HINDSIGHT_UNIVERSE" in flaws:
         n = int(rng.integers(6, len(HINDSIGHT_WINNERS) + 1))
         params["HINDSIGHT_TICKERS"] = sorted(map(str, rng.choice(HINDSIGHT_WINNERS, n, False)))
-        params["REFERENCE_TICKERS"] = sorted(map(str, rng.choice(LARGE_CAPS_2005, n, False)))
+        params["REFERENCE_TICKERS"] = reference_universe(params["HINDSIGHT_TICKERS"])
         knobs["universe"] = list(params["REFERENCE_TICKERS"])
     return TemplateInstance(inst.template, params, knobs)
 

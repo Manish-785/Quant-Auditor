@@ -11,13 +11,14 @@ from auditor.types import validate_prices
 
 SPEC = {
     "shift_test": ["strategy", "prices", "shift=1", "metric='sharpe'"],
-    "fill_lag_test": ["strategy", "prices", "lag=1", "metric='total_return'"],
+    "fill_lag_test": ["strategy", "prices", "lag=1", "metric='sharpe'"],
     "cost_test": ["strategy", "prices", "sweep_bps=(0, 2, 5, 10, 20, 50)"],
-    "purge_test": ["strategy", "prices", "embargo_days"],
+    "purge_test": ["strategy", "prices", "embargo_days=None"],
     "time_split_test": ["strategy", "prices"],
     "expanding_refit_test": ["strategy", "prices"],
-    "universe_test": ["strategy", "prices", "universe"],
-    "oos_test": ["strategy", "prices", "split_date"],
+    "universe_test": ["strategy", "prices", "universe=None"],
+    "oos_test": ["strategy", "prices", "split_date=None"],
+    "truncation_test": ["strategy", "prices", "n_cuts=8"],
 }
 
 

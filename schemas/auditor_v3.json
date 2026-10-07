@@ -1,0 +1,146 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "auditor_v3.json",
+  "title": "Auditor output, contract v3",
+  "description": "context.md section 6. Used for constrained decoding; rules a decoder cannot enforce (clean <=> no findings, COSTS_MISSING cost fields, flaw->allowed diagnostics) are checked by auditor.contracts.validate_audit_output. v3 (2026-10-07): truncation_test may be cited for LOOKAHEAD_SHIFT; evidence may carry z (the diagnostic's test statistic, clipped to +-99).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "verdict",
+    "findings",
+    "trust_grade"
+  ],
+  "properties": {
+    "verdict": {
+      "enum": [
+        "flawed",
+        "clean"
+      ]
+    },
+    "findings": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "$ref": "#/$defs/finding"
+      }
+    },
+    "trust_grade": {
+      "enum": [
+        "A",
+        "B",
+        "C",
+        "D",
+        "F"
+      ]
+    }
+  },
+  "$defs": {
+    "finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "flaw_type",
+        "line",
+        "evidence",
+        "severity",
+        "explanation"
+      ],
+      "properties": {
+        "flaw_type": {
+          "enum": [
+            "COSTS_MISSING",
+            "SAME_BAR_FILL",
+            "LOOKAHEAD_SHIFT",
+            "FWD_LABEL_OVERLAP",
+            "SHUFFLED_CV",
+            "FULL_SAMPLE_FIT",
+            "HINDSIGHT_UNIVERSE",
+            "IN_SAMPLE_REPORT"
+          ]
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "1-based line where the flaw takes effect in the audited code"
+        },
+        "evidence": {
+          "$ref": "#/$defs/evidence"
+        },
+        "severity": {
+          "enum": [
+            "high",
+            "medium",
+            "low"
+          ]
+        },
+        "explanation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400
+        }
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "diagnostic",
+        "metric",
+        "before",
+        "after",
+        "cost_model"
+      ],
+      "properties": {
+        "diagnostic": {
+          "enum": [
+            "cost_test",
+            "fill_lag_test",
+            "shift_test",
+            "purge_test",
+            "time_split_test",
+            "expanding_refit_test",
+            "universe_test",
+            "oos_test",
+            "truncation_test"
+          ]
+        },
+        "metric": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "before": {
+          "type": "number"
+        },
+        "after": {
+          "type": "number"
+        },
+        "cost_model": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Cost model + fee-table version behind before/after, or 'none'"
+        },
+        "break_even_bps": {
+          "type": "number"
+        },
+        "cost_range_bps": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "annual_turnover": {
+          "type": "number",
+          "minimum": 0
+        },
+        "z": {
+          "type": "number",
+          "minimum": -99,
+          "maximum": 99,
+          "description": "Test statistic of the before/after difference (one-sided severity uses z >= 2)"
+        }
+      }
+    }
+  }
+}

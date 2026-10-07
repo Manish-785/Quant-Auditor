@@ -7,8 +7,12 @@ severity (context.md sections 5 and 5.1).
 2. renders the flawed code (flaws injected) and the control (``fix`` of the flawed knobs);
 3. checks the two texts differ only inside the flaws' slots, and labels each flaw with the
    first line where its slot differs (the line where the flaw takes effect);
-4. runs both on real prices and measures each flaw's effect against the run with only that
-   flaw fixed (:mod:`.effects`), which sets its severity.
+4. runs both on real prices and measures each flaw's effect with the diagnostic that targets
+   it, run on the flawed code (its change is exactly that flaw's fix, so it compares with the
+   run with only that flaw fixed); the diagnostic's result sets the severity. Look-ahead is
+   measured against its true fix instead (no diagnostic can know which line looks ahead);
+5. with ``evidence=True``, runs every applicable diagnostic on both items (what the auditor
+   will see), so flawed and clean items carry the same kinds of evidence.
 
 Instances whose clean control barely trades in the reported period are rejected (they carry
 no information about any flaw); :func:`make_pair` raises :class:`Degenerate`.
@@ -17,7 +21,6 @@ no information about any flaw); :func:`make_pair` raises :class:`Degenerate`.
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
@@ -26,7 +29,7 @@ import pandas as pd
 
 from auditor.inject import effects as fx
 from auditor.inject.flaws import FLAWS, fix, inject, is_clean, prepare
-from auditor.metrics import annual_turnover, sharpe, total_return
+from auditor.metrics import annual_turnover, total_return
 from auditor.templates import RenderedCode, Template, TemplateInstance
 from auditor.types import BacktestResult
 
@@ -47,6 +50,7 @@ class Finding:
     slot_spans: dict[str, list[int]]  # every changed slot of this flaw -> [first, last]
     severity: str
     effect: dict[str, Any]
+    diagnostic: str  # the diagnostic whose result is the evidence for this finding
 
 
 @dataclass
@@ -65,6 +69,8 @@ class Pair:
     flawed_metrics: dict[str, Any]
     control_metrics: dict[str, Any]
     variant: dict[str, Any] = field(default_factory=dict)
+    flawed_evidence: dict[str, Any] = field(default_factory=dict)
+    control_evidence: dict[str, Any] = field(default_factory=dict)
 
     def items(self) -> list[dict[str, Any]]:
         """The two dataset items: the flawed code with its findings, the control with none."""
@@ -87,6 +93,7 @@ class Pair:
             "n_lines": len(self.flawed_code.splitlines()),
             "findings": [_jsonable(asdict(f)) for f in self.findings],
             "metrics": _jsonable(self.flawed_metrics),
+            "diagnostics": _jsonable(self.flawed_evidence),
         }
         control = {
             **common,
@@ -98,6 +105,7 @@ class Pair:
             "n_lines": len(self.control_code.splitlines()),
             "findings": [],
             "metrics": _jsonable(self.control_metrics),
+            "diagnostics": _jsonable(self.control_evidence),
         }
         return [flawed, control]
 
@@ -139,7 +147,7 @@ def summary(result: BacktestResult) -> dict[str, Any]:
     ret = r.net_returns
     out = {
         "report_start": str(fx.report_start(result).date()),
-        "sharpe": sharpe(ret),
+        "sharpe": fx.annual_sharpe(ret),  # 0 with no variance, as in the diagnostics
         "total_return": total_return(ret),
         "annual_turnover": annual_turnover(r),
         "n_trades": len(r.trades),
@@ -151,51 +159,35 @@ def summary(result: BacktestResult) -> dict[str, Any]:
     return out
 
 
-def _effect(
-    name: str,
-    inst: TemplateInstance,
-    flawed: BacktestResult,
-    fixed: BacktestResult,
-    prices: pd.DataFrame,
-    flawed_knobs: Mapping[str, Any],
-) -> dict[str, Any]:
-    if name == "COSTS_MISSING":
-        return fx.cost_effect(flawed, prices)
-    if name == "SHUFFLED_CV":
-        h = int(inst.params["HORIZON"])
-        _, ns_f = inst.signal(prices, **flawed_knobs)
-        _, ns_c = inst.signal(prices, **fix(inst, flawed_knobs, (name,)))
-        label = ns_f["label"]
+# flaw -> the diagnostic that measures it (look-ahead: see ``_lookahead_effect``)
+MEASURED_BY = {
+    "COSTS_MISSING": "cost_test",
+    "SAME_BAR_FILL": "fill_lag_test",
+    "IN_SAMPLE_REPORT": "oos_test",
+    "FULL_SAMPLE_FIT": "expanding_refit_test",
+    "FWD_LABEL_OVERLAP": "purge_test",
+    "SHUFFLED_CV": "time_split_test",
+    "HINDSIGHT_UNIVERSE": "universe_test",
+}
+LOOKAHEAD_EVIDENCE = ("truncation_test", "shift_test")
 
-        def correct(ns):
-            pred = ns["prediction"]
-            y = label.reindex(pred.index)
-            ok = y.notna()
-            return (pred[ok] == y[ok]).astype(float)
 
-        eff = fx.paired_accuracy_test(correct(ns_f), correct(ns_c), lag=h)
-        reported = fx.accuracy_test(
-            flawed.meta["accuracy"], flawed.meta["n_scored"],
-            fixed.meta["accuracy"], fixed.meta["n_scored"], h,
-        )  # fmt: skip
-        return {**eff, "reported_flawed": reported["flawed"], "reported_fixed": reported["fixed"],
-                "reported_delta": reported["delta"], "reported_z": reported["z"]}  # fmt: skip
-    if name == "IN_SAMPLE_REPORT":
-        # The reported number (whole sample, parameters chosen on it) against the honest one
-        # (out of sample, parameters chosen before it): what the out-of-sample diagnostic
-        # shows. The two periods differ, so the test is unpaired. The hindsight-vs-honest
-        # parameter choice on the same days is kept for information (often the same choice).
-        shown = fx.reported_returns(flawed)
-        eff = fx.unpaired_sharpe_test(shown, fx.reported_returns(fixed))
-        same_days = fx.paired_sharpe_test(shown, fixed.net_returns.loc[shown.index[0] :])
-        return {**eff, "param_choice_delta": same_days["delta"], "param_choice_z": same_days["z"]}
-    return fx.paired_sharpe_test(fx.reported_returns(flawed), fx.reported_returns(fixed))
+def _lookahead_effect(flawed: BacktestResult, fixed: BacktestResult) -> dict[str, Any]:
+    """Look-ahead against its true fix (the leaking line repaired), same reported days."""
+    out = fx.paired_sharpe_test(fx.reported_returns(flawed), fx.reported_returns(fixed))
+    return {**out, "z": float(np.clip(out["z"], -99.0, 99.0))}
 
 
 # ------------------------------------------------------------------ pairs
 
 
-def make_pair(template: Template, flaws: tuple[str, ...], seed: int, prices: pd.DataFrame) -> Pair:
+def make_pair(
+    template: Template,
+    flaws: tuple[str, ...],
+    seed: int,
+    prices: pd.DataFrame,
+    evidence: bool = True,
+) -> Pair:
     flaws = tuple(flaws)
     inst = prepare(template.sample(seed), flaws, np.random.default_rng([seed, 7]))
     flawed_knobs = inject(inst, flaws)
@@ -213,14 +205,29 @@ def make_pair(template: Template, flaws: tuple[str, ...], seed: int, prices: pd.
         raise Degenerate(f"control trades {len(rc.trades)} times in {len(rc.net_returns)} days")
     flawed = inst.run(prices, **flawed_knobs)
 
+    from auditor import diagnostics as dg  # imported here: diagnostics imports this package
+
+    as_written = TemplateInstance(template, inst.params, flawed_knobs)
+    as_control = TemplateInstance(template, inst.params, control_knobs)
+    flawed_evidence: dict[str, Any] = {}
     findings, covered = [], set()
     for name in flaws:
         own = {s: v for s, v in changed.items() if s in FLAWS[name].slots}
         if not own:
             raise AssertionError(f"{name} changed none of its slots {sorted(FLAWS[name].slots)}")
         covered |= set(own)
-        fixed = control if len(flaws) == 1 else inst.run(prices, **fix(inst, flawed_knobs, (name,)))
-        effect = _effect(name, inst, flawed, fixed, prices, flawed_knobs)
+        if name == "LOOKAHEAD_SHIFT":
+            fixed = (
+                control if len(flaws) == 1 else inst.run(prices, **fix(inst, flawed_knobs, (name,)))
+            )
+            effect = _lookahead_effect(flawed, fixed)
+            diagnostic = LOOKAHEAD_EVIDENCE[0]
+        else:
+            diagnostic = MEASURED_BY[name]
+            result = dg.DIAGNOSTIC_FUNCTIONS[diagnostic](as_written, prices)
+            flawed_evidence[diagnostic] = result
+            effect = {**dg.effect(result), "diagnostic_details": result["details"],
+                      "before": result["before"], "after": result["after"]}  # fmt: skip
         line, first, last = min(own.values())
         findings.append(
             Finding(
@@ -231,12 +238,20 @@ def make_pair(template: Template, flaws: tuple[str, ...], seed: int, prices: pd.
                 slot_spans={s: [v[1], v[2]] for s, v in sorted(own.items())},
                 severity=fx.severity_from_effect(effect),
                 effect=effect,
+                diagnostic=diagnostic,
             )
         )
     if set(changed) - covered:
         raise AssertionError(
             f"slots {sorted(set(changed) - covered)} changed but no flaw owns them"
         )
+
+    control_evidence: dict[str, Any] = {}
+    if evidence:
+        for name in dg.applicable(as_written):
+            if name not in flawed_evidence:
+                flawed_evidence[name] = dg.DIAGNOSTIC_FUNCTIONS[name](as_written, prices)
+            control_evidence[name] = dg.DIAGNOSTIC_FUNCTIONS[name](as_control, prices)
 
     p = inst.params
     return Pair(
@@ -260,6 +275,8 @@ def make_pair(template: Template, flaws: tuple[str, ...], seed: int, prices: pd.
             "optimize": bool(p.get("OPTIMIZE")),
             "fill": control_knobs["fill"],
         },
+        flawed_evidence=flawed_evidence,
+        control_evidence=control_evidence,
     )
 
 

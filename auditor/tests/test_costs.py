@@ -241,3 +241,17 @@ def test_real_data_levels():
     assert 0.2 < vov < 5.0, vov  # SPY's true spread is under 1 bp
     assert daily_edge_bps > 10.0  # the documented daily-bar bias
     assert not math.isnan(vov)
+
+
+def test_spread_model_fills_new_listings_with_the_days_highest_estimate():
+    from auditor.costs.model import _fill_new_listings
+
+    idx = pd.bdate_range("2020-01-01", periods=4)
+    frame = pd.DataFrame({"A": [1.0, 2.0, 3.0, 4.0], "B": [np.nan, np.nan, 5.0, 1.0],
+                          "C": [np.nan, 0.5, np.nan, 2.0]}, index=idx)  # fmt: skip
+    frame.iloc[0, 0] = np.nan  # a day with no estimate at all stays missing
+    out = _fill_new_listings(frame)
+    assert out.iloc[0].isna().all()
+    assert out.loc[idx[1]].tolist() == [2.0, 2.0, 0.5]
+    assert out.loc[idx[2]].tolist() == [3.0, 5.0, 5.0]
+    pd.testing.assert_frame_equal(out.iloc[3:], frame.iloc[3:])

@@ -8,13 +8,18 @@ whole backtest), and net returns, i.e. after the costs the strategy charges.
 * Sharpe flaws (all but the two below): ``delta`` = annualised Sharpe of the flawed run minus
   the run with the flaw fixed, on the same days, tested with the Jobson-Korkie test as
   corrected by Memmel (2003). Severity: **low** if |z| < 2 or |delta| < 0.1, **high** if
-  |delta| >= 0.5, else **medium**. IN_SAMPLE_REPORT compares the reported Sharpe (whole sample,
-  parameters chosen on it) with the honest one (after the split, parameters chosen before
-  it) with the two-sample test (:func:`unpaired_sharpe_test`): with 2-4 out-of-sample years
-  a single backtest rarely separates the in-sample inflation from luck, so most of these
-  pairs are "low" even though the inflation is positive on average.
-  HINDSIGHT_UNIVERSE's fixed run is the clean control: a same-size sample of stocks that
-  were large in 2005 (still a survivor list, so the effect is understated).
+  |delta| >= 0.5, else **medium**. HINDSIGHT_UNIVERSE's fixed run is the clean control: a
+  same-size sample of stocks that were large in 2005 (still a survivor list, so the effect
+  is understated).
+* IN_SAMPLE_REPORT (decided 2026-10-07, option B): the gap between the reported and the
+  honest out-of-sample Sharpe mixes the flaw with luck (with 2-4 out-of-sample years it is
+  never significant on one backtest), so severity uses the **expected selection inflation**
+  instead: how far the best of the N grid points is expected to sit above the others by
+  chance alone, the expected maximum Sharpe of the deflated Sharpe ratio (Bailey & Lopez de
+  Prado 2014) computed from the dispersion of the grid's own Sharpe ratios. It is an
+  expectation, not a noisy measurement, so there is no z gate: low if < 0.1, high if >= 0.5,
+  else medium; low if the reported Sharpe is <= 0 (nobody trusts a losing strategy). The
+  reported-vs-honest gap and its z are recorded too.
 * SHUFFLED_CV: the flaw inflates the reported accuracy (its test days are scattered over the
   whole sample, so its Sharpe is not comparable). The effect is the accuracy difference
   (percentage points) between the shuffled-split model and the time-split model **on the
@@ -93,6 +98,11 @@ def reported_returns(result: BacktestResult) -> pd.Series:
 def _daily_sharpe(r: np.ndarray) -> float:
     sd = r.std(ddof=1)
     return 0.0 if sd == 0 or not np.isfinite(sd) else float(r.mean() / sd)
+
+
+def annual_sharpe(r) -> float:
+    """Annualised Sharpe of daily returns (0 for a series with no variance)."""
+    return math.sqrt(TRADING_DAYS) * _daily_sharpe(np.asarray(r, dtype=float))
 
 
 def paired_sharpe_test(flawed: pd.Series, fixed: pd.Series) -> dict[str, float]:
@@ -207,6 +217,26 @@ def paired_accuracy_test(
 # ------------------------------------------------------------------ severity
 
 
+EULER_GAMMA = 0.5772156649015329
+
+
+def expected_max_sharpe(scores) -> dict[str, float]:
+    """Expected maximum of N Sharpe estimates that differ only by noise (Bailey & Lopez de
+    Prado 2014, the "SR0" of the deflated Sharpe ratio): ``sd * ((1 - g) * Z(1 - 1/N) +
+    g * Z(1 - 1/(N e)))`` with ``sd`` the dispersion of the N trials' Sharpe ratios. NaN
+    scores (grid points that never trade) are not trials. 0 with fewer than 2 trials."""
+    from statistics import NormalDist
+
+    vals = np.asarray([v for v in scores if v is not None and np.isfinite(v)], dtype=float)
+    n = len(vals)
+    if n < 2:
+        return {"expected_inflation": 0.0, "n_trials": n, "trial_sd": 0.0}
+    sd = float(vals.std(ddof=1))
+    z = NormalDist().inv_cdf
+    emax = (1 - EULER_GAMMA) * z(1 - 1 / n) + EULER_GAMMA * z(1 - 1 / (n * math.e))
+    return {"expected_inflation": sd * emax, "n_trials": n, "trial_sd": sd}
+
+
 def _graded(delta: float, z: float, low: float, high: float) -> str:
     """One-sided: only an overstated result (delta > 0) can be medium or high."""
     if not np.isfinite(delta) or z < Z_SIGNIFICANT or delta < low:
@@ -215,6 +245,10 @@ def _graded(delta: float, z: float, low: float, high: float) -> str:
 
 
 def severity_from_effect(effect: dict[str, Any]) -> str:
+    if effect.get("rule") == "selection":  # IN_SAMPLE_REPORT
+        if not effect["flawed"] > 0:
+            return "low"
+        return _graded(effect["expected_inflation"], math.inf, SHARPE_LOW, SHARPE_HIGH)
     if effect["metric"] == "sharpe":
         return _graded(effect["delta"], effect["z"], SHARPE_LOW, SHARPE_HIGH)
     if effect["metric"] == "accuracy":

@@ -83,6 +83,7 @@ def _mut(fn):
         (_mut(lambda o: o["findings"][1]["evidence"].pop("break_even_bps")), "COSTS_MISSING"),
         (_mut(lambda o: o["findings"][1]["evidence"].update(cost_range_bps=[9, 2])), "[low, high]"),
         (_mut(lambda o: o["findings"][0]["evidence"].update(diagnostic="shift_test")), "must cite"),
+        (_mut(lambda o: o["findings"][0]["evidence"].update(z=150.0)), "maximum"),
         (_mut(lambda o: o["findings"][0]["evidence"].pop("cost_model")), "cost_model"),
         (_mut(lambda o: o["findings"][0].update(line=0)), "minimum"),
         (_mut(lambda o: o["findings"][0].update(flaw_type="OVERFIT")), "is not one of"),
@@ -99,3 +100,13 @@ def test_contract_violations_are_reported(obj, msg):
 
 def test_line_must_be_inside_code():
     assert any("past the end" in e for e in audit_output_errors(FLAWED, n_code_lines=45))
+
+
+def test_lookahead_may_cite_either_detector():
+    for diag in ("shift_test", "truncation_test"):
+        o = copy.deepcopy(FLAWED)
+        o["findings"][0].update(flaw_type="LOOKAHEAD_SHIFT")
+        o["findings"][0]["evidence"].update(diagnostic=diag, z=3.1)
+        assert audit_output_errors(o) == []
+    o["findings"][0]["evidence"].update(diagnostic="cost_test")
+    assert any("must cite shift_test or truncation_test" in e for e in audit_output_errors(o))

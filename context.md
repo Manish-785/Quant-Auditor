@@ -231,24 +231,26 @@ The model has four layers, from assumption-free to assumption-heavy.
 - **Severity** (`auditor/inject/effects.py`; reported period, net returns; the effect, z and both sides are stored with every finding so labels can be re-derived):
   - Sharpe flaws: Δ = flawed − fixed annualised Sharpe on the same days, Jobson–Korkie test with Memmel's correction. **One-sided:** medium if Δ ≥ 0.1 and z ≥ 2, high if Δ ≥ 0.5 and z ≥ 2, else low. A flaw that makes the result look worse is low: it does not lead anyone to trust a bad strategy. Placebo check (220 clean runs vs a one-bar delay): |z| ≥ 2 in 5.0%, so the test is calibrated.
   - `SHUFFLED_CV`: accuracy difference on the **same** test days (shuffled test days after the split), Newey–West standard error with lag = label horizon; 2 / 5 pp thresholds. (Reported accuracies on different days are stored too but are too noisy per backtest.) The ML report cell now prints accuracy.
-  - `IN_SAMPLE_REPORT`: reported full-sample Sharpe vs honest out-of-sample Sharpe, two-sample test (Lo's i.i.d. variance).
+  - `IN_SAMPLE_REPORT`: expected selection inflation of the grid search (see the decision below); the reported-vs-honest gap (two-sample test, Lo's i.i.d. variance) is recorded too.
   - `HINDSIGHT_UNIVERSE`: the clean control is a same-size random sample of `LARGE_CAPS_2005`; the effect is winners vs that sample.
   - `COSTS_MISSING`: section 5.2's rule on the cost-free run. **Break-even ≤ 0 → low** (resolves the step-6 open issue for labels): a strategy that loses before costs cannot be made to look profitable by omitting them.
-- **Pilot** (`scripts/generate_pairs.py --pairs 20`, real prices, 1,135 pairs = 2,270 items, ~6 minutes on 2 cores; data in `data/auditor/pilot-v0/`, gitignored; table `report/tables/injection_effects.md`). All checks pass: no outside-slot differences, no contradictions, no repeated code, every item re-renders from its stored parameters and knobs. Severity counts (single-flaw pairs, high / medium / low):
+- **Pilot** (`scripts/generate_pairs.py --pairs 20`, real prices, 1,135 pairs = 2,270 items with all diagnostics on both items, ~65 minutes on 2 cores (~6 without evidence); data in `data/auditor/pilot-v0/`, gitignored; table `report/tables/injection_effects.md`). All checks pass: no outside-slot differences, no contradictions, no repeated code, every item re-renders from its stored parameters and knobs, every label's severity is reproduced by its diagnostic on the flawed item, the diagnostics' before/after equal the flawed and control items' reported numbers, no clean control fails the truncation test, and the truncation test catches all 200 look-ahead items. Evidence-only baseline: 76% verdict accuracy (100% for the knob flaws whose diagnostic is a no-op on clean code; 50% for same-bar fill). Severity counts (single-flaw pairs, high / medium / low):
 
   | Flaw | Pairs | High | Medium | Low | Where it is material |
   |---|---|---|---|---|---|
-  | `LOOKAHEAD_SHIFT` | 200 | 106 | 23 | 71 | every template; median Δ Sharpe +0.3 to +2.6 |
-  | `HINDSIGHT_UNIVERSE` | 60 | 13 | 0 | 47 | momentum most |
+  | `LOOKAHEAD_SHIFT` | 200 | 114 | 25 | 61 | every template; median Δ Sharpe +0.3 to +2.6 |
+  | `IN_SAMPLE_REPORT` | 160 | 2 | 122 | 36 | expected inflation 0.05–0.56 Sharpe (median 0.20) |
+  | `HINDSIGHT_UNIVERSE` | 60 | 9 | 0 | 51 | momentum most |
   | `SHUFFLED_CV` | 40 | 9 | 1 | 30 | random forest (median +7.9 pp), logistic +3.4 pp |
   | `COSTS_MISSING` | 220 | 9 | 3 | 208 | reversal; elsewhere break-even ≫ realistic ETF/large-cap costs |
   | `SAME_BAR_FILL` | 220 | 5 | 2 | 213 | some ML instances; daily-bar fills barely matter otherwise |
   | `FULL_SAMPLE_FIT` | 120 | 5 | 0 | 115 | random forest trend fit |
   | `FWD_LABEL_OVERLAP` | 60 | 1 | 0 | 59 | none |
-  | `IN_SAMPLE_REPORT` | 160 | 0 | 0 | 160 | none per backtest (see below) |
 
 - **Findings for the report:** (1) on daily bars, look-ahead and hindsight universes are the flaws that change conclusions; same-bar fills and missing costs mostly do not, because realistic costs for liquid ETFs and large caps (0.2–1 bp spread + fees) are far below most break-evens; (2) a missing purge (`FWD_LABEL_OVERLAP`) has no measurable effect even with walk-forward retraining: a few leaked rows barely move a model fitted on hundreds or thousands (Sharpe +0.17 on average only with a 126-row window; ~0 with an expanding window); (3) in-sample reporting inflates the reported Sharpe by +0.18 on average (per-template medians +0.03 to +0.24), but a single backtest with 2–4 out-of-sample years cannot separate that from luck (46% of searches pick the same parameters with or without hindsight).
-- **Open for step 6:** whether `IN_SAMPLE_REPORT` severity should instead use an expected-inflation estimate from the grid (deflated Sharpe ratio, Bailey & López de Prado 2014), since the per-backtest comparison labels all of them low; and whether diagnostics evidence should carry z (the auditor sees before/after, and severity also depends on noise).
+- **`IN_SAMPLE_REPORT` severity (decided 2026-10-07, option B):** the per-backtest reported-vs-honest gap labelled all 160 pilot pairs low (luck dominates 2–4 out-of-sample years). Severity now uses the **expected selection inflation**: the expected maximum of the grid's Sharpe ratios under noise (the "SR0" of the deflated Sharpe ratio, Bailey & López de Prado 2014), from the dispersion of the grid's own scores; low < 0.1, high ≥ 0.5 Sharpe, no z gate (an expectation, not a measurement); low if the reported Sharpe ≤ 0. The gap and its z are still recorded.
+- **Labels and evidence agree by construction (2026-10-07):** every label except look-ahead is computed *from* the diagnostic that targets the flaw, run on the flawed code (tested: severity reproduced, before/after equal the flawed and control items' reported numbers). Look-ahead labels use the true fix; its evidence (`truncation_test`, `shift_test`) shows *that* future data are used, not how much, so look-ahead severity cannot be recovered from the evidence alone (open: keep, or report look-ahead as always serious).
+- **Every item carries all applicable diagnostics** (flawed and control alike), so the model sees the same kinds of evidence for both. Evidence-only baseline (`auditor.inject.checks.evidence_baseline`): a fixed rule using only the evidence — truncation fires, no cost charged, or a fix-a-detail diagnostic changes the result — classifies most items correctly, because knob-based diagnostics are exact no-ops on clean code; the auditor must beat it, and the paper reports it (the "no diagnostics" ablation in section 9 measures the opposite end).
 
 ---
 
@@ -272,7 +274,8 @@ The model has four layers, from assumption-free to assumption-heavy.
 }
 ```
 
-- `evidence.cost_model` (required, contract v2): names the cost model and fee-table version behind `before`/`after`, so every reported number states its assumptions. Use `"none"` when both runs are cost-free.
+- `evidence.cost_model` (required, contract v2): names the cost model and fee-table version behind `before`/`after`, so every reported number states its assumptions. Use `"none"` when both runs are cost-free. *v3:* re-runs that keep the strategy's own cost line say `"as_written"` (a diagnostic does not know the code's cost model; naming it would leak the label).
+- **Contract v3 (2026-10-07, agreed with Arpita):** `LOOKAHEAD_SHIFT` may cite `shift_test` or the new `truncation_test`; evidence may carry `z` (the diagnostic's test statistic, clipped to ±99). Schema `schemas/auditor_v3.json` (v2 kept for history); `auditor.contracts.FLAW_DIAGNOSTICS` lists the allowed diagnostics per flaw.
 - For `COSTS_MISSING` findings, `evidence` also carries `break_even_bps`, `cost_range_bps` (`[low, high]`) and `annual_turnover` (section 5.2).
 
 **Extractor output**
@@ -322,6 +325,7 @@ Purpose: B can write known-answer tests in `auditor/verification/` against these
 - `prices`: `pd.DataFrame` indexed by (`date`, `ticker`) with columns `open, high, low, close, volume` (one adjustment setting for all OHLC columns).
 - A strategy template exposes `run(prices, **knobs) -> BacktestResult`. Knobs are the methodology details diagnostics change: `signal_lag`, `fill` (`"same_close" | "next_open" | "next_close"`), `cost_model`, `lookahead` (bool; the injected look-ahead form, added 2026-10-07), `oos_start` (date or None: parameters chosen before it and results reported from it; None = chosen and reported on the whole sample; added 2026-10-07), `fit_window` (`"full" | "expanding"`), `split` (`"shuffled" | "time"`), `embargo_days`, `universe`, and for fundamental templates `data_timing` (`"filed" | "period_end"`) and `restated` (`"first_report" | "latest"`).
 - `meta["report_start"]` (added 2026-10-07): first day of the reported period; diagnostics compute `before`/`after` on it.
+- Spread model for a newly listed ticker (no estimate yet in its first weeks): filled with the day's highest estimate among the other traded assets (point-in-time, conservative, logged), so realistic-cost runs never fail on late listings.
 - `BacktestResult`: `gross_returns` and `net_returns` (`pd.Series`, daily, DatetimeIndex), `weights` (date × ticker, after fill timing), `trades` (`date, ticker, traded_value` signed, in dollars), `equity` (`pd.Series`), `meta` (dict).
 - **Precise conventions (proposed in PR `a/interface`; code in `auditor/types.py`, `auditor/metrics.py`):**
   - `prices`: sorted, unique index; a missing bar is a missing row, NaN is not allowed (`validate_prices`).
@@ -332,15 +336,16 @@ Purpose: B can write known-answer tests in `auditor/verification/` against these
   - Fundamental templates take the fundamentals table as an extra input; the engine stays price-only.
   - The `evidence.cost_model` string is built by `auditor.costs.cost_model_name` (e.g. `"EDGE-21d-lag1 + fees-v2026.10"`, or `"none"`).
 
-**Diagnostic functions** (all return a `DiagnosticResult` dict: `diagnostic, metric, before, after, cost_model, details`)
-- `shift_test(strategy, prices, shift=1, metric="sharpe")`: `LOOKAHEAD_SHIFT`
-- `fill_lag_test(strategy, prices, lag=1, metric="total_return")`: `SAME_BAR_FILL`
-- `cost_test(strategy, prices, sweep_bps=(0,2,5,10,20,50))`: `COSTS_MISSING`; `details` holds `break_even_bps`, `cost_range_bps`, `annual_turnover`, the sweep curve
-- `purge_test(strategy, prices, embargo_days)`: `FWD_LABEL_OVERLAP`
-- `time_split_test(strategy, prices)`: `SHUFFLED_CV`
+**Diagnostic functions** (all return a `DiagnosticResult` dict: `diagnostic, metric, before, after, cost_model, details`). *Implemented 2026-10-07* (`auditor/diagnostics/`): each re-runs the strategy as written with one change, which is exactly the fix of the flaw it targets (the same recipe bug injection uses), on the as-written **reported period**; `details` carries `report_start` and `z`; results are JSON-safe (non-finite → null).
+- `shift_test(strategy, prices, shift=1, metric="sharpe")`: `LOOKAHEAD_SHIFT` (proxy: delays the whole signal; a clean fast strategy also collapses, and it equals `fill_lag_test` numerically in our engine)
+- `fill_lag_test(strategy, prices, lag=1, metric="sharpe")`: `SAME_BAR_FILL` (fills one bar later; on a same-close fill this is exactly the next-close fix)
+- `cost_test(strategy, prices, sweep_bps=(0,2,5,10,20,50))`: `COSTS_MISSING`; before = Sharpe as written, after = Sharpe with `SPREAD-v1 + fees-v2026.10`; `details` holds `break_even_bps`, `cost_range_bps`, `annual_turnover`, the measured `cost_charged_bps` as written (0 = no costs), the Sharpe sweep, and the section 5.2 severity
+- `purge_test(strategy, prices, embargo_days=None)`: `FWD_LABEL_OVERLAP` (default: the label horizon)
+- `time_split_test(strategy, prices)`: `SHUFFLED_CV`; before/after = accuracies on the same test days (Newey–West z); reported accuracies in `details`
 - `expanding_refit_test(strategy, prices)`: `FULL_SAMPLE_FIT`
-- `universe_test(strategy, prices, universe)`: `HINDSIGHT_UNIVERSE`
-- `oos_test(strategy, prices, split_date)`: `IN_SAMPLE_REPORT`
+- `universe_test(strategy, prices, universe=None)`: `HINDSIGHT_UNIVERSE` (default: `auditor.universe.reference_universe`, a deterministic same-size universe chosen without hindsight — the HINDSIGHT control's universe)
+- `oos_test(strategy, prices, split_date=None)`: `IN_SAMPLE_REPORT`; before = reported Sharpe, after = honest out-of-sample Sharpe; `details.expected_inflation` = expected maximum of the grid's Sharpe ratios under noise (deflated Sharpe ratio, Bailey & López de Prado 2014), filled for every strategy that searches
+- `truncation_test(strategy, prices, n_cuts=8)` (*new, v3*): `LOOKAHEAD_SHIFT` (direct): recomputes the weights with prices after each cut removed (half the cuts on the days the weights changed most); before = 0, after = share of cuts whose earlier reported weights changed (or where the code cannot run on past data, e.g. a ticker not yet listed). Never fires on clean code (224 + 32 clean instances checked); fires on every injected look-ahead (100%, all forms, real prices) and also on full-sample fits, shuffled splits, full-sample searches and hindsight lists with unlisted tickers — it detects use of future data, not which flaw
 - `publication_lag_test(strategy, prices, fundamentals)`: `PUBLICATION_LAG` (re-run with `data_timing="filed"`)
 - `restatement_test(strategy, prices, fundamentals)`: `RESTATED_DATA` (if adopted)
 
@@ -489,6 +494,12 @@ Both people write code (Manish with Claude Code, Arpita with other LLM assistant
 - Demo app shell + filing view with clickable citations
 - Real-world evidence: second-sample audit, Cohen's kappa labels (S2)
 
+**Notes for Arpita from Manish's side (as of 2026-10-07; start here)**
+- **Diagnostics are implemented** (`auditor/diagnostics/`, section 6.1): the known-answer tests go in `auditor/verification/` against those signatures. Defaults changed from the first draft: `fill_lag_test` metric is `"sharpe"`; `purge_test`, `universe_test`, `oos_test` take `embargo_days=None`, `universe=None`, `split_date=None` (the strategy's own horizon / a hindsight-free reference universe / its split). New: `truncation_test(strategy, prices, n_cuts=8)` for look-ahead. A strategy for a hand-built test is any `TemplateInstance` (`auditor.templates.TEMPLATES[name].sample(seed)`) on `auditor.data.synthetic_prices`.
+- **Auditor output schema for constrained decoding is now `schemas/auditor_v3.json`** (the training configs already point to it); evidence may carry a `z` field. `auditor.contracts.validate_audit_output` checks outputs.
+- **Pair review (~50 pairs, cross-check below):** regenerate the pilot with `python scripts/generate_pairs.py --pairs 20 --out data/auditor/pilot-v0` (gitignored; ~65 minutes on 2 cores); each line of `items.jsonl` is one item (code, verdict, findings with line and severity, diagnostics). `summary.json` lists the automatic checks and the slot-text signatures per flaw.
+- **For SFT data and evaluation:** keep `injected`, `variant`, `knobs` and `params` out of prompts (they reveal the label); report the evidence-only baseline (section 5.4) next to the trained auditor.
+
 **Cross-checks (each person verifies the other's critical code)**
 - Arpita writes small, hand-computed known-answer tests for each of A's diagnostics (incl. `publication_lag_test` on hand-built filing dates) and reviews ~50 generated flawed/clean pairs ("do they differ in exactly one detail?").
 - Arpita writes the cost-model verification tests (simulated known-spread test and truncation test, section 5.2) and checks the fee table against its source links.
@@ -619,7 +630,7 @@ quant-auditor/
 ├── strategy_gen/              # JSON DSL + engine + generator (S3)
 ├── pipeline/                  # filing → extractor → fundamentals → strategies → auditor; error-propagation experiment
 ├── scripts/                   # one-off data jobs (e.g. download_prices.py)
-├── schemas/                   # versioned JSON Schemas for constrained decoding (auditor_v2, extractor_v2)
+├── schemas/                   # versioned JSON Schemas for constrained decoding (auditor_v3, extractor_v2)
 ├── training/                  # shared SFT + GRPO pipelines, configs, runs.md
 ├── kaggle/                    # config-driven training/eval notebooks (run on either account)
 ├── eval/                      # metrics, baselines, ablations
@@ -657,7 +668,9 @@ quant-auditor/
 - [ ] Extractor contract v3 (`filing` block attached from EDGAR metadata) and the fundamentals table schema (section 6; Arpita reviews)
 - [ ] Add `RESTATED_DATA` as a 10th flaw type? (decide in week 2, once the fundamentals table shows how often restatements occur)
 - [x] Walk-forward ML template → built 2026-10-07; the missing purge still has no measurable effect (section 5.4)
-- [ ] `IN_SAMPLE_REPORT` severity: keep the per-backtest comparison (all low in the pilot) or use a deflated-Sharpe expected inflation (decide in step 6, A)
+- [x] `IN_SAMPLE_REPORT` severity → expected selection inflation (deflated Sharpe ratio's SR0), 2026-10-07
+- [ ] Look-ahead severity: evidence shows that future data are used, not how much; keep measured severity or label every look-ahead "high"? (A)
+- [ ] Knob-based diagnostics are exact no-ops on clean code, which makes evidence very informative (see the evidence-only baseline); decide whether SFT prompts show all diagnostics or a sampled subset (week 2, with the multi-step S1 design)
 - [ ] Check whether the rigged-backtest benchmark's 96 items are released; if so, add them as an external auditor test set (section 9)
 - [ ] Confirm extractor split counts and cutoff year (section 7)
 - [ ] Include or exclude financial companies (banks, insurers) from the ~250: most of the 22 concepts don't apply to them, and factor research usually excludes them from value/quality strategies (B decides; exclusion recommended)
@@ -688,3 +701,4 @@ quant-auditor/
 | 2026-10-07 | Spread model v1 implemented: 1-minute EDGE (2016+) + VoV calibrated on 2016–2018 (scale 4.712, out-of-time x1.58, 70% within 2x); range from the two estimates or x0.5–2; sensitivity: 10% of strategies change severity at x0.5/x2, only near break-even. Independent review: no look-ahead; fixed cache key, zero-volume gaps, half-day sessions |
 | 2026-10-07 | Cost model Layer 3 implemented: fee table `fees-v2026.10` (SEC Section 31, FINRA TAF, IBKR Pro Fixed) with dated official sources, applied by trade date; share counts from traded (unadjusted) prices; default account $100,000. Fees (~0.7–4 bps/side) exceed spreads; with fees, 3% of strategies change severity at spread x0.5/x2 (reversal only). Independent review: sources confirmed; fixed missing-date/NaN handling and splits after the download window |
 | 2026-10-07 | Step 5 (bug injection) built: 3 new templates (short-term reversal, z-score reversion, walk-forward ML; 11 total), parameter search + `oos_start` knob for `IN_SAMPLE_REPORT`, `lookahead` knob with per-template forms, 3 missing-cost forms, reported period; matched pairs with one-detail check and line labels; severity from measured effects (one-sided, 0.1/0.5 Sharpe, 2/5 pp accuracy; break-even ≤ 0 → low); low-effect pairs kept as low; `LARGE_CAPS_2005` used as a clean stock universe and as the hindsight control. Pilot 1,135 pairs on real prices. Two independent reviews: fixed no-effect look-ahead forms, tied rankings, a two-detail cost form, the stock-list shortcut, direction-blind severity, generator resume |
+| 2026-10-07 | Step 6 (part): diagnostics implemented on the step-5 fixes, plus `truncation_test`; labels computed through the diagnostics (evidence reproduces them); every item carries all applicable diagnostics; `IN_SAMPLE_REPORT` severity = expected selection inflation (option B); contract v3 (truncation_test, `z` in evidence, `"as_written"` cost model; agreed with Arpita); spread fill for new listings; fee function vectorised (identical fees, ~4x faster). Independent review: fixed momentum look-ahead that was not one (SKIP=1), label leaks in the evidence (cost-model strings, search fields only on flawed items, missing realistic cost for late listings), JSON safety, generator hash |

@@ -15,6 +15,7 @@ Names (also the ``cost_model`` knob and ``evidence.cost_model``):
 
 from __future__ import annotations
 
+import logging
 import math
 import re
 from collections import OrderedDict
@@ -26,6 +27,8 @@ import pandas as pd
 
 from auditor.costs.spreads import half_spread
 from auditor.types import BacktestResult
+
+log = logging.getLogger(__name__)
 
 NO_COST = "none"
 SPREAD_MODEL = "SPREAD-v1"
@@ -136,10 +139,23 @@ def cost_per_side(cost_model: str, prices: pd.DataFrame) -> float | pd.DataFrame
     from a fee table are charged separately through :func:`fee_fn_for`."""
     cm = parse_cost_model(cost_model)
     if cm.spread_model is not None:
-        return cached_spread_model(prices).half().point
+        return _fill_new_listings(cached_spread_model(prices).half().point)
     if cm.estimator is not None:
         return cached_half_spread(prices, cm.estimator, cm.window)
     return None if cm.flat_bps is None else cm.flat_bps / 1e4
+
+
+def _fill_new_listings(per_side: pd.DataFrame) -> pd.DataFrame:
+    """A ticker's first weeks after listing have no spread estimate yet (trailing windows).
+    The engine refuses to trade without one, so those cells get the highest estimate among
+    the other assets that day (a conservative, point-in-time fill); days where no asset has
+    an estimate stay missing. Logged when it happens."""
+    missing = per_side.isna() & per_side.notna().any(axis=1).to_numpy()[:, None]
+    if not missing.to_numpy().any():
+        return per_side
+    log.info("spread model: %d asset-days without an estimate filled with that day's maximum",
+             int(missing.to_numpy().sum()))  # fmt: skip
+    return per_side.mask(missing, per_side.max(axis=1), axis=0)
 
 
 # ------------------------------------------------------------------ cost range and severity

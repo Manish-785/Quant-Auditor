@@ -14,8 +14,11 @@ Prices for every ticker here are downloaded once with ``scripts/download_prices.
 
 from __future__ import annotations
 
+import zlib
+from collections.abc import Sequence
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 from auditor.types import validate_prices
@@ -74,6 +77,23 @@ ALL_TICKERS = tuple(
         | set(HINDSIGHT_WINNERS)
     )
 )
+
+
+ETF_TICKERS = tuple(
+    sorted(set(SINGLE_ASSET) | set(SECTOR_ETFS) | set(COUNTRY_ETFS) | set(ASSET_CLASS_ETFS))
+)
+
+
+def reference_universe(tickers: Sequence[str]) -> list[str]:
+    """A comparable universe chosen without hindsight, for the universe diagnostic and the
+    HINDSIGHT_UNIVERSE control: same size, drawn from ``LARGE_CAPS_2005`` (stocks) or from all
+    ETFs here (ETF-only lists). Deterministic in the input list, so the diagnostic on a
+    flawed item reproduces exactly the universe of its clean control."""
+    tickers = sorted(set(tickers))
+    pool = ETF_TICKERS if set(tickers) <= set(ETF_TICKERS) else LARGE_CAPS_2005
+    rng = np.random.default_rng(zlib.crc32(",".join(tickers).encode()))
+    n = min(len(tickers), len(pool))
+    return sorted(str(t) for t in rng.choice(sorted(pool), n, replace=False))
 
 
 def load_universe_prices(path: str | Path = UNIVERSE_PATH) -> pd.DataFrame:

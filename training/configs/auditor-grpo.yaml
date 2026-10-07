@@ -9,5 +9,5 @@ train: {method: grpo, epochs: null, max_steps: 300, batch_size: 1, grad_accum: 8
         warmup_ratio: 0.03, save_every_steps: 25, max_session_hours: 8.5, resume: auto}
 grpo:  {num_generations: 8, max_completion_length: 512,
         reward_weights: {verdict: 1.0, flaw_type: 1.0, line: 0.5, false_alarm: -2.0}}
-inference: {engine: vllm, gpu_memory_utilization: 0.6, json_schema: schemas/auditor_v2.json}
+inference: {engine: vllm, gpu_memory_utilization: 0.6, json_schema: schemas/auditor_v3.json}
 logging:   {runs_md: training/runs.md}

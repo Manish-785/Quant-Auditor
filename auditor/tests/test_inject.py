@@ -11,6 +11,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from auditor import diagnostics as dg
 from auditor.contracts import FLAW_TYPES
 from auditor.data import synthetic_prices
 from auditor.engine import backtest
@@ -25,8 +26,8 @@ from auditor.inject import (
     prepare,
 )
 from auditor.inject import effects as fx
-from auditor.inject.checks import check_items, signatures
-from auditor.templates import TEMPLATES, RenderedCode
+from auditor.inject.checks import check_evidence, check_items, signatures
+from auditor.templates import TEMPLATES, RenderedCode, TemplateInstance
 from auditor.universe import UNIVERSE_PATH, load_universe_prices
 
 CELLS = [(n, f) for n, t in sorted(TEMPLATES.items()) for f in t.bug_types]
@@ -246,26 +247,44 @@ def prices():
 @real
 @pytest.mark.parametrize("name, flaw", CELLS)
 def test_make_pair_on_real_prices(prices, name, flaw):
-    pair = make_pair(TEMPLATES[name], (flaw,), 1, prices)
+    """Every cell: valid items; the label's severity is the cited diagnostic's severity, and
+    the diagnostic's before/after are exactly the flawed and control items' numbers."""
+    pair = make_pair(TEMPLATES[name], (flaw,), 1, prices, evidence=False)
     flawed, control = pair.items()
-    report = check_items([flawed, control])
-    assert report["errors"] == []
+    assert check_items([flawed, control])["errors"] == []
     (f,) = flawed["findings"]
-    assert f["flaw_type"] == flaw and f["severity"] in ("high", "medium", "low")
-    assert control["metrics"]["n_trades"] >= 4
-    e = f["effect"]
-    if flaw == "COSTS_MISSING":
-        assert np.isfinite(e["break_even_bps"])
-        low, high = e["cost_range_bps"]
-        assert 0 < low <= e["cost_point_bps"] <= high and e["fee_bps"] >= 0
-    elif flaw == "SHUFFLED_CV":
-        assert e["reported_flawed"] == pair.flawed_metrics["accuracy"]
-        assert e["reported_fixed"] == pair.control_metrics["accuracy"]
-        assert e["test"] == "paired_newey_west" and e["n_common"] >= 30
-    else:  # the effect compares exactly the reported Sharpe ratios of the two items
+    assert f["flaw_type"] == flaw and control["metrics"]["n_trades"] >= 4
+    if flaw == "LOOKAHEAD_SHIFT":  # measured against its true fix
+        e = f["effect"]
         assert e["flawed"] == pytest.approx(pair.flawed_metrics["sharpe"], abs=1e-9)
-        if flaw != "HINDSIGHT_UNIVERSE":  # measured against a stock reference universe
-            assert e["fixed"] == pytest.approx(pair.control_metrics["sharpe"], abs=1e-9)
+        assert e["fixed"] == pytest.approx(pair.control_metrics["sharpe"], abs=1e-9)
+        return
+    report = check_evidence([flawed, {**control, "diagnostics": flawed["diagnostics"]}])
+    assert [e for e in report["errors"] if "truncation" not in e] == [], report["errors"]
+    ev = flawed["diagnostics"][f["diagnostic"]]
+    assert dg.severity(ev) == f["severity"]
+    if flaw == "COSTS_MISSING":
+        low, high = ev["details"]["cost_range_bps"]
+        assert 0 < low <= ev["details"]["cost_point_bps"] <= high
+
+
+@real
+@pytest.mark.parametrize(
+    "name, flaws",
+    [("rsi_reversion", ("LOOKAHEAD_SHIFT",)), ("ml_random_forest", ("SHUFFLED_CV",)),
+     ("momentum", ("HINDSIGHT_UNIVERSE",)), ("vol_target", ("IN_SAMPLE_REPORT",)),
+     ("ml_walk_forward", ("COSTS_MISSING", "SAME_BAR_FILL"))],
+)  # fmt: skip
+def test_full_evidence_is_consistent_with_labels(prices, name, flaws):
+    """With all diagnostics on both items: same diagnostics for both, labels reproduced,
+    clean control passes the truncation test, look-ahead detected."""
+    flawed, control = make_pair(TEMPLATES[name], flaws, 2, prices).items()
+    report = check_evidence([flawed, control])
+    assert report["errors"] == []
+    assert set(flawed["diagnostics"]) >= {"shift_test", "fill_lag_test", "cost_test",
+                                          "truncation_test"}  # fmt: skip
+    if "LOOKAHEAD_SHIFT" in flaws:
+        assert flawed["diagnostics"]["truncation_test"]["after"] > 0
 
 
 @real
@@ -302,3 +321,60 @@ def test_generator_redoes_cells_made_with_other_settings(tmp_path):
     assert gen._is_done(path, 20, "v1")
     assert not gen._is_done(path, 40, "v1") and not gen._is_done(path, 20, "v2")
     assert len(gen.code_version()) == 16
+
+
+def test_measuring_diagnostics_match_the_contract():
+    from auditor.contracts import FLAW_DIAGNOSTICS
+    from auditor.inject.pairs import LOOKAHEAD_EVIDENCE, MEASURED_BY
+
+    for flaw, diag in MEASURED_BY.items():
+        assert diag in FLAW_DIAGNOSTICS[flaw]
+    assert set(LOOKAHEAD_EVIDENCE) == set(FLAW_DIAGNOSTICS["LOOKAHEAD_SHIFT"])
+    assert set(MEASURED_BY) | {"LOOKAHEAD_SHIFT"} == set(FLAW_TYPES)
+
+
+def test_momentum_lookahead_ranks_on_the_latest_month():
+    """With SKIP=1, back-filled or shifted targets would only use month-old data (no
+    look-ahead at all), so prepare() ranks on the latest month."""
+    for seed in range(40):
+        inst = TEMPLATES["momentum"].sample(seed)
+        if inst.params["SKIP"] == 1:
+            break
+    out = prepare(inst, ("LOOKAHEAD_SHIFT",), np.random.default_rng(0))
+    assert out.params["SKIP"] == 0
+
+
+def test_generator_code_version_covers_the_diagnostics():
+    spec = importlib.util.spec_from_file_location(
+        "generate_pairs", Path(__file__).resolve().parents[2] / "scripts" / "generate_pairs.py"
+    )
+    gen = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gen)
+    covered = {p.as_posix() for pat in gen.CODE_FILES for p in gen.ROOT.glob(pat)}
+    root = gen.ROOT.as_posix()
+    for f in (
+        "auditor/diagnostics/__init__.py",
+        "auditor/types.py",
+        "auditor/inject/pairs.py",
+        "auditor/engine.py",
+        "auditor/costs/fees.py",
+        "data/fees/fees-v2026.10.json",
+    ):
+        assert f"{root}/{f}" in covered, f  # fmt: skip
+
+
+@real
+@pytest.mark.parametrize("name", [n for n, t in sorted(TEMPLATES.items())
+                                  if "LOOKAHEAD_SHIFT" in t.bug_types])  # fmt: skip
+def test_every_injected_lookahead_uses_future_data(prices, name):
+    """The truncation test fires on every injected look-ahead (all forms, after prepare) and
+    never on the prepared clean instance."""
+    t = TEMPLATES[name]
+    for seed in range(4):
+        inst = prepare(t.sample(300 + seed), ("LOOKAHEAD_SHIFT",), np.random.default_rng(seed))
+        flawed = TemplateInstance(t, inst.params, inject(inst, ("LOOKAHEAD_SHIFT",)))
+        assert dg.truncation_test(flawed, prices)["after"] > 0, (
+            seed,
+            inst.params["LOOKAHEAD_FORM"],
+        )
+        assert dg.truncation_test(inst, prices)["after"] == 0
