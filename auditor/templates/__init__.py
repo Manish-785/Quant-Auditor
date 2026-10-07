@@ -1,4 +1,4 @@
-"""Strategy templates (context.md section 5.1). Week 1: 8 clean templates, 2 per family."""
+"""Strategy templates (context.md section 5.1): 11 clean templates in 4 families."""
 
 from auditor.templates.base import (
     BACKTEST_MARKER,
@@ -8,10 +8,10 @@ from auditor.templates.base import (
     execute,
     render_source,
 )
-from auditor.templates.cross_sectional import LOW_VOL, MOMENTUM
-from auditor.templates.ml import ML_LOGISTIC, ML_RANDOM_FOREST
+from auditor.templates.cross_sectional import LOW_VOL, MOMENTUM, REVERSAL
+from auditor.templates.ml import ML_LOGISTIC, ML_RANDOM_FOREST, ML_WALK_FORWARD
 from auditor.templates.single_asset import MA_CROSSOVER, RSI_REVERSION
-from auditor.templates.stat_arb import PAIRS_ZSCORE, VOL_TARGET
+from auditor.templates.stat_arb import PAIRS_ZSCORE, VOL_TARGET, ZSCORE_REVERSION
 
 TEMPLATES: dict[str, Template] = {
     t.name: t
@@ -20,10 +20,13 @@ TEMPLATES: dict[str, Template] = {
         RSI_REVERSION,
         MOMENTUM,
         LOW_VOL,
+        REVERSAL,
         PAIRS_ZSCORE,
         VOL_TARGET,
+        ZSCORE_REVERSION,
         ML_LOGISTIC,
         ML_RANDOM_FOREST,
+        ML_WALK_FORWARD,
     )
 }
 

@@ -124,17 +124,18 @@ Known limitation: data snooping ("tried 500 variants, kept the best") is usually
 
 ### 5.1 Auditor dataset design (decided)
 
-**Templates: 18 = 4 families × 4 templates + 2 fundamental** (20 if the fundamental family reaches 4; 12 + 2 is the acceptable minimum). Week 1 built 8 (2 per family, section 5.3). Families exist because each bug only makes sense on some strategy types, and the split by template must leave every bug type represented in the test set.
+**Templates: 18 = 4 families × 4 templates + 2 fundamental** (20 if the fundamental family reaches 4; 12 + 2 is the acceptable minimum). Built so far: 11 (2 single-asset, 3 cross-sectional, 3 stat-arb, 3 ML; section 5.3). Families exist because each bug only makes sense on some strategy types, and the split by template must leave every bug type represented in the test set.
 
 | Family | Example templates | Bugs that apply |
 |---|---|---|
 | Single-asset technical | MA crossover, RSI reversion, Bollinger bands, Donchian breakout | `COSTS_MISSING`, `SAME_BAR_FILL`, `LOOKAHEAD_SHIFT`, `IN_SAMPLE_REPORT` |
 | Cross-sectional | Momentum ranking, low-volatility, short-term reversal, ETF sector rotation | above + `HINDSIGHT_UNIVERSE` |
 | Stat-arb / normalization | Pairs z-score, rolling z-score reversion, volatility targeting, spread trading | above + `FULL_SAMPLE_FIT` |
-| ML | Classifier on lagged features with forward labels, regression, random forest, gradient boosting, walk-forward retraining (week 2) | `FWD_LABEL_OVERLAP`, `SHUFFLED_CV`, `FULL_SAMPLE_FIT` (trend fit; see 5.3), `LOOKAHEAD_SHIFT` |
+| ML | Classifier on lagged features with forward labels, regression, random forest, gradient boosting, walk-forward retraining (built 2026-10-07) | `FWD_LABEL_OVERLAP`, `SHUFFLED_CV` (not walk-forward), `FULL_SAMPLE_FIT` (trend fit; see 5.3), `LOOKAHEAD_SHIFT`, plus `COSTS_MISSING` and `SAME_BAR_FILL` (added 2026-10-07: any backtest can omit costs or fill on the signal bar; on ML templates both are often material) |
 | Fundamental (added 2026-10-06) | Value (earnings yield or book-to-market), quality (gross profitability = gross profit / assets), +2 if time (accruals, earnings growth) | `COSTS_MISSING`, `SAME_BAR_FILL`, `HINDSIGHT_UNIVERSE`, `PUBLICATION_LAG` (+ `RESTATED_DATA`) |
 
-- **Split per family: 2 train / 1 val / 1 test template.** The fundamental family with 2 templates: 1 train / 1 test, validation from held-out parameter draws of the train template; 2/1/1 once it has 4.
+- Per-template exceptions: short-term reversal does not host `LOOKAHEAD_SHIFT` (leaking the ranking return makes a contrarian strategy worse, and with next-close fills it equals a same-bar fill).
+- **Split per family: 2 train / 1 val / 1 test template** (assigned once each family has 4 templates; the step-5 pilot is not split). The fundamental family with 2 templates: 1 train / 1 test, validation from held-out parameter draws of the train template; 2/1/1 once it has 4.
 - **Two code styles per template:** plain pandas, and one backtesting library (backtrader or backtesting.py). Flaws in the audit often come from library defaults (fastquant cheat-on-close, vectorbt same-bar close fills), so training data must include flaws that come from a default setting, not only hand-written bugs.
 
 **Pairs per bug type** (one pair = flawed item + matched clean control):
@@ -168,7 +169,7 @@ The model has four layers, from assumption-free to assumption-heavy.
 - **Documented assumption:** the 2016–2018 constant is applied to earlier years. It is a fixed measurement constant, not day-by-day information, but it is later data used for earlier dates. Pre-2016 costs cannot be verified without TAQ; costs in crises (2008) are probably underestimated.
 - A "one quoted tick" component was considered and dropped: it needs unadjusted prices, and split-adjusted prices make pre-split ticks wrong (AAPL, NVDA, TSLA, AMZN, GOOGL, AVGO split in 2020–24).
 - **Sensitivity (`scripts/cost_sensitivity.py`, `report/tables/cost_sensitivity.md`):** COSTS_MISSING severity recomputed with the spread estimate x0.5 and x2 (Layer 3 fees added unscaled, since they come from official schedules) for 80 clean template instances and 10 one-day reversal strategies on real prices, $100,000 account. *Updated 2026-10-07 with fees:* 3% of strategies change label, all one-day reversal (30% of those); 0% for every template. Without fees it was 10% (reversal 60%, random forest 20%, pairs 10%): fees add a fixed floor that moves marginal strategies out of the uncertain band. Slow templates are far from it (break-even 100–200 bps vs ~2 bps all-in). Severity is therefore robust except for genuinely marginal strategies, which the range rule labels "medium" anyway.
-- **Open issue for step 6:** the severity rule labels strategies that lose money *before* costs (negative break-even) as "high"; decide whether COSTS_MISSING severity should apply to those.
+- **Negative break-even** (resolved 2026-10-07 for the step-5 labels): a strategy that loses money before costs gets "low" for `COSTS_MISSING` (section 5.4); the step-6 cost diagnostic should use the same rule.
 - **Backtests keep their full period.** Each date uses the best available source (`EDGE1M` from 2016, else `VOV`), and the cost range is wider where the source is weaker; the `cost_model` string names the sources.
 - Daily-bar EDGE and Corwin–Schultz stay in `auditor/costs/spreads.py` for comparison only (and the bias is a finding for the report).
 - Trailing windows **then shifted by one bar**, so the cost charged at bar t uses data up to t−1 only. Never use full-sample or centred windows.
@@ -198,7 +199,7 @@ The model has four layers, from assumption-free to assumption-heavy.
 - **Truncation test:** costs at date t computed on data truncated at t must equal costs at t computed on the full data. This is our own look-ahead test applied to our own code.
 - **Sanity check:** compare estimates against the open spread estimates published in the `bidask` repository and against ranges reported in the literature.
 
-### 5.3 Strategy templates (decided; implemented in week 1)
+### 5.3 Strategy templates (decided; implemented in week 1, extended 2026-10-07)
 
 - **Two forms from one source.** A template is notebook-style Python with `${PARAM}` placeholders and `#@slot NAME` lines (`auditor/templates/`). Rendering records each slot's line span, so an injected bug has an exact line label. The **twin** executes the rendered code up to `# %% backtest` to get `weights` (the portfolio decided at each close) and runs them through `auditor/engine.py` with the knobs. Signal logic exists once; a diagnostic changes a knob, which re-renders that slot and re-runs.
 - **Slot texts contain no comments**: a comment that appears only in clean (or only in flawed) variants would leak the label.
@@ -210,9 +211,44 @@ The model has four layers, from assumption-free to assumption-heavy.
   - Small but consistent: missing costs on the six slow templates, +0.01 to +0.07, positive in 10/10 instances (low turnover, 2–10 bps).
   - Noise level: same-bar fill on all eight templates (−0.01 to +0.09, |t| ≤ 2.6); full-sample fit for pairs and vol targeting (~0); `embargo_days=0` (0.00, only the last H training rows overlap one split).
   - A fast strategy behaves very differently: a 1-day sector-ETF reversal has Sharpe 0.79 with next-open fills, 0.63 same-close, 0.06 next-close, and a break-even cost of 1.7 bps (Sharpe −1.54 at 5 bps).
-  - Consequences for week 2: (1) the remaining templates should include fast, high-turnover strategies (short-term reversal, RSI(2), daily rolling z-score) so that timing and cost flaws are material; (2) a walk-forward ML template (many train/test boundaries) for `FWD_LABEL_OVERLAP`; (3) bug injection measures every pair's effect and sets severity from it; pairs whose effect is within noise are still flawed in method but are labelled low severity (decision on keeping or dropping them in step 5).
+  - Consequences (done in step 5, 2026-10-07): fast templates and a walk-forward ML template were added, and bug injection measures every pair's effect and sets severity from it (section 5.4).
+- **Step-5 extensions (2026-10-07):**
+  - **New templates:** `reversal` (cross-sectional; ranks on the last 1–5 days' returns every day, long losers or long losers/short winners; 170–650× annual turnover, break-even 2–10 bps), `zscore_reversion` (stat-arb; single asset, deviation from a 5–20 day mean scaled by its expanding std; `FULL_SAMPLE_FIT` = full-sample scale), `ml_walk_forward` (logistic regression retrained every 21/63/126 days on all earlier rows or the last 126/252, purging `embargo_days` rows before each retrain). RSI(2) is covered by `rsi_reversion`.
+  - **Signal as a function + optional parameter search** (for `IN_SAMPLE_REPORT`): non-ML signal logic is `make_weights(close, ...)`. 30% of instances pick parameters from a grid by the Sharpe of a quick pandas backtest. Clean code searches only before `SPLIT_DATE` (a 1 January, ≥ 3 years in, ≥ 2 years before the end) and reports only after it; the flaw searches and reports the whole sample. Knob `oos_start`.
+  - **Look-ahead forms** (knob `lookahead`): centred rolling windows, back-filled month-end targets, month-end targets shifted back, tomorrow's return as an ML feature, `close.diff(-1)` in RSI. One-bar forms are paired with next-open fills when injected (with a next-close fill the leaked bar is never traded on). Every form changes the reported weights (tested).
+  - **Missing-cost forms:** no cost line; `COST_BPS = 0`; costs computed but never subtracted (row 22-style). Clean code comes in two cost styles so no style predicts the label.
+  - **Reported period** (`meta["report_start"]`): the test period for ML, the period after the split for searched instances, else the whole backtest. Every metric that judges a strategy uses only it; the code's report cell prints exactly that period.
+  - Ties in the reversal ranking are broken by order (exactly k longs/shorts).
 - `class_weight="balanced"` in both ML templates: without it the classifiers mostly predict "up" every day (one trade, i.e. buy-and-hold).
-- **Universes.** Clean cross-sectional templates trade ETF universes (no survivorship). Stock lists chosen today carry hindsight (`auditor/universe.py`).
+- **Universes.** Clean cross-sectional templates trade ETF universes (no survivorship) or `LARGE_CAPS_2005` (chosen by size in 2005, before any backtest starts; all still trading, a mild survivorship tilt we accept). Stock lists chosen today carry hindsight (`HINDSIGHT_WINNERS`, `auditor/universe.py`). Stocks appear in clean items too, so "a list of stocks" is not a shortcut for `HINDSIGHT_UNIVERSE`.
+
+### 5.4 Bug injection and severity (implemented 2026-10-07)
+
+- **Recipes** (`auditor/inject/flaws.py`): each flaw is a knob change (`inject`) and its reverse (`fix`, what the matching diagnostic does; `SAME_BAR_FILL` is fixed by filling one bar later, i.e. next close). The matched clean control is exactly `fix(inject(clean))`.
+- **One-detail check** (`auditor/inject/pairs.py`): the flawed and control texts must be identical outside the flaw's slots (else an error). The line label is the first line where the flaw's slot differs; tests check that this line is the flaw itself (e.g. `search_close = close`, `center=True`, `weights.shift(1)`), and the "zero" and "unused" missing-cost forms differ on exactly one line.
+- **Combined items:** `COSTS_MISSING` + `SAME_BAR_FILL` (5 per template in the pilot); each flaw gets its own finding, measured against the run with only that flaw fixed.
+- **Rejected instances:** a pair is dropped (next seed) if the clean control trades fewer than 4 times or reports fewer than 252 days (4 instances in the pilot, all replaced).
+- **Severity** (`auditor/inject/effects.py`; reported period, net returns; the effect, z and both sides are stored with every finding so labels can be re-derived):
+  - Sharpe flaws: Δ = flawed − fixed annualised Sharpe on the same days, Jobson–Korkie test with Memmel's correction. **One-sided:** medium if Δ ≥ 0.1 and z ≥ 2, high if Δ ≥ 0.5 and z ≥ 2, else low. A flaw that makes the result look worse is low: it does not lead anyone to trust a bad strategy. Placebo check (220 clean runs vs a one-bar delay): |z| ≥ 2 in 5.0%, so the test is calibrated.
+  - `SHUFFLED_CV`: accuracy difference on the **same** test days (shuffled test days after the split), Newey–West standard error with lag = label horizon; 2 / 5 pp thresholds. (Reported accuracies on different days are stored too but are too noisy per backtest.) The ML report cell now prints accuracy.
+  - `IN_SAMPLE_REPORT`: reported full-sample Sharpe vs honest out-of-sample Sharpe, two-sample test (Lo's i.i.d. variance).
+  - `HINDSIGHT_UNIVERSE`: the clean control is a same-size random sample of `LARGE_CAPS_2005`; the effect is winners vs that sample.
+  - `COSTS_MISSING`: section 5.2's rule on the cost-free run. **Break-even ≤ 0 → low** (resolves the step-6 open issue for labels): a strategy that loses before costs cannot be made to look profitable by omitting them.
+- **Pilot** (`scripts/generate_pairs.py --pairs 20`, real prices, 1,135 pairs = 2,270 items, ~6 minutes on 2 cores; data in `data/auditor/pilot-v0/`, gitignored; table `report/tables/injection_effects.md`). All checks pass: no outside-slot differences, no contradictions, no repeated code, every item re-renders from its stored parameters and knobs. Severity counts (single-flaw pairs, high / medium / low):
+
+  | Flaw | Pairs | High | Medium | Low | Where it is material |
+  |---|---|---|---|---|---|
+  | `LOOKAHEAD_SHIFT` | 200 | 106 | 23 | 71 | every template; median Δ Sharpe +0.3 to +2.6 |
+  | `HINDSIGHT_UNIVERSE` | 60 | 13 | 0 | 47 | momentum most |
+  | `SHUFFLED_CV` | 40 | 9 | 1 | 30 | random forest (median +7.9 pp), logistic +3.4 pp |
+  | `COSTS_MISSING` | 220 | 9 | 3 | 208 | reversal; elsewhere break-even ≫ realistic ETF/large-cap costs |
+  | `SAME_BAR_FILL` | 220 | 5 | 2 | 213 | some ML instances; daily-bar fills barely matter otherwise |
+  | `FULL_SAMPLE_FIT` | 120 | 5 | 0 | 115 | random forest trend fit |
+  | `FWD_LABEL_OVERLAP` | 60 | 1 | 0 | 59 | none |
+  | `IN_SAMPLE_REPORT` | 160 | 0 | 0 | 160 | none per backtest (see below) |
+
+- **Findings for the report:** (1) on daily bars, look-ahead and hindsight universes are the flaws that change conclusions; same-bar fills and missing costs mostly do not, because realistic costs for liquid ETFs and large caps (0.2–1 bp spread + fees) are far below most break-evens; (2) a missing purge (`FWD_LABEL_OVERLAP`) has no measurable effect even with walk-forward retraining: a few leaked rows barely move a model fitted on hundreds or thousands (Sharpe +0.17 on average only with a 126-row window; ~0 with an expanding window); (3) in-sample reporting inflates the reported Sharpe by +0.18 on average (per-template medians +0.03 to +0.24), but a single backtest with 2–4 out-of-sample years cannot separate that from luck (46% of searches pick the same parameters with or without hindsight).
+- **Open for step 6:** whether `IN_SAMPLE_REPORT` severity should instead use an expected-inflation estimate from the grid (deflated Sharpe ratio, Bailey & López de Prado 2014), since the per-backtest comparison labels all of them low; and whether diagnostics evidence should carry z (the auditor sees before/after, and severity also depends on noise).
 
 ---
 
@@ -284,7 +320,8 @@ Purpose: B can write known-answer tests in `auditor/verification/` against these
 
 **Data and strategy inputs**
 - `prices`: `pd.DataFrame` indexed by (`date`, `ticker`) with columns `open, high, low, close, volume` (one adjustment setting for all OHLC columns).
-- A strategy template exposes `run(prices, **knobs) -> BacktestResult`. Knobs are the methodology details diagnostics change: `signal_lag`, `fill` (`"same_close" | "next_open" | "next_close"`), `cost_model`, `fit_window` (`"full" | "expanding"`), `split` (`"shuffled" | "time"`), `embargo_days`, `universe`, and for fundamental templates `data_timing` (`"filed" | "period_end"`) and `restated` (`"first_report" | "latest"`).
+- A strategy template exposes `run(prices, **knobs) -> BacktestResult`. Knobs are the methodology details diagnostics change: `signal_lag`, `fill` (`"same_close" | "next_open" | "next_close"`), `cost_model`, `lookahead` (bool; the injected look-ahead form, added 2026-10-07), `oos_start` (date or None: parameters chosen before it and results reported from it; None = chosen and reported on the whole sample; added 2026-10-07), `fit_window` (`"full" | "expanding"`), `split` (`"shuffled" | "time"`), `embargo_days`, `universe`, and for fundamental templates `data_timing` (`"filed" | "period_end"`) and `restated` (`"first_report" | "latest"`).
+- `meta["report_start"]` (added 2026-10-07): first day of the reported period; diagnostics compute `before`/`after` on it.
 - `BacktestResult`: `gross_returns` and `net_returns` (`pd.Series`, daily, DatetimeIndex), `weights` (date × ticker, after fill timing), `trades` (`date, ticker, traded_value` signed, in dollars), `equity` (`pd.Series`), `meta` (dict).
 - **Precise conventions (proposed in PR `a/interface`; code in `auditor/types.py`, `auditor/metrics.py`):**
   - `prices`: sorted, unique index; a missing bar is a missing row, NaN is not allowed (`validate_prices`).
@@ -619,7 +656,8 @@ quant-auditor/
 - [ ] Review drafts 6.1 (diagnostics interface), 6.2 (`config.yaml`), 6.3 (naming) and mark them decided (Arpita)
 - [ ] Extractor contract v3 (`filing` block attached from EDGAR metadata) and the fundamentals table schema (section 6; Arpita reviews)
 - [ ] Add `RESTATED_DATA` as a 10th flaw type? (decide in week 2, once the fundamentals table shows how often restatements occur)
-- [ ] Walk-forward ML template so `FWD_LABEL_OVERLAP` has a measurable effect (week 2, A)
+- [x] Walk-forward ML template → built 2026-10-07; the missing purge still has no measurable effect (section 5.4)
+- [ ] `IN_SAMPLE_REPORT` severity: keep the per-backtest comparison (all low in the pilot) or use a deflated-Sharpe expected inflation (decide in step 6, A)
 - [ ] Check whether the rigged-backtest benchmark's 96 items are released; if so, add them as an external auditor test set (section 9)
 - [ ] Confirm extractor split counts and cutoff year (section 7)
 - [ ] Include or exclude financial companies (banks, insurers) from the ~250: most of the 22 concepts don't apply to them, and factor research usually excludes them from value/quality strategies (B decides; exclusion recommended)
@@ -649,3 +687,4 @@ quant-auditor/
 | 2026-10-06 | Cost model Layer 2 revised: daily-bar spread estimators overstate liquid-asset spreads ~20–40× (data limitation, matches literature). Use EDGE on 1-minute bars (Alpaca, 2016+) and volatility-over-volume (Fong–Holden–Tobek) for every year, with VoV's error measured against 1-minute EDGE; backtest periods not restricted. No WRDS/TAQ access |
 | 2026-10-07 | Spread model v1 implemented: 1-minute EDGE (2016+) + VoV calibrated on 2016–2018 (scale 4.712, out-of-time x1.58, 70% within 2x); range from the two estimates or x0.5–2; sensitivity: 10% of strategies change severity at x0.5/x2, only near break-even. Independent review: no look-ahead; fixed cache key, zero-volume gaps, half-day sessions |
 | 2026-10-07 | Cost model Layer 3 implemented: fee table `fees-v2026.10` (SEC Section 31, FINRA TAF, IBKR Pro Fixed) with dated official sources, applied by trade date; share counts from traded (unadjusted) prices; default account $100,000. Fees (~0.7–4 bps/side) exceed spreads; with fees, 3% of strategies change severity at spread x0.5/x2 (reversal only). Independent review: sources confirmed; fixed missing-date/NaN handling and splits after the download window |
+| 2026-10-07 | Step 5 (bug injection) built: 3 new templates (short-term reversal, z-score reversion, walk-forward ML; 11 total), parameter search + `oos_start` knob for `IN_SAMPLE_REPORT`, `lookahead` knob with per-template forms, 3 missing-cost forms, reported period; matched pairs with one-detail check and line labels; severity from measured effects (one-sided, 0.1/0.5 Sharpe, 2/5 pp accuracy; break-even ≤ 0 → low); low-effect pairs kept as low; `LARGE_CAPS_2005` used as a clean stock universe and as the hindsight control. Pilot 1,135 pairs on real prices. Two independent reviews: fixed no-effect look-ahead forms, tied rankings, a two-detail cost form, the stock-list shortcut, direction-blind severity, generator resume |

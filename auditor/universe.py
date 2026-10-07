@@ -1,10 +1,12 @@
 """Fixed ticker lists for the strategy templates (US-listed stocks and ETFs, daily bars).
 
-Clean cross-sectional templates trade ETF universes: ETFs are not delisted for poor
-performance, so a fixed ETF list has no survivorship bias over 2005-2025. Stock lists below
-are chosen *today*, so they carry hindsight; ``HINDSIGHT_WINNERS`` is deliberately so (it is
-the HINDSIGHT_UNIVERSE flaw), and ``LARGE_CAPS_2005`` (large in 2005 and still trading) has a
-milder survivorship tilt and is used for pairs only.
+Clean cross-sectional templates trade ETF universes (ETFs are not delisted for poor
+performance, so a fixed ETF list has no survivorship bias over 2005-2025) or
+``LARGE_CAPS_2005``: stocks chosen by their size in 2005, before any backtest starts (2006 at
+the earliest), so the choice uses no later information; they are also all still trading,
+a milder survivorship tilt we accept and document. ``HINDSIGHT_WINNERS`` (today's winners)
+is the HINDSIGHT_UNIVERSE flaw. Using stocks in clean items too keeps "a list of stocks"
+from becoming a shortcut for that flaw.
 
 Prices for every ticker here are downloaded once with ``scripts/download_prices.py`` into
 ``data/cache/prices/universe-v1.parquet`` (gitignored; shared via a Kaggle Dataset).
@@ -57,6 +59,8 @@ PAIRS = (
     ("JPM", "BAC"),
     ("MRK", "PFE"),
 )
+# universes clean cross-sectional templates sample from
+CLEAN_UNIVERSES = {**ETF_UNIVERSES, "large_caps_2005": LARGE_CAPS_2005}
 HINDSIGHT_WINNERS = ("AAPL", "MSFT", "NVDA", "AMZN", "GOOGL", "META", "TSLA", "NFLX", "AVGO", "AMD")
 
 ALL_TICKERS = tuple(
