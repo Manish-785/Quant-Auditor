@@ -196,6 +196,8 @@ def _baseline_says_flawed(item: dict[str, Any]) -> bool:
         return True
     for name in ("purge_test", "time_split_test", "expanding_refit_test", "oos_test"):
         r = d.get(name)
+        if name == "oos_test" and r and not r["details"].get("n_trials"):
+            continue  # nothing searched: reporting from another date is not a flaw
         if r and r["before"] is not None and r["after"] is not None:
             if abs(r["before"] - r["after"]) > 1e-9:
                 return True
@@ -205,7 +207,8 @@ def _baseline_says_flawed(item: dict[str, Any]) -> bool:
 def evidence_baseline(items: Iterable[dict[str, Any]]) -> dict[str, Any]:
     """How far a fixed rule gets from the evidence alone, without reading the code: flawed if
     the truncation test fires, the code charges no cost, or a diagnostic that only fixes a
-    detail changes the result. The trained auditor must beat this; the paper reports it."""
+    detail changes the result (``oos_test`` only for strategies that searched parameters).
+    The trained auditor must beat this; the paper reports it."""
     items = list(items)
     hits = [(_baseline_says_flawed(it) == (it["verdict"] == "flawed")) for it in items]
     per_type: dict[str, list[bool]] = defaultdict(list)

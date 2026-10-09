@@ -309,18 +309,48 @@ def test_make_pair_is_reproducible_and_rejects_dead_instances(prices, monkeypatc
         make_pair(TEMPLATES["ma_crossover"], ("COSTS_MISSING",), 0, prices)
 
 
-def test_generator_redoes_cells_made_with_other_settings(tmp_path):
+def _generator():
     spec = importlib.util.spec_from_file_location(
         "generate_pairs", Path(__file__).resolve().parents[2] / "scripts" / "generate_pairs.py"
     )
     gen = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(gen)
-    path = tmp_path / "cell.jsonl"
-    assert not gen._is_done(path, 20, "v1")
-    path.write_text(json.dumps({"_cell": {"n": 20, "code_version": "v1"}}) + "\n")
-    assert gen._is_done(path, 20, "v1")
-    assert not gen._is_done(path, 40, "v1") and not gen._is_done(path, 20, "v2")
+    return gen
+
+
+def test_generator_reuses_only_cells_made_with_the_same_code(tmp_path, monkeypatch):
+    gen = _generator()
+    path = tmp_path / "cells" / "t__F.jsonl"
+    assert gen._load_cell(path, "v1") is None
+    gen._write_cell(path, [{"a": 1}, {"a": 2}], {"n": 1, "code_version": "v1"})
+    items, head = gen._load_cell(path, "v1")
+    assert items == [{"a": 1}, {"a": 2}] and head["n"] == 1
+    assert gen._load_cell(path, "v2") is None  # other code: regenerate
+    monkeypatch.setattr(gen, "EQUIVALENT_VERSIONS", {"v2": frozenset({"v1"})})
+    assert gen._load_cell(path, "v2")[1]["code_version"] == "v2"
     assert len(gen.code_version()) == 16
+
+
+def test_files_left_out_of_the_code_version_cannot_change_a_pair():
+    gen = _generator()
+    shaping = [p for pat in gen.CODE_FILES for p in gen.ROOT.glob(pat) if p.suffix == ".py"]
+    for path in shaping:
+        if path.relative_to(gen.ROOT).as_posix() in gen.CODE_EXCLUDE:
+            continue
+        text = path.read_text()
+        assert "inject.checks" not in text and "costs.impact" not in text, path
+        assert "from auditor.inject import checks" not in text, path
+
+
+def test_generator_extends_a_cell_with_the_same_pairs(monkeypatch):
+    from auditor.data import synthetic_prices
+    from auditor.universe import ALL_TICKERS
+
+    gen = _generator()
+    monkeypatch.setattr(gen, "_PRICES", synthetic_prices(ALL_TICKERS, 5300, "2005-01-03", 1))
+    full, _ = gen.run_cell("ma_crossover", ("COSTS_MISSING",), 2, "v")
+    tail, _ = gen.run_cell("ma_crossover", ("COSTS_MISSING",), 2, "v", start=1)
+    assert json.dumps(full[2:], sort_keys=True) == json.dumps(tail, sort_keys=True)
 
 
 def test_measuring_diagnostics_match_the_contract():
@@ -345,11 +375,7 @@ def test_momentum_lookahead_ranks_on_the_latest_month():
 
 
 def test_generator_code_version_covers_the_diagnostics():
-    spec = importlib.util.spec_from_file_location(
-        "generate_pairs", Path(__file__).resolve().parents[2] / "scripts" / "generate_pairs.py"
-    )
-    gen = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(gen)
+    gen = _generator()
     covered = {p.as_posix() for pat in gen.CODE_FILES for p in gen.ROOT.glob(pat)}
     root = gen.ROOT.as_posix()
     for f in (

@@ -1,15 +1,21 @@
 """Generate matched flawed/clean pairs on real prices (context.md section 5.1).
 
     python scripts/generate_pairs.py --pairs 20 --out data/auditor/pilot-v0 [--workers 4]
+    python scripts/generate_pairs.py --plan sft-v1 --out data/auditor/gen-v1 \
+        --reuse data/auditor/pilot-v0
 
 For every template and every flaw type it hosts, ``--pairs`` pairs; plus ``--combos`` pairs
-per template with two flaws at once (COSTS_MISSING + SAME_BAR_FILL). Seeds are a hash of
-(template, flaws, index), so a run is reproducible and resumable: finished cells
-(``<out>/cells/*.jsonl``) are skipped if they were made with the same number of pairs and the
-same code (a hash of the templates, injection, engine and cost code); otherwise they are
-regenerated. ``--only`` runs a subset and writes no combined files. Instances whose clean
-control barely trades in the reported period are rejected and the next seed is tried
-(counted in the summary).
+per template with two flaws at once (COSTS_MISSING + SAME_BAR_FILL). ``--plan sft-v1``
+instead uses the per-cell numbers that fill the SFT splits (:mod:`auditor.sft.splits`).
+
+Seeds are a hash of (template, flaws, index), so pair i of a cell is the same in every run.
+A run is reproducible and resumable: a finished cell (``<out>/cells/*.jsonl``) made with the
+same code (a hash of the templates, injection, engine and cost code that shape the pairs) is
+reused, cut to the first n pairs if it has more, or extended with the missing indices if it
+has fewer; ``--reuse DIR`` also takes cells from another run's directory (e.g. the pilot).
+Cells made with other code are regenerated. ``--only`` runs a subset and writes no combined
+files. Instances whose clean control barely trades in the reported period are rejected and
+the next seed is tried (counted in the summary).
 
 Writes ``<out>/items.jsonl`` (two items per pair), ``<out>/summary.json`` (checks, rejects,
 label counts, form signatures) and ``report/tables/injection_effects.{csv,md}``.
@@ -24,7 +30,7 @@ import sys
 import time
 import zlib
 from collections import Counter
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -39,7 +45,7 @@ from auditor.inject.checks import (  # noqa: E402
     signatures,
 )
 from auditor.templates import TEMPLATES  # noqa: E402
-from auditor.universe import load_universe_prices  # noqa: E402
+from auditor.universe import UNIVERSE_PATH, load_universe_prices  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 TABLES = ROOT / "report" / "tables"
@@ -56,14 +62,40 @@ CODE_FILES = ("auditor/templates/*.py", "auditor/inject/*.py", "auditor/costs/*.
               "auditor/diagnostics/*.py", "auditor/types.py",
               "auditor/engine.py", "auditor/data.py", "auditor/metrics.py", "auditor/universe.py",
               "data/fees/*.json", "data/costs/*.json")  # fmt: skip
+# files in those folders that cannot change a pair: dataset-level checks, the capacity
+# statement (cost model Layer 4 is not used by injection or the diagnostics)
+CODE_EXCLUDE = frozenset({"auditor/inject/checks.py", "auditor/costs/impact.py"})
+# Older hashes made from the same pair-shaping code, before CODE_EXCLUDE existed: pilot-v0
+# (74bf...), checked 2026-10-09 by hashing today's files with the pilot-era checks.py and
+# without impact.py. Only valid while the current hash is the key.
+EQUIVALENT_VERSIONS = {"34a17b697b75cc9a": frozenset({"74bf47e8fcc311c0"})}
 
 
 def code_version() -> str:
+    """Hash of the code that shapes a pair (line endings normalised, so a Windows checkout
+    with CRLF files gives the same hash)."""
     h = hashlib.sha256()
     for pattern in CODE_FILES:
         for path in sorted(ROOT.glob(pattern)):
+            if path.relative_to(ROOT).as_posix() in CODE_EXCLUDE:
+                continue
             h.update(path.relative_to(ROOT).as_posix().encode())
-            h.update(path.read_bytes())
+            h.update(path.read_bytes().replace(b"\r\n", b"\n"))
+    return h.hexdigest()[:16]
+
+
+def data_version() -> str:
+    """Hash of the inputs that also shape a pair besides the code: the price file, the
+    1-minute spread cache (file names and sizes) and the numerical library versions. Cells
+    made elsewhere with other prices or libraries are not reused."""
+    import numpy
+    import sklearn
+
+    h = hashlib.sha256()
+    h.update(UNIVERSE_PATH.read_bytes())
+    for path in sorted((ROOT / "data" / "cache" / "spreads").rglob("*.parquet")):
+        h.update(f"{path.relative_to(ROOT).as_posix()}:{path.stat().st_size}".encode())
+    h.update(f"{numpy.__version__}|{pd.__version__}|{sklearn.__version__}".encode())
     return h.hexdigest()[:16]
 
 
@@ -73,17 +105,18 @@ def _init() -> None:
 
 
 def run_cell(
-    template: str, flaws: tuple[str, ...], n: int, version: str
+    template: str, flaws: tuple[str, ...], n: int, version: str, start: int = 0
 ) -> tuple[list[dict], dict]:
+    """Pairs ``start .. n-1`` of a cell."""
     t = TEMPLATES[template]
     items, rejected = [], []
-    for i in range(n):
+    for i in range(start, n):
         for attempt in range(MAX_ATTEMPTS):
             seed = seed_for(template, flaws, i, attempt)
             try:
                 pair = make_pair(t, flaws, seed, _PRICES)
             except Degenerate as e:
-                rejected.append({"seed": seed, "reason": str(e)})
+                rejected.append({"index": i, "seed": seed, "reason": str(e)})
                 continue
             items += pair.items()
             break
@@ -93,7 +126,16 @@ def run_cell(
     return items, {**info, "rejected": rejected}
 
 
-def cells(n_pairs: int, n_combos: int) -> list[tuple[str, tuple[str, ...], int]]:
+def cells(
+    n_pairs: int, n_combos: int, plan: str | None = None
+) -> list[tuple[str, tuple[str, ...], int]]:
+    if plan is not None:
+        from auditor.sft.splits import PLAN_VERSION, plan_cells
+
+        if plan != PLAN_VERSION:
+            raise SystemExit(f"unknown plan {plan!r}; known: {PLAN_VERSION}")
+        planned = plan_cells(TEMPLATES, COMBINATIONS)
+        return [(name, flaws, n) for (name, flaws), n in planned.items()]
     out = []
     for name, t in TEMPLATES.items():
         out += [(name, (f,), n_pairs) for f in t.bug_types]
@@ -117,12 +159,41 @@ def _effect_size(e: dict) -> float:
     return e["delta"]
 
 
-def _is_done(path: Path, n: int, version: str) -> bool:
+def _load_cell(path: Path, version: str, data: str | None = None) -> tuple[list[dict], dict] | None:
+    """A finished cell's items and header, if it was made with this code (and, when the
+    header records it, the same data). Cells from before ``data_version`` was recorded have
+    none and are accepted on the code hash alone."""
     if not path.exists():
-        return False
-    with path.open() as fh:
-        head = json.loads(fh.readline())["_cell"]
-    return head.get("n") == n and head.get("code_version") == version
+        return None
+    lines = path.read_text().splitlines()
+    head = json.loads(lines[0])["_cell"]
+    if head.get("code_version") not in {version, *EQUIVALENT_VERSIONS.get(version, ())}:
+        return None
+    if data is not None and head.get("data_version", data) != data:
+        return None
+    head = {**head, "code_version": version}
+    return [json.loads(ln) for ln in lines[1:]], head
+
+
+def _write_cell(path: Path, items: list[dict], info: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    with tmp.open("w") as fh:
+        fh.write(json.dumps({"_cell": info}) + "\n")
+        for it in items:
+            fh.write(json.dumps(it) + "\n")
+    tmp.replace(path)
+
+
+def _existing(out: Path, reuse: Path | None, cell: tuple, version: str, data: str):
+    """The usable finished version of ``cell`` (items, header, whether it is ``out``'s own
+    file): from ``out``, else from ``reuse``."""
+    for root in (out, reuse):
+        if root is not None:
+            got = _load_cell(_cell_path(root, cell[0], cell[1]), version, data)
+            if got is not None:
+                return (*got, root == out)
+    return None
 
 
 def effect_table(items: list[dict]) -> pd.DataFrame:
@@ -187,28 +258,44 @@ def main() -> None:
     ap.add_argument("--out", default="data/auditor/pilot-v0")
     ap.add_argument("--workers", type=int, default=2)
     ap.add_argument("--only", default=None, help="comma-separated template names")
+    ap.add_argument("--plan", default=None, help="per-cell pair numbers, e.g. sft-v1")
+    ap.add_argument("--reuse", default=None, help="take finished cells from this run directory")
     args = ap.parse_args()
     n_combos = args.pairs // 4 if args.combos is None else args.combos
     out = ROOT / args.out
+    reuse = ROOT / args.reuse if args.reuse else None
     (out / "cells").mkdir(parents=True, exist_ok=True)
 
-    todo = [c for c in cells(args.pairs, n_combos) if not args.only or c[0] in args.only.split(",")]
-    version = code_version()
-    pending = [c for c in todo if not _is_done(_cell_path(out, c[0], c[1]), c[2], version)]
-    print(f"{len(todo)} cells, {len(pending)} to run")
+    todo = [
+        c
+        for c in cells(args.pairs, n_combos, args.plan)
+        if not args.only or c[0] in args.only.split(",")
+    ]
+    version, data = code_version(), data_version()
+    pending = []  # (cell, start, items already made, rejections so far)
+    for c in todo:
+        got = _existing(out, reuse, c, version, data)
+        have, head, own = got if got else ([], {}, False)
+        n_have = len(have) // 2
+        rejected = [r for r in head.get("rejected", []) if r.get("index", 0) < c[2]]
+        if n_have >= c[2]:
+            if n_have > c[2] or not own:  # cut to n, or copy from --reuse (over a stale file)
+                info = {**head, "n": c[2], "rejected": rejected}
+                _write_cell(_cell_path(out, c[0], c[1]), have[: 2 * c[2]], info)
+            continue
+        pending.append((c, n_have, have, rejected))
+    print(f"{len(todo)} cells, {len(pending)} to run or extend")
     t0 = time.time()
     with ProcessPoolExecutor(args.workers, initializer=_init) as ex:
-        futures = {ex.submit(run_cell, *c, version): c for c in pending}
-        for k, (fut, c) in enumerate(futures.items(), 1):
+        futures = {ex.submit(run_cell, *c, version, start): (c, have, rej)
+                   for c, start, have, rej in pending}  # fmt: skip
+        for k, fut in enumerate(as_completed(futures), 1):  # each cell saved when done
+            c, have, rej = futures[fut]
             items, info = fut.result()
-            path = _cell_path(out, c[0], c[1])
-            tmp = path.with_suffix(".tmp")
-            with tmp.open("w") as fh:
-                fh.write(json.dumps({"_cell": info}) + "\n")
-                for it in items:
-                    fh.write(json.dumps(it) + "\n")
-            tmp.replace(path)
-            done = f"{len(items) // 2} pairs, {len(info['rejected'])} rejected"
+            info["rejected"] = rej + info["rejected"]
+            info["data_version"] = data
+            _write_cell(_cell_path(out, c[0], c[1]), have + items, info)
+            done = f"{(len(have) + len(items)) // 2} pairs, {len(info['rejected'])} rejected"
             print(f"[{k}/{len(pending)}] {c[0]} {'+'.join(c[1])}: {done}, {time.time() - t0:.0f}s")
 
     if args.only:
@@ -216,9 +303,11 @@ def main() -> None:
         return
     items, rejected = [], Counter()
     for c in todo:
-        lines = _cell_path(out, c[0], c[1]).read_text().splitlines()
-        rejected["+".join(c[1])] += len(json.loads(lines[0])["_cell"]["rejected"])
-        items += [json.loads(ln) for ln in lines[1:]]
+        got = _load_cell(_cell_path(out, c[0], c[1]), version, data)
+        if got is None or got[1]["n"] != c[2] or len(got[0]) != 2 * c[2]:
+            raise SystemExit(f"{c[0]} {'+'.join(c[1])}: cell missing, stale or wrong size")
+        rejected["+".join(c[1])] += len(got[1]["rejected"])
+        items += got[0]
     with (out / "items.jsonl").open("w") as fh:
         for it in items:
             fh.write(json.dumps(it) + "\n")
@@ -240,9 +329,10 @@ def main() -> None:
         "signatures": {f: dict(c.most_common()) for f, c in signatures(items).items()},
     }
     (out / "summary.json").write_text(json.dumps(summary, indent=1, default=int))
-    TABLES.mkdir(parents=True, exist_ok=True)
-    df.to_csv(TABLES / "injection_effects.csv", index=False)
-    (TABLES / "injection_effects.md").write_text(markdown(df, args.pairs))
+    if args.plan is None:  # the report tables describe the pilot (equal pairs per cell)
+        TABLES.mkdir(parents=True, exist_ok=True)
+        df.to_csv(TABLES / "injection_effects.csv", index=False)
+        (TABLES / "injection_effects.md").write_text(markdown(df, args.pairs))
     keys = ("n_pairs", "rejected_instances", "severity_counts",
             "lookahead_detected_by_truncation", "evidence_only_baseline")  # fmt: skip
     print(json.dumps({k: summary[k] for k in keys}, indent=1, default=int))
