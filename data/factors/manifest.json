@@ -1,0 +1,13 @@
+{
+ "source": "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/",
+ "files": {
+  "F-F_Research_Data_5_Factors_2x3_daily_CSV.zip": "7881223b51929ee0d6d23b8a28524aaec478a2c3d4eeca47224955cc845c5186",
+  "F-F_Momentum_Factor_daily_CSV.zip": "ecf82b116e6ec56d2b79a2f27bd1d1598c217b5c6c25caa55b945bdd8a2c0b78"
+ },
+ "downloaded_utc": "2026-10-09T03:55:23+00:00",
+ "units": "percent per day, as published",
+ "first_date": "1963-07-01",
+ "last_date": "2026-08-31",
+ "n_rows": 15897,
+ "rows_dropped_missing": 0
+}

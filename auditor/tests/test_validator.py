@@ -360,3 +360,19 @@ def test_validate_returns_checks_its_input(monkeypatch):
 
     monkeypatch.setattr(ff, "load_factors", broken)
     assert "error" in validate_returns(r)["factors"]  # reported, not raised
+
+
+@pytest.mark.skipif(not ff.FACTORS_PATH.exists(), reason="factor file not downloaded")
+def test_committed_factor_file_is_well_formed():
+    f = ff.load_factors()
+    manifest = json.loads(ff.MANIFEST_PATH.read_text())
+    assert list(f.columns) == [*ff.FF5_MOM, "rf"]
+    assert f.index.is_monotonic_increasing and not f.index.has_duplicates
+    assert not f.isna().any().any() and len(f) == manifest["n_rows"]
+    assert str(f.index[0].date()) == manifest["first_date"]
+    assert str(f.index[-1].date()) == manifest["last_date"]
+    # decimals, not percent: daily factor returns are a few percent at most
+    assert f[list(ff.FF5_MOM)].abs().max().max() < 0.25
+    assert (f["rf"] >= 0).all() and f["rf"].max() < 0.001
+    assert f.index.dayofweek.max() <= 4  # trading days only
+    assert f.loc["1987-10-19", "mkt_rf"] < -0.15  # Black Monday
