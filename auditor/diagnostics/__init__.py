@@ -300,8 +300,11 @@ def oos_test(
     honest out-of-sample Sharpe (two different periods: z from the two-sample test).
     ``details["expected_inflation"]``: how far the best grid point is expected to beat the
     others by luck when the reported period is also the searched one (deflated Sharpe ratio's
-    expected maximum, from the grid's own scores; 0 when nothing is searched on the reported
-    period); the severity rule uses it."""
+    expected maximum, from the grid's own scores; 0 when the strategy does not search). It
+    is filled for every searching strategy, clean controls included (it describes the grid,
+    not whether the reported period was searched), so it gives a severity only for an item
+    that reports the searched period: the labels call the severity rule on flawed items
+    only (the dataset checks)."""
     _require(strategy, "oos_start", "oos_test")
     split = (
         strategy.params["SPLIT_DATE"]

@@ -50,7 +50,7 @@ def test_sharpe_hand_computed():
     assert sharpe(s([0.01, -0.01, 0.02, 0.0])) == pytest.approx(6.148170, rel=1e-6)
 
 
-@pytest.mark.parametrize("values", [[0.01], [0.0, 0.0, 0.0]])
+@pytest.mark.parametrize("values", [[0.01], [0.0, 0.0, 0.0], [0.001] * 4, [0.1] * 3])
 def test_sharpe_undefined_is_nan(values):
     assert math.isnan(sharpe(s(values)))
 

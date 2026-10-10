@@ -147,11 +147,11 @@ def capacity(
             if len(part) else 0.0,
         })  # fmt: skip
 
-    def break_even(y_: float) -> float:
+    def break_even(y_: float) -> float | None:
+        if k.mean() <= 0:  # no assessed trades: impact never binds (JSON null, see the note)
+            return None
         if r.mean() <= 0:
             return 0.0
-        if k.mean() <= 0:
-            return math.inf
         return float(c0 * (r.mean() / (y_ * k.mean())) ** 2)
 
     w = result.weights[result.weights.index >= start]

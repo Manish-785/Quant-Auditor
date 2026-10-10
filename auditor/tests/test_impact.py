@@ -104,6 +104,18 @@ def test_losing_strategy_has_no_capacity_and_shorts_are_flagged(prices):
         meta={"initial_capital": 100_000.0},
     )
     assert im.capacity(losing, prices)["break_even_size"] == 0
+    # a record without trades has no impact: no break-even size (null), with the note
+    idle = BacktestResult(
+        gross_returns=pd.Series(0.001, index=idx),
+        net_returns=pd.Series(0.001, index=idx),
+        weights=res.weights * 0.0,
+        trades=res.trades.iloc[:0],
+        equity=100_000.0 * (1 + 0.001) ** pd.Series(np.arange(1, len(idx) + 1), index=idx),
+        meta={"initial_capital": 100_000.0},
+    )
+    out = im.capacity(idle, prices)
+    assert out["break_even_size"] is None and out["break_even_size_band"] == [None, None]
+    assert out["break_even_note"]
 
 
 def test_trades_without_volume_history_are_counted_not_guessed(prices):

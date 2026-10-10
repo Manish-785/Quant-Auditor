@@ -128,11 +128,12 @@ def excess_returns(
     returns: pd.Series, rf: pd.Series, weights: pd.DataFrame | None = None
 ) -> tuple[pd.Series, str]:
     """``returns - net_exposure * rf`` when ``weights`` are given, else ``returns - rf``
-    (on the common dates)."""
+    (on the common dates). ``weights`` are end-of-day positions (:mod:`auditor.types`), so
+    the exposure during day t is the previous day's row."""
     r, f = returns.align(rf, join="inner")
     if weights is None:
         return r - f, "minus rf"
-    exposure = weights.reindex(r.index).fillna(0.0).sum(axis=1)
+    exposure = weights.sum(axis=1).reindex(r.index).shift(1).fillna(0.0)
     return r - exposure * f, "minus net exposure x rf"
 
 

@@ -5,7 +5,8 @@
   years is fragile even if its full-period Sharpe looks good.
 * :func:`in_out_sample`: the Sharpe before and after a split date (in-sample vs
   out-of-sample) with Lo's (2002) two-sample z (conservative: the periods are treated as
-  independent). For ML templates the in-sample part is the training period.
+  independent). Not run for ML templates: they hold no positions before the split (their
+  training period has no track record to compare).
 * :func:`walk_forward`: for templates that choose parameters by a grid search, re-run the
   search every year on the data before that year only (anchored walk-forward, the
   ``oos_start`` knob) and chain the next year's returns. Every reported day is then out of

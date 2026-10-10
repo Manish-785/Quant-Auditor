@@ -88,6 +88,9 @@ def _fee_arrays(
         raise ValueError("trades with a missing date")
     if d.min() < pd.Timestamp(c["applied_from"]):
         raise ValueError(f"trade dated {d.min().date()} is before the commission schedule starts")
+    if "valid_through" in table and d.max() > pd.Timestamp(table["valid_through"]):
+        raise ValueError(f"trade dated {d.max().date()} is after the fee table's last known "
+                         f"rates ({table['valid_through']}): use a newer table")  # fmt: skip
     commission = np.minimum(
         np.maximum(c["per_share"] * shares, c["min_per_order"]),
         c["max_pct_of_trade_value"] * notional,

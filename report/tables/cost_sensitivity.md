@@ -4,14 +4,17 @@ COSTS_MISSING severity (context.md 5.2) recomputed with the spread estimate x0.5
 
 | strategy | n | median break-even (bps) | median spread range (bps/side) | median fees (bps/side) | high/medium/low at x1 | label changes at x0.5 or x2 |
 |---|---|---|---|---|---|---|
-| low_vol | 10 | 196.1 | 0.25-0.91 | 1.31 | 0/0/10 | 0% |
-| ma_crossover | 10 | 106.6 | 0.21-0.64 | 0.77 | 1/0/9 | 0% |
-| ml_logistic | 10 | 10.4 | 0.05-0.45 | 0.69 | 3/0/7 | 0% |
-| ml_random_forest | 10 | 0.4 | 0.06-0.45 | 0.69 | 6/0/4 | 0% |
-| momentum | 10 | 167.4 | 0.28-0.99 | 1.50 | 0/0/10 | 0% |
-| pairs_zscore | 10 | 12.3 | 0.38-0.94 | 4.22 | 5/0/5 | 0% |
+| low_vol | 10 | 144.0 | 0.27-0.86 | 1.22 | 0/0/10 | 0% |
+| ma_crossover | 10 | 117.6 | 0.21-0.64 | 0.77 | 0/0/10 | 0% |
+| ml_logistic | 10 | 13.5 | 0.05-0.46 | 0.69 | 0/0/10 | 0% |
+| ml_random_forest | 10 | 8.3 | 0.05-0.46 | 0.69 | 0/0/10 | 0% |
+| ml_walk_forward | 10 | 19.9 | 0.09-0.47 | 0.74 | 0/0/10 | 0% |
+| momentum | 10 | 129.6 | 0.34-1.03 | 1.45 | 0/0/10 | 0% |
+| pairs_zscore | 10 | 13.0 | 0.39-0.93 | 3.60 | 2/0/8 | 0% |
+| reversal | 10 | 2.7 | 0.37-1.04 | 1.45 | 3/0/7 | 30% |
 | reversal_1d | 10 | 1.2 | 0.22-0.80 | 0.88 | 6/2/2 | 30% |
-| rsi_reversion | 10 | 22.8 | 0.21-0.55 | 0.95 | 1/0/9 | 0% |
-| vol_target | 10 | 171.8 | 0.15-0.44 | 3.05 | 0/0/10 | 0% |
+| rsi_reversion | 10 | 32.4 | 0.21-0.55 | 0.95 | 0/0/10 | 0% |
+| vol_target | 10 | 175.5 | 0.15-0.43 | 2.56 | 0/0/10 | 0% |
+| zscore_reversion | 10 | 33.4 | 0.11-0.49 | 0.70 | 0/0/10 | 0% |
 
-Overall: 3% of 90 strategies change label.
+Overall: 5% of 120 strategies change label.

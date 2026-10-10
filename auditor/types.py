@@ -9,8 +9,9 @@ Conventions (precise, so A's code and B's known-answer tests agree):
   costs; ``net_returns`` include them; both share one index.
 * ``equity`` is end-of-day **net** equity on the same index:
   ``equity[t] = meta["initial_capital"] * prod(1 + net_returns[:t])``.
-* ``weights`` are the positions actually held over each day's return (after fill timing),
-  as a fraction of equity, indexed like the returns.
+* ``weights`` are the end-of-day positions after the day's trades (after fill timing), as a
+  fraction of that day's closing equity, indexed like the returns: ``weights[t]`` is held
+  over the return of day t + 1 (so exposure during day t is ``weights.shift(1)``).
 * ``trades`` has columns ``date, ticker, traded_value`` (signed dollars; buys > 0, sells < 0).
   Every buy and every sell is a row. Trade dates must be on the returns index.
 """
@@ -50,13 +51,15 @@ class Knobs(TypedDict, total=False):
     split: SplitMode  # train/test split for ML templates
     embargo_days: int  # bars dropped between train and test (purge + embargo)
     universe: list[str] | None  # tickers to trade; None = template default
+    lookahead: bool  # the signal reads data from after the decision (LOOKAHEAD_SHIFT)
+    oos_start: str | None  # first reported date after a parameter search; None = report all
 
 
 class DiagnosticResult(TypedDict):
     diagnostic: str  # one of auditor.contracts.DIAGNOSTICS
     metric: str  # e.g. "sharpe", "total_return"
-    before: float  # metric as the strategy is written
-    after: float  # metric with the methodology fixed / perturbed
+    before: float | None  # metric as the strategy is written (None if not finite)
+    after: float | None  # metric with the methodology fixed / perturbed (None if not finite)
     cost_model: str  # cost model behind before/after, or "none"
     details: dict[str, Any]
 

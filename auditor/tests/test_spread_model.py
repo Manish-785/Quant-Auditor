@@ -166,9 +166,13 @@ def test_early_close_days_get_no_intraday_estimate(tmp_path, monkeypatch):
     bars = pd.DataFrame({"open": p, "high": p + 0.01, "low": p - 0.01, "close": p}, index=idx)
     assert daily_edge(bars)["edge_1m"].isna().all()
     # files downloaded before the fix are ignored on those days at read time
+    # (the half-day is a stale value; window 3 needs all 3 days, so a kept half-day would
+    # give 2016-11-25 an estimate)
     dates = pd.bdate_range("2016-11-01", "2016-12-30")
-    pd.DataFrame({"edge_1m": 1e-4, "n_bars": 390}, index=dates).to_parquet(tmp_path / "X.parquet")
+    edge = pd.Series(1e-4, index=dates).where(dates != pd.Timestamp("2016-11-25"), 0.05)
+    pd.DataFrame({"edge_1m": edge, "n_bars": 390}).to_parquet(tmp_path / "X.parquet")
     s = spreads.edge_1m_spread("X", dates, 3, tmp_path)
     raw = pd.read_parquet(tmp_path / "X.parquet")["edge_1m"]
-    assert pd.Timestamp("2016-11-25") in raw.index
+    assert raw.loc["2016-11-25"] == 0.05
+    assert np.isnan(s.loc["2016-11-25"]) and s.max() == pytest.approx(1e-4)
     assert s.notna().sum() > 30  # the rest is still used

@@ -204,6 +204,8 @@ def make_pair(
     if len(rc.trades) < MIN_TRADES or len(rc.net_returns) < MIN_REPORT_DAYS:
         raise Degenerate(f"control trades {len(rc.trades)} times in {len(rc.net_returns)} days")
     flawed = inst.run(prices, **flawed_knobs)
+    if len(fx.restrict(flawed).trades) == 0:  # nothing to measure; its evidence would be
+        raise Degenerate("the flawed run never trades in the reported period")  # all null
 
     from auditor import diagnostics as dg  # imported here: diagnostics imports this package
 

@@ -256,15 +256,18 @@ def test_excess_return_uses_net_exposure():
     neutral = pd.DataFrame({"A": 1.0, "B": -1.0}, index=idx)
     invested = pd.DataFrame({"A": 0.6, "B": 0.4}, index=idx)
     assert (ff.excess_returns(r, rf, neutral)[0] == 0.01).all()
-    assert ff.excess_returns(r, rf, invested)[0].to_numpy() == pytest.approx([0.009] * 3)
+    # end-of-day positions: the first day is not yet invested
+    assert ff.excess_returns(r, rf, invested)[0].to_numpy() == pytest.approx([0.01, 0.009, 0.009])
     assert ff.excess_returns(r, rf)[1] == "minus rf"
-    # day by day: exposure and rate both change, and days without weights hold nothing
+    # day by day: exposure and rate both change; weights are end-of-day positions, so day
+    # t is exposed to row t - 1 (nothing before the first row)
     idx = pd.bdate_range("2020-01-01", periods=4)
     r = pd.Series([0.01, 0.02, -0.01, 0.0], index=idx)
     rf = pd.Series([0.001, 0.002, 0.003, 0.004], index=idx)
     w = pd.DataFrame({"A": [1.0, 0.5, -0.5], "B": [0.0, 0.5, 2.0]}, index=idx[:3])
     got = ff.excess_returns(r, rf, w)[0].to_numpy()
-    assert got == pytest.approx([0.01 - 0.001, 0.02 - 0.002, -0.01 - 1.5 * 0.003, 0.0])
+    assert got == pytest.approx([0.01, 0.02 - 1.0 * 0.002, -0.01 - 1.0 * 0.003,
+                                 0.0 - 1.5 * 0.004])  # fmt: skip
 
 
 def test_factor_regression_refuses_stale_factor_data():
@@ -295,9 +298,9 @@ def test_validate_searched_strategy(prices):
     assert "dsr" not in out["deflated_sharpe"]
     assert out["deflated_sharpe"]["reported_period_searched"] is False
     assert out["in_out_sample"]["split"] == s.params["SPLIT_DATE"]
-    # in sample starts at the first position, not on the warm-up days
+    # in sample starts on the first day a position is held, not on the warm-up days
     run = s.run(prices)
-    active = run.weights.abs().sum(axis=1) > 0
+    active = (run.weights.abs().sum(axis=1) > 0).shift(1, fill_value=False)
     first = active.idxmax()
     assert first > run.net_returns.index[0]
     n_in = int(((run.net_returns.index >= first) & (run.net_returns.index < r.index[0])).sum())

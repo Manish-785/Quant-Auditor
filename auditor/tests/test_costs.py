@@ -11,6 +11,7 @@ from auditor.costs import (
     cost_model_name,
     cost_severity,
     fees,
+    flat_cost_model,
     flat_cost_per_side,
     half_spread,
     parse_cost_model,
@@ -168,12 +169,33 @@ def test_daily_edge_is_accurate_only_for_larger_spreads():
 
 @pytest.mark.parametrize(
     "name",
-    ["none", "flat-5bps", "EDGE1M-21d-lag1", "VOV-63d-lag1", "EDGE-21d-lag1 + fees-v2026.10"],
+    [
+        "none",
+        "flat-5bps",
+        "EDGE1M-21d-lag1",
+        "VOV-63d-lag1",
+        "EDGE-21d-lag1 + fees-v2026.10",
+        "SPREAD-v1 + fees-v2026.10",
+    ],
 )
 def test_cost_model_names_round_trip(name):
     cm = parse_cost_model(name)
     if cm.estimator is not None:
         assert cost_model_name(cm.estimator, cm.window, cm.fee_table) == name
+    elif cm.flat_bps is not None:
+        assert flat_cost_model(cm.flat_bps) == name
+    else:
+        assert name in ("none", "SPREAD-v1 + fees-v2026.10")
+
+
+@pytest.mark.parametrize("bps", [0, 2.5, 5, 1e-5, 12.25])
+def test_flat_cost_names_parse_back(bps):
+    assert flat_cost_per_side(flat_cost_model(bps)) == pytest.approx(bps / 1e4)
+
+
+def test_two_fee_tables_are_refused():
+    with pytest.raises(ValueError, match="two fee tables"):
+        parse_cost_model("flat-5bps + fees-v2026.10 + fees-v2026.10")
 
 
 def test_bad_cost_model_names():
@@ -206,7 +228,8 @@ def test_traded_cost_is_value_weighted():
 
 
 @pytest.mark.parametrize(
-    "be, expected", [(1.0, "high"), (2.0, "medium"), (5.0, "medium"), (5.1, "low"), (-3, "high")]
+    "be, expected",
+    [(1.0, "high"), (2.0, "medium"), (5.0, "medium"), (5.1, "low"), (-3, "low"), (0.0, "low")],
 )
 def test_severity_rule(be, expected):
     assert cost_severity(be, 2.0, 5.0) == expected

@@ -7,10 +7,10 @@ whole backtest), and net returns, i.e. after the costs the strategy charges.
 
 * Sharpe flaws (all but the two below): ``delta`` = annualised Sharpe of the flawed run minus
   the run with the flaw fixed, on the same days, tested with the Jobson-Korkie test as
-  corrected by Memmel (2003). Severity: **low** if |z| < 2 or |delta| < 0.1, **high** if
-  |delta| >= 0.5, else **medium**. HINDSIGHT_UNIVERSE's fixed run is the clean control: a
-  same-size sample of stocks that were large in 2005 (still a survivor list, so the effect
-  is understated).
+  corrected by Memmel (2003). Severity (one-sided, see below): **low** if z < 2 or
+  delta < 0.1, **high** if delta >= 0.5, else **medium**. HINDSIGHT_UNIVERSE's fixed run is
+  the clean control: a same-size sample of stocks that were large in 2005 (still a survivor
+  list, so the effect is understated).
 * IN_SAMPLE_REPORT (decided 2026-10-07, option B): the gap between the reported and the
   honest out-of-sample Sharpe mixes the flaw with luck (with 2-4 out-of-sample years it is
   never significant on one backtest), so severity uses the **expected selection inflation**
@@ -26,7 +26,8 @@ whole backtest), and net returns, i.e. after the costs the strategy charges.
   same test days** (the shuffled test days after the split date), with a Newey-West
   standard error (lag = label horizon: neighbouring labels overlap). Comparing the two
   reported accuracies instead (different days) is recorded too but is too noisy to decide
-  anything on one backtest. Severity: low if |z| < 2 or |delta| < 2 pp, high if >= 5 pp.
+  anything on one backtest. Severity (one-sided): low if z < 2 or delta < 2 pp, high if
+  delta >= 5 pp.
 * COSTS_MISSING: section 5.2's rule on the flawed (cost-free) run: break-even cost against
   the spread model's range plus fees. A strategy that loses money before costs (break-even
   <= 0) gets **low**: adding costs cannot change the conclusion that it does not work.

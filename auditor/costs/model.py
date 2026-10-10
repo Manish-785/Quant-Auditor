@@ -72,7 +72,10 @@ def cost_model_name(estimator: str | None, window: int, fee_table_version: str |
 def flat_cost_model(bps: float) -> str:
     if bps < 0:
         raise ValueError("bps must be >= 0")
-    return f"flat-{bps:g}bps"
+    text = f"{float(bps):.10f}".rstrip("0").rstrip(".")  # never "1e-05" (the parser's form)
+    if float(text) != float(bps):
+        raise ValueError(f"{bps} bps has more than 10 decimals")
+    return f"flat-{text}bps"
 
 
 def parse_cost_model(name: str) -> CostModel:
@@ -87,6 +90,8 @@ def parse_cost_model(name: str) -> CostModel:
         elif m := _SPREAD.match(part):
             estimator, window = _ESTIMATOR[m.group(1)], int(m.group(2))
         elif _FEES.match(part):
+            if fees is not None:
+                raise ValueError(f"two fee tables in {name!r}")
             fees = part
         else:
             raise ValueError(f"unknown cost model part {part!r} in {name!r}")
@@ -222,9 +227,9 @@ def cost_range_bps(
     """``[low, high]`` per-side cost (bps): the lowest and highest traded-value-weighted cost
     over ``estimators`` (``(name, window)`` pairs), each plus ``fee_bps``.
 
-    PROVISIONAL: section 5.2's range from two daily-bar estimators is being replaced (they
-    overstate liquid-asset spreads); the final range uses 1-minute EDGE where it exists and
-    VoV with its measured error otherwise.
+    Superseded for labels by :func:`spread_model_range_bps` (spread model v1: 1-minute EDGE
+    where it exists, VoV with its measured error otherwise); daily-bar estimators overstate
+    liquid-asset spreads. Kept for comparing estimators.
     """
     tickers = list(result.weights.columns)
     px = prices[prices.index.get_level_values("ticker").isin(tickers)]
@@ -234,10 +239,11 @@ def cost_range_bps(
 
 def cost_severity(break_even_bps: float, low: float, high: float) -> str:
     """Section 5.2: high if break-even < low; medium if inside [low, high]; low above high.
-    A strategy that never trades (NaN break-even) has no cost exposure: "low"."""
+    A strategy that never trades (NaN break-even) has no cost exposure, and one that loses
+    money before costs (break-even <= 0) cannot be made to look worse by costs: both "low"."""
     if low > high:
         raise ValueError("cost range must be [low, high]")
-    if math.isnan(break_even_bps):
+    if math.isnan(break_even_bps) or break_even_bps <= 0:
         return "low"
     if break_even_bps < low:
         return "high"

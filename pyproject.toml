@@ -9,7 +9,7 @@ description = "Locally fine-tuned multi-agent system for auditing trading backte
 requires-python = ">=3.10"
 dependencies = [
     "numpy>=1.26",
-    "pandas>=2.1",
+    "pandas>=2.2",  # resample("ME")
     "pyyaml>=6.0",
     "pydantic>=2.5",
     "jsonschema>=4.20",

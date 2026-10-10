@@ -93,6 +93,12 @@ def test_trades_before_the_table_start_are_rejected():
         fees(trades([("2003-12-31", -1000.0, 10.0)]), DEFAULT_FEE_TABLE)
 
 
+def test_trades_after_the_table_is_valid_are_rejected():
+    fee_breakdown(trades([("2026-12-31", -1_000.0, 10.0)]))
+    with pytest.raises(ValueError, match="newer table"):
+        fee_breakdown(trades([("2027-01-04", -1_000.0, 10.0)]))
+
+
 def test_per_share_fees_use_traded_not_adjusted_prices():
     """A 4:1 split later makes the adjusted price 1/4 of the price actually traded; using it
     would quadruple the share count (and the per-share commission)."""
@@ -134,7 +140,9 @@ def test_engine_charges_fees_through_the_template_cost_model():
     flat = inst.run(px, cost_model="flat-2bps")
     with_fees = inst.run(px, cost_model="flat-2bps + fees-v2026.10")
     assert "fee" in with_fees.trades.columns
-    assert (with_fees.trades["fee"] >= 1.0 - 1e-12).all()  # at least the $1 minimum
+    # each order pays at least the $1 minimum or 1% of its value (the cap), whichever is less
+    floor = np.minimum(1.0, 0.01 * with_fees.trades["traded_value"].abs())
+    assert (with_fees.trades["fee"] >= floor - 1e-12).all()
     assert with_fees.equity.iloc[-1] < flat.equity.iloc[-1]
     np.testing.assert_allclose(
         with_fees.trades["fee"],

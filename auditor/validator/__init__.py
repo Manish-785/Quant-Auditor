@@ -39,7 +39,8 @@ from auditor.validator.sharpe import (
 
 __all__ = ["validate", "validate_returns", "VALIDATOR_VERSION"]
 
-VALIDATOR_VERSION = "1"
+# 2: exposure uses the previous day's positions; warm-up days excluded from track-record stats
+VALIDATOR_VERSION = "2"
 
 
 def _guard(fn, *args, **kwargs) -> dict[str, Any]:
@@ -150,26 +151,31 @@ def validate(
     run = _run(strategy, prices)
     start = fx.report_start(run)
     r = run.net_returns.loc[start:]
+    # the first day a position is held (weights are end-of-day positions, so the first
+    # return earned with a position is the day after the first non-zero row)
+    active = (run.weights.abs().sum(axis=1) > 0).shift(1, fill_value=False)
+    first_active = active.idxmax() if active.any() else run.net_returns.index[0]
+    # track-record statistics (PSR, minimum track record, DSR) count only days with a
+    # position: warm-up days of zero return would overstate the record's length
+    held = r.loc[first_active:] if first_active > start else r
     searched = bool(strategy.params.get("OPTIMIZE"))
     out: dict[str, Any] = {
         "validator_version": VALIDATOR_VERSION,
         "report_start": str(start.date()),
         "end": str(r.index[-1].date()),
-        "sharpe": _guard(sharpe_block, r),
+        "sharpe": {**_guard(sharpe_block, held), "warmup_days_excluded": len(r) - len(held)},
         "yearly": _guard(yearly_stats, r),
     }
     if searched:
         scores = list(_signal_ns(strategy, prices)["scores"].values())
-        block = _guard(dsr_block, r, scores)
+        block = _guard(dsr_block, held, scores)
         in_sample_report = strategy.default_knobs.get("oos_start") is None
         if not in_sample_report and "dsr" in block:
             # the reported days were not searched: the paper's DSR does not apply; deflating
             # an honest out-of-sample record by the grid's SR0 is a conservative bound only
             block["dsr_conservative"] = block.pop("dsr")
         out["deflated_sharpe"] = {**block, "reported_period_searched": in_sample_report}
-    active = run.weights.abs().sum(axis=1) > 0
-    first_active = active.idxmax() if active.any() else run.net_returns.index[0]
-    if start > first_active:  # in sample = from the first position (no warm-up days)
+    if start > first_active:  # in sample = from the first day a position is held
         out["in_out_sample"] = _guard(in_out_sample, run.net_returns.loc[first_active:], start)
     if searched and walk_forward_years:
         wf = _guard(walk_forward, strategy, prices)
