@@ -60,9 +60,11 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from auditor.sandbox.data import default_stores
 from auditor.sandbox.notebook import notebook_cells
 
 CHILD = Path(__file__).with_name("_child.py")
+SHIM = Path(__file__).with_name("datashim.py")
 DEFAULT_TIMEOUT = 600.0
 DEFAULT_MEMORY_MB = 4096
 DEFAULT_FILE_MB = 512
@@ -91,6 +93,8 @@ class SandboxResult:
     output_notes: dict[str, str] = field(default_factory=dict)  # missing/unsupported/inf
     workdir: str | None = None  # kept only with keep_dir=True
     note: str | None = None  # why a run is "crashed" or "killed"
+    data_requests: list[dict[str, Any]] = field(default_factory=list)  # data not in the store
+    data_served: list[str] = field(default_factory=list)  # symbols the stand-in served
 
     @property
     def ok(self) -> bool:
@@ -207,6 +211,27 @@ def _decode_all(raw: dict[str, Any]) -> tuple[dict[str, Any], dict[str, str]]:
     return outputs, notes
 
 
+def _requests(path: Path) -> tuple[list[dict[str, Any]], list[str]]:
+    """Distinct missing-data requests the data stand-in recorded, and the symbols it served."""
+    if not path.exists():
+        return [], []
+    seen, out, served = set(), [], []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        try:
+            req = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if req.get("kind") == "served":
+            if req.get("symbol") not in served:
+                served.append(req.get("symbol"))
+            continue
+        key = json.dumps(req, sort_keys=True)
+        if key not in seen:
+            seen.add(key)
+            out.append(req)
+    return out, served
+
+
 def _tail(path: Path) -> str:
     if not path.exists():
         return ""
@@ -255,11 +280,20 @@ def run_cells(
     allow_network: bool = False,
     keep_dir: bool = False,
     removed_lines: Sequence[str] = (),
+    python: str | None = None,
+    data: Mapping[str, Any] | None = None,
 ) -> SandboxResult:
     """Run ``cells`` in the sandbox. ``files`` maps a relative name in the working directory to
     a file to copy there (data or helper modules the notebook uses). ``result.outputs`` holds
     the decoded ``outputs``; one that is missing or cannot be encoded is ``None``, with the
-    reason in ``result.output_notes``."""
+    reason in ``result.output_notes``.
+
+    ``python``: the interpreter to run the code with (default: ours). Notebooks written
+    against older library versions need their own environment (e.g. pandas 2.2, numpy 1.26,
+    plotly < 6 for vectorbt). ``data``: install the market-data stand-in
+    (:mod:`auditor.sandbox.datashim`) with these options: ``stores`` (directories, default
+    :func:`auditor.sandbox.data.default_stores`) and ``cut`` (date: no data after it). Data the
+    stores do not have is listed in ``result.data_requests``."""
     ok = isinstance(timeout, int | float) and not isinstance(timeout, bool)
     if not (ok and math.isfinite(timeout) and timeout > 0):
         raise ValueError("timeout must be a positive number of seconds")
@@ -283,9 +317,17 @@ def run_cells(
             "continue_on_error": bool(continue_on_error),
             "allow_network": bool(allow_network),
             "result_path": str(result_path),
+            "data": None
+            if data is None
+            else {
+                "shim": str(SHIM),
+                "stores": list(data.get("stores") or default_stores()),
+                "cut": None if data.get("cut") is None else str(pd.Timestamp(data["cut"]).date()),
+                "requests_path": str(root / "_requests.jsonl"),
+            },
         }
         (root / "_job.json").write_text(json.dumps(job), encoding="utf-8")
-        cmd = [sys.executable, "-B", str(CHILD), str(root / "_job.json")]
+        cmd = [python or sys.executable, "-B", str(CHILD), str(root / "_job.json")]
         namespace = not allow_network and network_namespace_available()
         if namespace:
             cmd = [shutil.which("unshare"), *_UNSHARE, *_SHELL, *cmd]
@@ -345,6 +387,7 @@ def run_cells(
             status = "crashed"
             note = note or f"process ended with code {proc.returncode} before finishing"
         outs, notes = _decode_all(res.get("outputs", {}))
+        requests, served = _requests(root / "_requests.jsonl")
         return SandboxResult(
             status=status,
             cells=cells_out,
@@ -359,6 +402,8 @@ def run_cells(
             output_notes=notes,
             workdir=str(workdir) if keep_dir else None,
             note=note,
+            data_requests=requests,
+            data_served=served,
         )
     finally:
         if not keep_dir:

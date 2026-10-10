@@ -12,6 +12,7 @@ import os
 import sys
 import time
 import traceback
+import types
 
 MAX_TRACEBACK = 6000
 MAX_VARIABLES = 200
@@ -191,6 +192,94 @@ def encode(value):
     return {"kind": "unsupported", "type": kind, "reason": "type not encoded"}
 
 
+TIMESERIES = "*timeseries*"
+MAX_TIMESERIES = 40
+MAX_TIMESERIES_VALUES = 300_000
+
+
+# library result objects keep the strategy's state inside them: series worth comparing,
+# by type name -> attributes (or zero-argument methods, marked "()")
+LIBRARY_SERIES = {
+    "Portfolio": ("value()", "returns()", "asset_value()", "asset_flow()"),  # vectorbt
+    "TestResult": ("portfolio", "positions", "orders", "trades"),  # pybroker
+    "_Stats": ("_equity_curve", "_trades"),  # backtesting.py (a Series subclass)
+}
+# series names checked first when there are more than MAX_TIMESERIES: what the strategy
+# holds, then what it earns
+PRIORITY = (
+    ("weight", "position", "signal", "hold", "alloc", "exposure", "target", "order"),
+    ("return", "pnl", "equity", "value", "portfolio"),
+)
+
+
+def _rank(name):
+    low = name.lower()
+    for i, words in enumerate(PRIORITY):
+        if any(w in low for w in words):
+            return i
+    return len(PRIORITY)
+
+
+def _library_series(name, v):
+    out = []
+    attrs = LIBRARY_SERIES.get(type(v).__name__, ())
+    if not attrs and hasattr(type(v), "_equity_curve"):  # backtesting.py, renamed classes
+        attrs = LIBRARY_SERIES["_Stats"]
+    for attr in attrs:
+        try:
+            got = getattr(v, attr[:-2])() if attr.endswith("()") else getattr(v, attr)
+        except Exception:  # noqa: BLE001 - optional extraction
+            continue
+        out.append((f"{name}.{attr.rstrip('()')}", got))
+    return out
+
+
+def timeseries_items(ns):
+    """(name, value) of numeric Series/DataFrames indexed by dates, including the series
+    inside known library result objects; capped in number and total size."""
+    try:
+        import pandas as pd
+    except ImportError:
+        return []
+    candidates = []
+    for name, v in ns.items():
+        if name.startswith("_"):
+            continue
+        candidates += _library_series(name, v)
+        candidates.append((name, v))
+    candidates.sort(key=lambda nv: _rank(nv[0]))  # stable: namespace order within a rank
+    out, total = [], 0
+    for name, v in candidates:
+        if not isinstance(v, (pd.Series, pd.DataFrame)) or v.size == 0:
+            continue
+        if isinstance(v.index, pd.MultiIndex):  # e.g. (date, symbol): one column per symbol
+            other = [i for i, lvl in enumerate(v.index.levels)
+                     if not isinstance(lvl, pd.DatetimeIndex)]  # fmt: skip
+            if len(other) != v.index.nlevels - 1:
+                continue
+            try:
+                v = v.unstack(other)
+            except Exception:  # noqa: BLE001 - duplicate keys
+                continue
+            if isinstance(v.columns, pd.MultiIndex):
+                v.columns = ["|".join(map(str, c)) for c in v.columns]
+        if not isinstance(v.index, pd.DatetimeIndex) or v.index.has_duplicates:
+            continue
+        if isinstance(v, pd.DataFrame):
+            v = v.select_dtypes(include="number")
+            if v.size == 0:
+                continue
+        elif not _numeric(v.dtype):
+            continue
+        if total + v.size > MAX_TIMESERIES_VALUES:
+            continue
+        out.append((name, v))
+        total += v.size
+        if len(out) >= MAX_TIMESERIES:
+            break
+    return out
+
+
 def inventory(ns):
     import types
 
@@ -215,9 +304,19 @@ def main():
         job = json.load(fh)
     # like Jupyter: modules next to the notebook are importable, ours are not
     sys.path[0] = os.getcwd()
+    # libraries name output files after the running script (backtesting.py's plot writes
+    # <argv[0]>.html): a relative name keeps them in the working directory, not next to us
+    sys.argv = ["notebook.py"]
     result = {"done": False, "limits_enforced": set_limits(job), "cells": []}
     if not job["allow_network"]:
         block_network()
+    if job.get("data"):  # market-data stand-in (datashim.py), before any notebook code
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location("_qa_datashim", job["data"]["shim"])
+        shim = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(shim)
+        shim.install(job["data"])
 
     def save():
         tmp = job["result_path"] + ".tmp"
@@ -227,7 +326,12 @@ def main():
 
     save()
     stub = _IPythonStub()
-    ns = {"__name__": "__main__", "get_ipython": lambda: stub, "display": print}
+    # run in a real module registered as __main__, so classes the notebook defines can be
+    # pickled (multiprocessing, library optimisers) as they can in Jupyter
+    main_module = types.ModuleType("__main__")
+    sys.modules["__main__"] = main_module
+    ns = main_module.__dict__
+    ns.update({"get_ipython": lambda: stub, "display": print})
     for i, src in enumerate(job["cells"]):
         t0 = time.time()
         cell = {"index": i, "status": "ok"}
@@ -243,16 +347,24 @@ def main():
         if cell["status"] == "error" and not job["continue_on_error"]:
             break
     outputs = {}
-    for name in job["outputs"]:
-        if name not in ns:
+    names = list(job["outputs"])
+    values = {}
+    if TIMESERIES in names:  # every numeric time series (truncation test)
+        names.remove(TIMESERIES)
+        for n, v in timeseries_items(ns):
+            values.setdefault(n, v)
+    for name in names:
+        if name in ns:
+            values[name] = ns[name]
+        else:
             outputs[name] = {"kind": "missing"}
-            continue
+    for name, value in values.items():
         try:
-            outputs[name] = encode(ns[name])
+            outputs[name] = encode(value)
         except Exception as e:  # noqa: BLE001 - an odd object must not lose the whole run
             outputs[name] = {
                 "kind": "unsupported",
-                "type": type(ns[name]).__name__,
+                "type": type(value).__name__,
                 "reason": f"{type(e).__name__}: {e}",
             }
     result.update(outputs=outputs, variables=inventory(ns), done=True)

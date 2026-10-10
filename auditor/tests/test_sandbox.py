@@ -137,7 +137,14 @@ def test_ipython_lines_are_neutralised_keeping_line_numbers():
     lines = code.splitlines()
     assert lines[0] == REMOVED and lines[3] == "    " + REMOVED
     assert removed == ["%matplotlib inline", "    !pip install foo"]
-    assert strip_ipython("%%time\nx = 1") == ("", ["%%time\nx = 1"])
+    assert strip_ipython("%%bash\nls") == ("", ["%%bash\nls"])  # other languages: dropped
+    timed, gone = strip_ipython("%%time\nx = 1")  # body is Python: kept, line numbers too
+    assert timed.splitlines() == [REMOVED, "x = 1"] and gone == ["%%time"]
+    written, _ = strip_ipython("%%writefile helper.py\nVALUE = 3")
+    r0 = run_cells([written, "import helper\nv = helper.VALUE"], outputs=["v"])
+    assert r0.outputs["v"] == 3
+    py2, gone = strip_ipython("import math\nfrom __future__ import division\nx = 1/2")
+    assert run_code(py2, outputs=["x"]).outputs["x"] == 0.5 and len(gone) == 1
     r = run_code(code)
     assert r.error.startswith("ZeroDivisionError") and "line 6" in r.cells[0]["traceback"]
 
@@ -263,3 +270,30 @@ def test_continuation_lines_are_not_mistaken_for_magics():
 def test_bad_timeout_is_refused():
     with pytest.raises(ValueError, match="timeout"):
         run_code("x = 1", timeout=float("inf"))
+
+
+def test_timeseries_capture_includes_library_results():
+    code = """
+import pandas as pd
+idx = pd.date_range("2020-01-01", periods=5, freq="B")
+sig = pd.Series([0.0, 1, 1, 0, 1], index=idx)
+labels = pd.Series(["a"] * 5, index=idx)  # not numeric: skipped
+class TestResult:  # stands in for pybroker's result object
+    portfolio = pd.DataFrame({"equity": [1.0, 1.1, 1.2, 1.1, 1.3]}, index=idx)
+result = TestResult()
+"""
+    r = run_code(code, outputs=["*timeseries*"])
+    assert r.ok, r.error
+    assert set(r.outputs) == {"sig", "result.portfolio"}
+
+
+def test_script_name_points_into_the_working_directory():
+    # backtesting.py's plot() writes <sys.argv[0] without extension>.html; it must land in
+    # the sandbox's directory, never next to the sandbox's own code
+    r = run_code(
+        "import os, sys\nname = sys.argv[0]\nwhere = os.path.abspath(name)\n"
+        "inside = os.path.dirname(where) == os.getcwd()",
+        outputs=["name", "inside"],
+    )
+    assert r.ok, r.error
+    assert not os.path.isabs(r.outputs["name"]) and r.outputs["inside"] is True

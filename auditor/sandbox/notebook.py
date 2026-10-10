@@ -2,9 +2,11 @@
 
 Only code cells are kept, in order. IPython-only syntax cannot run in plain Python, so:
 
-* a cell starting with a cell magic (``%%time``, ``%%bash``, ...) is replaced by an empty cell
-  (recorded; ``%%time``/``%%capture`` bodies would run in IPython, but we do not guess which
-  magics are harmless);
+* a cell magic: ``%%time``, ``%%timeit``, ``%%capture``, ``%%prun`` keep their body (run once);
+  ``%%writefile name`` becomes Python that writes the file; any other (``%%bash``,
+  ``%%html``, ...) empties the cell (recorded);
+* ``from __future__ import`` lines (Python 2 notebooks) become ``pass``: they do nothing on
+  Python 3 but are a SyntaxError after other code;
 * a statement starting with ``%name`` (line magic) or ``!cmd`` (shell command) becomes
   ``pass`` at the same indentation, so line numbers and blocks stay intact (recorded); lines
   that continue an expression (``!= x``, ``% 3)``) or sit inside a multi-line string are
@@ -26,6 +28,9 @@ from typing import Any
 REMOVED = "pass  # sandbox: removed IPython-only line"
 # a line magic (%name) or a shell command (!cmd, but not the != operator)
 _IPYTHON_LINE = re.compile(r"^\s*(%[A-Za-z]|![^=])")
+_FUTURE = re.compile(r"^\s*from\s+__future__\s+import\b")
+# cell magics whose body is ordinary Python (run once, the magic dropped)
+KEEP_BODY = frozenset({"time", "timeit", "capture", "prun"})
 
 
 def _inside_statement(code: str) -> bool:
@@ -46,18 +51,44 @@ def strip_ipython(source: str) -> tuple[str, list[str]]:
     only if it starts a new statement: ``% 3)`` or ``!= x`` continuing an expression, and text
     inside a multi-line string, are left alone."""
     lines = source.splitlines()
-    first = next((ln.strip() for ln in lines if ln.strip()), "")
+    first_i = next((i for i, ln in enumerate(lines) if ln.strip()), None)
+    first = lines[first_i].strip() if first_i is not None else ""
     if first.startswith("%%"):
+        magic = first[2:].split()[0] if first[2:].split() else ""
+        if magic in KEEP_BODY:  # %%time etc.: the body runs as plain Python
+            lines = lines[:first_i] + [REMOVED] + lines[first_i + 1 :]
+            body, removed = strip_ipython("\n".join(lines))
+            return body, [first, *removed]
+        if magic == "writefile" and len(first.split()) >= 2:
+            name = first.split()[-1]
+            text = "\n".join(lines[first_i + 1 :]) + "\n"
+            return f"open({name!r}, 'w').write({text!r})", [first]
         return "", [source]
     out: list[str] = []
     removed = []
-    for ln in lines:
-        if _IPYTHON_LINE.match(ln) and not _inside_statement("\n".join(out)):
-            body = ln.lstrip()
-            out.append(ln[: len(ln) - len(body)] + REMOVED)
-            removed.append(ln)
+    i = 0
+    while i < len(lines):
+        ln = lines[i]
+        indent = ln[: len(ln) - len(ln.lstrip())]
+        if _FUTURE.match(ln):  # Python 2 era: a no-op on Python 3, but illegal after code
+            out.append(indent + "pass  # sandbox: removed __future__")
+            rest = ln.lstrip()
+        elif _IPYTHON_LINE.match(ln) and not _inside_statement("\n".join(out)):
+            out.append(indent + REMOVED)
+            rest = re.sub(r"^\s*(%+[A-Za-z_]\w*|!)", "", ln)  # the part after the magic
         else:
             out.append(ln)
+            i += 1
+            continue
+        removed.append(ln)
+        # a removed statement may continue on the next lines (open brackets, backslash):
+        # blank those out too (a blank line is valid at any indentation)
+        while i + 1 < len(lines) and _inside_statement(rest):
+            i += 1
+            rest += "\n" + lines[i]
+            out.append("")
+            removed.append(lines[i])
+        i += 1
     return "\n".join(out), removed
 
 
