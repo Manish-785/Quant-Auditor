@@ -65,10 +65,15 @@ CODE_FILES = ("auditor/templates/*.py", "auditor/inject/*.py", "auditor/costs/*.
 # files in those folders that cannot change a pair: dataset-level checks, the capacity
 # statement (cost model Layer 4 is not used by injection or the diagnostics)
 CODE_EXCLUDE = frozenset({"auditor/inject/checks.py", "auditor/costs/impact.py"})
-# Older hashes made from the same pair-shaping code, before CODE_EXCLUDE existed: pilot-v0
-# (74bf...), checked 2026-10-09 by hashing today's files with the pilot-era checks.py and
-# without impact.py. Only valid while the current hash is the key.
-EQUIVALENT_VERSIONS = {"34a17b697b75cc9a": frozenset({"74bf47e8fcc311c0"})}
+# Older hashes of code that makes the same pairs. Only valid while the current hash is the
+# key. 74bf... (pilot-v0): the same files before CODE_EXCLUDE existed, checked 2026-10-09 by
+# re-hashing. 34a17... (gen-v1): before the 2026-10-10 review fixes (documentation, the
+# zero-cost-severity rule moved into cost_severity, NaN Sharpe for constant returns, a fee
+# table end date, pairs whose flawed run never trades rejected); checked by re-running all
+# 2,924 gen-v1 pairs with scripts/verify_items.py: all reproduce except the 104 random-forest
+# pairs from the pilot (another scikit-learn) and the 2 now rejected, whose cells were
+# regenerated.
+EQUIVALENT_VERSIONS = {"be936b5ac23105b2": frozenset({"34a17b697b75cc9a", "74bf47e8fcc311c0"})}
 
 
 def code_version() -> str:
@@ -82,6 +87,16 @@ def code_version() -> str:
             h.update(path.relative_to(ROOT).as_posix().encode())
             h.update(path.read_bytes().replace(b"\r\n", b"\n"))
     return h.hexdigest()[:16]
+
+
+def library_versions() -> dict[str, str]:
+    import platform
+
+    import numpy
+    import sklearn
+
+    return {"python": platform.python_version(), "numpy": numpy.__version__,
+            "pandas": pd.__version__, "scikit-learn": sklearn.__version__}  # fmt: skip
 
 
 def data_version() -> str:
@@ -115,8 +130,8 @@ def run_cell(
             seed = seed_for(template, flaws, i, attempt)
             try:
                 pair = make_pair(t, flaws, seed, _PRICES)
-            except Degenerate as e:
-                rejected.append({"index": i, "seed": seed, "reason": str(e)})
+            except (Degenerate, ValueError) as e:  # e.g. too few days for a Sharpe test
+                rejected.append({"index": i, "seed": seed, "reason": f"{type(e).__name__}: {e}"})
                 continue
             items += pair.items()
             break
@@ -159,18 +174,25 @@ def _effect_size(e: dict) -> float:
     return e["delta"]
 
 
-def _load_cell(path: Path, version: str, data: str | None = None) -> tuple[list[dict], dict] | None:
-    """A finished cell's items and header, if it was made with this code (and, when the
-    header records it, the same data). Cells from before ``data_version`` was recorded have
-    none and are accepted on the code hash alone."""
+def _load_cell(
+    path: Path, version: str, data: str | None = None, accept_unverified: bool = False
+) -> tuple[list[dict], dict] | None:
+    """A finished cell's items and header, if it was made with this code and the same data
+    and library versions (``data_version``). Cells without a ``data_version`` (made before it
+    was recorded) are refused unless ``accept_unverified``; ``scripts/verify_items.py
+    --stamp`` re-runs their pairs and records the version when they reproduce."""
     if not path.exists():
         return None
     lines = path.read_text().splitlines()
     head = json.loads(lines[0])["_cell"]
     if head.get("code_version") not in {version, *EQUIVALENT_VERSIONS.get(version, ())}:
         return None
-    if data is not None and head.get("data_version", data) != data:
-        return None
+    if data is not None:
+        recorded = head.get("data_version")
+        if recorded is None and not accept_unverified:
+            return None
+        if recorded is not None and recorded != data:
+            return None
     head = {**head, "code_version": version}
     return [json.loads(ln) for ln in lines[1:]], head
 
@@ -185,12 +207,14 @@ def _write_cell(path: Path, items: list[dict], info: dict) -> None:
     tmp.replace(path)
 
 
-def _existing(out: Path, reuse: Path | None, cell: tuple, version: str, data: str):
+def _existing(
+    out: Path, reuse: Path | None, cell: tuple, version: str, data: str, accept: bool = False
+):
     """The usable finished version of ``cell`` (items, header, whether it is ``out``'s own
     file): from ``out``, else from ``reuse``."""
     for root in (out, reuse):
         if root is not None:
-            got = _load_cell(_cell_path(root, cell[0], cell[1]), version, data)
+            got = _load_cell(_cell_path(root, cell[0], cell[1]), version, data, accept)
             if got is not None:
                 return (*got, root == out)
     return None
@@ -260,6 +284,11 @@ def main() -> None:
     ap.add_argument("--only", default=None, help="comma-separated template names")
     ap.add_argument("--plan", default=None, help="per-cell pair numbers, e.g. sft-v1")
     ap.add_argument("--reuse", default=None, help="take finished cells from this run directory")
+    ap.add_argument(
+        "--accept-unverified",
+        action="store_true",
+        help="reuse cells without a recorded data_version (not recommended)",
+    )
     args = ap.parse_args()
     n_combos = args.pairs // 4 if args.combos is None else args.combos
     out = ROOT / args.out
@@ -274,7 +303,7 @@ def main() -> None:
     version, data = code_version(), data_version()
     pending = []  # (cell, start, items already made, rejections so far)
     for c in todo:
-        got = _existing(out, reuse, c, version, data)
+        got = _existing(out, reuse, c, version, data, args.accept_unverified)
         have, head, own = got if got else ([], {}, False)
         n_have = len(have) // 2
         rejected = [r for r in head.get("rejected", []) if r.get("index", 0) < c[2]]
@@ -303,7 +332,7 @@ def main() -> None:
         return
     items, rejected = [], Counter()
     for c in todo:
-        got = _load_cell(_cell_path(out, c[0], c[1]), version, data)
+        got = _load_cell(_cell_path(out, c[0], c[1]), version, data, args.accept_unverified)
         if got is None or got[1]["n"] != c[2] or len(got[0]) != 2 * c[2]:
             raise SystemExit(f"{c[0]} {'+'.join(c[1])}: cell missing, stale or wrong size")
         rejected["+".join(c[1])] += len(got[1]["rejected"])
@@ -318,6 +347,8 @@ def main() -> None:
     df = effect_table(items)
     summary = {
         "n_pairs": len(items) // 2,
+        "data_version": data,
+        "libraries": library_versions(),
         "code_version": version,
         "checks": report,
         "lookahead_detected_by_truncation": evidence["lookahead_detected_by_truncation"],

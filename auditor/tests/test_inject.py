@@ -328,6 +328,12 @@ def test_generator_reuses_only_cells_made_with_the_same_code(tmp_path, monkeypat
     assert gen._load_cell(path, "v2") is None  # other code: regenerate
     monkeypatch.setattr(gen, "EQUIVALENT_VERSIONS", {"v2": frozenset({"v1"})})
     assert gen._load_cell(path, "v2")[1]["code_version"] == "v2"
+    # data and library versions: a cell without one is refused unless explicitly accepted
+    assert gen._load_cell(path, "v1", "d1") is None
+    assert gen._load_cell(path, "v1", "d1", accept_unverified=True) is not None
+    gen._write_cell(path, [{"a": 1}, {"a": 2}], {"n": 1, "code_version": "v1",
+                                                 "data_version": "d1"})  # fmt: skip
+    assert gen._load_cell(path, "v1", "d1") is not None and gen._load_cell(path, "v1", "d2") is None
     assert len(gen.code_version()) == 16
 
 
