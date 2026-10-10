@@ -1,0 +1,346 @@
+"""Multi-turn environment (section 6.5): data stand-in, tools that work on any code, the
+environment's rules, the teacher, scoring and reward."""
+
+import json
+import re
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from auditor.data import synthetic_prices
+from auditor.env import score as es
+from auditor.env import tools as T
+from auditor.env.env import FINAL, AuditEnv, answer_errors
+from auditor.env.teacher import trajectory
+from auditor.inject import Degenerate, make_pair
+from auditor.sandbox import run_code
+from auditor.sandbox.data import build_store
+from auditor.templates import TEMPLATES
+from auditor.universe import ALL_TICKERS
+
+
+@pytest.fixture(scope="module")
+def prices():
+    return synthetic_prices(ALL_TICKERS, n_days=5300, start="2005-01-03", seed=1)
+
+
+@pytest.fixture(scope="module")
+def store(prices, tmp_path_factory):
+    d = tmp_path_factory.mktemp("store")
+    build_store(prices, d)
+    return [str(d)]
+
+
+SCRIPT = """import numpy as np
+import yfinance as yf
+
+px = yf.download("AAPL", start="2012-01-01", end="2016-01-01", auto_adjust=True)["Close"]
+signal = (px > px.rolling(20{window}).mean()).astype(float)
+weights = signal
+pnl = (weights.shift(1) * px.pct_change()).fillna(0.0)
+print(f"Sharpe: {{np.sqrt(252) * pnl.mean() / pnl.std():.2f}}")
+"""
+
+
+def _case(store, lookahead=False):
+    return T.Case(cells=[SCRIPT.format(window=", center=True" if lookahead else "")],
+                  stores=store)  # fmt: skip
+
+
+# ------------------------------------------------------------------ data stand-in
+
+
+def test_data_standin_layouts_cut_and_requests(store, prices):
+    code = """
+import pandas as pd
+import yfinance as yf
+one = yf.download("AAPL", start="2010-01-04", end="2010-01-09")
+cols, n, last = list(one.columns), len(one), str(one.index[-1].date())
+adj = yf.download("AAPL", start="2010-01-04", end="2010-01-09", auto_adjust=True)
+ratio = float(adj["Close"].iloc[0] / one["Adj Close"].iloc[0])
+two = yf.download(["AAPL", "MSFT"], start="2010-01-04", end="2010-01-09")
+top = sorted(set(two.columns.get_level_values(0)))
+h = yf.Ticker("MSFT").history(start="2010-01-04", end="2010-01-09")
+tz = str(h.index.tz)
+cut = yf.download("AAPL", start="2010-01-04")
+cut_last = str(cut.index[-1].date())
+try:
+    yf.download("NOPE", start="2010-01-01")
+except Exception as e:
+    missing = type(e).__name__
+partly = yf.download(["AAPL", "NOPE2"], start="2010-01-04", end="2010-01-09")["Close"]
+partly_nan = bool(partly["NOPE2"].isna().all()) and not partly["AAPL"].isna().any()
+period_n = len(yf.download("AAPL", period="1y"))
+aware = yf.download("AAPL", start=pd.Timestamp("2010-01-04", tz="UTC"), end="2010-01-09")
+n_aware = len(aware)
+raw_hist = list(yf.Ticker("AAPL").history(start="2010-01-04", auto_adjust=False).columns)
+many = yf.Tickers("AAPL MSFT")
+many_n = len(many.tickers["MSFT"].history(start="2010-01-04", end="2010-01-09"))
+"""
+    pytest.importorskip("yfinance")
+    names = ["cols", "n", "last", "ratio", "top", "tz", "cut_last", "missing", "partly_nan",
+             "period_n", "n_aware", "raw_hist", "many_n"]  # fmt: skip
+    r = run_code(code, data={"stores": store, "cut": "2010-01-20"}, outputs=names)
+    assert r.ok, r.error
+    o = r.outputs
+    assert o["cols"] == ["Open", "High", "Low", "Close", "Adj Close", "Volume"]
+    assert o["n"] == 5 and o["last"] == "2010-01-08"  # end is exclusive
+    assert o["ratio"] == pytest.approx(1.0)  # auto_adjust: Close == Adj Close
+    assert o["top"] == ["Adj Close", "Close", "High", "Low", "Open", "Volume"]
+    assert o["tz"] == "America/New_York"
+    assert pd.Timestamp(o["cut_last"]) <= pd.Timestamp("2010-01-20")
+    assert o["missing"] == "MissingData"
+    assert o["partly_nan"]  # a symbol missing from a list: NaN columns, as yfinance
+    # period counts back from the end of the store, not from the cut: the cut run starts
+    # where the full run starts (here the last year of the store, all after the cut)
+    assert o["period_n"] == 0
+    assert o["n_aware"] == 5  # tz-aware dates compare with the store's naive dates
+    assert "Adj Close" in o["raw_hist"]
+    assert o["many_n"] == 5
+    assert {"kind": "symbol", "symbol": "NOPE", "start": "2010-01-01", "end": None} in (
+        r.data_requests
+    )
+    assert "AAPL" in r.data_served and "NOPE" not in r.data_served
+    g = prices.xs("AAPL", level="ticker").loc["2010-01-04"]
+    close_shown = run_code(code + "\nc = float(one['Adj Close'].iloc[0])",
+                           data={"stores": store}, outputs=["c"]).outputs["c"]  # fmt: skip
+    assert close_shown == pytest.approx(g["close"])  # adjusted close = our close
+
+
+# ------------------------------------------------------------------ tools
+
+
+def test_truncation_test_flags_lookahead_only(store):
+    clean = T.truncation_test(_case(store))
+    assert clean["tested"] and clean["changed"] == {} and clean["series_checked"] >= 3
+    assert {"signal", "weights"} <= set(clean["decision_series"])
+    flawed = T.truncation_test(_case(store, lookahead=True))
+    assert {"signal", "weights", "pnl"} <= set(flawed["changed"])
+    assert flawed["decision_changed"] == ["signal", "weights"]
+    assert "px" not in flawed["changed"]  # the data itself is not "changed" before the cut
+    # a centred 20-day window: the first changed date is 9 trading days before a cut
+    first = pd.Timestamp(flawed["first_difference"]["weights"])
+    assert first <= pd.Timestamp(flawed["changed"]["weights"][0])
+    # code that reads no market data through the loaders: cutting tests nothing
+    local = T.Case(cells=["import pandas as pd\nimport numpy as np\nidx = pd.bdate_range("
+                          "'2010-01-01', periods=300)\nweights = pd.Series(np.ones(300), idx)"],
+                   stores=store)  # fmt: skip
+    assert T.truncation_test(local)["tested"] is False
+
+
+def test_cuts_land_where_a_position_is_held():
+    # positions held only in alternating 30-day blocks: a cut in a flat block cannot show a
+    # look-ahead that a default of 0 masks, so every cut must end 5 held days
+    idx = pd.bdate_range("2012-01-02", periods=600)
+    held = (np.arange(600) // 30) % 2 == 1
+    w = pd.DataFrame({"AAPL": held.astype(float)}, index=idx)
+    noise = pd.DataFrame({"x": np.arange(600.0)}, index=idx)
+    cuts = T._cut_dates({"weights": w, "data": noise}, 4)
+    assert len(cuts) == 4
+    for c in cuts:
+        assert w.loc[:c, "AAPL"].iloc[-5:].eq(1.0).all(), c
+    # no decision series: spread over all dates
+    assert len(T._cut_dates({"data": noise}, 4)) == 4
+
+
+def test_patch_and_run_applies_edits(store):
+    case = _case(store, lookahead=True)
+    line = next(i for i, ln in enumerate(case.code.splitlines(), 1) if "center=True" in ln)
+    fixed = case.code.splitlines()[line - 1].replace(", center=True", "")
+    r = T.patch_and_run(case, [{"line": line, "new": fixed}])
+    assert r["after"]["status"] == "ok" and not r["identical_output"]
+    assert r["printed_after"] == T.run_case(_case(store))["printed"]
+    assert r["sharpe_change"]["series"] == "pnl" and r["sharpe_change"]["n_days"] > 900
+    assert T.patch_and_run(case, [{"line": 999, "new": "x"}])["status"] == "invalid"
+    assert T.patch_and_run(case, [{"line": True, "new": "x"}])["status"] == "invalid"
+    assert T.patch_and_run(case, [{"line": 1, "new": "x"}] * 2)["status"] == "invalid"
+    deleted = T.patch_and_run(case, [{"line": len(case.code.splitlines()), "new": ""}])
+    assert deleted["printed_after"] == ""  # the print line removed
+
+
+def test_positions_test_known_answer(store, prices):
+    from auditor.engine import backtest
+    from auditor.inject.effects import restrict
+    from auditor.metrics import annual_turnover, break_even_bps, sharpe
+
+    r = T.positions_test(_case(store), "weights", symbol="AAPL", start="2013-01-02")
+    assert r["status"] == "ok", r
+    px = pd.read_csv(f"{store[0]}/AAPL.csv", index_col=0, parse_dates=True)["adj_close"]
+    px = px.loc["2012-01-01":"2015-12-31"]
+    w = (px > px.rolling(20).mean()).astype(float).to_frame("AAPL")
+    target = w.where(w.ne(w.shift(1)).any(axis=1))  # trade on changes, drift in between
+    # the same positions through the engine directly, on the original prices
+    aapl = prices[prices.index.get_level_values("ticker") == "AAPL"]
+    days = aapl.index.get_level_values("date")
+    window = aapl[(days >= w.index[0]) & (days <= w.index[-1])]
+    later = restrict(backtest(target, window, fill="next_close"), "2013-01-02")
+    same = restrict(backtest(target, window, fill="same_close"), "2013-01-02")
+    assert r["sharpe_next_close_fill"] == pytest.approx(sharpe(later.net_returns), rel=1e-3)
+    assert r["sharpe_same_bar_fill"] == pytest.approx(sharpe(same.net_returns), rel=1e-3)
+    assert r["annual_turnover"] == pytest.approx(annual_turnover(later), rel=1e-3)
+    be = break_even_bps(later)
+    assert r["break_even_bps"] == (pytest.approx(be, rel=1e-3) if be > 0 else None)
+    assert r["from"] == "2013-01-02" and r["n_days"] == len(later.net_returns)
+    lo, hi = r["realistic_cost_bps"]
+    assert 0 < lo <= hi < 100
+    assert T.positions_test(_case(store), "weights")["status"] == "invalid"  # needs a symbol
+    assert T.positions_test(_case(store), "weights; x", "AAPL")["status"] == "invalid"
+    assert T.positions_test(_case(store), "weights", "AAPL", start="soon")["status"] == "invalid"
+
+
+# ------------------------------------------------------------------ environment
+
+
+def test_environment_rules(store):
+    env = AuditEnv(_case(store), max_calls=1)
+    msgs = env.reset()
+    assert "Sharpe:" in msgs[1]["content"] and "\n1| import numpy" in msgs[1]["content"]
+    assert "unknown tool" in env.step("rm_rf", {})
+    assert "not JSON" in env.step("truncation_test", "{bad")
+    assert "unexpected" in env.step("truncation_test", {"n_cuts": 50})  # not a tool argument
+    assert "missing" in env.step("positions_test", {})
+    assert env.calls == []  # rejected arguments run nothing and cost nothing
+    assert json.loads(env.step("truncation_test", {}))["call"] == 1
+    assert "budget" in env.step("positions_test", {"variable": "weights", "symbol": "AAPL"})
+    finding = {"flaw_type": "LOOKAHEAD_SHIFT", "line": 99, "severity": "high",
+               "evidence_call": 2, "explanation": "x"}  # fmt: skip
+    bad = {"verdict": "flawed", "findings": [finding], "trust_grade": "F"}
+    problems = json.loads(env.step(FINAL, bad))["problems"]
+    assert any("line" in p for p in problems) and any("evidence_call" in p for p in problems)
+    assert not env.done
+    assert json.loads(env.step(FINAL, {"verdict": "clean", "findings": [],
+                                       "trust_grade": "A"}))["status"] == "submitted"  # fmt: skip
+    assert env.done
+    assert answer_errors({"verdict": "clean", "findings": [{}], "trust_grade": "A"}, 5, 0)
+    ok = {"flaw_type": "COSTS_MISSING", "line": 3, "severity": "medium", "evidence_call": 0,
+          "explanation": "x"}  # fmt: skip
+    assert not answer_errors({"verdict": "flawed", "findings": [ok], "trust_grade": "C"}, 5, 0)
+    assert answer_errors({"verdict": "flawed", "findings": [ok], "trust_grade": "B"}, 5, 0)
+    assert answer_errors({"verdict": "flawed", "findings": [{**ok, "line": True}],
+                          "trust_grade": "C"}, 5, 0)  # fmt: skip
+    assert answer_errors({"verdict": "flawed", "findings": [{**ok, "explanation": "x" * 401}],
+                          "trust_grade": "C"}, 5, 0)  # fmt: skip
+
+
+def test_tool_errors_do_not_end_the_episode(store, monkeypatch):
+    env = AuditEnv(_case(store))
+    env.reset()
+
+    def broken(case):
+        raise KeyError("boom")
+
+    monkeypatch.setitem(T.TOOLS, "truncation_test", broken)
+    obs = json.loads(env.step("truncation_test", {}))
+    assert obs["status"] == "tool_error" and "boom" in obs["error"] and not env.done
+
+
+# ------------------------------------------------------------------ teacher, scoring, reward
+
+
+def _pair(name, flaws, prices):
+    for seed in range(20):
+        try:
+            return make_pair(TEMPLATES[name], flaws, seed, prices).items()
+        except Degenerate:
+            continue
+    raise RuntimeError(name)
+
+
+@pytest.mark.parametrize("name, flaws", [("ma_crossover", ("LOOKAHEAD_SHIFT",)),
+                                         ("momentum", ("SAME_BAR_FILL",)),
+                                         ("reversal", ("COSTS_MISSING",))])  # fmt: skip
+def test_teacher_answers_the_labels_with_grounded_evidence(prices, store, name, flaws):
+    flawed, control = json.loads(json.dumps(_pair(name, flaws, prices)))
+    for item, partner in ((flawed, control), (control, flawed)):
+        tr = trajectory(item, partner, stores=store)
+        s = es.score_episode(tr["answer"], es.labels(item), tr["calls"])
+        assert s["verdict_correct"] and not s["false_alarm"] and s["grounded"]
+        assert all(s["line_correct"].values()) and all(s["severity_correct"].values())
+        assert set(s["pred_types"]) == set(s["true_types"])
+        roles = [m["role"] for m in tr["messages"]]
+        assert roles[:2] == ["system", "user"] and roles[-1] == "assistant"
+        assert tr["messages"][-1]["tool_calls"][0]["function"]["name"] == FINAL
+    # the code run in the sandbox (prices through the data stand-in) prints what the same
+    # code prints when run in-process on the prices (the engine twin can differ slightly:
+    # it rebalances only on change, the code's pandas cell every day)
+    from auditor.env.cases import item_case
+    from auditor.templates.base import execute
+
+    printed = T.run_case(item_case(flawed, stores=store))["printed"]
+    shown = float(re.search(r"Sharpe: (-?\d+\.\d+)", printed).group(1))
+    assert shown == pytest.approx(float(execute(flawed["code"], prices)["sharpe"]), abs=0.005)
+
+
+def test_teacher_reads_the_truncation_test_by_reported_period():
+    from auditor.env.teacher import _clean_summary, reported_changes
+
+    obs = {"tested": True, "changed": {"weights": ["2013-06-03"], "net_returns": ["2013-06-03"],
+                                       "label": ["2016-02-01", "2017-03-01"]},
+           "decision_changed": ["weights"]}  # fmt: skip
+    # positions change only at a cut before the reported period: a parameter search
+    assert reported_changes(obs, "2015-01-01") == {}
+    text = _clean_summary(obs, "2015-01-01")
+    assert "weights, net_returns change only at cuts before the reported period" in text
+    assert "label change but no position does" in text
+    # the same change inside the reported period is look-ahead, never a clean summary
+    assert reported_changes(obs, "2013-01-01") == {"weights": "2013-06-03"}
+    with pytest.raises(ValueError, match="clean item"):
+        _clean_summary(obs, "2013-01-01")
+
+
+def test_score_and_reward_known_answers():
+    label = {"verdict": "flawed",
+             "findings": {"SAME_BAR_FILL": {"spans": [[10, 10]], "severity": "low"}}}  # fmt: skip
+    calls = [{"tool": "patch_and_run", "observation": {"changed_lines": ["-Sharpe: 0.32"]}}]
+    good = {"verdict": "flawed", "trust_grade": "B", "findings": [
+        {"flaw_type": "SAME_BAR_FILL", "line": 10, "severity": "low", "evidence_call": 1,
+         "explanation": "Sharpe 0.32 before the fix."}]}  # fmt: skip
+    s = es.score_episode(good, label, calls)
+    assert s["grounded"] and es.reward(s) == pytest.approx(1 + 0.5 + 0.25 + 0.25 - 0.05)
+    invented = {**good, "findings": [{**good["findings"][0], "explanation": "Sharpe 9.99."}]}
+    s_inv = es.score_episode(invented, label, calls)
+    assert not s_inv["grounded"] and es.reward(s_inv) == pytest.approx(es.reward(s) - 0.5)
+    flipped = {**good, "findings": [{**good["findings"][0], "explanation": "Sharpe -0.32."}]}
+    assert not es.score_episode(flipped, label, calls)["grounded"]  # the sign counts
+    unmeasured = {**good, "findings": [{**good["findings"][0], "severity": "unknown"}]}
+    assert es.score_episode(unmeasured, label, calls)["severity_correct"] == {
+        "SAME_BAR_FILL": False}  # fmt: skip
+    assert es.score_episode(unmeasured, label, calls, runnable=False)["severity_correct"] == {}
+    clean_label = {"verdict": "clean", "findings": {}}
+    alarm = es.score_episode(good, clean_label, calls)
+    assert alarm["false_alarm"] and es.reward(alarm) == pytest.approx(-2 - 0.5 - 0.05)
+    assert es.reward(es.score_episode(None, label, [])) == -1.0
+    clean = {"verdict": "clean", "findings": [], "trust_grade": "A"}
+    np.testing.assert_allclose(es.reward(es.score_episode(clean, clean_label, [])), 1.0)
+
+
+def test_code_only_mode(prices, store):
+    flawed, control = json.loads(json.dumps(_pair("momentum", ("SAME_BAR_FILL",), prices)))
+    tr = trajectory(flawed, control, runnable=False, stores=store)
+    assert tr["calls"] == [] and "could not be run" in tr["messages"][1]["content"]
+    f = tr["answer"]["findings"][0]
+    assert f["evidence_call"] == 0 and f["severity"] == "unknown"
+    from auditor.env.cases import item_case
+
+    s = es.score_episode(tr["answer"], es.labels(flawed), [], code=item_case(flawed).code,
+                         runnable=False)  # fmt: skip
+    assert s["verdict_correct"] and s["grounded"] and s["severity_correct"] == {}
+    env = AuditEnv(item_case(flawed, stores=store), runnable=False)
+    env.reset()
+    assert json.loads(env.step("truncation_test", {}))["status"] == "unavailable"
+    measured_unknown = {"verdict": "flawed", "trust_grade": "C", "findings": [
+        {**f, "evidence_call": 1}]}  # fmt: skip
+    assert any("unknown" in p for p in answer_errors(measured_unknown, 99, 1))
+
+
+def test_draft_output_schema_matches_the_submit_tool():
+    from pathlib import Path
+
+    from auditor.env.env import TOOL_SPECS
+
+    root = Path(__file__).resolve().parents[2]
+    schema = json.loads((root / "schemas" / "auditor_v4_draft.json").read_text())
+    spec = next(t["function"]["parameters"] for t in TOOL_SPECS
+                if t["function"]["name"] == FINAL)  # fmt: skip
+    assert {k: v for k, v in schema.items() if k in spec} == spec

@@ -1,0 +1,176 @@
+"""Run the multi-turn auditor on test items or real notebooks and score it.
+
+    # a prompted model behind an OpenAI-compatible server (e.g. on Kaggle:
+    #   vllm serve Qwen/Qwen3-4B-Instruct-2507 --enable-auto-tool-choice --tool-call-parser hermes)
+    python scripts/run_agent.py --policy endpoint --endpoint http://localhost:8000/v1 \
+        --model Qwen/Qwen3-4B-Instruct-2507 --items data/auditor/sft-v1/test.jsonl --limit 50
+
+    # the scripted teacher (an upper bound that knows the labels; checks the pipeline)
+    python scripts/run_agent.py --policy teacher --items data/auditor/sft-v1/test.jsonl --limit 10
+
+    # a real notebook (no labels: answers only)
+    python scripts/run_agent.py --policy endpoint ... --notebook path/to/notebook.ipynb \
+        --python path/to/notebook-env/bin/python
+
+``--items`` takes any JSONL whose lines have an ``id`` of a generated item (the sft-v1 split
+files do); the items themselves are read from ``--source`` (gen-v1 items). Writes one line per
+episode to ``--out`` (answer, calls, transcript, score) and prints the aggregate metrics
+(``auditor.sft.score.aggregate`` plus mean tool calls and reward).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from auditor.env import score as es  # noqa: E402
+from auditor.env.cases import item_case, notebook_case, read_items  # noqa: E402
+from auditor.env.env import FINAL, TOOL_SPECS, AuditEnv  # noqa: E402
+from auditor.sft.score import aggregate  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def chat(endpoint: str, model: str, messages: list[dict], temperature: float) -> dict:
+    """One assistant turn from an OpenAI-compatible /chat/completions endpoint."""
+    body = {"model": model, "messages": messages, "tools": TOOL_SPECS, "tool_choice": "auto",
+            "temperature": temperature, "max_tokens": 1024}  # fmt: skip
+    req = urllib.request.Request(
+        endpoint.rstrip("/") + "/chat/completions",
+        data=json.dumps(body).encode(),
+        headers={"Content-Type": "application/json"},
+    )
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(req, timeout=300) as resp:
+                return json.loads(resp.read())["choices"][0]["message"]
+        except urllib.error.HTTPError as e:
+            detail = e.read().decode(errors="replace")[:500]
+            if e.code < 500 or attempt == 2:  # e.g. the context is too long: give up
+                raise RuntimeError(f"endpoint answered {e.code}: {detail}") from e
+        except (urllib.error.URLError, TimeoutError) as e:
+            if attempt == 2:
+                raise RuntimeError(f"endpoint unreachable: {e}") from e
+        time.sleep(5 * (attempt + 1))
+    raise AssertionError("unreachable")
+
+
+def run_episode(env: AuditEnv, policy, max_turns: int = 12) -> list[dict]:
+    """Drive one episode; ``policy(messages) -> assistant message`` (OpenAI format)."""
+    messages = env.reset()
+    for _ in range(max_turns):
+        try:
+            msg = policy(messages)
+        except RuntimeError as e:  # the endpoint failed: the episode ends without an answer
+            messages.append({"role": "error", "content": str(e)})
+            break
+        calls = msg.get("tool_calls") or []
+        messages.append({"role": "assistant", "content": msg.get("content") or "",
+                         **({"tool_calls": calls} if calls else {})})  # fmt: skip
+        if not calls:  # a bare answer: accept JSON in the text as the final call
+            feedback = "Call a tool or submit_audit."
+            try:
+                answer = json.loads(msg.get("content") or "")
+            except json.JSONDecodeError:
+                answer = None
+            if isinstance(answer, dict):
+                feedback = f"submit_audit: {env.step(FINAL, answer)}"
+            if not env.done:
+                messages.append({"role": "user", "content": feedback})
+                continue
+        for c in calls:
+            fn = c.get("function", {})
+            obs = env.step(fn.get("name", ""), fn.get("arguments") or {})
+            messages.append({"role": "tool", "tool_call_id": c.get("id", ""),
+                             "name": fn.get("name", ""), "content": obs})  # fmt: skip
+            if env.done:
+                break
+        if env.done:
+            break
+    return messages
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--policy", choices=("endpoint", "teacher"), required=True)
+    ap.add_argument("--endpoint", default="http://localhost:8000/v1")
+    ap.add_argument("--model", default="Qwen/Qwen3-4B-Instruct-2507")
+    ap.add_argument("--temperature", type=float, default=0.0)
+    ap.add_argument("--items", default=None, help="JSONL with item ids (e.g. sft-v1 test)")
+    ap.add_argument("--source", default="data/auditor/gen-v1/items.jsonl.gz")
+    ap.add_argument("--notebook", nargs="*", default=[])
+    ap.add_argument("--python", default=None, help="interpreter for real notebooks")
+    ap.add_argument("--limit", type=int, default=None)
+    ap.add_argument("--max-calls", type=int, default=6)
+    ap.add_argument(
+        "--code-only",
+        action="store_true",
+        help="audit without running the code (tools unavailable), as for most notebooks",
+    )
+    ap.add_argument("--out", default="runs/agent.jsonl")
+    args = ap.parse_args()
+
+    cases = []
+    if args.items:
+        lines = (ROOT / args.items).read_text(encoding="utf-8").splitlines()
+        ids = [json.loads(ln)["id"] for ln in lines if ln.strip()]
+        items = {it["id"]: it for it in read_items(ROOT / args.source)}
+        pairs = {}
+        for it in items.values():
+            pairs.setdefault(it["pair_id"], {})[it["role"]] = it
+        for i in ids[: args.limit]:
+            it = items[i]
+            partner = pairs[it["pair_id"]]["control" if it["role"] == "flawed" else "flawed"]
+            cases.append((i, item_case(it), es.labels(it), (it, partner)))
+    for nb in args.notebook:
+        cases.append((nb, notebook_case(nb, python=args.python), None, None))
+
+    out = ROOT / args.out
+    out.parent.mkdir(parents=True, exist_ok=True)
+    scores = []
+    with out.open("w", encoding="utf-8") as fh:
+        for cid, case, label, pair in cases:
+            runnable = not args.code_only
+            env = AuditEnv(case, max_calls=args.max_calls, runnable=runnable)
+            error = None
+            if args.policy == "teacher":
+                if pair is None:
+                    raise SystemExit("the teacher needs labelled items")
+                from auditor.env.teacher import trajectory
+
+                tr = trajectory(*pair, runnable=runnable)
+                env.answer, env.calls, messages = tr["answer"], tr["calls"], tr["messages"]
+                env.first_run = {"printed": tr["printed"]}
+            else:
+
+                def policy(msgs):
+                    return chat(args.endpoint, args.model, msgs, args.temperature)
+
+                messages = run_episode(env, policy)
+                if messages[-1]["role"] == "error":  # scored as no answer
+                    error = messages.pop()["content"]
+            rec = {"id": cid, "answer": env.answer, "calls": env.calls, "messages": messages,
+                   **({"error": error} if error else {})}  # fmt: skip
+            if label is not None:
+                printed = (env.first_run or {}).get("printed", "")
+                s = es.score_episode(env.answer, label, env.calls, printed, case.code, runnable)
+                rec["score"] = {**s, "reward": es.reward(s)}
+                scores.append(rec["score"])
+            fh.write(json.dumps(rec, default=str) + "\n")
+            print(cid, (env.answer or {}).get("verdict"), rec.get("score", {}).get("reward"))
+    if scores:
+        agg = aggregate(scores)
+        agg["mean_calls"] = sum(s["n_calls"] for s in scores) / len(scores)
+        agg["mean_reward"] = sum(s["reward"] for s in scores) / len(scores)
+        print(json.dumps({k: v for k, v in agg.items() if k != "per_type"}, indent=1))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "auditor output v4 (DRAFT, multi-turn): the arguments of submit_audit",
+  "description": "Proposed 2026-10-10, to agree with Arpita. Differs from v3: a finding cites the tool call that supports it (evidence_call, 0 = the code alone) instead of carrying an evidence object, and severity may be 'unknown' when nothing was measured. Generated from auditor.env.env.TOOL_SPECS; a test keeps them equal.",
+  "type": "object",
+  "properties": {
+    "verdict": {
+      "enum": [
+        "flawed",
+        "clean"
+      ]
+    },
+    "findings": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "properties": {
+          "flaw_type": {
+            "enum": [
+              "COSTS_MISSING",
+              "SAME_BAR_FILL",
+              "LOOKAHEAD_SHIFT",
+              "FWD_LABEL_OVERLAP",
+              "SHUFFLED_CV",
+              "FULL_SAMPLE_FIT",
+              "HINDSIGHT_UNIVERSE",
+              "IN_SAMPLE_REPORT"
+            ]
+          },
+          "line": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "severity": {
+            "enum": [
+              "high",
+              "medium",
+              "low",
+              "unknown"
+            ]
+          },
+          "evidence_call": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "the tool call supporting it; 0 = the code alone"
+          },
+          "explanation": {
+            "type": "string",
+            "maxLength": 400
+          }
+        },
+        "required": [
+          "flaw_type",
+          "line",
+          "severity",
+          "evidence_call",
+          "explanation"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "trust_grade": {
+      "enum": [
+        "A",
+        "B",
+        "C",
+        "D",
+        "F"
+      ]
+    }
+  },
+  "required": [
+    "verdict",
+    "findings",
+    "trust_grade"
+  ],
+  "additionalProperties": false
+}
