@@ -38,3 +38,9 @@ Thumbs.db
 
 # Generated auditor datasets (reproducible with scripts/generate_pairs.py; shared as a Kaggle Dataset)
 data/auditor/
+
+# Kaggle bundles (built by kaggle/*/build_dataset.py; uploaded as private Kaggle Datasets)
+kaggle/*/build/
+
+# Local agent runs and downloaded Kaggle results
+runs/
