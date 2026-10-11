@@ -38,6 +38,10 @@ import os
 
 STORE_COLUMNS = ("open", "high", "low", "close", "adj_close", "volume")
 _OPTIONS = {}
+# tickers a company has since changed: older notebooks ask for the old name, and Yahoo may
+# have given that name to another security (since 2025 "FB" is an unrelated ETF), so the
+# old name is served the renamed company's history
+RENAMED = {"FB": "META"}
 
 
 class MissingData(RuntimeError):
@@ -61,6 +65,7 @@ def _load(symbol):
     import pandas as pd
 
     sym = str(symbol).upper()
+    sym = RENAMED.get(sym, sym)
     for root in _OPTIONS.get("stores", []):
         path = os.path.join(root, f"{sym}.csv")
         if os.path.exists(path):

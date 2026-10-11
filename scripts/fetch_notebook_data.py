@@ -9,7 +9,10 @@ from Yahoo Finance (``auto_adjust=False``) and writes ``data/cache/notebook_data
 in the store format of :mod:`auditor.sandbox.data` (open..close split-adjusted, adj_close
 also dividend-adjusted, volume). Needs internet access to Yahoo (blocked in the cloud
 workspace; run it on your own machine). Requests for intraday bars or other sources are
-listed, not fetched.
+listed, not fetched. Renamed tickers (``FB`` -> ``META``, see ``RENAMED`` in
+:mod:`auditor.sandbox.datashim`) are served under the new name and not fetched. A history
+that starts long after the date a notebook asked for is flagged: the ticker was probably
+reused by another security.
 """
 
 from __future__ import annotations
@@ -24,20 +27,26 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import pandas as pd  # noqa: E402
 
 from auditor.sandbox.data import FETCHED_DIR, STORE_DIR  # noqa: E402
+from auditor.sandbox.datashim import RENAMED  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 REPORT = ROOT / "report" / "tables" / "notebook_feasibility.csv"
 
 
-def requested_symbols(report: Path = REPORT) -> tuple[list[str], list[dict]]:
-    symbols, other = set(), []
+def requested_symbols(report: Path = REPORT) -> tuple[dict[str, str | None], list[dict]]:
+    """Requested symbols with the earliest start date asked for (None if none), and the
+    requests that are not daily Yahoo bars."""
+    starts: dict[str, str | None] = {}
+    other = []
     for cell in pd.read_csv(report)["data_requests"].dropna():
         for req in json.loads(cell):
-            if req.get("kind") == "symbol":
-                symbols.add(str(req["symbol"]).upper())
-            else:
+            if req.get("kind") != "symbol":
                 other.append(req)
-    return sorted(symbols), other
+                continue
+            sym, start = str(req["symbol"]).upper(), req.get("start")
+            old = starts.get(sym)
+            starts[sym] = min(x for x in (old, start) if x) if (old or start) else None
+    return dict(sorted(starts.items())), other
 
 
 def fetch(symbol: str) -> pd.DataFrame | None:
@@ -58,15 +67,19 @@ def fetch(symbol: str) -> pd.DataFrame | None:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--symbols", nargs="*", default=None)
+    ap.add_argument("--force", action="store_true", help="download again what is stored")
     args = ap.parse_args()
     if args.symbols:
-        symbols, other = [s.upper() for s in args.symbols], []
+        starts, other = {s.upper(): None for s in args.symbols}, []
     else:
-        symbols, other = requested_symbols()
+        starts, other = requested_symbols()
     have = {p.stem for d in (STORE_DIR, FETCHED_DIR) if d.exists() for p in d.glob("*.csv")}
     FETCHED_DIR.mkdir(parents=True, exist_ok=True)
-    for sym in symbols:
-        if sym in have:
+    for sym, start in starts.items():
+        if sym in RENAMED:
+            print(f"{sym}: served as {RENAMED[sym]} (renamed ticker), not fetched")
+            continue
+        if sym in have and not args.force:
             print(f"{sym}: already in the store")
             continue
         df = fetch(sym)
@@ -75,6 +88,10 @@ def main() -> None:
             continue
         df.to_csv(FETCHED_DIR / f"{sym}.csv")
         print(f"{sym}: {len(df)} days {df.index[0].date()} .. {df.index[-1].date()}")
+        if start and df.index[0] > pd.Timestamp(start) + pd.Timedelta(days=365):
+            print(f"  WARNING: a notebook asks for {sym} from {start}, but this history starts "
+                  f"{df.index[0].date()}: probably a renamed or reused ticker; add it to "
+                  "RENAMED in auditor/sandbox/datashim.py")  # fmt: skip
     for req in other:
         print("not fetched (not daily Yahoo bars):", req)
 

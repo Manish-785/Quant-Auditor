@@ -77,10 +77,12 @@ n_aware = len(aware)
 raw_hist = list(yf.Ticker("AAPL").history(start="2010-01-04", auto_adjust=False).columns)
 many = yf.Tickers("AAPL MSFT")
 many_n = len(many.tickers["MSFT"].history(start="2010-01-04", end="2010-01-09"))
+renamed = yf.download("FB", start="2010-01-04", end="2010-01-09")["Close"].tolist()
+meta = yf.download("META", start="2010-01-04", end="2010-01-09")["Close"].tolist()
 """
     pytest.importorskip("yfinance")
     names = ["cols", "n", "last", "ratio", "top", "tz", "cut_last", "missing", "partly_nan",
-             "period_n", "n_aware", "raw_hist", "many_n"]  # fmt: skip
+             "period_n", "n_aware", "raw_hist", "many_n", "renamed", "meta"]  # fmt: skip
     r = run_code(code, data={"stores": store, "cut": "2010-01-20"}, outputs=names)
     assert r.ok, r.error
     o = r.outputs
@@ -98,6 +100,7 @@ many_n = len(many.tickers["MSFT"].history(start="2010-01-04", end="2010-01-09"))
     assert o["n_aware"] == 5  # tz-aware dates compare with the store's naive dates
     assert "Adj Close" in o["raw_hist"]
     assert o["many_n"] == 5
+    assert o["renamed"] == o["meta"] and len(o["meta"]) == 5  # FB is served as META
     assert {"kind": "symbol", "symbol": "NOPE", "start": "2010-01-01", "end": None} in (
         r.data_requests
     )
