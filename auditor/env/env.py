@@ -127,14 +127,14 @@ def user_message(case: T.Case, first_run: dict[str, Any]) -> str:
 
 
 def answer_errors(answer: Any, n_lines: int, n_calls: int) -> list[str]:
-    """Problems with a submit_audit answer (empty = valid)."""
+    """Problems with a submit_audit answer (empty = valid). The trust grade is not checked:
+    it follows from the severities by a fixed rule, so the environment sets it
+    (:func:`grade_of`) instead of rejecting an answer over it."""
     if not isinstance(answer, dict):
         return ["answer is not an object"]
     errors = []
     if answer.get("verdict") not in ("flawed", "clean"):
         errors.append("verdict must be 'flawed' or 'clean'")
-    if answer.get("trust_grade") not in TRUST_GRADES:
-        errors.append("bad trust_grade")
     findings = answer.get("findings")
     if not isinstance(findings, list):
         return [*errors, "findings must be a list"]
@@ -163,18 +163,16 @@ def answer_errors(answer: Any, n_lines: int, n_calls: int) -> list[str]:
         extra = set(f) - {"flaw_type", "line", "severity", "evidence_call", "explanation"}
         if extra:
             errors.append(f"finding {i}: unexpected fields {sorted(extra)}")
-    sev = [f.get("severity") for f in findings if isinstance(f, dict)]
-    if not errors and answer.get("trust_grade") != trust_grade(
-        ["medium" if s == "unknown" else s for s in sev]
-    ):
-        errors.append(
-            "trust_grade does not follow from the severities (A clean, B only low, "
-            "C one medium, D two or more, F any high; unknown counts as medium)"
-        )
     extra = set(answer) - {"verdict", "findings", "trust_grade"}
     if extra:
         errors.append(f"unexpected fields {sorted(extra)}")
     return errors
+
+
+def grade_of(answer: dict[str, Any]) -> str:
+    """The trust grade the rule gives an answer's severities ("unknown" counts as medium)."""
+    sev = [f["severity"] for f in answer["findings"]]
+    return trust_grade(["medium" if s == "unknown" else s for s in sev])
 
 
 def _int(x: Any) -> bool:
@@ -229,8 +227,8 @@ class AuditEnv:
         if self.done:
             raise RuntimeError("episode is over")
         if isinstance(arguments, str):
-            try:
-                arguments = json.loads(arguments) if arguments.strip() else {}
+            try:  # raw line breaks inside strings (code in an edit) are accepted
+                arguments = json.loads(arguments, strict=False) if arguments.strip() else {}
             except json.JSONDecodeError as e:
                 return json.dumps({"error": f"arguments are not JSON: {e}"})
         arguments = arguments or {}
@@ -240,8 +238,12 @@ class AuditEnv:
             errors = answer_errors(arguments, self.case.n_lines, len(self.calls))
             if errors:
                 return json.dumps({"error": "invalid answer", "problems": errors})
-            self.answer = arguments
-            return json.dumps({"status": "submitted"})
+            grade = grade_of(arguments)
+            corrected = arguments.get("trust_grade") != grade
+            self.answer = {**arguments, "trust_grade": grade}
+            return json.dumps({"status": "submitted", "trust_grade": grade,
+                               **({"note": "trust_grade set from the severities"}
+                                  if corrected else {})})  # fmt: skip
         if name not in TOOL_NAMES:
             return json.dumps({"error": f"unknown tool {name!r}; tools: {list(TOOL_NAMES)}"})
         if len(self.calls) >= self.max_calls:

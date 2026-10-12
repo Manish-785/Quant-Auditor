@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import shutil
 import sys
 import zipfile
@@ -37,8 +38,22 @@ NAME = "qa-auditor-baseline"
 CODE = ("auditor", "scripts", "schemas", "pyproject.toml")
 DATA = ("data/fees", "data/costs", "data/cache/prices", "data/cache/spreads",
         "data/cache/notebook_data")  # fmt: skip
+# everything the tools import (pyproject's base and auditor dependencies), at versions the
+# test suite passed with; numpy, pandas and scikit-learn are taken from the generation run
+TOOL_PINS = {
+    "numpy": None, "pandas": None, "scikit-learn": None, "scipy": "1.18.1",
+    "pyyaml": "6.0.3", "pydantic": "2.13.5", "jsonschema": "4.26.0", "yfinance": "1.7.0",
+    "bidask": "2.1.0", "exchange_calendars": "4.13.2", "pyarrow": "25.0.1",
+}  # fmt: skip
 SKIP_NAMES = {"__pycache__", ".pytest_cache", ".ruff_cache", ".env", ".git"}
 SKIP_DATA = {"FB.csv"}  # served as META (auditor.sandbox.datashim.RENAMED); the file is wrong
+# Kaggle refuses some characters in dataset file names (e.g. "&"): notebook paths are
+# rewritten to letters, digits, ".", "_", "-" (the original paths are in notebooks.json)
+SAFE = re.compile(r"[^A-Za-z0-9._-]")
+
+
+def safe_path(rel: str) -> str:
+    return "/".join(SAFE.sub("_", part) for part in rel.split("/"))
 
 
 def _copy(src: Path, dst: Path) -> int:
@@ -102,24 +117,30 @@ def main() -> None:
         fh.write("\n".join(items) + "\n")
     print(f"{n} code and data files, {len(items)} test items")
 
-    listed = []
+    listed, original = [], {}
     if args.repos:
         for rel in pick_notebooks(ROOT / "report" / "tables" / "notebook_feasibility.csv",
                                   args.others_per_library):  # fmt: skip
             src = Path(args.repos) / rel
             if src.exists():
-                _copy(src, out / "notebooks" / rel)
-                listed.append(f"notebooks/{rel}")
+                name = f"notebooks/{safe_path(rel)}"
+                if name in original:
+                    raise SystemExit(f"two notebooks map to {name}")
+                _copy(src, out / name)
+                listed.append(name)
+                original[name] = rel
         print(f"{len(listed)} development notebooks")
     else:
         print("no --repos: no real notebooks in the dataset")
     (out / "notebooks.txt").write_text("".join(f"{p}\n" for p in listed), encoding="utf-8")
+    (out / "notebooks.json").write_text(json.dumps(original, indent=1) + "\n", encoding="utf-8")
 
     libs = json.loads((ROOT / args.gen).with_name("summary.json").read_text())["libraries"]
+    pins = {**TOOL_PINS, "numpy": libs["numpy"], "pandas": libs["pandas"],
+            "scikit-learn": libs["scikit-learn"]}  # fmt: skip
     (out / "requirements-tools.txt").write_text(
-        f"numpy=={libs['numpy']}\npandas=={libs['pandas']}\n"
-        f"scikit-learn=={libs['scikit-learn']}\nscipy\npyarrow\nyfinance\n"
-        f"# python {libs['python']} (the items were generated with it)\n",
+        "".join(f"{k}=={v}\n" for k, v in pins.items())
+        + f"# python {libs['python']} (the items were generated with it)\n",
         encoding="utf-8",
     )
     meta = {"title": "QA auditor baseline", "id": f"{args.kaggle_user}/{NAME}",
@@ -129,6 +150,9 @@ def main() -> None:
     bad = [p for p in out.rglob("*") if p.name.startswith(".env") or p.name == "kaggle.json"]
     if bad:
         raise SystemExit(f"refusing to build: secrets in the bundle {bad}")
+    odd = [p for p in out.rglob("*") if SAFE.search(p.name)]
+    if odd:
+        raise SystemExit(f"file names Kaggle may refuse: {[str(p) for p in odd[:5]]}")
     zpath = out.with_suffix(".zip")
     with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as zf:
         for p in sorted(out.rglob("*")):

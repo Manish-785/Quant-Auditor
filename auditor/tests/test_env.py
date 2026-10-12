@@ -219,11 +219,60 @@ def test_environment_rules(store):
     ok = {"flaw_type": "COSTS_MISSING", "line": 3, "severity": "medium", "evidence_call": 0,
           "explanation": "x"}  # fmt: skip
     assert not answer_errors({"verdict": "flawed", "findings": [ok], "trust_grade": "C"}, 5, 0)
-    assert answer_errors({"verdict": "flawed", "findings": [ok], "trust_grade": "B"}, 5, 0)
+    # the trust grade is set by the rule, never a reason to reject an answer
+    assert not answer_errors({"verdict": "flawed", "findings": [ok], "trust_grade": "B"}, 5, 0)
+    assert not answer_errors({"verdict": "flawed", "findings": [ok]}, 5, 0)
     assert answer_errors({"verdict": "flawed", "findings": [{**ok, "line": True}],
                           "trust_grade": "C"}, 5, 0)  # fmt: skip
     assert answer_errors({"verdict": "flawed", "findings": [{**ok, "explanation": "x" * 401}],
                           "trust_grade": "C"}, 5, 0)  # fmt: skip
+
+
+def test_environment_sets_the_trust_grade(store):
+    env = AuditEnv(_case(store), runnable=False)
+    env.reset()
+    finding = {"flaw_type": "COSTS_MISSING", "line": 3, "severity": "unknown",
+               "evidence_call": 0, "explanation": "no cost line"}  # fmt: skip
+    obs = json.loads(env.step(FINAL, {"verdict": "flawed", "findings": [finding],
+                                      "trust_grade": "A"}))  # fmt: skip
+    assert obs["status"] == "submitted" and obs["trust_grade"] == "C" and "note" in obs
+    assert env.answer["trust_grade"] == "C"  # unknown counts as medium
+
+
+def test_text_tool_calls_and_answers_are_recovered(store):
+    import importlib.util
+    from pathlib import Path
+
+    from auditor.env.parsing import answer_from_text, calls_from_text
+
+    # raw line breaks inside a string (code in an edit): the server's parser gives up
+    raw = '<tool_call>\n{"name": "patch_and_run", "arguments": {"edits": [{"line": 3, ' \
+          '"new": "a = 1\n    b = 2"}]}}\n</tool_call>'  # fmt: skip
+    ((name, args),) = calls_from_text(raw)[0]
+    assert name == "patch_and_run" and args["edits"][0]["new"] == "a = 1\n    b = 2"
+    assert calls_from_text('<tool_call>{"name": "x", "arguments": {"a": }}</tool_call>')[1]
+    fenced = 'Final:\n```json\n{"verdict": "clean", "findings": [], "trust_grade": "A"}\n```'
+    assert answer_from_text(fenced)["verdict"] == "clean"
+    assert answer_from_text("The audit is complete and submitted.") is None
+
+    root = Path(__file__).resolve().parents[2]
+    spec = importlib.util.spec_from_file_location("run_agent", root / "scripts" / "run_agent.py")
+    ra = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ra)
+    replies = iter([
+        {"content": "<tool_call>\n{\"name\": \"truncation_test\", \"arguments\": {}}"},
+        {"content": "The audit is complete."},
+        {"content": '<tool_call>{"name": "submit_audit", "arguments": {"verdict": "clean", '},
+        {"content": '```json\n{"verdict": "clean", "findings": []}\n```'},
+    ])  # fmt: skip
+    env = AuditEnv(_case(store), runnable=False)
+    msgs = ra.run_episode(env, lambda m: next(replies))
+    assert env.done and env.answer["trust_grade"] == "A"
+    assert msgs[2]["tool_calls"][0]["function"]["name"] == "truncation_test"  # recovered
+    assert msgs[3]["role"] == "tool"
+    feedback = [m["content"] for m in msgs if m["role"] == "user"][1:]
+    assert feedback[0] == ra.NOTHING_SUBMITTED
+    assert feedback[1].startswith("Your tool call could not be read")
 
 
 def test_tool_errors_do_not_end_the_episode(store, monkeypatch):

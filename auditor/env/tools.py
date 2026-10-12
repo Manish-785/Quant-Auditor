@@ -369,7 +369,8 @@ def _daily_positions(r: SandboxResult, variable: str, symbol: Any) -> pd.DataFra
     w = r.outputs.get(variable)
     if isinstance(w, pd.Series):
         if symbol is None:
-            return "a Series of positions needs a symbol"
+            return ("the positions are a Series (one asset): pass symbol, the ticker it holds "
+                    "(e.g. the TICKER the code downloads)")  # fmt: skip
         w = w.to_frame(str(symbol))
     if not isinstance(w, pd.DataFrame) or not isinstance(w.index, pd.DatetimeIndex):
         note = r.output_notes.get(variable)

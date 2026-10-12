@@ -42,6 +42,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from auditor.env import score as es  # noqa: E402
 from auditor.env.cases import item_case, notebook_case, read_items  # noqa: E402
 from auditor.env.env import FINAL, TOOL_SPECS, AuditEnv  # noqa: E402
+from auditor.env.parsing import answer_from_text, calls_from_text, text_outside_calls  # noqa: E402
 from auditor.sft.score import aggregate  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -72,26 +73,46 @@ def chat(endpoint: str, model: str, messages: list[dict], temperature: float) ->
     raise AssertionError("unreachable")
 
 
+NOTHING_SUBMITTED = (
+    "No tool call was recorded, so nothing has been submitted yet. Call a tool, or call "
+    "submit_audit with your verdict and findings."
+)
+
+
 def run_episode(env: AuditEnv, policy, max_turns: int = 12) -> list[dict]:
-    """Drive one episode; ``policy(messages) -> assistant message`` (OpenAI format)."""
+    """Drive one episode; ``policy(messages) -> assistant message`` (OpenAI format).
+
+    A turn without structured tool calls is read as text (:mod:`auditor.env.parsing`):
+    ``<tool_call>`` blocks the server could not parse are recovered leniently and recorded
+    as proper tool calls; a JSON answer in the text (bare or in a ```json fence) is
+    submitted; otherwise the model is told exactly why nothing happened."""
     messages = env.reset()
-    for _ in range(max_turns):
+    for turn in range(max_turns):
         try:
             msg = policy(messages)
         except RuntimeError as e:  # the endpoint failed: the episode ends without an answer
             messages.append({"role": "error", "content": str(e)})
             break
+        content = msg.get("content") or ""
         calls = msg.get("tool_calls") or []
-        messages.append({"role": "assistant", "content": msg.get("content") or "",
+        if not calls:
+            found, problems = calls_from_text(content)
+            if found:  # recovered: keep the transcript in the structured format
+                calls = [{"id": f"text_{turn}_{k}", "type": "function",
+                          "function": {"name": name, "arguments": json.dumps(args)}}
+                         for k, (name, args) in enumerate(found)]  # fmt: skip
+                content = text_outside_calls(content)
+        messages.append({"role": "assistant", "content": content,
                          **({"tool_calls": calls} if calls else {})})  # fmt: skip
-        if not calls:  # a bare answer: accept JSON in the text as the final call
-            feedback = "Call a tool or submit_audit."
-            try:
-                answer = json.loads(msg.get("content") or "")
-            except json.JSONDecodeError:
-                answer = None
-            if isinstance(answer, dict):
-                feedback = f"submit_audit: {env.step(FINAL, answer)}"
+        if not calls:
+            if problems:
+                feedback = (f"Your tool call could not be read: {problems[0]}. Write the "
+                            "arguments as valid JSON (inside a string, write a line break "
+                            "as \\n). Nothing has been run or submitted.")  # fmt: skip
+            else:
+                answer = answer_from_text(content)
+                feedback = (f"submit_audit: {env.step(FINAL, answer)}" if answer is not None
+                            else NOTHING_SUBMITTED)  # fmt: skip
             if not env.done:
                 messages.append({"role": "user", "content": feedback})
                 continue
