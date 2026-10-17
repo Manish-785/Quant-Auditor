@@ -11,7 +11,7 @@ explicit list (never ``.env``, other secrets or the 30 audited notebooks):
   (``data/cache/spreads``), fetched notebook data (``data/cache/notebook_data``), the fee
   table and spread calibration;
 * ``repo/data/auditor/baseline/test_items.jsonl.gz``: every item of the test templates
-  (both items of each pair) from ``data/auditor/gen-v1``;
+  (both items of each pair) from ``data/auditor/gen-v2``;
 * ``notebooks/``: real development notebooks (never the audited ones) for a code-only
   reading test, listed in ``notebooks.txt``: the ones that run in our sandbox plus up to
   ``--others-per-library`` per library from the rest;
@@ -44,6 +44,7 @@ TOOL_PINS = {
     "numpy": None, "pandas": None, "scikit-learn": None, "scipy": "1.18.1",
     "pyyaml": "6.0.3", "pydantic": "2.13.5", "jsonschema": "4.26.0", "yfinance": "1.7.0",
     "bidask": "2.1.0", "exchange_calendars": "4.13.2", "pyarrow": "25.0.1",
+    "backtesting": "0.6.6", "bokeh": "3.10.1",  # library-style templates
 }  # fmt: skip
 SKIP_NAMES = {"__pycache__", ".pytest_cache", ".ruff_cache", ".env", ".git"}
 SKIP_DATA = {"FB.csv"}  # served as META (auditor.sandbox.datashim.RENAMED); the file is wrong
@@ -97,7 +98,7 @@ def pick_notebooks(report: Path, others_per_library: int) -> list[str]:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--repos", default=None, help="the cloned notebook repositories")
-    ap.add_argument("--gen", default="data/auditor/gen-v1/items.jsonl.gz")
+    ap.add_argument("--gen", default="data/auditor/gen-v2/items.jsonl.gz")
     ap.add_argument("--others-per-library", type=int, default=2)
     ap.add_argument("--kaggle-user", default="YOUR_KAGGLE_USERNAME")
     ap.add_argument("--out", default="kaggle/baseline/build")

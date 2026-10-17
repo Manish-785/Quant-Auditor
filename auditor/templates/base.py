@@ -210,6 +210,7 @@ class Template:
     tickers: Callable[[Mapping[str, Any], Mapping[str, Any]], list[str]]
     bug_types: tuple[str, ...]
     report_start: Callable[[Mapping[str, Any], Mapping[str, Any]], str] = _start
+    code_style: str = "pandas"  # "pandas" (vectorised backtest cell) or "library" (backtesting.py)
 
     def source_for(self, params: Mapping[str, Any]) -> str:
         return self.source(params) if callable(self.source) else self.source

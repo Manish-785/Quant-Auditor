@@ -16,6 +16,9 @@ from auditor.types import FILL_MODES
 from auditor.universe import ALL_TICKERS, HINDSIGHT_WINNERS, UNIVERSE_PATH, load_universe_prices
 
 NAMES = sorted(TEMPLATES)
+# the tests that read the pandas backtest cell's variables (position, gross_returns); the
+# library-style templates have their own in test_library.py
+PANDAS = [n for n in NAMES if TEMPLATES[n].code_style == "pandas"]
 SEEDS = (0, 1)
 FLAWED_KNOB_VALUES = {
     "fit_window": ("expanding", "full"),
@@ -112,7 +115,7 @@ def test_unknown_knob_is_rejected():
 # ----------------------------------------------------------------------------- code == engine
 
 
-@pytest.mark.parametrize("name", NAMES)
+@pytest.mark.parametrize("name", PANDAS)
 @pytest.mark.parametrize("seed", SEEDS)
 @pytest.mark.parametrize("fill", FILL_MODES)
 @pytest.mark.parametrize("lag", [0, 1])
@@ -143,7 +146,7 @@ def test_code_backtest_cell_matches_engine_fill_timing(prices, name, seed, fill,
     np.testing.assert_allclose(twin.gross_returns - code, cross, rtol=0, atol=1e-12)
 
 
-@pytest.mark.parametrize("name", NAMES)
+@pytest.mark.parametrize("name", PANDAS)
 def test_code_cost_line_uses_the_knob_cost(prices, name):
     inst = TEMPLATES[name].sample(0)
     ns = execute(inst.render(cost_model="flat-7bps").text, prices)
@@ -304,7 +307,7 @@ def _with_params(inst, **params):
     return TemplateInstance(inst.template, {**inst.params, **params}, inst.default_knobs)
 
 
-@pytest.mark.parametrize("name", NAMES)
+@pytest.mark.parametrize("name", PANDAS)
 def test_every_missing_cost_form_charges_nothing(prices, name):
     """All three COSTS_MISSING code forms leave net returns equal to gross returns; the clean
     named-cost style subtracts exactly what the inline style does."""
@@ -400,7 +403,7 @@ def test_every_lookahead_form_changes_the_reported_weights(prices, name):
         assert diff > 1e-6, (form, seed)
 
 
-@pytest.mark.parametrize("name", NAMES)
+@pytest.mark.parametrize("name", PANDAS)
 def test_code_matches_engine_for_flawed_and_searched_variants(prices, name):
     """Code and twin agree on gross returns (daily rebalancing, close fills) for searched
     instances, look-ahead, a stock universe with late listings, and the full-sample search."""

@@ -1,4 +1,5 @@
-"""Strategy templates (context.md section 5.1): 11 clean templates in 4 families."""
+"""Strategy templates (context.md section 5.1): 13 clean templates in 4 families, two of them
+in the library code style (``backtesting.py``, :mod:`.library`)."""
 
 from auditor.templates.base import (
     BACKTEST_MARKER,
@@ -9,6 +10,7 @@ from auditor.templates.base import (
     render_source,
 )
 from auditor.templates.cross_sectional import LOW_VOL, MOMENTUM, REVERSAL
+from auditor.templates.library import MA_CROSSOVER_LIB, RSI_REVERSION_LIB
 from auditor.templates.ml import ML_LOGISTIC, ML_RANDOM_FOREST, ML_WALK_FORWARD
 from auditor.templates.single_asset import MA_CROSSOVER, RSI_REVERSION
 from auditor.templates.stat_arb import PAIRS_ZSCORE, VOL_TARGET, ZSCORE_REVERSION
@@ -27,6 +29,8 @@ TEMPLATES: dict[str, Template] = {
         ML_LOGISTIC,
         ML_RANDOM_FOREST,
         ML_WALK_FORWARD,
+        MA_CROSSOVER_LIB,
+        RSI_REVERSION_LIB,
     )
 }
 
