@@ -1,7 +1,7 @@
 """Build the auditor SFT dataset from generated pairs (context.md sections 5.1, 6, 8).
 
-    python scripts/build_sft_data.py --items data/auditor/gen-v1/items.jsonl \
-        --out data/auditor/sft-v1          (``--items`` may also be a .jsonl.gz)
+    python scripts/build_sft_data.py --items data/auditor/gen-v2/items.jsonl.gz \
+        --out data/auditor/sft-v2          (``--items`` may also be a .jsonl.gz)
 
 Steps (auditor.sft):
 1. split every pair by template (:mod:`auditor.sft.splits`): one test template per family,
@@ -133,8 +133,8 @@ def card(data: dict[str, list[dict]], extra: dict, source: str) -> dict:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--items", default="data/auditor/gen-v1/items.jsonl")
-    ap.add_argument("--out", default="data/auditor/sft-v1")
+    ap.add_argument("--items", default="data/auditor/gen-v2/items.jsonl.gz")
+    ap.add_argument("--out", default="data/auditor/sft-v2")
     ap.add_argument("--test-pairs", type=int, default=50, help="per flaw type")
     args = ap.parse_args()
     src = ROOT / args.items

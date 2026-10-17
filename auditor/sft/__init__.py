@@ -1,8 +1,8 @@
 """Auditor SFT data (context.md sections 5.1, 6 and 8): splits by template, prompts and
 targets from generated pairs, scoring, and model-free baselines.
 
-``python scripts/build_sft_data.py --items data/auditor/gen-v1/items.jsonl --out
-data/auditor/sft-v1`` writes ``train/val/test.jsonl`` in the shared training-example format,
+``python scripts/build_sft_data.py --items data/auditor/gen-v2/items.jsonl --out
+data/auditor/sft-v2`` writes ``train/val/test.jsonl`` in the shared training-example format,
 ``system_prompt.txt``, ``card.json`` (counts, versions, prompt sizes) and ``baselines.json``.
 """
 

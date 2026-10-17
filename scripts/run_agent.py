@@ -3,17 +3,17 @@
     # a prompted model behind an OpenAI-compatible server (e.g. on Kaggle:
     #   vllm serve Qwen/Qwen3-4B-Instruct-2507 --enable-auto-tool-choice --tool-call-parser hermes)
     python scripts/run_agent.py --policy endpoint --endpoint http://localhost:8000/v1 \
-        --model Qwen/Qwen3-4B-Instruct-2507 --items data/auditor/sft-v1/test.jsonl --limit 50
+        --model Qwen/Qwen3-4B-Instruct-2507 --items data/auditor/sft-v2/test.jsonl --limit 50
 
     # the scripted teacher (an upper bound that knows the labels; checks the pipeline)
-    python scripts/run_agent.py --policy teacher --items data/auditor/sft-v1/test.jsonl --limit 10
+    python scripts/run_agent.py --policy teacher --items data/auditor/sft-v2/test.jsonl --limit 10
 
     # a real notebook (no labels: answers only)
     python scripts/run_agent.py --policy endpoint ... --notebook path/to/notebook.ipynb \
         --python path/to/notebook-env/bin/python
 
-``--items`` takes any JSONL whose lines have an ``id`` of a generated item (the sft-v1 split
-files do); the items themselves are read from ``--source`` (gen-v1 items). Or
+``--items`` takes any JSONL whose lines have an ``id`` of a generated item (the sft-v2 split
+files do); the items themselves are read from ``--source`` (gen-v2 items). Or
 ``--pairs-per-type N`` samples N pairs per flaw combination from ``--splits`` (both items of
 each pair; the same pairs every run). ``--workers`` runs episodes in parallel (tools run on
 the CPU while the model serves the others).
@@ -148,8 +148,8 @@ def main() -> None:
     ap.add_argument("--endpoint", default="http://localhost:8000/v1")
     ap.add_argument("--model", default="Qwen/Qwen3-4B-Instruct-2507")
     ap.add_argument("--temperature", type=float, default=0.0)
-    ap.add_argument("--items", default=None, help="JSONL with item ids (e.g. sft-v1 test)")
-    ap.add_argument("--source", default="data/auditor/gen-v1/items.jsonl.gz")
+    ap.add_argument("--items", default=None, help="JSONL with item ids (e.g. sft-v2 test)")
+    ap.add_argument("--source", default="data/auditor/gen-v2/items.jsonl.gz")
     ap.add_argument(
         "--pairs-per-type",
         type=int,

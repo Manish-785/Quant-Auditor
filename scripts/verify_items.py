@@ -1,6 +1,6 @@
 """Check that stored pairs still reproduce with the code and libraries installed here.
 
-    python scripts/verify_items.py --items data/auditor/gen-v1/items.jsonl.gz [--sample 300]
+    python scripts/verify_items.py --items data/auditor/gen-v2/items.jsonl.gz [--sample 300]
 
 Re-runs ``make_pair`` (without diagnostics) for every stored pair (or a sample), from its
 template, flaws and seed, and compares the code, both items' reported Sharpe and every
@@ -62,14 +62,14 @@ def check(pair: dict) -> list[str]:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--items", default="data/auditor/gen-v1/items.jsonl.gz")
+    ap.add_argument("--items", default="data/auditor/gen-v2/items.jsonl.gz")
     ap.add_argument("--sample", type=int, default=None, help="pairs to check (default all)")
     ap.add_argument("--workers", type=int, default=2)
     ap.add_argument(
         "--stamp",
         default=None,
         help="run directory whose cells to stamp with today's data_version when "
-        "all their pairs reproduce (e.g. data/auditor/gen-v1)",
+        "all their pairs reproduce (e.g. data/auditor/gen-v2)",
     )
     args = ap.parse_args()
     path = ROOT / args.items

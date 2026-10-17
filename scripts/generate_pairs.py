@@ -1,11 +1,11 @@
 """Generate matched flawed/clean pairs on real prices (context.md section 5.1).
 
     python scripts/generate_pairs.py --pairs 20 --out data/auditor/pilot-v0 [--workers 4]
-    python scripts/generate_pairs.py --plan sft-v1 --out data/auditor/gen-v1 \
-        --reuse data/auditor/pilot-v0
+    python scripts/generate_pairs.py --plan sft-v2 --out data/auditor/gen-v2 \
+        --reuse data/auditor/gen-v1
 
 For every template and every flaw type it hosts, ``--pairs`` pairs; plus ``--combos`` pairs
-per template with two flaws at once (COSTS_MISSING + SAME_BAR_FILL). ``--plan sft-v1``
+per template with two flaws at once (COSTS_MISSING + SAME_BAR_FILL). ``--plan sft-v2``
 instead uses the per-cell numbers that fill the SFT splits (:mod:`auditor.sft.splits`).
 
 Seeds are a hash of (template, flaws, index), so pair i of a cell is the same in every run.
@@ -74,6 +74,15 @@ CODE_EXCLUDE = frozenset({"auditor/inject/checks.py", "auditor/costs/impact.py"}
 # pairs from the pilot (another scikit-learn) and the 2 now rejected, whose cells were
 # regenerated.
 EQUIVALENT_VERSIONS = {"be936b5ac23105b2": frozenset({"34a17b697b75cc9a", "74bf47e8fcc311c0"})}
+# 2026-10-17 (gen-v2): two library-style templates added (new files only) and the
+# SAME_BAR_FILL control keeps the instance's clean fill instead of always the next close
+# (auditor/inject/flaws.py). Pairs without SAME_BAR_FILL are unchanged; cells made with an
+# equivalent older version that contain the flaws listed here are regenerated.
+_GEN_V2 = "efd279f9f42b4e2d"
+EQUIVALENT_VERSIONS[_GEN_V2] = frozenset(
+    {"be936b5ac23105b2", *EQUIVALENT_VERSIONS["be936b5ac23105b2"]}
+)
+REGENERATE_FROM_OLDER = {_GEN_V2: frozenset({"SAME_BAR_FILL"})}
 
 
 def code_version() -> str:
@@ -187,6 +196,10 @@ def _load_cell(
     head = json.loads(lines[0])["_cell"]
     if head.get("code_version") not in {version, *EQUIVALENT_VERSIONS.get(version, ())}:
         return None
+    if head.get("code_version") != version and set(
+        head.get("flaws", ())
+    ) & REGENERATE_FROM_OLDER.get(version, frozenset()):
+        return None
     if data is not None:
         recorded = head.get("data_version")
         if recorded is None and not accept_unverified:
@@ -282,7 +295,7 @@ def main() -> None:
     ap.add_argument("--out", default="data/auditor/pilot-v0")
     ap.add_argument("--workers", type=int, default=2)
     ap.add_argument("--only", default=None, help="comma-separated template names")
-    ap.add_argument("--plan", default=None, help="per-cell pair numbers, e.g. sft-v1")
+    ap.add_argument("--plan", default=None, help="per-cell pair numbers, e.g. sft-v2")
     ap.add_argument("--reuse", default=None, help="take finished cells from this run directory")
     ap.add_argument(
         "--accept-unverified",

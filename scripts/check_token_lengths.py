@@ -1,8 +1,8 @@
 """Token lengths of the SFT examples with the base model's tokenizer and chat template.
 
-    python scripts/check_token_lengths.py --data data/auditor/sft-v1 \
+    python scripts/check_token_lengths.py --data data/auditor/sft-v2 \
         [--model Qwen/Qwen3-4B-Instruct-2507] [--max-len 4096]
-    python scripts/check_token_lengths.py --data data/auditor/traj-v1 --max-len 8192
+    python scripts/check_token_lengths.py --data data/auditor/traj-v2 --max-len 8192
 
 A directory with ``tools.json`` holds multi-turn trajectories (``scripts/build_trajectories.py``):
 each line's ``messages`` are templated with the tool specs, as the trainer will.
@@ -29,7 +29,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--data", default="data/auditor/sft-v1")
+    ap.add_argument("--data", default="data/auditor/sft-v2")
     ap.add_argument("--model", default="Qwen/Qwen3-4B-Instruct-2507")
     ap.add_argument("--max-len", type=int, default=4096)
     args = ap.parse_args()

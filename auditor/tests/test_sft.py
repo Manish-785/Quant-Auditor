@@ -59,7 +59,7 @@ def examples(items):
 def test_split_is_by_template_and_keeps_pairs_together(items):
     for it in items:
         s = splits.split_of(it)
-        assert (s == "test") == (it["template"] in splits.TEST_TEMPLATES.values())
+        assert (s == "test") == (it["template"] in splits.TEST_TEMPLATE_NAMES)
         assert s in ("train", "val", "test")
     by_pair = {}
     for it in items:

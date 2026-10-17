@@ -2,12 +2,12 @@
 (context.md section 5.1).
 
 **Split by template**, so the test set measures auditing code the model has never seen:
-one test template per family, the rest train. Validation is a held-out ~11% of the train
-templates' pairs (by a hash of the pair id), so it measures new parameter draws of seen
-templates; once every family has 4 templates this becomes 2 train / 1 val / 1 test
-templates as planned. The test templates are chosen so that every flaw type is in the test
-set (``SHUFFLED_CV`` needs a non-walk-forward ML template, ``HINDSIGHT_UNIVERSE`` a
-cross-sectional one).
+one test strategy per family (the single-asset one in both code styles), the rest train.
+Validation is a held-out ~11% of the train templates' pairs (by a hash of the pair id), so
+it measures new parameter draws of seen templates; once every family has 4 templates this
+becomes 2 train / 1 val / 1 test templates as planned. The test templates are chosen so that
+every flaw type is in the test set (``SHUFFLED_CV`` needs a non-walk-forward ML template,
+``HINDSIGHT_UNIVERSE`` a cross-sectional one).
 
 **Plan.** The generator makes pairs per (template, flaw type) cell. To reach the per-type
 targets of section 5.1 (~250 train + ~30 val, 50 test pairs per flaw type), each cell gets
@@ -25,21 +25,23 @@ from typing import Any
 
 from auditor.contracts import FLAW_TYPES
 
-PLAN_VERSION = "sft-v1"
+PLAN_VERSION = "sft-v2"  # v2 (2026-10-17): library-style templates, fill-balanced controls
+# per family; the RSI strategy is held out in both code styles (pandas and library)
 TEST_TEMPLATES = {
-    "single_asset": "rsi_reversion",
-    "cross_sectional": "low_vol",
-    "stat_arb": "vol_target",
-    "ml": "ml_random_forest",
+    "single_asset": ("rsi_reversion", "rsi_reversion_lib"),
+    "cross_sectional": ("low_vol",),
+    "stat_arb": ("vol_target",),
+    "ml": ("ml_random_forest",),
 }
+TEST_TEMPLATE_NAMES = frozenset(n for names in TEST_TEMPLATES.values() for n in names)
 VAL_PERCENT = 11  # of the train templates' pairs, by pair-id hash
 TARGET_PAIRS = {"train": 280, "test": 50}  # per flaw type; "train" includes val
 COMBO_SHARE = 0.10  # two-flaw pairs, as a share of single-flaw pairs per split
 
 
 def template_split(template: str, family: str) -> str:
-    """``"test"`` for the family's test template, else ``"train"`` (val is chosen per pair)."""
-    return "test" if TEST_TEMPLATES.get(family) == template else "train"
+    """``"test"`` for the family's test templates, else ``"train"`` (val is chosen per pair)."""
+    return "test" if template in TEST_TEMPLATES.get(family, ()) else "train"
 
 
 def split_of(item: dict[str, Any]) -> str:
@@ -66,7 +68,7 @@ def check_coverage(templates: dict[str, Any]) -> None:
         missing = [f for f in FLAW_TYPES if not h[split].get(f)]
         if missing:
             raise ValueError(f"no {split} template hosts {missing}")
-    unknown = set(TEST_TEMPLATES.values()) - set(templates)
+    unknown = TEST_TEMPLATE_NAMES - set(templates)
     if unknown:
         raise ValueError(f"unknown test templates {sorted(unknown)}")
 

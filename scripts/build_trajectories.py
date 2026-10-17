@@ -1,7 +1,7 @@
 """Teacher trajectories for multi-turn SFT (context.md section 6.5).
 
-    python scripts/build_trajectories.py --items data/auditor/gen-v1/items.jsonl.gz \
-        --out data/auditor/traj-v1 --pairs-per-cell 8 --val-pairs-per-cell 1 --workers 2
+    python scripts/build_trajectories.py --items data/auditor/gen-v2/items.jsonl.gz \
+        --out data/auditor/traj-v2 --pairs-per-cell 8 --val-pairs-per-cell 1 --workers 2
 
 Splits pairs as the single-step data (``auditor.sft.splits``: by template, val by pair hash),
 takes up to ``--pairs-per-cell`` pairs per (template, injected flaws) cell from train and
@@ -13,7 +13,7 @@ code), as most real notebooks are.
 Writes ``train.jsonl`` / ``val.jsonl`` (one episode per line: ``id``, ``messages`` in the
 OpenAI / Qwen tool-calling format, ``meta``), ``tools.json`` (the tool specs to pass to the
 chat template) and ``card.json``. The test split is not turned into trajectories: the model
-is evaluated by running it in the environment (``scripts/run_agent.py``) on the ``sft-v1``
+is evaluated by running it in the environment (``scripts/run_agent.py``) on the ``sft-v2``
 test items. Resumable: finished episodes are skipped.
 """
 
@@ -67,8 +67,8 @@ def episode(item: dict, partner: dict, runnable: bool) -> dict:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--items", default="data/auditor/gen-v1/items.jsonl.gz")
-    ap.add_argument("--out", default="data/auditor/traj-v1")
+    ap.add_argument("--items", default="data/auditor/gen-v2/items.jsonl.gz")
+    ap.add_argument("--out", default="data/auditor/traj-v2")
     ap.add_argument("--pairs-per-cell", type=int, default=8, help="train cells")
     ap.add_argument("--val-pairs-per-cell", type=int, default=1, help="val cells (val has as "
                     "many cells as train but should be ~10%% of the data)")  # fmt: skip
