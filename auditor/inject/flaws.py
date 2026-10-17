@@ -64,8 +64,10 @@ FLAWS: dict[str, Flaw] = {
             "SAME_BAR_FILL",
             frozenset({"fill"}),
             _set(fill="same_close"),
-            # the fill-lag diagnostic delays the fill by one bar: same close -> next close
-            lambda knobs, params, clean: {**knobs, "fill": "next_close"},
+            # the control keeps the instance's clean fill (next open or next close, drawn
+            # 50/50), so a fill mode does not hint at the label; the severity is still
+            # measured by delaying the fill one bar (fill_lag_test: same close -> next close)
+            _restore("fill"),
         ),
         Flaw(
             "LOOKAHEAD_SHIFT",

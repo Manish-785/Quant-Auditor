@@ -162,6 +162,8 @@ def check_evidence(items: Iterable[dict[str, Any]]) -> dict[str, Any]:
             name = ev["diagnostic"]
             if name in SHARPE_DIAGNOSTICS:
                 pairs_ = [(d["sharpe_before"], fm["sharpe"]), (d["sharpe_after"], cm["sharpe"])]
+                if name == "fill_lag_test" and ct["knobs"]["fill"] != "next_close":
+                    pairs_ = pairs_[:1]  # the control fills at the next open, not one bar later
             elif name == "oos_test":
                 pairs_ = [(ev["before"], fm["sharpe"]), (ev["after"], cm["sharpe"])]
             elif name == "cost_test":

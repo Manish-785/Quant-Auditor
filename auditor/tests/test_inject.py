@@ -34,8 +34,12 @@ CELLS = [(n, f) for n, t in sorted(TEMPLATES.items()) for f in t.bug_types]
 
 # what the labelled line of the flawed code must contain: the flaw itself
 FLAW_LINE = {
-    "COSTS_MISSING": r"^net_returns = gross_returns$|^COST_BPS = 0$",
-    "SAME_BAR_FILL": r"weights\.shift\(1\)",
+    "COSTS_MISSING": r"^net_returns = gross_returns$|^COST_BPS = 0$|^COMMISSION = 0$"
+    r"|^bt = Backtest\(data, TargetPosition, cash=100_000, (commission=0\.0, )?trade_on_close",
+    # the position lag, or (control filling at the next open) the close-to-close returns /
+    # the library's trade_on_close
+    "SAME_BAR_FILL": r"weights\.shift\(1\)|close / close\.shift\(1\)|^signal = weights$"
+    r"|^TRADE_ON_CLOSE = True$",
     "LOOKAHEAD_SHIFT": r"center=True|shift\(-1\)|diff\(-1\)|bfill",
     "IN_SAMPLE_REPORT": r"^search_close = close$",
     "FULL_SAMPLE_FIT": r"np\.polyfit|vol\.mean\(\)|deviation\.std\(\)",
@@ -96,10 +100,11 @@ def test_prepare_sets_up_flaws_that_need_it():
         prepare(TEMPLATES["ma_crossover"].sample(0), ("SHUFFLED_CV",), rng)
 
 
-def test_fill_fix_is_one_bar_later():
-    inst = TEMPLATES["momentum"].sample(0)
-    k = fix(inst, inject(inst, ("SAME_BAR_FILL",)), ("SAME_BAR_FILL",))
-    assert k["fill"] == "next_close"
+def test_fill_fix_restores_the_clean_fill():
+    for seed in range(6):
+        inst = TEMPLATES["momentum"].sample(seed)
+        k = fix(inst, inject(inst, ("SAME_BAR_FILL",)), ("SAME_BAR_FILL",))
+        assert k["fill"] == inst.default_knobs["fill"]
 
 
 def test_changed_slots_rejects_differences_outside_slots():

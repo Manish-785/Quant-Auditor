@@ -48,12 +48,17 @@ FIX = {
 
 
 def fix_edits(flawed: Mapping[str, Any], control: Mapping[str, Any], flaw: str) -> list[dict]:
-    """Edits that turn the flawed item's lines for ``flaw`` into the control's."""
+    """Edits that turn the flawed item's lines for ``flaw`` into the control's. A same-bar
+    fill is fixed by filling one bar later (the next close), the change its severity label
+    measures (``fill_lag_test``), whatever clean fill the control happens to use."""
     from auditor.templates import TEMPLATES, TemplateInstance
 
     finding = next(f for f in flawed["findings"] if f["flaw_type"] == flaw)
     t = TEMPLATES[control["template"]]
-    clean = TemplateInstance(t, control["params"], control["knobs"]).render(**control["knobs"])
+    knobs = control["knobs"]
+    if flaw == "SAME_BAR_FILL":
+        knobs = {**flawed["knobs"], "fill": "next_close"}
+    clean = TemplateInstance(t, control["params"], knobs).render(**knobs)
     edits = []
     for slot in finding["slots"]:
         lo, hi = finding["slot_spans"][slot]
