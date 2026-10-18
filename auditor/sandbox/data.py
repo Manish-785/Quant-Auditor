@@ -14,8 +14,8 @@ split-adjusted but not dividend-adjusted, ``adj_close`` split- and dividend-adju
 
 from __future__ import annotations
 
-import os
 import shutil
+import tempfile
 from pathlib import Path
 
 import pandas as pd
@@ -58,12 +58,14 @@ def build_store(prices: pd.DataFrame, out_dir: str | Path = STORE_DIR) -> list[s
 def default_stores() -> list[str]:
     """The store directories that exist, in search order (built store, fetched data). The
     built store is made on first use, in a temporary directory renamed into place, so
-    parallel workers never see a half-written store."""
+    parallel workers (processes or threads, which share a PID) never see a half-written
+    store."""
     if not STORE_DIR.exists():
         from auditor.universe import UNIVERSE_PATH, load_universe_prices
 
         if UNIVERSE_PATH.exists():
-            tmp = STORE_DIR.with_name(f".{STORE_DIR.name}.{os.getpid()}")
+            STORE_DIR.parent.mkdir(parents=True, exist_ok=True)
+            tmp = Path(tempfile.mkdtemp(prefix=f".{STORE_DIR.name}.", dir=STORE_DIR.parent))
             build_store(load_universe_prices(), tmp)
             try:
                 tmp.rename(STORE_DIR)

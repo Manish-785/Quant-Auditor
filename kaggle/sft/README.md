@@ -5,9 +5,23 @@ Each episode is one audit: the system prompt, the task (numbered code + what it 
 then the auditor's tool calls and the tools' results, ending with `submit_audit`. A scripted
 teacher that knows the label made them with the real tools on the real code.
 
-Build (Manish): `python kaggle/sft/build_dataset.py --kaggle-user <you>` after
+Build: `python kaggle/sft/build_dataset.py --kaggle-user <you>` after
 `scripts/build_trajectories.py`; upload `kaggle/sft/build/qa-auditor-traj-data.zip` as a
-private Kaggle Dataset. Config proposal: `training/configs/auditor-sft-multiturn.yaml`.
+private Kaggle Dataset. Config: `training/configs/auditor-sft-multiturn.yaml`.
+
+## Train and evaluate on Kaggle
+
+1. **Train:** new notebook → *File → Import notebook* → `kaggle/sft/sft.ipynb`. Settings:
+   *GPU T4 x2*, Internet on, *Add data* → `qa-auditor-traj-data`. *Save Version → Save & Run
+   All* (about 1–2 hours). Output: `auditor-lora/` (the LoRA adapter) and `sft_report.json`
+   (lengths, train / val loss, the model's first turn on a validation episode). Set
+   `MAX_STEPS = 5` first for a quick check that everything installs and runs. If Unsloth fails
+   to install or load, set `USE_UNSLOTH = False` (plain transformers + peft + bitsandbytes).
+2. **Evaluate:** open the baseline notebook (`kaggle/baseline/baseline.ipynb`, with the
+   `qa-auditor-baseline` dataset rebuilt from gen-v2), *Add data → Notebook output* → the
+   training notebook. It serves the adapter next to the base model (`--enable-lora`) and runs
+   both on the same test items with the real tools: files `sft_*.jsonl` / `*.summary.json`
+   for the trained auditor, the others for the base model (`RUN_BASE`).
 
 ## Files
 
@@ -46,8 +60,10 @@ assistant turns (system prompt, task and tool results are context, not targets).
 the trainer as a pre-tokenized dataset with a collator that pads `labels` with -100 (e.g.
 `DataCollatorForSeq2Seq(tok, label_pad_token_id=-100)`); do not let the trainer re-apply a
 chat template or `assistant_only_loss` (Qwen3's template has no generation tags).
-`tokenize_episode` refuses a template that renders earlier turns differently once later
-turns exist, so a mask can never be misaligned silently.
+If the chat template renders earlier turns differently once later turns exist (so the
+prefix method cannot locate a turn), `tokenize_episode` falls back to the ChatML markers
+(`<|im_start|>assistant` ... `<|im_end|>`) mapped by character offsets, and raises if
+neither works; the report's `methods` says which one was used.
 
 - **Length:** `max_seq_length` 8192. Episodes over it are dropped, never truncated (a cut
   episode loses its answer); the report lists them.

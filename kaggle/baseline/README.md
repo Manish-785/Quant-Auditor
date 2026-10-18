@@ -32,7 +32,7 @@ Files:
 
 - `PAIRS_PER_TYPE` (default 6): 9 flaw combinations × 6 pairs × 2 items = 108 episodes per run.
 - `WORKERS` (default 4): episodes in parallel; the tools run the code on the CPU.
-- `VLLM_VERSION` (default latest): if vLLM fails on the T4, pin the version Arpita's training
-  notebook uses.
+- `VLLM_VERSION` (default 0.31.0, the version that works on the T4; 0.32.0 does not start
+  there).
 
 Runs resume: re-running a cell skips the episodes already written to `/kaggle/working/runs`.

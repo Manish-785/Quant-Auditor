@@ -38,6 +38,12 @@ class CharTokenizer:
         text = self.render(messages, tools, add_generation_prompt)
         return [ord(c) for c in text] if tokenize else text
 
+    def __call__(self, text, add_special_tokens=False, return_offsets_mapping=False):
+        out = {"input_ids": [ord(c) for c in text]}
+        if return_offsets_mapping:
+            out["offset_mapping"] = [(i, i + 1) for i in range(len(text))]
+        return out
+
 
 def _call(i, name, args):
     return {"id": f"call_{i}", "type": "function",
@@ -86,14 +92,37 @@ def test_long_episodes_are_dropped_not_truncated():
     assert 0 < report["trained_token_share"] < 1
 
 
-def test_a_template_that_rewrites_earlier_turns_is_refused():
-    # renders the last assistant turn differently from earlier ones (as thinking templates do)
-    bad = QWEN_LIKE.replace(
-        "<|im_start|>assistant\n{{ m.content }}",
-        "<|im_start|>assistant\n{% if loop.last %}LAST {% endif %}{{ m.content }}",
-    )
+LAST_DIFFERENT = QWEN_LIKE.replace(  # the last assistant turn rendered differently, as
+    "<|im_start|>assistant\n{{ m.content }}",  # thinking templates do
+    "<|im_start|>assistant\n{% if loop.last %}LAST {% endif %}{{ m.content }}",
+)
+
+
+def test_a_template_that_rewrites_earlier_turns_falls_back_to_the_markers():
+    tok = CharTokenizer(LAST_DIFFERENT)
     with pytest.raises(ValueError, match="prefix-consistent"):
-        tokenize_episode(CharTokenizer(bad), EPISODE, TOOLS)
+        tokenize_episode(tok, EPISODE, TOOLS, method="prefix")
+    r = tokenize_episode(tok, EPISODE, TOOLS)
+    assert r["method"] == "markers"
+    trained = _text(t for t, lab in zip(r["input_ids"], r["labels"], strict=True) if lab != IGNORE)
+    assert trained.count("<|im_end|>") == 2 and "LAST Submitting." in trained
+    assert "Audit this backtest." not in trained and "<|im_start|>" not in trained
+
+
+def test_both_methods_agree_on_a_consistent_template():
+    tok = CharTokenizer()
+    a = tokenize_episode(tok, EPISODE, TOOLS, method="prefix")
+    b = tokenize_episode(tok, EPISODE, TOOLS, method="markers")
+    assert a["input_ids"] == b["input_ids"]
+    # the prefix method also trains the newline the template puts after each <|im_end|>
+    diff = [i for i, (x, y) in enumerate(zip(a["labels"], b["labels"], strict=True)) if x != y]
+    assert all(chr(a["input_ids"][i]) == "\n" for i in diff) and len(diff) <= 2
+
+
+def test_an_inconsistent_template_without_markers_is_refused():
+    tok = CharTokenizer(LAST_DIFFERENT.replace("<|im_start|>assistant", "<bot>"))
+    with pytest.raises(ValueError, match="markers"):
+        tokenize_episode(tok, EPISODE, TOOLS)
 
 
 def test_trajectory_files_use_string_contents_and_json_arguments():
