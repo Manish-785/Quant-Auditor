@@ -1,0 +1,31 @@
+id,repo,notebook,path,simulates_pnl,ref_costs_missing,ref_same_bar_fill,ref_leakage,note_types,in_eval,mapping_note
+1,kernc/backtesting.py,Quick Start User Guide,backtesting.py/doc/examples/Quick Start User Guide.ipynb,True,False,False,no,IN_SAMPLE_REPORT,True,in-sample optimisation is disclosed in the notebook
+2,kernc/backtesting.py,Strategies Library,backtesting.py/doc/examples/Strategies Library.ipynb,True,False,False,no,,True,
+3,kernc/backtesting.py,Trading with Machine Learning,backtesting.py/doc/examples/Trading with Machine Learning.ipynb,True,False,False,yes,FWD_LABEL_OVERLAP;SHUFFLED_CV,True,
+4,kernc/backtesting.py,Multiple Time Frames,backtesting.py/doc/examples/Multiple Time Frames.ipynb,True,False,False,no,IN_SAMPLE_REPORT,True,
+5,enzoampil/fastquant,2020-05-10 multi-strategy backtest,enzoampil_fastquant/examples/2020-05-10-backtest_multi_strategy.ipynb,True,True,True,no,,True,
+6,enzoampil/fastquant,lesson2 backtest your trading strategy,enzoampil_fastquant/lessons/2020-03-09-lesson2-backtest-your-trading-strategy.ipynb,True,True,True,no,,True,two lesson2 notebooks exist; the dated blog version is used
+7,enzoampil/fastquant,backtest news sentiment,enzoampil_fastquant/examples/backtest_news_sentiment.ipynb,True,True,True,unclear,,True,
+8,enzoampil/fastquant,2020-05-20 backtest crypto,enzoampil_fastquant/examples/2020-05-20-backtest_crypto.ipynb,True,True,True,no,IN_SAMPLE_REPORT,True,
+9,polakowo/vectorbt,BitcoinDMAC,polakowo_vectorbt/examples/BitcoinDMAC.ipynb,True,False,False,no,,True,
+10,polakowo/vectorbt,MACDVolume,polakowo_vectorbt/examples/MACDVolume.ipynb,True,False,True,no,,True,
+11,polakowo/vectorbt,PairsTrading,polakowo_vectorbt/examples/PairsTrading.ipynb,True,False,False,no,,True,
+12,polakowo/vectorbt,WalkForwardOptimization,polakowo_vectorbt/examples/WalkForwardOptimization.ipynb,True,True,True,no,,True,
+13,polakowo/vectorbt,PortingBTStrategy,polakowo_vectorbt/examples/PortingBTStrategy.ipynb,True,False,False,no,,True,
+14,edtechre/pybroker,2. Backtesting a Strategy,edtechre_pybroker/docs/source/notebooks/2. Backtesting a Strategy.ipynb,True,True,False,no,HINDSIGHT_UNIVERSE,True,
+15,edtechre/pybroker,6. Training a Model,edtechre_pybroker/docs/source/notebooks/6. Training a Model.ipynb,True,True,False,no,HINDSIGHT_UNIVERSE,True,
+16,edtechre/pybroker,10. Rotational Trading,edtechre_pybroker/docs/source/notebooks/10. Rotational Trading.ipynb,True,True,False,no,HINDSIGHT_UNIVERSE,True,
+17,quantopian/zipline,Beginner tutorial,quantopian_zipline/docs/notebooks/tutorial.ipynb,True,False,False,no,HINDSIGHT_UNIVERSE,True,
+18,mementum/backtrader,backtrader-pyfolio,mementum_backtrader/samples/pyfoliotest/backtrader-pyfolio.ipynb,True,True,False,no,,True,two backtrader-pyfolio copies; pyfoliotest is used
+19,cuemacro/finmarketpy,backtest_example,cuemacro_finmarketpy/finmarketpy_examples/finmarketpy_notebooks/backtest_example.ipynb,True,True,False,unclear,,True,
+20,QuantConnect/Research,EMA Cross Strategy Based on VXX,QuantConnect_Research/Analysis/04 EMA Cross Strategy Based on VXX.ipynb,True,True,False,no,,True,
+21,PacktPublishing/ML4T 2nd ed,08 vectorized_backtest,PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition/08_ml4t_workflow/02_vectorized_backtest.ipynb,True,True,False,unclear,,True,
+22,PacktPublishing/ML4T 2nd ed,08 backtesting_with_backtrader,PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition/08_ml4t_workflow/03_backtesting_with_backtrader.ipynb,True,True,False,no,,True,
+23,PacktPublishing/ML4T 2nd ed,09 pairs_trading_backtest,PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition/09_time_series_models/07_pairs_trading_backtest.ipynb,True,True,False,no,,True,
+24,PacktPublishing/ML4T 2nd ed,12 backtesting_with_zipline,PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition/12_gradient_boosting_machines/09_backtesting_with_zipline.ipynb,True,False,False,unclear,IN_SAMPLE_REPORT,True,OOS split flagged via live_start_date (partly disclosed)
+25,rolling-panda-san/notebooks,equity_short_term_trading_connors,rolling-panda-san_notebooks/equity_short_term_trading_connors.ipynb,True,True,False,no,,True,
+26,rolling-panda-san/notebooks,trend_following_moskowitz2012,rolling-panda-san_notebooks/trend_following_moskowitz2012.ipynb,True,True,False,no,,True,
+27,rolling-panda-san/notebooks,equity_etf_intraday_momentum,rolling-panda-san_notebooks/equity_etf_intraday_momentum.ipynb,True,True,False,no,,True,
+28,QuantConnect/Research,Kalman Filter Based Pairs Trading,QuantConnect_Research/Analysis/02 Kalman Filter Based Pairs Trading.ipynb,False,,False,yes,FULL_SAMPLE_FIT,True,
+29,quantopian/research_public,Introduction to Pairs Trading,quantopian_research_public/notebooks/lectures/Introduction_to_Pairs_Trading/notebook.ipynb,False,,False,yes,FULL_SAMPLE_FIT,True,
+30,quantopian/research_public,Price Momentum Factor Notebook,quantopian_research_public/drafts/Price Momentum Factor Notebook.ipynb,False,,False,no,,False,

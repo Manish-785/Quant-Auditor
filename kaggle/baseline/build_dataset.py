@@ -11,10 +11,14 @@ explicit list (never ``.env``, other secrets or the 30 audited notebooks):
   (``data/cache/spreads``), fetched notebook data (``data/cache/notebook_data``), the fee
   table and spread calibration;
 * ``repo/data/auditor/baseline/test_items.jsonl.gz``: every item of the test templates
-  (both items of each pair) from ``data/auditor/gen-v2``;
+  (both items of each pair) from ``data/auditor/gen-v2``, and ``train_items.jsonl.gz``: the
+  train split without stored diagnostics, for GRPO rollouts (``kaggle/grpo/grpo.ipynb``);
 * ``notebooks/``: real development notebooks (never the audited ones) for a code-only
   reading test, listed in ``notebooks.txt``: the ones that run in our sandbox plus up to
   ``--others-per-library`` per library from the rest;
+* ``audited/``: the 30 hand-audited notebooks (evaluation only, never training), listed in
+  ``audited.txt``; their labels are ``repo/data/real/audited30.csv`` and
+  ``scripts/score_real_audit.py`` scores a run on them;
 * ``requirements-tools.txt``: the library versions the items were generated with (so the
   code prints what it printed when the labels were made);
 * ``dataset-metadata.json`` for ``kaggle datasets create`` (set your user name with
@@ -37,7 +41,7 @@ sys.path.insert(0, str(ROOT))
 NAME = "qa-auditor-baseline"
 CODE = ("auditor", "scripts", "schemas", "pyproject.toml")
 DATA = ("data/fees", "data/costs", "data/cache/prices", "data/cache/spreads",
-        "data/cache/notebook_data")  # fmt: skip
+        "data/cache/notebook_data", "data/real")  # fmt: skip
 # everything the tools import (pyproject's base and auditor dependencies), at versions the
 # test suite passed with; numpy, pandas and scikit-learn are taken from the generation run
 TOOL_PINS = {
@@ -73,11 +77,32 @@ def _copy(src: Path, dst: Path) -> int:
     return n
 
 
+def _copy_without_outputs(src: Path, dst: Path) -> None:
+    """A notebook with its saved outputs (often large images) removed: the auditor reads the
+    code cells only."""
+    nb = json.loads(src.read_text(encoding="utf-8"))
+    for cell in nb.get("cells", []):
+        if cell.get("cell_type") == "code":
+            cell["outputs"], cell["execution_count"] = [], None
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    dst.write_text(json.dumps(nb, indent=1), encoding="utf-8")
+
+
 def test_items(gen: Path) -> list[str]:
     from auditor.env.cases import read_items
     from auditor.sft.splits import split_of
 
     return [json.dumps(it) for it in read_items(gen) if split_of(it) == "test"]
+
+
+def train_items(gen: Path) -> list[str]:
+    """Train-split items for GRPO rollouts, without their stored diagnostics (the rollouts
+    run the tools themselves; labels, code parameters and metrics are kept)."""
+    from auditor.env.cases import read_items
+    from auditor.sft.splits import split_of
+
+    return [json.dumps({k: v for k, v in it.items() if k != "diagnostics"})
+            for it in read_items(gen) if split_of(it) == "train"]  # fmt: skip
 
 
 def pick_notebooks(report: Path, others_per_library: int) -> list[str]:
@@ -116,7 +141,10 @@ def main() -> None:
 
     with gzip.open(dst, "wt", encoding="utf-8") as fh:
         fh.write("\n".join(items) + "\n")
-    print(f"{n} code and data files, {len(items)} test items")
+    train = train_items(ROOT / args.gen)
+    with gzip.open(dst.with_name("train_items.jsonl.gz"), "wt", encoding="utf-8") as fh:
+        fh.write("\n".join(train) + "\n")
+    print(f"{n} code and data files, {len(items)} test items, {len(train)} train items (GRPO)")
 
     listed, original = [], {}
     if args.repos:
@@ -131,6 +159,19 @@ def main() -> None:
                 listed.append(name)
                 original[name] = rel
         print(f"{len(listed)} development notebooks")
+        import csv
+
+        audited = []
+        with (ROOT / "data" / "real" / "audited30.csv").open(encoding="utf-8") as fh:
+            for row in csv.DictReader(fh):
+                src = Path(args.repos) / row["path"]
+                if row["in_eval"] == "True" and src.exists():
+                    name = f"audited/{safe_path(row['path'])}"
+                    _copy_without_outputs(src, out / name)
+                    audited.append(name)
+                    original[name] = row["path"]
+        (out / "audited.txt").write_text("".join(f"{p}\n" for p in audited), encoding="utf-8")
+        print(f"{len(audited)} hand-audited notebooks (evaluation only)")
     else:
         print("no --repos: no real notebooks in the dataset")
     (out / "notebooks.txt").write_text("".join(f"{p}\n" for p in listed), encoding="utf-8")
