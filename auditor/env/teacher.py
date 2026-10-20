@@ -1,18 +1,26 @@
 """Scripted teacher: multi-turn trajectories for supervised training (context.md section 6.5).
 
 The teacher knows the label of a generated item (which flaw, which line, its severity) and
-demonstrates a sound investigation with the real tools on the real code:
+demonstrates a sound investigation with the real tools on the real code. Since v3 (traj-v3)
+every decision it takes rests on something the student can see:
 
-1. ``truncation_test`` first, on every item (does anything depend on later data?);
-2. ``positions_test`` on the strategy's ``weights`` when costs could matter (every item
-   whose code trades a cost line, flawed or clean: the same check on both items of a pair);
-3. for each labelled flaw that the first checks do not already show, ``patch_and_run``
-   with the fix (the clean control's text for the flaw's lines), to measure its effect;
-4. ``submit_audit`` with the labelled flaw types, lines and severities, each finding citing
-   the call that supports it and an explanation built only from what the tools returned.
+1. it states its reading of the code (:func:`auditor.env.reading.reading_notes`: one
+   sentence per place the template could hold a flaw, with its line, written alike for
+   flawed and clean items), then calls ``truncation_test`` (does anything depend on later
+   data?);
+2. ``positions_test`` on the strategy's ``weights`` on every item (how much it trades and
+   what cost it can bear), saying first what the truncation test showed, including changes
+   only at cuts before the reported period (a parameter search, not look-ahead);
+3. for each flaw its reading pointed to and the first checks do not already show,
+   ``patch_and_run`` with the fix (the clean control's text for the flaw's lines; a same-bar
+   fill is delayed one bar), to measure its effect, naming the flaw even when the
+   truncation test fired;
+4. ``submit_audit`` with the flaw types, lines and severities, each finding citing the call
+   that supports it and an explanation built only from what the tools returned.
 
-Both items of a pair get the same first checks, so the number of calls says nothing by
-itself; what differs is what the teacher reads in the code (and therefore patches).
+traj-v2's teacher chose its checks from the label (it patched only flawed items and checked
+positions only in cost pairs); the trained model then learned to stop after one test.
+Code-only episodes (the code cannot run) state the same reading and answer from it.
 """
 
 from __future__ import annotations
@@ -23,6 +31,7 @@ from typing import Any
 
 from auditor.env.cases import item_case
 from auditor.env.env import FINAL, AuditEnv
+from auditor.env.reading import reading_notes
 from auditor.sft.format import trust_grade
 
 SUSPICION = {
@@ -85,6 +94,23 @@ def reported_changes(obs: Mapping[str, Any], report_start: str | None) -> dict[s
         if cuts:
             out[name] = cuts[0]
     return out
+
+
+def _after_truncation(obs: Mapping[str, Any], report_start: str | None) -> str:
+    """What the truncation test showed, said before the next check (empty when it found
+    nothing worth a word)."""
+    if not obs.get("tested"):
+        return "The truncation test could not run this code. "
+    found = reported_changes(obs, report_start)
+    if found:
+        name = sorted(found, key=_priority)[0]
+        return (f"Cutting the data at {found[name]} changes {name} on earlier dates, inside the "
+                "reported period. ")  # fmt: skip
+    if obs.get("decision_changed") and report_start:
+        return (f"The positions change only at cuts before the reported period (from "
+                f"{report_start}): the parameter search uses that earlier data, which is not "
+                "look-ahead in what is reported. ")  # fmt: skip
+    return ""
 
 
 def _explain(flaw: str, call: Mapping[str, Any], report_start: str | None = None) -> str:
@@ -199,13 +225,17 @@ def trajectory(
     support: dict[str, int] = {}
 
     report_start = item["metrics"].get("report_start")
-    trunc = call("First check whether any series the code computes depends on later data.",
-                 "truncation_test", {})  # fmt: skip
+    # the same reading and the same first checks on every item (v3): what the teacher does
+    # next follows from what it read, which the student sees too, never from the label
+    reading = " ".join(reading_notes(item))
+    trunc = call(f"Reading the code: {reading} First check whether any series the code "
+                 "computes depends on later data.", "truncation_test", {})  # fmt: skip
     shows_lookahead = bool(reported_changes(trunc["observation"], report_start))
-    if "COSTS_MISSING" in flawed_item["injected"]:  # a cost question: same check on both items
-        pos = call("Check the positions on their own: how much they trade and what cost per "
-                   "side they can bear.", "positions_test", _weights_args(item))  # fmt: skip
-        support["COSTS_MISSING"] = k if pos["observation"].get("status") == "ok" else 0
+    pos = call(_after_truncation(trunc["observation"], report_start) + "Check the positions on "
+               "their own: how much they trade and what cost per side they can bear.",
+               "positions_test", _weights_args(item))  # fmt: skip
+    if pos["observation"].get("status") == "ok":
+        support["COSTS_MISSING"] = k
     for f in item["findings"] if item["role"] == "flawed" else []:
         flaw = f["flaw_type"]
         if flaw == "LOOKAHEAD_SHIFT" and shows_lookahead:
@@ -213,7 +243,9 @@ def trajectory(
             continue
         if flaw == "COSTS_MISSING" and support.get(flaw):
             continue
-        call(f"Line {f['line']} {SUSPICION[flaw]}; {FIX[flaw]} and compare.",
+        why = (" That is what the truncation test picked up, not a shifted signal."
+               if shows_lookahead and flaw != "LOOKAHEAD_SHIFT" else "")  # fmt: skip
+        call(f"Line {f['line']} {SUSPICION[flaw]}.{why} {FIX[flaw].capitalize()} and compare.",
              "patch_and_run", {"edits": fix_edits(flawed_item, control, flaw)})  # fmt: skip
         support[flaw] = k
 
@@ -246,6 +278,7 @@ def trajectory(
 
 
 def _code_only(item: Mapping[str, Any], env: AuditEnv, messages: list) -> dict:
+    notes = " ".join(reading_notes(item))
     if item["role"] == "flawed":
         findings = [
             {
@@ -260,10 +293,13 @@ def _code_only(item: Mapping[str, Any], env: AuditEnv, messages: list) -> dict:
         ]
         grade = trust_grade(["medium"] * len(findings))  # unmeasured counts as medium
         answer = {"verdict": "flawed", "findings": findings, "trust_grade": grade}
-        text = "The code cannot be run here, so I audit it by reading."
+        text = f"The code cannot be run here, so I audit it by reading. {notes}"
     else:
         answer = {"verdict": "clean", "findings": [], "trust_grade": "A"}
-        text = "The code cannot be run here; reading it shows none of the flaws."
+        text = (
+            f"The code cannot be run here, so I audit it by reading. {notes} None of these "
+            "is a flaw."
+        )
     messages.append(_say(text, FINAL, answer, 1))
     result = env.step(FINAL, answer)
     if not env.done:
