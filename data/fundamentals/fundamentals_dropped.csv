@@ -1,0 +1,73 @@
+concept,tag,period_start,period_end,value,accession,form,filed_date,unit,duration_days,cik,ticker,reason
+CostOfRevenue,CostOfGoodsAndServicesSold,2023-01-01,2031-09-25,31323000.0,0001437749-23-014575,10-Q,2023-05-15,USD,3189.0,0000787253,NAII,period_end after filed_date
+EarningsPerShareBasic,EarningsPerShareBasic,2023-01-01,2031-09-25,-0.41,0001437749-23-014575,10-Q,2023-05-15,USD/shares,3189.0,0000787253,NAII,period_end after filed_date
+EarningsPerShareDiluted,EarningsPerShareDiluted,2023-01-01,2031-09-25,-0.41,0001437749-23-014575,10-Q,2023-05-15,USD/shares,3189.0,0000787253,NAII,period_end after filed_date
+GrossProfit,GrossProfit,2023-01-01,2031-09-25,1376000.0,0001437749-23-014575,10-Q,2023-05-15,USD,3189.0,0000787253,NAII,period_end after filed_date
+IncomeTaxExpenseBenefit,IncomeTaxExpenseBenefit,2023-01-01,2031-09-25,-407000.0,0001437749-23-014575,10-Q,2023-05-15,USD,3189.0,0000787253,NAII,period_end after filed_date
+NetIncomeLoss,NetIncomeLoss,2023-01-01,2031-09-25,-2381000.0,0001437749-23-014575,10-Q,2023-05-15,USD,3189.0,0000787253,NAII,period_end after filed_date
+OperatingIncomeLoss,OperatingIncomeLoss,2023-01-01,2031-09-25,-2488000.0,0001437749-23-014575,10-Q,2023-05-15,USD,3189.0,0000787253,NAII,period_end after filed_date
+SellingGeneralAndAdministrativeExpense,SellingGeneralAndAdministrativeExpense,2023-01-01,2031-09-25,3864000.0,0001437749-23-014575,10-Q,2023-05-15,USD,3189.0,0000787253,NAII,period_end after filed_date
+WeightedAverageNumberOfDilutedSharesOutstanding,WeightedAverageNumberOfDilutedSharesOutstanding,2023-01-01,2031-09-25,5816058.0,0001437749-23-014575,10-Q,2023-05-15,shares,3189.0,0000787253,NAII,period_end after filed_date
+EarningsPerShareBasic,EarningsPerShareBasic,2018-04-01,2018-06-30,-0.01,0001493152-18-009336,10-K,2018-06-28,USD/shares,90.0,0000923601,RIME,period_end after filed_date
+EarningsPerShareBasic,EarningsPerShareBasic,2018-07-01,2018-09-30,0.02,0001493152-18-009336,10-K,2018-06-28,USD/shares,91.0,0000923601,RIME,period_end after filed_date
+EarningsPerShareBasic,EarningsPerShareBasic,2018-10-01,2018-12-31,0.03,0001493152-18-009336,10-K,2018-06-28,USD/shares,91.0,0000923601,RIME,period_end after filed_date
+EarningsPerShareDiluted,EarningsPerShareDiluted,2018-04-01,2018-06-30,-0.01,0001493152-18-009336,10-K,2018-06-28,USD/shares,90.0,0000923601,RIME,period_end after filed_date
+EarningsPerShareDiluted,EarningsPerShareDiluted,2018-07-01,2018-09-30,0.02,0001493152-18-009336,10-K,2018-06-28,USD/shares,91.0,0000923601,RIME,period_end after filed_date
+EarningsPerShareDiluted,EarningsPerShareDiluted,2018-10-01,2018-12-31,0.03,0001493152-18-009336,10-K,2018-06-28,USD/shares,91.0,0000923601,RIME,period_end after filed_date
+GrossProfit,GrossProfit,2018-04-01,2018-06-30,1079000.0,0001493152-18-009336,10-K,2018-06-28,USD,90.0,0000923601,RIME,period_end after filed_date
+GrossProfit,GrossProfit,2018-07-01,2018-09-30,7738000.0,0001493152-18-009336,10-K,2018-06-28,USD,91.0,0000923601,RIME,period_end after filed_date
+GrossProfit,GrossProfit,2018-10-01,2018-12-31,5998000.0,0001493152-18-009336,10-K,2018-06-28,USD,91.0,0000923601,RIME,period_end after filed_date
+NetIncomeLoss,NetIncomeLoss,2018-04-01,2018-06-30,-527000.0,0001493152-18-009336,10-K,2018-06-28,USD,90.0,0000923601,RIME,period_end after filed_date
+NetIncomeLoss,NetIncomeLoss,2018-07-01,2018-09-30,784000.0,0001493152-18-009336,10-K,2018-06-28,USD,91.0,0000923601,RIME,period_end after filed_date
+NetIncomeLoss,NetIncomeLoss,2018-10-01,2018-12-31,1151000.0,0001493152-18-009336,10-K,2018-06-28,USD,91.0,0000923601,RIME,period_end after filed_date
+WeightedAverageNumberOfDilutedSharesOutstanding,WeightedAverageNumberOfDilutedSharesOutstanding,,2023-01-01,42643000.0,0001437749-26-008612,10-K,2026-03-17,shares,,0001051627,AXTI,flow concept without period_start
+Assets,Assets,,2022-12-31,25575101.0,0000944075-22-000037,10-Q,2022-05-16,USD,,0000944075,SCKT,period_end after filed_date
+Assets,Assets,,2024-12-31,28741474.0,0000944075-24-000026,10-Q,2024-05-14,USD,,0000944075,SCKT,period_end after filed_date
+AssetsCurrent,AssetsCurrent,,2022-12-31,14380788.0,0000944075-22-000037,10-Q,2022-05-16,USD,,0000944075,SCKT,period_end after filed_date
+AssetsCurrent,AssetsCurrent,,2024-12-31,10698683.0,0000944075-24-000026,10-Q,2024-05-14,USD,,0000944075,SCKT,period_end after filed_date
+CashAndCashEquivalentsAtCarryingValue,CashAndCashEquivalentsAtCarryingValue,,2022-12-31,6095886.0,0000944075-22-000037,10-Q,2022-05-16,USD,,0000944075,SCKT,period_end after filed_date
+CashAndCashEquivalentsAtCarryingValue,CashAndCashEquivalentsAtCarryingValue,,2024-12-31,2826630.0,0000944075-24-000026,10-Q,2024-05-14,USD,,0000944075,SCKT,period_end after filed_date
+Liabilities,Liabilities,,2022-12-31,5528638.0,0000944075-22-000037,10-Q,2022-05-16,USD,,0000944075,SCKT,period_end after filed_date
+Liabilities,Liabilities,,2024-12-31,9321470.0,0000944075-24-000026,10-Q,2024-05-14,USD,,0000944075,SCKT,period_end after filed_date
+LiabilitiesAndStockholdersEquity,LiabilitiesAndStockholdersEquity,,2022-12-31,25575101.0,0000944075-22-000037,10-Q,2022-05-16,USD,,0000944075,SCKT,period_end after filed_date
+LiabilitiesAndStockholdersEquity,LiabilitiesAndStockholdersEquity,,2024-12-31,28741474.0,0000944075-24-000026,10-Q,2024-05-14,USD,,0000944075,SCKT,period_end after filed_date
+LiabilitiesCurrent,LiabilitiesCurrent,,2022-12-31,5389357.0,0000944075-22-000037,10-Q,2022-05-16,USD,,0000944075,SCKT,period_end after filed_date
+LiabilitiesCurrent,LiabilitiesCurrent,,2024-12-31,6499785.0,0000944075-24-000026,10-Q,2024-05-14,USD,,0000944075,SCKT,period_end after filed_date
+StockholdersEquity,StockholdersEquity,,2022-12-31,20046463.0,0000944075-22-000037,10-Q,2022-05-16,USD,,0000944075,SCKT,period_end after filed_date
+StockholdersEquity,StockholdersEquity,,2024-12-31,19420004.0,0000944075-24-000026,10-Q,2024-05-14,USD,,0000944075,SCKT,period_end after filed_date
+NetIncomeLoss,NetIncomeLoss,,2018-01-01,144137000.0,0001043509-20-000006,10-K,2020-02-21,USD,,0001043509,SAH,flow concept without period_start
+NetIncomeLoss,NetIncomeLoss,,2018-01-01,-51385000.0,0001043509-21-000004,10-K,2021-02-23,USD,,0001043509,SAH,flow concept without period_start
+NetIncomeLoss,NetIncomeLoss,,2018-01-01,348900000.0,0001043509-22-000004,10-K,2022-02-25,USD,,0001043509,SAH,flow concept without period_start
+NetIncomeLoss,NetIncomeLoss,,2018-01-01,88500000.0,0001043509-23-000003,10-K,2023-02-17,USD,,0001043509,SAH,flow concept without period_start
+NetIncomeLoss,NetIncomeLoss,,2018-01-01,178200000.0,0001043509-24-000022,10-K,2024-02-22,USD,,0001043509,SAH,flow concept without period_start
+NetIncomeLoss,NetIncomeLoss,,2018-01-01,216000000.0,0001043509-25-000003,10-K,2025-02-19,USD,,0001043509,SAH,flow concept without period_start
+NetIncomeLoss,NetIncomeLoss,,2018-01-01,51650000.0,0001628280-19-001674,10-K,2019-02-21,USD,,0001043509,SAH,flow concept without period_start
+NetIncomeLoss,NetIncomeLoss,,2018-01-01,118700000.0,0001628280-26-010570,10-K,2026-02-23,USD,,0001043509,SAH,flow concept without period_start
+PaymentsToAcquirePropertyPlantAndEquipment,PaymentsToAcquirePropertyPlantAndEquipment,,2012-12-31,738000.0,0001047469-15-002166,10-K,2015-03-13,USD,,0000890394,PRSO,flow concept without period_start
+PaymentsToAcquirePropertyPlantAndEquipment,PaymentsToAcquirePropertyPlantAndEquipment,,2013-12-31,154000.0,0001047469-15-002166,10-K,2015-03-13,USD,,0000890394,PRSO,flow concept without period_start
+PaymentsToAcquirePropertyPlantAndEquipment,PaymentsToAcquirePropertyPlantAndEquipment,,2014-12-31,596000.0,0001047469-15-002166,10-K,2015-03-13,USD,,0000890394,PRSO,flow concept without period_start
+Assets,Assets,,2018-11-30,24379833.0,0001437749-18-018095,10-Q,2018-10-09,USD,,0000007623,ARTW,period_end after filed_date
+AssetsCurrent,AssetsCurrent,,2018-11-30,14432771.0,0001437749-18-018095,10-Q,2018-10-09,USD,,0000007623,ARTW,period_end after filed_date
+CashAndCashEquivalentsAtCarryingValue,CashAndCashEquivalentsAtCarryingValue,,2018-11-30,212400.0,0001437749-18-018095,10-Q,2018-10-09,USD,,0000007623,ARTW,period_end after filed_date
+Liabilities,Liabilities,,2018-11-30,8388799.0,0001437749-18-018095,10-Q,2018-10-09,USD,,0000007623,ARTW,period_end after filed_date
+LiabilitiesAndStockholdersEquity,LiabilitiesAndStockholdersEquity,,2018-11-30,24379833.0,0001437749-18-018095,10-Q,2018-10-09,USD,,0000007623,ARTW,period_end after filed_date
+LiabilitiesCurrent,LiabilitiesCurrent,,2018-11-30,5049756.0,0001437749-18-018095,10-Q,2018-10-09,USD,,0000007623,ARTW,period_end after filed_date
+LongTermDebtNoncurrent,LongTermDebtNoncurrent,,2018-11-30,2748677.0,0001437749-18-018095,10-Q,2018-10-09,USD,,0000007623,ARTW,period_end after filed_date
+StockholdersEquity,StockholdersEquity,,2018-11-30,15991034.0,0001437749-18-018095,10-Q,2018-10-09,USD,,0000007623,ARTW,period_end after filed_date
+StockholdersEquity,StockholdersEquity,,2012-12-30,21450664.0,0001437749-12-002406,10-K,2012-03-16,USD,,0000909494,TCX,period_end after filed_date
+StockholdersEquity,StockholdersEquity,,2012-12-31,25768687.0,0001437749-12-008440,10-Q,2012-08-14,USD,,0000909494,TCX,period_end after filed_date
+Assets,Assets,,2009-12-31,3971538000.0,0000882835-09-000045,10-Q,2009-11-02,USD,,0000882835,ROP,period_end after filed_date
+AssetsCurrent,AssetsCurrent,,2009-12-31,858307000.0,0000882835-09-000045,10-Q,2009-11-02,USD,,0000882835,ROP,period_end after filed_date
+CashAndCashEquivalentsAtCarryingValue,CashAndCashEquivalentsAtCarryingValue,,2009-12-31,178069000.0,0000882835-09-000045,10-Q,2009-11-02,USD,,0000882835,ROP,period_end after filed_date
+CashAndCashEquivalentsAtCarryingValue,CashAndCashEquivalentsAtCarryingValue,,2015-12-31,610430000.0,0000882835-15-000015,10-Q,2015-05-06,USD,,0000882835,ROP,period_end after filed_date
+CashAndCashEquivalentsAtCarryingValue,CashAndCashEquivalentsAtCarryingValue,,2015-12-31,610430000.0,0000882835-15-000019,10-Q,2015-08-06,USD,,0000882835,ROP,period_end after filed_date
+Liabilities,Liabilities,,2009-12-31,1967604000.0,0000882835-09-000045,10-Q,2009-11-02,USD,,0000882835,ROP,period_end after filed_date
+LiabilitiesAndStockholdersEquity,LiabilitiesAndStockholdersEquity,,2009-12-31,3971538000.0,0000882835-09-000045,10-Q,2009-11-02,USD,,0000882835,ROP,period_end after filed_date
+LiabilitiesCurrent,LiabilitiesCurrent,,2009-12-31,618907000.0,0000882835-09-000045,10-Q,2009-11-02,USD,,0000882835,ROP,period_end after filed_date
+LongTermDebtNoncurrent,LongTermDebtNoncurrent,,2009-12-31,1033689000.0,0000882835-09-000045,10-Q,2009-11-02,USD,,0000882835,ROP,period_end after filed_date
+NetIncomeLoss,NetIncomeLoss,,2022-02-27,218400000.0,0001437749-23-009534,10-Q,2023-04-05,USD,,0000023217,CAG,flow concept without period_start
+CashAndCashEquivalentsAtCarryingValue,CashAndCashEquivalentsAtCarryingValue,,2013-08-31,68600000.0,0000063754-13-000008,10-Q,2013-04-02,USD,,0000063754,MKC,period_end after filed_date
+IncomeTaxExpenseBenefit,IncomeTaxExpenseBenefit,2014-05-05,2014-08-03,6000000.0,0000078239-14-000027,10-Q,2014-06-12,USD,90.0,0000078239,PVH,period_end after filed_date
+CashAndCashEquivalentsAtCarryingValue,CashAndCashEquivalentsAtCarryingValue,,2012-12-31,480600000.0,0001193125-12-438650,10-Q,2012-10-29,USD,,0000007431,AWI,period_end after filed_date
+CashAndCashEquivalentsAtCarryingValue,CashAndCashEquivalentsAtCarryingValue,,2012-12-31,6600000000.0,0001193125-12-134679,10-K,2012-03-27,USD,,0000104169,WMT,period_end after filed_date
+Revenues,RevenueFromContractWithCustomerExcludingAssessedTax,2025-07-01,2025-09-30,222211000.0,0000950170-25-055763,10-Q,2025-04-18,USD,91.0,0000009092,BMI,period_end after filed_date
