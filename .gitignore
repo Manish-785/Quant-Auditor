@@ -44,3 +44,6 @@ kaggle/*/build/
 
 # Local agent runs and downloaded Kaggle results
 runs/
+
+# copies of build zips delivered by Claude (also in kaggle/*/build/)
+Claude outputs/
