@@ -24,6 +24,12 @@ Each step (about 7–8 minutes):
 3. *Save Version → Save & Run All*. It stops at `MAX_HOURS` (8 by default).
 4. Evaluate: in the evaluation notebook, replace the SFT notebook's output with this one's (its
    `auditor-lora` is the final GRPO adapter).
+5. To train more steps: a new version of this notebook (or a copy) with **this notebook's
+   output attached instead of the SFT notebook's** (only one adapter may be attached). It
+   starts from that run's final adapter, finds its `grpo_log.jsonl` and goes on from the next
+   step (the pair schedule continues; the log keeps the earlier steps). `STEPS` counts this
+   session's steps. The optimizer state is not carried over (AdamW starts fresh at the same
+   learning rate).
 
 `grpo_log.jsonl` has one line per step: mean reward, verdict accuracy, false-alarm and detection
 rates, calls, episodes trained on, gradient norm. A rising reward with falling false alarms is
