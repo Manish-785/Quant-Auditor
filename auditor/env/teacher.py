@@ -18,6 +18,15 @@ every decision it takes rests on something the student can see:
 4. ``submit_audit`` with the flaw types, lines and severities, each finding citing the call
    that supports it and an explanation built only from what the tools returned.
 
+Since v4 (traj-v4) the verdict is written out before any answer, alike on flawed and clean
+items: after the first checks the teacher goes through each place it read (one line each:
+what the code does there, "ok" or the flaw type, with the tool numbers that bear on it) and
+ends with "Flaws: ..." or "No flaw." (:func:`checklist`); patches and the answer follow.
+traj-v3 decided in the last message only, by its first words ("The evidence is in" always
+preceded a flawed answer, a summary a clean one): the trained model read clean code
+correctly on its own (5.6% false alarms code-only) but, after the tools, flagged 80% of
+clean items, nearly all of which it had read as clean.
+
 traj-v2's teacher chose its checks from the label (it patched only flawed items and checked
 positions only in cost pairs); the trained model then learned to stop after one test.
 Code-only episodes (the code cannot run) state the same reading and answer from it.
@@ -185,6 +194,99 @@ def _clean_summary(obs: Mapping[str, Any], report_start: str | None) -> str:
                                "shows none of the flaws.")  # fmt: skip
 
 
+PLACE = {"universe": "Universe", "lookahead": "Signal", "hedge_ratio": "Fit", "regime": "Fit",
+         "scale": "Fit", "trend": "Fit", "search": "Parameter search",
+         "split": "Train/test split", "fill": "Fill", "costs": "Costs"}  # fmt: skip
+OK = {"universe": "not chosen on later returns", "lookahead": "uses data up to each date only",
+      "hedge_ratio": "estimated on past data only", "regime": "estimated on past data only",
+      "scale": "estimated on past data only", "trend": "estimated on past data only",
+      "search": "scored only before the reported period",
+      "split": "training labels end before the test period",
+      "fill": "orders fill after the close the signal was computed from",
+      "costs": "trading costs are charged"}  # fmt: skip
+# places where a flaw makes the truncation test change positions inside the reported period
+TRUNCATION_SLOTS = ("lookahead", "hedge_ratio", "regime", "scale", "trend", "split", "search")
+
+
+def _span(span: tuple[int, int]) -> str:
+    lo, hi = span
+    return f"line {lo}" if lo == hi else f"lines {lo}-{hi}"
+
+
+def _truncation_line(obs: Mapping[str, Any], report_start: str | None) -> str:
+    """The truncation test in one line, with the cuts next to the report start."""
+    if not obs.get("tested"):
+        return "Truncation test: it could not run this code."
+    found = reported_changes(obs, report_start)
+    if found:
+        name = sorted(found, key=_priority)[0]
+        where = (f", inside the reported period (from {report_start})" if report_start else "")
+        return (f"Truncation test: {name} changes at the cut {found[name]}{where}: later data "
+                "reach the positions.")  # fmt: skip
+    changed = obs.get("changed") or {}
+    if not changed:
+        return "Truncation test: nothing depends on later data."
+    parts = []
+    decision = [n for n in obs.get("decision_changed", []) if n in changed]
+    if decision:
+        cuts = sorted({c for n in decision for c in changed[n]})
+        parts.append(f"positions change only at cuts {', '.join(cuts)}, before the report starts "
+                     f"({report_start}): that is the parameter search, not look-ahead")  # fmt: skip
+    other = sorted(set(changed) - set(obs.get("decision_changed", [])), key=_priority)[:3]
+    if other:
+        parts.append(f"{', '.join(other)} change but no position does: they look forward by "
+                     "construction (labels) and are used only where that future is past")  # fmt: skip
+    return "Truncation test: " + "; ".join(parts) + "."
+
+
+def checklist(item: Mapping[str, Any], trunc: Mapping[str, Any] | None = None,
+              pos: Mapping[str, Any] | None = None) -> str:  # fmt: skip
+    """The teacher's verdict, place by place, before it answers (v4): one line per place the
+    reading covered ("ok" or the flaw type, with what the tools measured there), then
+    "Flaws: TYPE (line n), ..." or "No flaw.". ``trunc``/``pos``: the observations of
+    ``truncation_test`` and ``positions_test`` (None in code-only episodes)."""
+    from auditor.env.reading import ORDER
+    from auditor.templates import TEMPLATES, TemplateInstance
+
+    knobs = item["knobs"]
+    spans = TemplateInstance(TEMPLATES[item["template"]], item["params"], knobs).render(
+        **knobs).slot_lines  # fmt: skip
+    flaw_at = {}
+    for f in item["findings"] if item["role"] == "flawed" else []:
+        for slot in f["slots"]:
+            if slot in PLACE:
+                flaw_at[slot] = f["flaw_type"]
+    report_start = item["metrics"].get("report_start")
+    lines = []
+    if trunc is not None:
+        lines.append("- " + _truncation_line(trunc, report_start))
+    fired = trunc is not None and bool(reported_changes(trunc, report_start))
+    ok_pos = pos is not None and pos.get("status") == "ok"
+    for slot in ORDER:
+        if slot not in spans or slot not in PLACE:
+            continue
+        head = f"{PLACE[slot]} ({_span(spans[slot])}): "
+        flaw = flaw_at.get(slot)
+        text = f"{SUSPICION[flaw]}: {flaw}" if flaw else f"{OK[slot]}: ok"
+        if flaw and fired and slot in TRUNCATION_SLOTS:
+            text += ", which is what the truncation test picked up"
+        if slot == "costs" and ok_pos:
+            be, cost = pos.get("break_even_bps"), pos.get("realistic_cost_bps")
+            vs = f", realistic {cost[0]}-{cost[1]}" if cost else ""
+            text += (f" (the positions break even at {be} bps per side{vs})" if be is not None
+                     else " (the positions earn nothing before costs)")  # fmt: skip
+        if slot == "fill" and ok_pos and pos.get("sharpe_same_bar_fill") is not None:
+            text += (f" (Sharpe {pos['sharpe_same_bar_fill']} filled at the signal's close, "
+                     f"{pos.get('sharpe_next_close_fill')} a bar later)")  # fmt: skip
+        lines.append(f"- {head}{text}")
+    if trunc is not None and fired and not any(s in TRUNCATION_SLOTS for s in flaw_at):
+        raise ValueError(f"{item['id']}: the truncation test fired but no place explains it")
+    found = sorted(((f["line"], f["flaw_type"]) for f in item["findings"]) if flaw_at else [])
+    end = ("Flaws: " + ", ".join(f"{t} (line {n})" for n, t in found) + "." if found
+           else "No flaw.")  # fmt: skip
+    return "Going through each place:\n" + "\n".join(lines) + "\n" + end
+
+
 def _priority(name: str) -> tuple[int, str]:
     """Decision series first (they show where the look-ahead enters), then the rest."""
     for rank, key in enumerate(("weight", "position", "signal", "pred", "score")):
@@ -236,6 +338,8 @@ def trajectory(
                "positions_test", _weights_args(item))  # fmt: skip
     if pos["observation"].get("status") == "ok":
         support["COSTS_MISSING"] = k
+    # v4: the verdict, place by place, before any patch or answer (alike on both items)
+    verdict = checklist(item, trunc["observation"], pos["observation"])
     for f in item["findings"] if item["role"] == "flawed" else []:
         flaw = f["flaw_type"]
         if flaw == "LOOKAHEAD_SHIFT" and shows_lookahead:
@@ -243,10 +347,10 @@ def trajectory(
             continue
         if flaw == "COSTS_MISSING" and support.get(flaw):
             continue
-        why = (" That is what the truncation test picked up, not a shifted signal."
-               if shows_lookahead and flaw != "LOOKAHEAD_SHIFT" else "")  # fmt: skip
-        call(f"Line {f['line']} {SUSPICION[flaw]}.{why} {FIX[flaw].capitalize()} and compare.",
+        lead = f"{verdict}\n" if verdict else ""
+        call(f"{lead}Line {f['line']} {SUSPICION[flaw]}. {FIX[flaw].capitalize()} and compare.",
              "patch_and_run", {"edits": fix_edits(flawed_item, control, flaw)})  # fmt: skip
+        verdict = ""
         support[flaw] = k
 
     if item["role"] == "flawed":
@@ -264,10 +368,9 @@ def trajectory(
             )
         answer = {"verdict": "flawed", "findings": findings,
                   "trust_grade": trust_grade([f["severity"] for f in findings])}  # fmt: skip
-        text = "The evidence is in; submitting."
     else:
         answer = {"verdict": "clean", "findings": [], "trust_grade": "A"}
-        text = _clean_summary(trunc["observation"], report_start)
+    text = f"{verdict}\nSubmitting." if verdict else "Measured; submitting."
     k += 1
     messages.append(_say(text, FINAL, answer, k))
     result = env.step(FINAL, answer)
@@ -293,13 +396,9 @@ def _code_only(item: Mapping[str, Any], env: AuditEnv, messages: list) -> dict:
         ]
         grade = trust_grade(["medium"] * len(findings))  # unmeasured counts as medium
         answer = {"verdict": "flawed", "findings": findings, "trust_grade": grade}
-        text = f"The code cannot be run here, so I audit it by reading. {notes}"
     else:
         answer = {"verdict": "clean", "findings": [], "trust_grade": "A"}
-        text = (
-            f"The code cannot be run here, so I audit it by reading. {notes} None of these "
-            "is a flaw."
-        )
+    text = f"The code cannot be run here, so I audit it by reading. {notes}\n{checklist(item)}"
     messages.append(_say(text, FINAL, answer, 1))
     result = env.step(FINAL, answer)
     if not env.done:

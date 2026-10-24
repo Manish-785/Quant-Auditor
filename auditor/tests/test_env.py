@@ -341,6 +341,38 @@ def test_teacher_reads_the_truncation_test_by_reported_period():
         _clean_summary(obs, "2013-01-01")
 
 
+def test_teacher_states_the_truncation_test_next_to_the_report_start():
+    from auditor.env.teacher import _truncation_line
+
+    early = {"tested": True, "changed": {"weights": ["2013-06-03"], "label": ["2016-02-01"]},
+             "decision_changed": ["weights"]}  # fmt: skip
+    line = _truncation_line(early, "2015-01-01")
+    assert "only at cuts 2013-06-03, before the report starts (2015-01-01)" in line
+    assert "label change but no position does" in line
+    assert "inside the reported period (from 2013-01-01)" in _truncation_line(early, "2013-01-01")
+    assert _truncation_line({"tested": True, "changed": {}}, None).endswith("nothing depends "
+                                                                            "on later data.")  # fmt: skip
+
+
+def test_teacher_checklist_decides_before_answering_alike_on_both_items(prices):
+    """v4: one line per place the reading covered, the same lines on the flawed item and its
+    control except at the flaw, ending with the verdict (checked on every gen-v2 pair in the
+    build; here on three generated pairs)."""
+    from auditor.env.teacher import checklist
+
+    for name, flaws in (("ma_crossover", ("COSTS_MISSING", "SAME_BAR_FILL")),
+                        ("ml_logistic", ("FWD_LABEL_OVERLAP",)),
+                        ("ma_crossover", ("IN_SAMPLE_REPORT",))):  # fmt: skip
+        flawed, control = json.loads(json.dumps(_pair(name, flaws, prices)))
+        a, b = checklist(flawed).splitlines(), checklist(control).splitlines()
+        assert a[0] == b[0] == "Going through each place:" and len(a) == len(b)
+        assert b[-1] == "No flaw." and all(ln.endswith(": ok") for ln in b[1:-1])
+        assert sorted(re.findall(r"([A-Z_]{6,}) \(line", a[-1])) == sorted(flaws)
+        differ = [x for x, y in zip(a[1:-1], b[1:-1], strict=True)
+                  if re.sub(r"\(lines? [\d-]+\)", "", x) != re.sub(r"\(lines? [\d-]+\)", "", y)]  # fmt: skip
+        assert len(differ) == len(flaws)
+
+
 def test_score_and_reward_known_answers():
     label = {"verdict": "flawed",
              "findings": {"SAME_BAR_FILL": {"spans": [[10, 10]], "severity": "low"}}}  # fmt: skip

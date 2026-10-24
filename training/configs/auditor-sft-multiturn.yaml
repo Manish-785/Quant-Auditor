@@ -1,14 +1,14 @@
 # Multi-turn auditor SFT on the teacher trajectories (context.md §6.5), proposed 2026-10-17 by
-# Manish for Arpita to review. Data: Kaggle Dataset qa-auditor-traj-data v3 (traj-v3: train /
+# Manish for Arpita to review. Data: Kaggle Dataset qa-auditor-traj-data v4 (traj-v4: train /
 # val .jsonl + tools.json); tokenize with auditor.sft.multiturn.tokenize_split (assistant-only
 # loss, episodes over max_seq_length dropped, never truncated). Teacher episodes are estimated
 # at <= ~4K tokens and the untrained model's own episodes reached 5.7K, so 8192 leaves room;
 # lower it only after tokenize_split's report shows the real maximum.
-run:   {name: auditor-sft-q3-4b-d3-s3407, task: audit, seed: 3407, output_dir: /kaggle/working/ckpt}
+run:   {name: auditor-sft-q3-4b-d4-s3407, task: audit, seed: 3407, output_dir: /kaggle/working/ckpt}
 model: {base: Qwen/Qwen3-4B-Instruct-2507, load_in_4bit: true, dtype: float16, max_seq_length: 8192}
 lora:  {r: 16, alpha: 16, dropout: 0.0,
         target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]}
-data:  {dataset: qa-auditor-traj-data, version: 3, train_split: train, eval_split: val}
+data:  {dataset: qa-auditor-traj-data, version: 4, train_split: train, eval_split: val}
 train: {method: sft, epochs: 2, max_steps: null, batch_size: 1, grad_accum: 16, lr: 2.0e-4,
         warmup_ratio: 0.03, save_every_steps: 50, max_session_hours: 8.5, resume: auto}
 inference: {engine: vllm, gpu_memory_utilization: 0.6, json_schema: schemas/auditor_v4_draft.json}
