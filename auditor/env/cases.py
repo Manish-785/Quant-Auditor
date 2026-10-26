@@ -33,6 +33,14 @@ del _raw, _frames, _d, _f, _t, _tickers
 """
 
 
+# fundamental templates also read the fundamentals table, served by the data stand-in as it
+# was public on the truncation test's cut date
+FUNDAMENTALS_SETUP = """import _qa_datashim
+
+fundamentals = _qa_datashim.fundamentals()
+"""
+
+
 def template_case(instance: Any, knobs: Mapping[str, Any] | None = None, **kw: Any) -> Case:
     """The case for a :class:`auditor.templates.TemplateInstance` rendered with ``knobs``
     (default: its own)."""
@@ -42,14 +50,20 @@ def template_case(instance: Any, knobs: Mapping[str, Any] | None = None, **kw: A
     # every universe ticker, not only the template's: a patch may switch the universe
     tickers = sorted({*instance.template.tickers(instance.params, k), *ALL_TICKERS})
     code = instance.render(**k).text
-    return Case(cells=[code], setup=[PRICES_SETUP.format(tickers=tickers)], **kw)
+    setup = [PRICES_SETUP.format(tickers=tickers)]
+    if "fundamentals" in instance.template.data:
+        from auditor.fundamentals import FUNDAMENTALS_PATH
+
+        setup.append(FUNDAMENTALS_SETUP)
+        kw.setdefault("fundamentals", str(FUNDAMENTALS_PATH))
+    return Case(cells=[code], setup=setup, **kw)
 
 
 def item_case(item: Mapping[str, Any], **kw: Any) -> Case:
     """The case for a generated item (``auditor.inject`` output): same code and labels."""
-    from auditor.templates import TEMPLATES, TemplateInstance
+    from auditor.templates import ALL_TEMPLATES, TemplateInstance
 
-    t = TEMPLATES[item["template"]]
+    t = ALL_TEMPLATES[item["template"]]
     inst = TemplateInstance(t, item["params"], item["knobs"])
     case = template_case(inst, item["knobs"], **kw)
     if case.code != item["code"]:

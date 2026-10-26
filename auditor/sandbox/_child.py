@@ -316,6 +316,7 @@ def main():
         spec = importlib.util.spec_from_file_location("_qa_datashim", job["data"]["shim"])
         shim = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(shim)
+        sys.modules["_qa_datashim"] = shim  # importable by setup cells (fundamentals())
         shim.install(job["data"])
 
     def save():

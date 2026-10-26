@@ -57,6 +57,7 @@ class Case:
     files: Mapping[str, str | Path] = field(default_factory=dict)
     timeout: float = 300.0
     stores: list[str] | None = None
+    fundamentals: str | None = None  # the fundamentals table served to the setup (cut too)
     _cache: dict = field(default_factory=dict, repr=False)
 
     @property
@@ -78,7 +79,8 @@ def _run(case: Case, cells: Sequence[str] | None = None, cut=None, outputs=()) -
             timeout=case.timeout,
             files=case.files,
             python=case.python,
-            data={"stores": case.stores or default_stores(), "cut": cut},
+            data={"stores": case.stores or default_stores(), "cut": cut,
+                  "fundamentals": case.fundamentals},  # fmt: skip
         )
     return case._cache[key]
 
@@ -327,7 +329,7 @@ def _store_prices(symbols: Sequence[str], stores: Sequence[str]) -> pd.DataFrame
     """The store's bars for ``symbols`` back in our price format (section 6.1), or None if a
     symbol is missing. The store keeps Yahoo's convention (see
     :func:`auditor.sandbox.data.yahoo_frame`); the split factor (for per-share fees) comes
-    from our universe prices, 1 for other symbols."""
+    from our downloaded prices (universe, fundamentals companies), 1 for other symbols."""
     frames = {}
     for sym in symbols:
         path = next((Path(r) / f"{str(sym).upper()}.csv" for r in stores
@@ -345,10 +347,6 @@ def _store_prices(symbols: Sequence[str], stores: Sequence[str]) -> pd.DataFrame
 
 
 def _split_factors(symbol: str) -> pd.Series:
-    from auditor.universe import ALL_TICKERS, UNIVERSE_PATH
-
-    if symbol not in ALL_TICKERS or not UNIVERSE_PATH.exists():
-        return pd.Series(dtype=float)
     return _universe_split_factors().get(symbol, pd.Series(dtype=float))
 
 
@@ -356,11 +354,17 @@ _SPLITS: dict[str, pd.Series] = {}
 
 
 def _universe_split_factors() -> dict[str, pd.Series]:
+    """Split factors of our downloaded prices: the template universe, then the fundamentals
+    companies (each file only if it exists)."""
     if not _SPLITS:
-        from auditor.universe import load_universe_prices
+        from auditor.fundamentals import FUND_PRICES_PATH, load_fund_prices
+        from auditor.universe import UNIVERSE_PATH, load_universe_prices
 
-        sf = load_universe_prices()["split_factor"]
-        _SPLITS.update({t: g.droplevel("ticker") for t, g in sf.groupby(level="ticker")})
+        for path, load in ((FUND_PRICES_PATH, load_fund_prices),
+                           (UNIVERSE_PATH, load_universe_prices)):  # fmt: skip
+            if path.exists():
+                sf = load()["split_factor"]
+                _SPLITS.update({t: g.droplevel("ticker") for t, g in sf.groupby(level="ticker")})
     return _SPLITS
 
 

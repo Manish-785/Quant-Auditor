@@ -25,8 +25,8 @@ from typing import Any
 from auditor.costs import parse_cost_model
 
 # slots in the order the notes are given
-ORDER = ("universe", "lookahead", "hedge_ratio", "regime", "scale", "trend", "search", "split",
-         "fill", "costs")  # fmt: skip
+ORDER = ("universe", "pit_date", "lookahead", "hedge_ratio", "regime", "scale", "trend",
+         "search", "split", "fill", "costs")  # fmt: skip
 
 
 def _lines(span: tuple[int, int]) -> str:
@@ -157,6 +157,26 @@ def _split(knobs: Mapping[str, Any], params: Mapping[str, Any], span, text) -> s
                     "reach into the test period.")  # fmt: skip
 
 
+def _pit_date(span, text) -> str:
+    """When the code lets each fundamental fact into the strategy."""
+    body = " ".join(text)
+    where = f"Fundamentals dating ({_lines(span)}): "
+    if "available_from" in body:
+        return where + ("each fact is used from its available_from date, the first trading "
+                        "day after it was filed.")  # fmt: skip
+    if "filed_date" in body:
+        return where + ("each fact is used from the business day after its filing date, when "
+                        "the market could first trade on it.")  # fmt: skip
+    if "Timedelta" in body:
+        days = re.search(r"days=(\d+)", body)
+        n = days.group(1) if days else "a few"
+        return where + (f"each fact is used {n} days after the end of the quarter it describes, "
+                        "although a 10-Q is filed up to 45 days and a 10-K up to 90 days "
+                        "after the period.")  # fmt: skip
+    return where + ("each fact is used from the end of the quarter it describes "
+                    "(period_end), weeks before it was filed.")  # fmt: skip
+
+
 def _universe(knobs: Mapping[str, Any], span) -> str:
     from auditor.universe import HINDSIGHT_WINNERS
 
@@ -167,6 +187,9 @@ def _universe(knobs: Mapping[str, Any], span) -> str:
         shown = ", ".join(winners[:5])
         return where + (f"a hand-written list of stocks known today as the period's biggest "
                         f"winners ({shown}...): chosen with hindsight.")  # fmt: skip
+    if knobs.get("pub_lag") is not None:  # a fundamental template's sample of companies
+        return where + ("a random sample of the fundamentals table's companies, a fixed list "
+                        "not chosen on later returns.")  # fmt: skip
     if all(len(t) <= 4 for t in tickers) and any(t.startswith("XL") for t in tickers):
         return where + "sector ETFs, a fixed list that does not depend on later returns."
     return where + "large companies as of the start of the data, not chosen on later returns."
@@ -174,9 +197,9 @@ def _universe(knobs: Mapping[str, Any], span) -> str:
 
 def reading_notes(item: Mapping[str, Any]) -> list[str]:
     """One sentence per place the item's template could hold a flaw, in reading order."""
-    from auditor.templates import TEMPLATES, TemplateInstance
+    from auditor.templates import ALL_TEMPLATES, TemplateInstance
 
-    t = TEMPLATES[item["template"]]
+    t = ALL_TEMPLATES[item["template"]]
     knobs = item["knobs"]
     rc = TemplateInstance(t, item["params"], knobs).render(**knobs)
     if rc.text != item["code"]:
@@ -199,6 +222,8 @@ def reading_notes(item: Mapping[str, Any]) -> list[str]:
             notes.append(_search(knobs, item["params"], span, spans.get("report")))
         elif slot == "split":
             notes.append(_split(knobs, item["params"], span, text))
+        elif slot == "pit_date":
+            notes.append(_pit_date(span, text))
         elif slot == "universe":
             notes.append(_universe(knobs, span))
     return notes

@@ -292,7 +292,8 @@ def run_cells(
     against older library versions need their own environment (e.g. pandas 2.2, numpy 1.26,
     plotly < 6 for vectorbt). ``data``: install the market-data stand-in
     (:mod:`auditor.sandbox.datashim`) with these options: ``stores`` (directories, default
-    :func:`auditor.sandbox.data.default_stores`) and ``cut`` (date: no data after it). Data the
+    :func:`auditor.sandbox.data.default_stores`) ``cut`` (date: no data after it) and ``fundamentals`` (the fundamentals table's CSV, served
+cut by ``available_from``). Data the
     stores do not have is listed in ``result.data_requests``."""
     ok = isinstance(timeout, int | float) and not isinstance(timeout, bool)
     if not (ok and math.isfinite(timeout) and timeout > 0):
@@ -323,6 +324,8 @@ def run_cells(
                 "shim": str(SHIM),
                 "stores": list(data.get("stores") or default_stores()),
                 "cut": None if data.get("cut") is None else str(pd.Timestamp(data["cut"]).date()),
+                "fundamentals": None if data.get("fundamentals") is None
+                else str(data["fundamentals"]),  # fmt: skip
                 "requests_path": str(root / "_requests.jsonl"),
             },
         }

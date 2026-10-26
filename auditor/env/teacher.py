@@ -52,6 +52,7 @@ SUSPICION = {
     "FULL_SAMPLE_FIT": "fits its parameters on the full sample",
     "HINDSIGHT_UNIVERSE": "trades a hand-picked list of later winners",
     "IN_SAMPLE_REPORT": "chooses its parameters on the same data it reports",
+    "PUBLICATION_LAG": "uses fundamentals before they were filed",
 }
 FIX = {
     "COSTS_MISSING": "charge the costs",
@@ -62,6 +63,7 @@ FIX = {
     "HINDSIGHT_UNIVERSE": "trade a universe chosen without hindsight",
     "IN_SAMPLE_REPORT": "report only the period after the parameter search",
     "LOOKAHEAD_SHIFT": "use only past data",
+    "PUBLICATION_LAG": "date each fact by when it was filed",
 }
 
 
@@ -69,10 +71,10 @@ def fix_edits(flawed: Mapping[str, Any], control: Mapping[str, Any], flaw: str) 
     """Edits that turn the flawed item's lines for ``flaw`` into the control's. A same-bar
     fill is fixed by filling one bar later (the next close), the change its severity label
     measures (``fill_lag_test``), whatever clean fill the control happens to use."""
-    from auditor.templates import TEMPLATES, TemplateInstance
+    from auditor.templates import ALL_TEMPLATES, TemplateInstance
 
     finding = next(f for f in flawed["findings"] if f["flaw_type"] == flaw)
-    t = TEMPLATES[control["template"]]
+    t = ALL_TEMPLATES[control["template"]]
     knobs = control["knobs"]
     if flaw == "SAME_BAR_FILL":
         knobs = {**flawed["knobs"], "fill": "next_close"}
@@ -194,10 +196,11 @@ def _clean_summary(obs: Mapping[str, Any], report_start: str | None) -> str:
                                "shows none of the flaws.")  # fmt: skip
 
 
-PLACE = {"universe": "Universe", "lookahead": "Signal", "hedge_ratio": "Fit", "regime": "Fit",
+PLACE = {"universe": "Universe", "pit_date": "Fundamentals dating", "lookahead": "Signal", "hedge_ratio": "Fit", "regime": "Fit",
          "scale": "Fit", "trend": "Fit", "search": "Parameter search",
          "split": "Train/test split", "fill": "Fill", "costs": "Costs"}  # fmt: skip
-OK = {"universe": "not chosen on later returns", "lookahead": "uses data up to each date only",
+OK = {"universe": "not chosen on later returns", "pit_date": "facts used once they were public",
+      "lookahead": "uses data up to each date only",
       "hedge_ratio": "estimated on past data only", "regime": "estimated on past data only",
       "scale": "estimated on past data only", "trend": "estimated on past data only",
       "search": "scored only before the reported period",
@@ -205,7 +208,8 @@ OK = {"universe": "not chosen on later returns", "lookahead": "uses data up to e
       "fill": "orders fill after the close the signal was computed from",
       "costs": "trading costs are charged"}  # fmt: skip
 # places where a flaw makes the truncation test change positions inside the reported period
-TRUNCATION_SLOTS = ("lookahead", "hedge_ratio", "regime", "scale", "trend", "split", "search")
+TRUNCATION_SLOTS = ("pit_date", "lookahead", "hedge_ratio", "regime", "scale", "trend", "split",
+                    "search")  # fmt: skip
 
 
 def _span(span: tuple[int, int]) -> str:
@@ -246,10 +250,10 @@ def checklist(item: Mapping[str, Any], trunc: Mapping[str, Any] | None = None,
     "Flaws: TYPE (line n), ..." or "No flaw.". ``trunc``/``pos``: the observations of
     ``truncation_test`` and ``positions_test`` (None in code-only episodes)."""
     from auditor.env.reading import ORDER
-    from auditor.templates import TEMPLATES, TemplateInstance
+    from auditor.templates import ALL_TEMPLATES, TemplateInstance
 
     knobs = item["knobs"]
-    spans = TemplateInstance(TEMPLATES[item["template"]], item["params"], knobs).render(
+    spans = TemplateInstance(ALL_TEMPLATES[item["template"]], item["params"], knobs).render(
         **knobs).slot_lines  # fmt: skip
     flaw_at = {}
     for f in item["findings"] if item["role"] == "flawed" else []:
@@ -342,7 +346,7 @@ def trajectory(
     verdict = checklist(item, trunc["observation"], pos["observation"])
     for f in item["findings"] if item["role"] == "flawed" else []:
         flaw = f["flaw_type"]
-        if flaw == "LOOKAHEAD_SHIFT" and shows_lookahead:
+        if flaw in ("LOOKAHEAD_SHIFT", "PUBLICATION_LAG") and shows_lookahead:
             support[flaw] = 1
             continue
         if flaw == "COSTS_MISSING" and support.get(flaw):

@@ -8,6 +8,8 @@ split-adjusted but not dividend-adjusted, ``adj_close`` split- and dividend-adju
 
 * ``data/cache/notebook_store/`` built from our price cache (77 universe tickers,
   2005-2025) by :func:`build_store`;
+* ``data/cache/notebook_store_fundamentals/`` built from the fundamentals companies' prices
+  (``scripts/download_prices.py --fundamentals``), when present;
 * ``data/cache/notebook_data/`` filled by ``scripts/fetch_notebook_data.py`` with whatever
   the notebooks asked for and the sandbox did not have (run it where Yahoo is reachable).
 """
@@ -22,6 +24,7 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[2]
 STORE_DIR = ROOT / "data" / "cache" / "notebook_store"
+FUND_STORE_DIR = ROOT / "data" / "cache" / "notebook_store_fundamentals"
 FETCHED_DIR = ROOT / "data" / "cache" / "notebook_data"
 STORE_COLUMNS = ("open", "high", "low", "close", "adj_close", "volume")
 
@@ -55,20 +58,28 @@ def build_store(prices: pd.DataFrame, out_dir: str | Path = STORE_DIR) -> list[s
     return written
 
 
-def default_stores() -> list[str]:
-    """The store directories that exist, in search order (built store, fetched data). The
-    built store is made on first use, in a temporary directory renamed into place, so
-    parallel workers (processes or threads, which share a PID) never see a half-written
-    store."""
-    if not STORE_DIR.exists():
-        from auditor.universe import UNIVERSE_PATH, load_universe_prices
+def _build_once(store: Path, source: Path, load) -> None:
+    """Build ``store`` from the price file ``source`` on first use, in a temporary directory
+    renamed into place, so parallel workers (processes or threads, which share a PID) never
+    see a half-written store."""
+    if store.exists() or not source.exists():
+        return
+    store.parent.mkdir(parents=True, exist_ok=True)
+    tmp = Path(tempfile.mkdtemp(prefix=f".{store.name}.", dir=store.parent))
+    build_store(load(), tmp)
+    try:
+        tmp.rename(store)
+    except OSError:  # another process finished first
+        shutil.rmtree(tmp, ignore_errors=True)
 
-        if UNIVERSE_PATH.exists():
-            STORE_DIR.parent.mkdir(parents=True, exist_ok=True)
-            tmp = Path(tempfile.mkdtemp(prefix=f".{STORE_DIR.name}.", dir=STORE_DIR.parent))
-            build_store(load_universe_prices(), tmp)
-            try:
-                tmp.rename(STORE_DIR)
-            except OSError:  # another process finished first
-                shutil.rmtree(tmp, ignore_errors=True)
-    return [str(d) for d in (STORE_DIR, FETCHED_DIR) if d.exists()]
+
+def default_stores() -> list[str]:
+    """The store directories that exist, in search order: the template universe, the
+    fundamentals companies (if their prices were downloaded), fetched notebook data. The
+    built stores are made on first use (:func:`_build_once`)."""
+    from auditor.fundamentals import FUND_PRICES_PATH, load_fund_prices
+    from auditor.universe import UNIVERSE_PATH, load_universe_prices
+
+    _build_once(STORE_DIR, UNIVERSE_PATH, load_universe_prices)
+    _build_once(FUND_STORE_DIR, FUND_PRICES_PATH, load_fund_prices)
+    return [str(d) for d in (STORE_DIR, FUND_STORE_DIR, FETCHED_DIR) if d.exists()]

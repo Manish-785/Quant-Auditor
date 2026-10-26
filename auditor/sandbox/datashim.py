@@ -24,6 +24,8 @@ What the stand-in returns, to match what the notebooks were written against:
   quandl) raises ``MissingData`` and is written to the requests file, so the parent can
   report exactly what to fetch; in a call for several symbols a missing one gets NaN
   columns (as yfinance gives for a failed download) unless all are missing.
+* ``fundamentals()``: the point-in-time fundamentals table, without the facts filed after
+  the cut (``available_from`` later than it), for the fundamental templates' setup cell.
 * every symbol served is written to the same file (``kind: "served"``), so a tool knows
   whether the code read its market data through the stand-in at all.
 * ``period`` ("5y", ...) counts back from the end of the store, not from the cut, so a cut
@@ -226,6 +228,26 @@ def pdr_datareader(name, data_source=None, start=None, end=None, **kwargs):
     if data_source not in ("yahoo", "yahoo-actions", None):
         _record("source", source=data_source, name=name, start=start, end=end)
     return pdr_yahoo(name, start=start, end=end)
+
+
+def fundamentals():
+    """The point-in-time fundamentals table (``options["fundamentals"]``, a CSV), as public on
+    the cut date: facts whose ``available_from`` is after the cut do not exist yet. Read by the
+    hidden setup cell of fundamental templates (``import _qa_datashim``)."""
+    import pandas as pd
+
+    path = _OPTIONS.get("fundamentals")
+    if not path or not os.path.exists(path):
+        _record("source", source="fundamentals", path=path)
+    df = pd.read_csv(path, dtype={"cik": str, "accession": str})
+    for col in ("period_start", "period_end", "filed_date", "available_from"):
+        if col in df:
+            df[col] = pd.to_datetime(df[col])
+    cut = _OPTIONS.get("cut")
+    if cut is not None:
+        df = df[df["available_from"] <= pd.Timestamp(cut)].reset_index(drop=True)
+    _log("served", symbol="fundamentals")
+    return df
 
 
 def _no_quandl(*args, **kwargs):
