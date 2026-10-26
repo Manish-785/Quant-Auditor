@@ -50,9 +50,14 @@ FLAW_LINE = {
 
 
 def test_every_flaw_type_has_a_recipe_and_hosts():
-    assert set(FLAWS) == set(FLAW_TYPES)
+    from auditor.contracts import GENERATED_FLAW_TYPES
+    from auditor.templates import FUNDAMENTAL_TEMPLATES
+
+    assert set(FLAWS) == set(GENERATED_FLAW_TYPES)
     hosted = {f for t in TEMPLATES.values() for f in t.bug_types}
-    assert hosted == set(FLAW_TYPES)
+    assert hosted == set(FLAW_TYPES)  # the auditor's datasets: every contract type, no other
+    pipeline = {f for t in FUNDAMENTAL_TEMPLATES.values() for f in t.bug_types}
+    assert pipeline - set(FLAW_TYPES) == {"PUBLICATION_LAG"}
     for family in {t.family for t in TEMPLATES.values()}:
         assert sum(t.family == family for t in TEMPLATES.values()) >= 2
 

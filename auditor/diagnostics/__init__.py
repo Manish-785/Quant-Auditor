@@ -362,7 +362,7 @@ def truncation_test(strategy: Strategy, prices: pd.DataFrame, n_cuts: int = 8) -
     cuts, changed, worst, crashes, errors = [dates[i] for i in sorted(pos)], 0, 0.0, 0, []
     for cut in cuts:
         try:
-            part, _ = strategy.signal(prices.loc[:cut])
+            part, _ = strategy.signal(prices.loc[:cut], data_cut=cut)
         except (ValueError, KeyError) as e:
             # the code cannot run on the data that existed on the cut date (e.g. it names a
             # ticker that was not listed yet): it depends on later data
@@ -408,7 +408,9 @@ _NEEDS = {
 def applicable(strategy: Strategy) -> list[str]:
     """Diagnostics that make sense for this strategy (those whose knob it has)."""
     k = strategy.default_knobs
-    return [n for n in DIAGNOSTIC_FUNCTIONS if _NEEDS.get(n) is None or _NEEDS[n] in k]
+    family = getattr(getattr(strategy, "template", None), "family", None)
+    return [n for n in DIAGNOSTIC_FUNCTIONS if (_NEEDS.get(n) is None or _NEEDS[n] in k)
+            and not (n == "universe_test" and family == "fundamental")]  # fmt: skip
 
 
 def run_all(strategy: Strategy, prices: pd.DataFrame) -> dict[str, DiagnosticResult]:

@@ -38,11 +38,11 @@ def _init() -> None:
 
 def check(pair: dict) -> list[str]:
     from auditor.inject import Degenerate, make_pair
-    from auditor.templates import TEMPLATES
+    from auditor.templates import ALL_TEMPLATES
 
     fl, ct = pair["flawed"], pair["control"]
     try:
-        new_fl, new_ct = make_pair(TEMPLATES[fl["template"]], tuple(fl["injected"]), fl["seed"],
+        new_fl, new_ct = make_pair(ALL_TEMPLATES[fl["template"]], tuple(fl["injected"]), fl["seed"],
                                    _PRICES, evidence=False).items()  # fmt: skip
     except Degenerate as e:  # today's rules reject the pair: its cell must be regenerated
         return [f"rejected now: {e}"]

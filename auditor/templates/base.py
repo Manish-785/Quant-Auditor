@@ -112,8 +112,14 @@ def render_source(
     return RenderedCode("\n".join(out).rstrip() + "\n", spans)
 
 
-def execute(code: str, prices: pd.DataFrame, until: str | None = None) -> dict[str, Any]:
-    """Run rendered strategy code with ``prices`` in scope; return its namespace.
+def execute(
+    code: str,
+    prices: pd.DataFrame,
+    until: str | None = None,
+    extra: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Run rendered strategy code with ``prices`` (and ``extra``, e.g. ``fundamentals``) in
+    scope; return its namespace.
 
     ``until`` cuts the code at a cell marker (the twin stops before ``# %% backtest``).
     Output from ``print`` is swallowed. Runs in-process: only for code we generated ourselves
@@ -123,7 +129,7 @@ def execute(code: str, prices: pd.DataFrame, until: str | None = None) -> dict[s
         if until not in code:
             raise ValueError(f"marker {until!r} not in code")
         code = code.split(until)[0]
-    ns: dict[str, Any] = {"prices": prices, "__name__": "__strategy__"}
+    ns: dict[str, Any] = {**(extra or {}), "prices": prices, "__name__": "__strategy__"}
     with contextlib.redirect_stdout(io.StringIO()):
         exec(compile(code, "<strategy>", "exec"), ns)  # noqa: S102
     return ns
@@ -194,6 +200,19 @@ def search_knob(params: Mapping[str, Any]) -> dict[str, Any]:
     return {"oos_start": params["SPLIT_DATE"] if params.get("OPTIMIZE") else None}
 
 
+def template_data(template: Template, cut: Any = None) -> dict[str, Any]:
+    """The inputs besides ``prices`` that ``template``'s code reads: whole tables, or with
+    ``cut`` only what was public by that date (fundamentals: ``available_from <= cut``), as
+    the sandbox serves them to the truncation test."""
+    out: dict[str, Any] = {}
+    if "fundamentals" in template.data:
+        from auditor.fundamentals import load_fundamentals
+
+        f = load_fundamentals()
+        out["fundamentals"] = f if cut is None else f[f["available_from"] <= pd.Timestamp(cut)]
+    return out
+
+
 @dataclass(frozen=True)
 class Template:
     """A strategy template. ``source`` is the template text, or a function of the parameters
@@ -211,6 +230,7 @@ class Template:
     bug_types: tuple[str, ...]
     report_start: Callable[[Mapping[str, Any], Mapping[str, Any]], str] = _start
     code_style: str = "pandas"  # "pandas" (vectorised backtest cell) or "library" (backtesting.py)
+    data: tuple[str, ...] = ()  # inputs besides ``prices`` the code reads ("fundamentals")
 
     def source_for(self, params: Mapping[str, Any]) -> str:
         return self.source(params) if callable(self.source) else self.source
@@ -274,10 +294,14 @@ class TemplateInstance:
     def report_start(self, **knobs: Any) -> pd.Timestamp:
         return pd.Timestamp(self.template.report_start(self.params, self.knobs(**knobs)))
 
-    def signal(self, prices: pd.DataFrame, **knobs: Any) -> tuple[pd.DataFrame, dict[str, Any]]:
-        """Execute the code up to ``# %% backtest``: the target weights and the namespace."""
+    def signal(
+        self, prices: pd.DataFrame, data_cut: Any = None, **knobs: Any
+    ) -> tuple[pd.DataFrame, dict[str, Any]]:
+        """Execute the code up to ``# %% backtest``: the target weights and the namespace.
+        ``data_cut``: other inputs (fundamentals) only as public on that date."""
         k = self.knobs(**knobs)
-        ns = execute(self.render(**k).text, prices, until=BACKTEST_MARKER)
+        ns = execute(self.render(**k).text, prices, until=BACKTEST_MARKER,
+                     extra=template_data(self.template, data_cut))  # fmt: skip
         weights = ns["weights"]
         if isinstance(weights, pd.Series):
             weights = weights.to_frame(self.template.tickers(self.params, k)[0])

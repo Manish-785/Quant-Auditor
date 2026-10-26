@@ -13,6 +13,8 @@ is exactly ``fix(inject(clean))``, so the pair differs in one methodology detail
   open (with a next-close fill the leaked bar is never traded on), so they use that fill;
 * COSTS_MISSING in the "costs computed but never subtracted" form keeps the clean cost
   level, so only the subtraction differs;
+* PUBLICATION_LAG (fundamental templates): nothing to prepare; the flawed code dates each
+  fact by its period end (or that plus 30 days), the control by when it was filed.
 * HINDSIGHT_UNIVERSE: the flawed code trades a list of today's winners, the clean control
   a same-size sample of stocks that were large in 2005 (point-in-time choice), so the pair
   differs only in how the stocks were chosen, not in asset class or list size.
@@ -100,6 +102,14 @@ FLAWS: dict[str, Flaw] = {
             _restore("split"),
         ),
         Flaw(
+            # fundamentals used from the end of the period they describe (or a lag shorter
+            # than the filing delay) instead of from when they were filed
+            "PUBLICATION_LAG",
+            frozenset({"pit_date"}),
+            _set(pub_lag=True),
+            _restore("pub_lag"),
+        ),
+        Flaw(
             "HINDSIGHT_UNIVERSE",
             frozenset({"universe"}),
             lambda knobs, params: {**knobs, "universe": list(params["HINDSIGHT_TICKERS"])},
@@ -166,11 +176,14 @@ def is_clean(inst: TemplateInstance, knobs: Mapping[str, Any]) -> bool:
         k["lookahead"] is False,
         k.get("fit_window", "expanding") == "expanding",
         k.get("split", "time") == "time",
+        k.get("pub_lag", False) is False,
     ]
     if "embargo_days" in k:
         checks.append(int(k["embargo_days"]) >= int(inst.params["HORIZON"]))
     if "oos_start" in k and inst.params.get("OPTIMIZE"):
         checks.append(k["oos_start"] is not None)
-    if "universe" in k:
+    if "universe" in k and "HINDSIGHT_UNIVERSE" in inst.template.bug_types:
+        # a sample of the fundamentals table's companies may include some of today's
+        # winners (AAPL, MSFT, TSLA among 250): not chosen on returns, so not the flaw
         checks.append(not set(k["universe"]) & set(HINDSIGHT_WINNERS))
     return all(checks)

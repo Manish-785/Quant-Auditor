@@ -170,6 +170,9 @@ MEASURED_BY = {
     "HINDSIGHT_UNIVERSE": "universe_test",
 }
 LOOKAHEAD_EVIDENCE = ("truncation_test", "shift_test")
+# measured against the true fix (no knob-free diagnostic can know which line leaks): the
+# look-ahead and the fundamentals dated before they were public, both shown by truncation
+TRUE_FIX_MEASURED = ("LOOKAHEAD_SHIFT", "PUBLICATION_LAG")
 
 
 def _lookahead_effect(flawed: BacktestResult, fixed: BacktestResult) -> dict[str, Any]:
@@ -218,7 +221,7 @@ def make_pair(
         if not own:
             raise AssertionError(f"{name} changed none of its slots {sorted(FLAWS[name].slots)}")
         covered |= set(own)
-        if name == "LOOKAHEAD_SHIFT":
+        if name in TRUE_FIX_MEASURED:
             fixed = (
                 control if len(flaws) == 1 else inst.run(prices, **fix(inst, flawed_knobs, (name,)))
             )
@@ -274,6 +277,9 @@ def make_pair(
             "cost_style": p.get("COST_STYLE"),
             "no_cost_form": p.get("NO_COST_FORM") if "COSTS_MISSING" in flaws else None,
             "lookahead_form": p.get("LOOKAHEAD_FORM") if "LOOKAHEAD_SHIFT" in flaws else None,
+            **({"pit_form": p.get("PIT_FORM"),
+                "lag_form": p.get("LAG_FORM") if "PUBLICATION_LAG" in flaws else None}
+               if "PIT_FORM" in p else {}),  # fmt: skip
             "optimize": bool(p.get("OPTIMIZE")),
             "fill": control_knobs["fill"],
         },

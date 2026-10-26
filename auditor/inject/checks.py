@@ -19,7 +19,7 @@ from collections import Counter, defaultdict
 from collections.abc import Iterable
 from typing import Any
 
-from auditor.contracts import FLAW_TYPES, SEVERITIES
+from auditor.contracts import GENERATED_FLAW_TYPES, SEVERITIES
 
 REQUIRED = ("id", "pair_id", "template", "family", "role", "verdict", "code", "n_lines",
             "findings", "knobs", "params", "metrics")  # fmt: skip
@@ -46,7 +46,7 @@ def check_items(items: Iterable[dict[str, Any]]) -> dict[str, Any]:
         if len(it["code"].splitlines()) != it["n_lines"]:
             errors.append(f"{it['id']}: n_lines does not match the code")
         for f in it["findings"]:
-            if f["flaw_type"] not in FLAW_TYPES:
+            if f["flaw_type"] not in GENERATED_FLAW_TYPES:
                 errors.append(f"{it['id']}: unknown flaw type {f['flaw_type']}")
             if f["severity"] not in SEVERITIES:
                 errors.append(f"{it['id']}: bad severity {f['severity']}")
@@ -86,7 +86,7 @@ def _normalise(lines: list[str]) -> str:
 def signatures(items: Iterable[dict[str, Any]]) -> dict[str, Counter]:
     """Per flaw type: ``"slot: clean text  ->  flawed text"`` (numbers and strings normalised)
     with counts, re-rendered from each flawed item's parameters and knobs."""
-    from auditor.templates import TEMPLATES, TemplateInstance
+    from auditor.templates import ALL_TEMPLATES, TemplateInstance
 
     items = list(items)
     controls = {it["pair_id"]: it for it in items if it["role"] == "control"}
@@ -95,7 +95,7 @@ def signatures(items: Iterable[dict[str, Any]]) -> dict[str, Counter]:
         if it["role"] != "flawed":
             continue
         ctrl_knobs = controls[it["pair_id"]]["knobs"]
-        inst = TemplateInstance(TEMPLATES[it["template"]], it["params"], ctrl_knobs)
+        inst = TemplateInstance(ALL_TEMPLATES[it["template"]], it["params"], ctrl_knobs)
         flawed, clean = inst.render(**it["knobs"]), inst.render(**ctrl_knobs)
         for f in it["findings"]:
             for slot in f["slots"]:
@@ -149,8 +149,9 @@ def check_evidence(items: Iterable[dict[str, Any]]) -> dict[str, Any]:
             if ev is None:
                 errors.append(f"{pid}: {f['flaw_type']} cites missing {f['diagnostic']}")
                 continue
-            if f["flaw_type"] == "LOOKAHEAD_SHIFT":
-                detected[it_key(fl)].append(ev["after"] > 0)
+            if f["flaw_type"] in ("LOOKAHEAD_SHIFT", "PUBLICATION_LAG"):  # measured vs true fix
+                key = it_key(fl) + ("" if f["flaw_type"] == "LOOKAHEAD_SHIFT" else ":PUBLICATION_LAG")
+                detected[key].append(ev["after"] > 0)
                 continue
             if dg.severity(ev) != f["severity"]:
                 errors.append(
