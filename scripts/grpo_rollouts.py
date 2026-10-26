@@ -2,7 +2,7 @@
 
     python scripts/grpo_rollouts.py --step 3 --model auditor-3 --out runs/grpo/step-3.jsonl \
         [--source data/auditor/gen-v2/items.jsonl.gz] [--pairs 4] [--group 4] \
-        [--temperature 1.0] [--workers 4] [--code-only-share 0.4]
+        [--temperature 1.0] [--workers 4] [--code-only-share 0.4] [--call-cost 0.05]
 
 Step ``k`` takes ``--pairs`` training pairs (``auditor.rl.grpo.pick_pairs``: cycling through
 the flaw combinations, a fixed order within each, so steps do not repeat pairs early) and runs
@@ -56,6 +56,8 @@ def main() -> None:
     ap.add_argument("--max-calls", type=int, default=6)
     ap.add_argument("--code-only-share", type=float, default=0.4)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--call-cost", type=float, default=0.05,
+                    help="reward cost per tool call (auditor.env.score.reward)")  # fmt: skip
     args = ap.parse_args()
 
     src = Path(args.source) if Path(args.source).is_absolute() else ROOT / args.source
@@ -95,7 +97,7 @@ def main() -> None:
         printed = (env.first_run or {}).get("printed", "")
         s = es.score_episode(env.answer, es.labels(item), env.calls, printed, case.code, runnable)
         rec = {"step": args.step, "group": item["id"], "sample": j, "runnable": runnable,
-               "messages": messages, "score": s, "reward": es.reward(s),
+               "messages": messages, "score": s, "reward": es.reward(s, args.call_cost),
                **({"error": error} if error else {})}  # fmt: skip
         with lock, out.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(rec, default=str) + "\n")

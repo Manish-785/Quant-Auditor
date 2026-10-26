@@ -132,16 +132,21 @@ def trained_positions(labels: Sequence[int]) -> list[int]:
     return [p for p in range(len(labels) - 1) if labels[p + 1] != -100]
 
 
-def token_logps(model: Any, row: Mapping[str, Any]) -> Any:
+def token_logps(model: Any, row: Mapping[str, Any], chunk: int = 512) -> Any:
     """Log-probability of each trained token given everything before it (1-D, one value per
-    trained token, in order). Only those positions go through the output layer
-    (``logits_to_keep``): the full vocabulary at every position of a 6K-token episode would
-    need gigabytes."""
+    trained token, in order). Only those positions go through the output layer: the full
+    vocabulary at every position of a 6K-token episode would need gigabytes. Episodes with
+    more than ``chunk`` trained tokens (a sampled answer can run long) take the output layer
+    ``chunk`` positions at a time, each recomputed in the backward pass instead of kept
+    (``torch.utils.checkpoint``), so memory stays that of ``chunk`` positions."""
     import torch
 
     dev = next(model.parameters()).device
     ids = torch.tensor([row["input_ids"]], device=dev)
     pos = torch.tensor(trained_positions(row["labels"]), device=dev)
+    targets = ids[0, pos + 1]
+    if len(pos) > chunk:
+        return _chunked_logps(model, ids, pos, targets, chunk)
     try:
         logits = model(input_ids=ids, attention_mask=torch.ones_like(ids),
                        logits_to_keep=pos).logits[0]  # fmt: skip
@@ -149,5 +154,20 @@ def token_logps(model: Any, row: Mapping[str, Any]) -> Any:
             logits = logits[pos]
     except TypeError:  # no logits_to_keep in this version
         logits = model(input_ids=ids, attention_mask=torch.ones_like(ids)).logits[0, pos]
-    targets = ids[0, pos + 1]
     return torch.log_softmax(logits.float(), dim=-1).gather(1, targets[:, None])[:, 0]
+
+
+def _chunked_logps(model: Any, ids: Any, pos: Any, targets: Any, chunk: int) -> Any:
+    import torch
+    from torch.utils.checkpoint import checkpoint
+
+    causal_lm = model.get_base_model() if hasattr(model, "get_base_model") else model
+    hidden = causal_lm.model(input_ids=ids, attention_mask=torch.ones_like(ids))[0][0, pos]
+    head = causal_lm.get_output_embeddings()
+
+    def part(h, t):
+        return torch.log_softmax(head(h).float(), dim=-1).gather(1, t[:, None])[:, 0]
+
+    return torch.cat([checkpoint(part, hidden[i : i + chunk], targets[i : i + chunk],
+                                 use_reentrant=False)
+                      for i in range(0, len(pos), chunk)])  # fmt: skip

@@ -67,6 +67,25 @@ def test_token_logps_match_a_full_forward_pass(tiny):
     torch.testing.assert_close(lp, want, rtol=1e-4, atol=1e-5)
 
 
+def test_chunked_logps_equal_the_direct_ones_and_their_gradients(tiny):
+    """Long sampled answers take the output layer in chunks (memory); same values and
+    gradients as one pass."""
+    import copy
+
+    import torch
+
+    from auditor.rl.grpo import token_logps
+
+    a, b = copy.deepcopy(tiny), copy.deepcopy(tiny)
+    la, lb = token_logps(a, ROW), token_logps(b, ROW, chunk=2)
+    torch.testing.assert_close(la, lb, rtol=1e-4, atol=1e-5)
+    la.sum().backward()
+    lb.sum().backward()
+    for (n, pa), (_, pb) in zip(a.named_parameters(), b.named_parameters(), strict=True):
+        if pa.grad is not None:
+            torch.testing.assert_close(pa.grad, pb.grad, rtol=1e-3, atol=1e-5, msg=n)
+
+
 @pytest.mark.parametrize("adv, direction", [(1.0, 1), (-1.0, -1)])
 def test_a_step_moves_the_episode_probability_with_its_advantage(tiny, adv, direction):
     import copy
