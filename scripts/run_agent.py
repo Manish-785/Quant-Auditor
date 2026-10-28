@@ -5,6 +5,9 @@
     python scripts/run_agent.py --policy endpoint --endpoint http://localhost:8000/v1 \
         --model Qwen/Qwen3-4B-Instruct-2507 --items data/auditor/sft-v2/test.jsonl --limit 50
 
+    # fixed rules on the code (no model, no tools): the floor (auditor/env/rules.py)
+    python scripts/run_agent.py --policy rules --pairs-per-type 6 --code-only         --source data/auditor/baseline/test_items.jsonl.gz --out runs/rules/rules_test_code_only.jsonl
+
     # the scripted teacher (an upper bound that knows the labels; checks the pipeline)
     python scripts/run_agent.py --policy teacher --items data/auditor/sft-v2/test.jsonl --limit 10
 
@@ -28,6 +31,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import threading
 import time
@@ -48,28 +52,37 @@ from auditor.sft.score import aggregate  # noqa: E402
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def chat(endpoint: str, model: str, messages: list[dict], temperature: float) -> dict:
-    """One assistant turn from an OpenAI-compatible /chat/completions endpoint."""
+def chat(endpoint: str, model: str, messages: list[dict], temperature: float,
+         api_key: str | None = None, max_tokens: int = 1024) -> dict:  # fmt: skip
+    """One assistant turn from an OpenAI-compatible /chat/completions endpoint (our vLLM
+    server, or a hosted model behind a proxy with ``api_key``, e.g. Kaggle's model proxy).
+    Rate limits (429) and server errors are retried with growing waits; other client errors
+    end the episode."""
     body = {"model": model, "messages": messages, "tools": TOOL_SPECS, "tool_choice": "auto",
-            "temperature": temperature, "max_tokens": 1024}  # fmt: skip
+            "max_tokens": max_tokens}  # fmt: skip
+    if temperature is not None:  # some hosted models refuse the parameter (Claude Sonnet 5.5)
+        body["temperature"] = temperature
+    headers = {"Content-Type": "application/json"}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
     req = urllib.request.Request(
-        endpoint.rstrip("/") + "/chat/completions",
-        data=json.dumps(body).encode(),
-        headers={"Content-Type": "application/json"},
+        endpoint.rstrip("/") + "/chat/completions", data=json.dumps(body).encode(), headers=headers
     )
-    for attempt in range(3):
+    attempts = 6
+    for attempt in range(attempts):
         try:
             with urllib.request.urlopen(req, timeout=300) as resp:
                 data = json.loads(resp.read())
             return {**data["choices"][0]["message"], "_usage": data.get("usage")}
         except urllib.error.HTTPError as e:
             detail = e.read().decode(errors="replace")[:500]
-            if e.code < 500 or attempt == 2:  # e.g. the context is too long: give up
+            retry = e.code == 429 or e.code >= 500
+            if not retry or attempt == attempts - 1:  # e.g. the context is too long: give up
                 raise RuntimeError(f"endpoint answered {e.code}: {detail}") from e
         except (urllib.error.URLError, TimeoutError) as e:
-            if attempt == 2:
+            if attempt == attempts - 1:
                 raise RuntimeError(f"endpoint unreachable: {e}") from e
-        time.sleep(5 * (attempt + 1))
+        time.sleep(min(120, 10 * 2**attempt))
     raise AssertionError("unreachable")
 
 
@@ -144,10 +157,12 @@ def sample_pairs(items: dict[str, dict], per_type: int, splits: tuple[str, ...])
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--policy", choices=("endpoint", "teacher"), required=True)
+    ap.add_argument("--policy", choices=("endpoint", "teacher", "rules"), required=True)
     ap.add_argument("--endpoint", default="http://localhost:8000/v1")
     ap.add_argument("--model", default="Qwen/Qwen3-4B-Instruct-2507")
-    ap.add_argument("--temperature", type=float, default=0.0)
+    ap.add_argument("--temperature", default=0.0,
+                    type=lambda v: None if str(v).lower() == "none" else float(v),
+                    help="'none' leaves it to the model's default (hosted models that refuse it)")
     ap.add_argument("--items", default=None, help="JSONL with item ids (e.g. sft-v2 test)")
     ap.add_argument("--source", default="data/auditor/gen-v2/items.jsonl.gz")
     ap.add_argument(
@@ -168,6 +183,9 @@ def main() -> None:
         help="audit without running the code (tools unavailable), as for most notebooks",
     )
     ap.add_argument("--workers", type=int, default=1, help="episodes run in parallel")
+    ap.add_argument("--api-key-env", default=None,
+                    help="environment variable holding the endpoint's API key (hosted models)")
+    ap.add_argument("--max-tokens", type=int, default=1024, help="per assistant turn")
     ap.add_argument("--out", default="runs/agent.jsonl")
     args = ap.parse_args()
 
@@ -196,11 +214,12 @@ def main() -> None:
     out = Path(args.out) if Path(args.out).is_absolute() else ROOT / args.out
     out.parent.mkdir(parents=True, exist_ok=True)
     done = {}
-    if out.exists():  # resume: episodes already written are kept
-        for ln in out.read_text(encoding="utf-8").splitlines():
+    if out.exists():  # resume: episodes already written are kept, except those the
+        for ln in out.read_text(encoding="utf-8").splitlines():  # endpoint failed (quota...)
             if ln.strip():
                 rec = json.loads(ln)
-                done[rec["id"]] = rec
+                if "endpoint" not in str(rec.get("error", "")):
+                    done[rec["id"]] = rec
     todo = [c for c in cases if c[0] not in done]
     print(f"{len(cases)} episodes, {len(done)} already done, {len(todo)} to run", flush=True)
     runnable = not args.code_only
@@ -219,11 +238,19 @@ def main() -> None:
             env.answer, env.calls, messages = tr["answer"], tr["calls"], tr["messages"]
             env.first_run = {"printed": tr["printed"]}
         else:
+            if args.policy == "rules":
+                from auditor.env.rules import rules_message
 
-            def policy(msgs):
-                msg = chat(args.endpoint, args.model, msgs, args.temperature)
-                usage.append(msg.pop("_usage", None) or {})
-                return msg
+                def policy(msgs):  # reads the code and what it printed; calls no tool
+                    return rules_message(case.code, (env.first_run or {}).get("printed") or "")
+            else:
+                api_key = os.environ.get(args.api_key_env) if args.api_key_env else None
+
+                def policy(msgs):
+                    msg = chat(args.endpoint, args.model, msgs, args.temperature, api_key,
+                               args.max_tokens)  # fmt: skip
+                    usage.append(msg.pop("_usage", None) or {})
+                    return msg
 
             try:
                 messages = run_episode(env, policy)
@@ -236,6 +263,7 @@ def main() -> None:
                "runnable": runnable, "turns": len(usage),
                "max_prompt_tokens": max(prompt_tokens, default=None),
                "completion_tokens": sum(u.get("completion_tokens") or 0 for u in usage),
+               "prompt_tokens_total": sum(prompt_tokens),
                **({"error": error} if error else {})}  # fmt: skip
         if label is not None:
             printed = (env.first_run or {}).get("printed", "")
