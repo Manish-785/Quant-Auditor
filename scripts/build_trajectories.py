@@ -1,7 +1,8 @@
 """Teacher trajectories for multi-turn SFT (context.md section 6.5).
 
     python scripts/build_trajectories.py --items data/auditor/gen-v2/items.jsonl.gz \
-        --out data/auditor/traj-v4 --pairs-per-cell 8 --val-pairs-per-cell 1 --workers 2
+        data/auditor/fund-v1/items.jsonl.gz --out data/auditor/traj-v5 --pairs-per-cell 8 \
+        --val-pairs-per-cell 1 --workers 2
 
 Splits pairs as the single-step data (``auditor.sft.splits``: by template, val by pair hash),
 takes up to ``--pairs-per-cell`` pairs per (template, injected flaws) cell from train and
@@ -67,8 +68,10 @@ def episode(item: dict, partner: dict, runnable: bool) -> dict:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--items", default="data/auditor/gen-v2/items.jsonl.gz")
-    ap.add_argument("--out", default="data/auditor/traj-v4")
+    ap.add_argument("--items", nargs="+",
+                    default=["data/auditor/gen-v2/items.jsonl.gz",
+                             "data/auditor/fund-v1/items.jsonl.gz"])  # fmt: skip
+    ap.add_argument("--out", default="data/auditor/traj-v5")
     ap.add_argument("--pairs-per-cell", type=int, default=8, help="train cells")
     ap.add_argument("--val-pairs-per-cell", type=int, default=1, help="val cells (val has as "
                     "many cells as train but should be ~10%% of the data)")  # fmt: skip
@@ -80,7 +83,7 @@ def main() -> None:
         help="pairs whose code is treated as not runnable (as most real notebooks)",
     )
     args = ap.parse_args()
-    items = read_items(ROOT / args.items)
+    items = [it for path in args.items for it in read_items(ROOT / path)]
     pairs: dict[str, dict] = defaultdict(dict)
     for it in items:
         pairs[it["pair_id"]][it["role"]] = it

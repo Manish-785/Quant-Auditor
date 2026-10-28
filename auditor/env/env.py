@@ -38,7 +38,8 @@ signal uses data from after the decision), FWD_LABEL_OVERLAP (forward-looking la
 the train/test boundary), SHUFFLED_CV (a shuffled train/test split on time series), \
 FULL_SAMPLE_FIT (parameters, scalers or models fitted on the full sample), \
 HINDSIGHT_UNIVERSE (assets chosen with hindsight, e.g. today's winners), IN_SAMPLE_REPORT \
-(parameters chosen on the data the result is reported on).
+(parameters chosen on the data the result is reported on), PUBLICATION_LAG (fundamental data \
+used before it was filed, e.g. dated by the end of the period it describes).
 
 Severity says how much the flaw overstates the result, measured on the reported period. \
 For a change in Sharpe ratio (flawed minus fixed): low if z < 2 or the change is below 0.1, \
@@ -70,7 +71,11 @@ TOOL_SPECS = [
         "cut date change, with the first date that changes: those were computed from later "
         "data (look-ahead, full-sample fits, centred windows, backfilling). decision_changed "
         "lists the changed series that hold positions or signals; forward-looking labels "
-        "change by construction.", {}, []),
+        "change by construction.",
+        {"start": {"type": "string", "description": "test only the reported period, from "
+                   "this date (YYYY-MM-DD): cuts fall after it and only values from it on are "
+                   "compared, so earlier data used before the report (e.g. a parameter search) "
+                   "is not counted"}}, []),
     _fn("patch_and_run",
         "Replace lines of the code, re-run it, and compare what it prints (and, when the code "
         "keeps a returns series, the change in Sharpe ratio with its z-score). Use it to test "
@@ -129,7 +134,10 @@ def user_message(case: T.Case, first_run: dict[str, Any]) -> str:
 def answer_errors(answer: Any, n_lines: int, n_calls: int) -> list[str]:
     """Problems with a submit_audit answer (empty = valid). The trust grade is not checked:
     it follows from the severities by a fixed rule, so the environment sets it
-    (:func:`grade_of`) instead of rejecting an answer over it."""
+    (:func:`grade_of`) instead of rejecting an answer over it. A line outside the code is
+    not an error either (:func:`unplaced_lines`): a flaw can be an absence with no line of
+    its own (a notebook with no cost code at all), and rejecting the answer over it threw
+    away correct verdicts (5 of the 29 audited notebooks, 2026-10-24)."""
     if not isinstance(answer, dict):
         return ["answer is not an object"]
     errors = []
@@ -151,8 +159,8 @@ def answer_errors(answer: Any, n_lines: int, n_calls: int) -> list[str]:
             errors.append(f"finding {i}: bad severity")
         elif f.get("severity") == "unknown" and call != 0:
             errors.append(f"finding {i}: severity 'unknown' only for evidence from the code alone")
-        if not (_int(line) and 1 <= line <= n_lines):
-            errors.append(f"finding {i}: line outside the code")
+        if line is not None and not _int(line):
+            errors.append(f"finding {i}: line must be a line number")
         if not (_int(call) and 0 <= call <= n_calls):
             errors.append(f"finding {i}: evidence_call must be 0 (the code) or one of the "
                           f"{n_calls} calls")  # fmt: skip
@@ -167,6 +175,19 @@ def answer_errors(answer: Any, n_lines: int, n_calls: int) -> list[str]:
     if extra:
         errors.append(f"unexpected fields {sorted(extra)}")
     return errors
+
+
+def unplaced_lines(answer: dict[str, Any], n_lines: int) -> tuple[dict[str, Any], list[int]]:
+    """The answer with every finding's line outside the code set to ``None`` (no line: it
+    never counts as a correct line), and the indexes of those findings."""
+    findings, moved = [], []
+    for i, f in enumerate(answer["findings"]):
+        line = f.get("line")
+        if not (_int(line) and 1 <= line <= n_lines):
+            f = {**f, "line": None}
+            moved.append(i)
+        findings.append(f)
+    return {**answer, "findings": findings}, moved
 
 
 def grade_of(answer: dict[str, Any]) -> str:
@@ -240,10 +261,12 @@ class AuditEnv:
                 return json.dumps({"error": "invalid answer", "problems": errors})
             grade = grade_of(arguments)
             corrected = arguments.get("trust_grade") != grade
-            self.answer = {**arguments, "trust_grade": grade}
+            placed, moved = unplaced_lines(arguments, self.case.n_lines)
+            self.answer = {**placed, "trust_grade": grade}
+            notes = (["trust_grade set from the severities"] if corrected else []) + (
+                [f"finding {i}: line outside the code, recorded as no line" for i in moved])
             return json.dumps({"status": "submitted", "trust_grade": grade,
-                               **({"note": "trust_grade set from the severities"}
-                                  if corrected else {})})  # fmt: skip
+                               **({"note": "; ".join(notes)} if notes else {})})  # fmt: skip
         if name not in TOOL_NAMES:
             return json.dumps({"error": f"unknown tool {name!r}; tools: {list(TOOL_NAMES)}"})
         if len(self.calls) >= self.max_calls:

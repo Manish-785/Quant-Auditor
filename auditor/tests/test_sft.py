@@ -70,7 +70,10 @@ def test_split_is_by_template_and_keeps_pairs_together(items):
 
 def test_plan_reaches_the_targets_per_flaw_type():
     plan = splits.plan_cells(TEMPLATES, COMBINATIONS)
-    totals = {"train": dict.fromkeys(FLAW_TYPES, 0), "test": dict.fromkeys(FLAW_TYPES, 0)}
+    # the sft-v2 plan covers the auditor templates; PUBLICATION_LAG comes from the pipeline's
+    # fundamental templates (scripts/generate_fundamental_pairs.py, fund-v1)
+    hosted = [f for f in FLAW_TYPES if any(f in t.bug_types for t in TEMPLATES.values())]
+    totals = {"train": dict.fromkeys(hosted, 0), "test": dict.fromkeys(hosted, 0)}
     combos = {"train": 0, "test": 0}
     for (name, flaws), n in plan.items():
         split = splits.template_split(name, TEMPLATES[name].family)

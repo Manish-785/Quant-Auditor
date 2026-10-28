@@ -11,7 +11,9 @@ explicit list (never ``.env``, other secrets or the 30 audited notebooks):
   (``data/cache/spreads``), fetched notebook data (``data/cache/notebook_data``), the fee
   table and spread calibration;
 * ``repo/data/auditor/baseline/test_items.jsonl.gz``: every item of the test templates
-  (both items of each pair) from ``data/auditor/gen-v2``, and ``train_items.jsonl.gz``: the
+  (both items of each pair) from ``data/auditor/gen-v2``; ``test_items_fund.jsonl.gz``: the
+  held-out fundamental template's pairs from ``data/auditor/fund-v1`` (with the fundamentals
+  table and its companies' prices); and ``train_items.jsonl.gz``: the
   train split without stored diagnostics, for GRPO rollouts (``kaggle/grpo/grpo.ipynb``);
 * ``notebooks/``: real development notebooks (never the audited ones) for a code-only
   reading test, listed in ``notebooks.txt``: the ones that run in our sandbox plus up to
@@ -42,6 +44,8 @@ NAME = "qa-auditor-baseline"
 CODE = ("auditor", "scripts", "schemas", "pyproject.toml")
 DATA = ("data/fees", "data/costs", "data/cache/prices", "data/cache/spreads",
         "data/cache/notebook_data", "data/real")  # fmt: skip
+# the fundamentals table and its companies' prices (~45 MB) are a separate Kaggle Dataset,
+# qa-auditor-fundamentals (the two files as they are in data/): the notebooks copy them in
 # everything the tools import (pyproject's base and auditor dependencies), at versions the
 # test suite passed with; numpy, pandas and scikit-learn are taken from the generation run
 TOOL_PINS = {
@@ -51,7 +55,7 @@ TOOL_PINS = {
     "backtesting": "0.6.6", "bokeh": "3.10.1",  # library-style templates
 }  # fmt: skip
 SKIP_NAMES = {"__pycache__", ".pytest_cache", ".ruff_cache", ".env", ".git"}
-SKIP_DATA = {"FB.csv"}  # served as META (auditor.sandbox.datashim.RENAMED); the file is wrong
+SKIP_DATA = {"FB.csv", "fundamentals-v1.parquet", "fundamentals-v1.json"}  # served as META (auditor.sandbox.datashim.RENAMED); the file is wrong
 # Kaggle refuses some characters in dataset file names (e.g. "&"): notebook paths are
 # rewritten to letters, digits, ".", "_", "-" (the original paths are in notebooks.json)
 SAFE = re.compile(r"[^A-Za-z0-9._-]")
@@ -88,21 +92,25 @@ def _copy_without_outputs(src: Path, dst: Path) -> None:
     dst.write_text(json.dumps(nb, indent=1), encoding="utf-8")
 
 
-def test_items(gen: Path) -> list[str]:
+def _items(gens: list[Path]) -> list[dict]:
     from auditor.env.cases import read_items
+
+    return [it for g in gens for it in read_items(g)]
+
+
+def test_items(gens: list[Path]) -> list[str]:
     from auditor.sft.splits import split_of
 
-    return [json.dumps(it) for it in read_items(gen) if split_of(it) == "test"]
+    return [json.dumps(it) for it in _items(gens) if split_of(it) == "test"]
 
 
-def train_items(gen: Path) -> list[str]:
+def train_items(gens: list[Path]) -> list[str]:
     """Train-split items for GRPO rollouts, without their stored diagnostics (the rollouts
     run the tools themselves; labels, code parameters and metrics are kept)."""
-    from auditor.env.cases import read_items
     from auditor.sft.splits import split_of
 
     return [json.dumps({k: v for k, v in it.items() if k != "diagnostics"})
-            for it in read_items(gen) if split_of(it) == "train"]  # fmt: skip
+            for it in _items(gens) if split_of(it) == "train"]  # fmt: skip
 
 
 def pick_notebooks(report: Path, others_per_library: int) -> list[str]:
@@ -124,6 +132,9 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--repos", default=None, help="the cloned notebook repositories")
     ap.add_argument("--gen", default="data/auditor/gen-v2/items.jsonl.gz")
+    ap.add_argument("--fund", default="data/auditor/fund-v1/items.jsonl.gz",
+                    help="the pipeline's fundamental pairs (a separate test file, so the main "
+                         "test sample stays the one earlier runs used)")  # fmt: skip
     ap.add_argument("--others-per-library", type=int, default=2)
     ap.add_argument("--kaggle-user", default="YOUR_KAGGLE_USERNAME")
     ap.add_argument("--out", default="kaggle/baseline/build")
@@ -134,17 +145,23 @@ def main() -> None:
         shutil.rmtree(out)
     repo = out / "repo"
     n = sum(_copy(ROOT / p, repo / p) for p in CODE + DATA)
-    items = test_items(ROOT / args.gen)
+    gens = [ROOT / args.gen] + ([ROOT / args.fund] if (ROOT / args.fund).exists() else [])
+    items = test_items(gens[:1])
     dst = repo / "data" / "auditor" / "baseline" / "test_items.jsonl.gz"
     dst.parent.mkdir(parents=True, exist_ok=True)
     import gzip
 
     with gzip.open(dst, "wt", encoding="utf-8") as fh:
         fh.write("\n".join(items) + "\n")
-    train = train_items(ROOT / args.gen)
+    train = train_items(gens)
     with gzip.open(dst.with_name("train_items.jsonl.gz"), "wt", encoding="utf-8") as fh:
         fh.write("\n".join(train) + "\n")
-    print(f"{n} code and data files, {len(items)} test items, {len(train)} train items (GRPO)")
+    fund = test_items(gens[1:]) if len(gens) > 1 else []
+    if fund:
+        with gzip.open(dst.with_name("test_items_fund.jsonl.gz"), "wt", encoding="utf-8") as fh:
+            fh.write("\n".join(fund) + "\n")
+    print(f"{n} code and data files, {len(items)} test items (+{len(fund)} fundamental), "
+          f"{len(train)} train items (GRPO)")  # fmt: skip
 
     listed, original = [], {}
     if args.repos:
@@ -177,7 +194,7 @@ def main() -> None:
     (out / "notebooks.txt").write_text("".join(f"{p}\n" for p in listed), encoding="utf-8")
     (out / "notebooks.json").write_text(json.dumps(original, indent=1) + "\n", encoding="utf-8")
 
-    libs = json.loads((ROOT / args.gen).with_name("summary.json").read_text())["libraries"]
+    libs = json.loads(gens[0].with_name("summary.json").read_text())["libraries"]
     pins = {**TOOL_PINS, "numpy": libs["numpy"], "pandas": libs["pandas"],
             "scikit-learn": libs["scikit-learn"]}  # fmt: skip
     (out / "requirements-tools.txt").write_text(

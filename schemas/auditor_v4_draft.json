@@ -25,7 +25,8 @@
               "SHUFFLED_CV",
               "FULL_SAMPLE_FIT",
               "HINDSIGHT_UNIVERSE",
-              "IN_SAMPLE_REPORT"
+              "IN_SAMPLE_REPORT",
+              "PUBLICATION_LAG"
             ]
           },
           "line": {

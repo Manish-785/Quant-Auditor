@@ -51,13 +51,13 @@ FLAW_LINE = {
 
 def test_every_flaw_type_has_a_recipe_and_hosts():
     from auditor.contracts import GENERATED_FLAW_TYPES
-    from auditor.templates import FUNDAMENTAL_TEMPLATES
+    from auditor.templates import ALL_TEMPLATES, FUNDAMENTAL_TEMPLATES
 
-    assert set(FLAWS) == set(GENERATED_FLAW_TYPES)
-    hosted = {f for t in TEMPLATES.values() for f in t.bug_types}
-    assert hosted == set(FLAW_TYPES)  # the auditor's datasets: every contract type, no other
+    assert set(FLAWS) == set(GENERATED_FLAW_TYPES) == set(FLAW_TYPES)
+    hosted = {f for t in ALL_TEMPLATES.values() for f in t.bug_types}
+    assert hosted == set(FLAW_TYPES)  # every contract type has a template, no other
     pipeline = {f for t in FUNDAMENTAL_TEMPLATES.values() for f in t.bug_types}
-    assert pipeline - set(FLAW_TYPES) == {"PUBLICATION_LAG"}
+    assert pipeline - {f for t in TEMPLATES.values() for f in t.bug_types} == {"PUBLICATION_LAG"}
     for family in {t.family for t in TEMPLATES.values()}:
         assert sum(t.family == family for t in TEMPLATES.values()) >= 2
 
@@ -376,7 +376,7 @@ def test_measuring_diagnostics_match_the_contract():
     for flaw, diag in MEASURED_BY.items():
         assert diag in FLAW_DIAGNOSTICS[flaw]
     assert set(LOOKAHEAD_EVIDENCE) == set(FLAW_DIAGNOSTICS["LOOKAHEAD_SHIFT"])
-    assert set(MEASURED_BY) | {"LOOKAHEAD_SHIFT"} == set(FLAW_TYPES)
+    assert set(MEASURED_BY) | {"LOOKAHEAD_SHIFT", "PUBLICATION_LAG"} == set(FLAW_TYPES)
 
 
 def test_momentum_lookahead_ranks_on_the_latest_month():

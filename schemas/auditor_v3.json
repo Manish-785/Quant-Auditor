@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "auditor_v3.json",
   "title": "Auditor output, contract v3",
-  "description": "context.md section 6. Used for constrained decoding; rules a decoder cannot enforce (clean <=> no findings, COSTS_MISSING cost fields, flaw->allowed diagnostics) are checked by auditor.contracts.validate_audit_output. v3 (2026-10-07): truncation_test may be cited for LOOKAHEAD_SHIFT; evidence may carry z (the diagnostic's test statistic, clipped to +-99).",
+  "description": "context.md section 6. Used for constrained decoding; rules a decoder cannot enforce (clean <=> no findings, COSTS_MISSING cost fields, flaw->allowed diagnostics) are checked by auditor.contracts.validate_audit_output. v3 (2026-10-07): truncation_test may be cited for LOOKAHEAD_SHIFT; evidence may carry z (the diagnostic's test statistic, clipped to +-99). 2026-10-27: PUBLICATION_LAG (fundamentals used before they were filed) added to the flaw types.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -55,7 +55,8 @@
             "SHUFFLED_CV",
             "FULL_SAMPLE_FIT",
             "HINDSIGHT_UNIVERSE",
-            "IN_SAMPLE_REPORT"
+            "IN_SAMPLE_REPORT",
+            "PUBLICATION_LAG"
           ]
         },
         "line": {

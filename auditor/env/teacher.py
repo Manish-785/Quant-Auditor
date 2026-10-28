@@ -18,6 +18,11 @@ every decision it takes rests on something the student can see:
 4. ``submit_audit`` with the flaw types, lines and severities, each finding citing the call
    that supports it and an explanation built only from what the tools returned.
 
+Since v5 (traj-v5) the truncation test is asked for the reported period only (``start``):
+the GRPO model of 2026-10-26 raised most of its false alarms by reading a change at a cut
+before the reported period (its parameter search) as look-ahead, without comparing the
+dates. PUBLICATION_LAG (fundamental templates) is in the contract from v5.
+
 Since v4 (traj-v4) the verdict is written out before any answer, alike on flawed and clean
 items: after the first checks the teacher goes through each place it read (one line each:
 what the code does there, "ok" or the flaw type, with the tool numbers that bear on it) and
@@ -334,8 +339,15 @@ def trajectory(
     # the same reading and the same first checks on every item (v3): what the teacher does
     # next follows from what it read, which the student sees too, never from the label
     reading = " ".join(reading_notes(item))
-    trunc = call(f"Reading the code: {reading} First check whether any series the code "
-                 "computes depends on later data.", "truncation_test", {})  # fmt: skip
+    # v5: the truncation test covers the reported period only (from its first day, read in
+    # the code), so a parameter search scored on earlier data is not mistaken for look-ahead
+    if report_start:
+        trunc = call(f"Reading the code: {reading} First check whether anything the code "
+                     f"computes in the reported period (from {report_start}) depends on later "
+                     "data.", "truncation_test", {"start": report_start})  # fmt: skip
+    else:
+        trunc = call(f"Reading the code: {reading} First check whether any series the code "
+                     "computes depends on later data.", "truncation_test", {})  # fmt: skip
     shows_lookahead = bool(reported_changes(trunc["observation"], report_start))
     pos = call(_after_truncation(trunc["observation"], report_start) + "Check the positions on "
                "their own: how much they trade and what cost per side they can bear.",

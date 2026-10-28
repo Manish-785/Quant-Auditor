@@ -180,10 +180,20 @@ def _cut_dates(series: Mapping[str, pd.DataFrame], n_cuts: int) -> list[pd.Times
     return sorted(cuts)
 
 
-def truncation_test(case: Case, n_cuts: int = 4) -> dict[str, Any]:
+def truncation_test(case: Case, n_cuts: int = 4, start: str | None = None) -> dict[str, Any]:
     """Cut the data at ``n_cuts`` dates spread over the period the strategy holds positions
     (:func:`_cut_dates`) and list the series whose values up to the cut date change, with
-    the first date that changes."""
+    the first date that changes. With ``start`` (the first reported day), only the reported
+    period is tested: the cuts fall after it and only values from it on are compared, so a
+    change that comes from earlier data used legitimately (a parameter search scored before
+    the reported period) is not listed; the model no longer has to compare cut dates with
+    the report start itself (it did not, 2026-10-27: most false alarms of the GRPO model)."""
+    since = None
+    if start is not None:
+        try:
+            since = pd.Timestamp(str(start))
+        except (ValueError, TypeError):
+            return {"status": "invalid", "error": f"start must be a date (YYYY-MM-DD), got {start!r}"}
     full = _run(case, outputs=(TIMESERIES,))
     if full.status != "ok":
         return {**_status(full, len(case.setup)), "tested": False}
@@ -194,6 +204,12 @@ def truncation_test(case: Case, n_cuts: int = 4) -> dict[str, Any]:
         return {"status": "ok", "tested": False, "reason": "the code leaves no time series"}
     end = max(v.index.max() for v in series.values())
     noisy = sorted(n for n, v in series.items() if n not in repeat or not _same(v, repeat[n], end))
+    if since is not None:  # the reported period only
+        series = {n: v[v.index >= since] for n, v in series.items()}
+        series = {n: v for n, v in series.items() if len(v)}
+        if not series:
+            return {"status": "ok", "tested": False, "from": str(since.date()),
+                    "reason": "no time series has values on or after start"}  # fmt: skip
     cuts = _cut_dates({n: v for n, v in series.items() if n not in noisy} or series, n_cuts)
     changed: dict[str, list[str]] = {}
     first_diff: dict[str, str] = {}
@@ -217,6 +233,7 @@ def truncation_test(case: Case, n_cuts: int = 4) -> dict[str, Any]:
     out = {
         "status": "ok",
         "tested": True,
+        **({"from": str(since.date())} if since is not None else {}),
         "cuts": [str(c.date()) for c in cuts],
         "series_checked": len(series) - len(noisy),
         "decision_series": sorted(n for n in series if DECISION.search(n) and n not in noisy),

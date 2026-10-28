@@ -183,13 +183,15 @@ def _universe(knobs: Mapping[str, Any], span) -> str:
     tickers = list(knobs.get("universe") or [])
     winners = [t for t in tickers if t in set(HINDSIGHT_WINNERS)]
     where = f"Universe ({_lines(span)}): "
+    if knobs.get("pub_lag") is not None:  # a fundamental template's sample of companies
+        # checked first: a sample of ~30 of the table's companies can include one of today's
+        # winners (MSFT, AAPL), which does not make it a hand-picked list of winners
+        return where + ("a random sample of the fundamentals table's companies, a fixed list "
+                        "not chosen on later returns.")  # fmt: skip
     if winners:
         shown = ", ".join(winners[:5])
         return where + (f"a hand-written list of stocks known today as the period's biggest "
                         f"winners ({shown}...): chosen with hindsight.")  # fmt: skip
-    if knobs.get("pub_lag") is not None:  # a fundamental template's sample of companies
-        return where + ("a random sample of the fundamentals table's companies, a fixed list "
-                        "not chosen on later returns.")  # fmt: skip
     if all(len(t) <= 4 for t in tickers) and any(t.startswith("XL") for t in tickers):
         return where + "sector ETFs, a fixed list that does not depend on later returns."
     return where + "large companies as of the start of the data, not chosen on later returns."

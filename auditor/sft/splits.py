@@ -32,6 +32,9 @@ TEST_TEMPLATES = {
     "cross_sectional": ("low_vol",),
     "stat_arb": ("vol_target",),
     "ml": ("ml_random_forest",),
+    # the pipeline's fundamental templates (2026-10-27, traj-v5): ROE trains, gross
+    # profitability is held out
+    "fundamental": ("profitability",),
 }
 TEST_TEMPLATE_NAMES = frozenset(n for names in TEST_TEMPLATES.values() for n in names)
 VAL_PERCENT = 11  # of the train templates' pairs, by pair-id hash
@@ -62,13 +65,17 @@ def hosts(templates: dict[str, Any]) -> dict[str, dict[str, list[str]]]:
 
 
 def check_coverage(templates: dict[str, Any]) -> None:
-    """Every flaw type must have at least one train and one test template."""
+    """Every flaw type these templates host must have at least one train and one test
+    template (a plan over ``TEMPLATES`` alone does not host the pipeline's PUBLICATION_LAG)."""
     h = hosts(templates)
+    hosted = {f for t in templates.values() for f in t.bug_types}
     for split in ("train", "test"):
-        missing = [f for f in FLAW_TYPES if not h[split].get(f)]
+        missing = [f for f in FLAW_TYPES if f in hosted and not h[split].get(f)]
         if missing:
             raise ValueError(f"no {split} template hosts {missing}")
-    unknown = TEST_TEMPLATE_NAMES - set(templates)
+    families = {t.family for t in templates.values()}
+    unknown = {n for fam, names in TEST_TEMPLATES.items() if fam in families for n in names}
+    unknown -= set(templates)
     if unknown:
         raise ValueError(f"unknown test templates {sorted(unknown)}")
 

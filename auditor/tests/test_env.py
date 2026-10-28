@@ -195,6 +195,21 @@ def test_positions_test_known_answer(store, prices):
 # ------------------------------------------------------------------ environment
 
 
+def test_a_finding_without_a_line_in_the_code_is_kept_with_no_line(store):
+    """A flaw can be an absence (no cost code at all): the answer is accepted, the line is
+    recorded as none (never a correct line), and the verdict counts."""
+    env = AuditEnv(_case(store), max_calls=1)
+    env.reset()
+    f = {"flaw_type": "COSTS_MISSING", "line": 999, "severity": "unknown", "evidence_call": 0,
+         "explanation": "No trading costs are charged anywhere."}  # fmt: skip
+    out = json.loads(env.step(FINAL, {"verdict": "flawed", "findings": [f, {**f, "line": 2}]}))
+    assert out["status"] == "submitted" and "recorded as no line" in out["note"]
+    assert [g["line"] for g in env.answer["findings"]] == [None, 2]
+    s = es.score_episode(env.answer, {"verdict": "flawed", "findings": {
+        "COSTS_MISSING": {"spans": [[1, 3]], "severity": "low"}}}, env.calls)  # fmt: skip
+    assert s["valid"] and s["verdict_correct"]
+
+
 def test_environment_rules(store):
     env = AuditEnv(_case(store), max_calls=1)
     msgs = env.reset()
@@ -210,7 +225,8 @@ def test_environment_rules(store):
                "evidence_call": 2, "explanation": "x"}  # fmt: skip
     bad = {"verdict": "flawed", "findings": [finding], "trust_grade": "F"}
     problems = json.loads(env.step(FINAL, bad))["problems"]
-    assert any("line" in p for p in problems) and any("evidence_call" in p for p in problems)
+    assert any("evidence_call" in p for p in problems)
+    assert not any("line" in p for p in problems)  # a line outside the code is not an error
     assert not env.done
     assert json.loads(env.step(FINAL, {"verdict": "clean", "findings": [],
                                        "trust_grade": "A"}))["status"] == "submitted"  # fmt: skip
@@ -428,3 +444,24 @@ def test_draft_output_schema_matches_the_submit_tool():
     spec = next(t["function"]["parameters"] for t in TOOL_SPECS
                 if t["function"]["name"] == FINAL)  # fmt: skip
     assert {k: v for k, v in schema.items() if k in spec} == spec
+
+
+def test_truncation_from_the_report_start_ignores_an_earlier_parameter_search(prices, store):
+    """A clean strategy that picks its parameters on data before the reported period can change
+    its early positions when the data are cut before the split (the search sees less data);
+    with ``start`` only the reported period is tested and nothing is listed, while a real
+    look-ahead is still caught."""
+    from auditor.env.cases import item_case
+
+    _, searched = json.loads(json.dumps(_pair("momentum", ("IN_SAMPLE_REPORT",), prices)))
+    assert searched["params"]["OPTIMIZE"] and searched["knobs"]["oos_start"]
+    start = searched["metrics"]["report_start"]
+    clean = T.truncation_test(item_case(searched, stores=store), start=start)
+    assert clean["tested"] and clean["from"] == start and clean["decision_changed"] == []
+    assert all(c >= start for c in clean["cuts"])
+    flawed, control = json.loads(json.dumps(_pair("momentum", ("LOOKAHEAD_SHIFT",), prices)))
+    start = control["metrics"]["report_start"]
+    assert T.truncation_test(item_case(flawed, stores=store), start=start)["decision_changed"]
+    assert T.truncation_test(item_case(control, stores=store), start=start)["decision_changed"] == []
+    bad = T.truncation_test(item_case(control, stores=store), start="not a date")
+    assert bad["status"] == "invalid"

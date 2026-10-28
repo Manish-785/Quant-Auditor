@@ -47,3 +47,4 @@ runs/
 
 # copies of build zips delivered by Claude (also in kaggle/*/build/)
 Claude outputs/
+.claude/
