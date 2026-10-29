@@ -1,6 +1,11 @@
 """Matched flawed/clean pairs for the fundamental templates (the pipeline, context.md 5.3).
 
     python scripts/generate_fundamental_pairs.py --pairs 20 --out data/auditor/fund-v1 [--workers 4]
+    # v6 training pairs: more PUBLICATION_LAG and look-ahead on the training template, all
+    # four ways of writing the lag, seeds after fund-v1's
+    python scripts/generate_fundamental_pairs.py --templates quality_roe \
+        --flaws PUBLICATION_LAG:30 LOOKAHEAD_SHIFT:15 --combos 0 --start-index 20 \
+        --lag-forms v6 --out data/auditor/fund-v2
 
 For each fundamental template (``auditor.templates.FUNDAMENTAL_TEMPLATES``) and each flaw it
 hosts (PUBLICATION_LAG, COSTS_MISSING, SAME_BAR_FILL, LOOKAHEAD_SHIFT, IN_SAMPLE_REPORT),
@@ -61,13 +66,29 @@ def _init(prices: pd.DataFrame | None = None) -> None:
     _PRICES = load_all_prices() if prices is None else prices
 
 
-def run_cell(template: str, flaws: tuple[str, ...], n: int, evidence: bool) -> tuple[list, list]:
+def with_lag_forms(t, forms: tuple[str, ...]):
+    """The template with its PUBLICATION_LAG form drawn from ``forms`` (v6 training pairs:
+    more ways of writing the lag than the held-out test pairs use)."""
+    import dataclasses
+
+    def sample_params(rng, data_start, data_end):
+        p = t.sample_params(rng, data_start, data_end)
+        p["LAG_FORM"] = str(rng.choice(forms))
+        return p
+
+    return dataclasses.replace(t, sample_params=sample_params)
+
+
+def run_cell(template: str, flaws: tuple[str, ...], n: int, evidence: bool, start: int = 0,
+             lag_forms: tuple[str, ...] | None = None) -> tuple[list, list]:  # fmt: skip
     from auditor.inject import Degenerate, make_pair
     from auditor.templates import FUNDAMENTAL_TEMPLATES
 
     t = FUNDAMENTAL_TEMPLATES[template]
+    if lag_forms:
+        t = with_lag_forms(t, lag_forms)
     items, rejected = [], []
-    for i in range(n):
+    for i in range(start, start + n):
         for attempt in range(MAX_ATTEMPTS):
             seed = seed_for(template, flaws, i, attempt)
             try:
@@ -119,17 +140,30 @@ def main() -> None:
     ap.add_argument("--combos", type=int, default=4, help="COSTS_MISSING + SAME_BAR_FILL pairs")
     ap.add_argument("--out", default="data/auditor/fund-v1")
     ap.add_argument("--workers", type=int, default=2)
+    ap.add_argument("--templates", nargs="+", help="only these fundamental templates")
+    ap.add_argument("--flaws", nargs="+", help="only these flaw types, each FLAW or FLAW:N "
+                    "(N pairs instead of --pairs)")  # fmt: skip
+    ap.add_argument("--start-index", type=int, default=0,
+                    help="first pair index (seeds differ from an earlier run's)")  # fmt: skip
+    ap.add_argument("--lag-forms", choices=("test", "v6"), default="test",
+                    help="v6: the lag written in four ways (training pairs only)")  # fmt: skip
     ap.add_argument("--no-evidence", action="store_true",
                     help="skip the precomputed diagnostics (faster)")  # fmt: skip
     args = ap.parse_args()
     out = ROOT / args.out
     out.mkdir(parents=True, exist_ok=True)
-    cells = [(name, (f,), args.pairs) for name, t in FUNDAMENTAL_TEMPLATES.items()
-             for f in t.bug_types]  # fmt: skip
-    cells += [(name, COMBO, args.combos) for name in FUNDAMENTAL_TEMPLATES if args.combos]
+    from auditor.templates.fundamental import LAG_FORMS, MORE_LAG_FORMS
+
+    names = args.templates or list(FUNDAMENTAL_TEMPLATES)
+    want = dict(f.split(":") if ":" in f else (f, args.pairs) for f in args.flaws or [])
+    cells = [(name, (f,), int(want.get(f, args.pairs))) for name in names
+             for f in FUNDAMENTAL_TEMPLATES[name].bug_types if not want or f in want]  # fmt: skip
+    cells += [(name, COMBO, args.combos) for name in names if args.combos]
+    lag_forms = LAG_FORMS + MORE_LAG_FORMS if args.lag_forms == "v6" else None
     t0, items, rejected = time.time(), [], []
     with ProcessPoolExecutor(args.workers, initializer=_init) as ex:
-        futs = {ex.submit(run_cell, n, f, k, not args.no_evidence): (n, f) for n, f, k in cells}
+        futs = {ex.submit(run_cell, n, f, k, not args.no_evidence, args.start_index, lag_forms): (n, f)
+                for n, f, k in cells}  # fmt: skip
         for fut in as_completed(futs):
             got, rej = fut.result()
             items += got

@@ -18,7 +18,8 @@ The code reads ``fundamentals`` (the fact table: ``ticker``, ``concept``, ``valu
 from the date the ``pit_date`` slot gives it: when the market could know it
 (``available_from``, the trading day after the filing, or the filing date plus one business
 day, which is the same day) in clean code; the end of the quarter it describes
-(``period_end``) or that date plus 30 days in the PUBLICATION_LAG flaw, while a 10-Q is due
+(``period_end``), that date plus 30 days, or (v6 training pairs) the next month end or 15
+business days later in the PUBLICATION_LAG flaw, while a 10-Q is due
 40-45 days and a 10-K 60-90 days after the period. At each date it keeps the newest period
 known (a restatement of an older period does not replace a newer one).
 
@@ -47,6 +48,10 @@ BUGS = ("PUBLICATION_LAG", "COSTS_MISSING", "SAME_BAR_FILL", "LOOKAHEAD_SHIFT",
         "IN_SAMPLE_REPORT")  # fmt: skip
 CLEAN_PIT_FORMS = ("available_from", "filed_next_day")
 LAG_FORMS = ("period_end", "period_end_30")
+# v6 (training data only): two more ways of writing the lag, so the auditor learns the idea
+# (facts dated before they were filed), not one line; the held-out test pairs (fund-v1) use
+# LAG_FORMS. Both still use every 10-Q before it was filed (due 40-45 days after the quarter)
+MORE_LAG_FORMS = ("period_end_month", "period_end_bday15")
 FUND_YEARS = (2011, 2025)  # strategies trade inside these years (facts start in 2009)
 GRID = {"TOP_K": (5, 8, 10), "SMOOTH": (1, 3, 6)}
 
@@ -103,6 +108,10 @@ def pit_date_slot(params, knobs):
         return 'rows["known"] = pd.to_datetime(rows["period_end"])'
     if form == "period_end_30":
         return 'rows["known"] = pd.to_datetime(rows["period_end"]) + pd.Timedelta(days=30)'
+    if form == "period_end_month":
+        return 'rows["known"] = pd.to_datetime(rows["period_end"]) + pd.offsets.MonthEnd(1)'
+    if form == "period_end_bday15":
+        return 'rows["known"] = pd.to_datetime(rows["period_end"]) + pd.offsets.BDay(15)'
     raise ValueError(f"unknown point-in-time form {form!r}")
 
 

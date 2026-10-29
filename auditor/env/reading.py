@@ -167,6 +167,16 @@ def _pit_date(span, text) -> str:
     if "filed_date" in body:
         return where + ("each fact is used from the business day after its filing date, when "
                         "the market could first trade on it.")  # fmt: skip
+    if "MonthEnd" in body:
+        return where + ("each fact is used from the month end after the quarter it describes, "
+                        "about 30 days after the period, although a 10-Q is filed up to 45 days "
+                        "and a 10-K up to 90 days after the period.")  # fmt: skip
+    if "BDay" in body and "period_end" in body:
+        days = re.search(r"BDay\((\d+)\)", body)
+        n = days.group(1) if days else "a few"
+        return where + (f"each fact is used {n} business days after the end of the quarter it "
+                        "describes, although a 10-Q is filed up to 45 days and a 10-K up to 90 "
+                        "days after the period.")  # fmt: skip
     if "Timedelta" in body:
         days = re.search(r"days=(\d+)", body)
         n = days.group(1) if days else "a few"

@@ -132,9 +132,11 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--repos", default=None, help="the cloned notebook repositories")
     ap.add_argument("--gen", default="data/auditor/gen-v2/items.jsonl.gz")
-    ap.add_argument("--fund", default="data/auditor/fund-v1/items.jsonl.gz",
+    ap.add_argument("--fund", nargs="+", default=["data/auditor/fund-v1/items.jsonl.gz",
+                                                  "data/auditor/fund-v2/items.jsonl.gz"],
                     help="the pipeline's fundamental pairs (a separate test file, so the main "
-                         "test sample stays the one earlier runs used)")  # fmt: skip
+                         "test sample stays the one earlier runs used; fund-v2: v6 training "
+                         "pairs only)")  # fmt: skip
     ap.add_argument("--others-per-library", type=int, default=2)
     ap.add_argument("--kaggle-user", default="YOUR_KAGGLE_USERNAME")
     ap.add_argument("--out", default="kaggle/baseline/build")
@@ -145,7 +147,7 @@ def main() -> None:
         shutil.rmtree(out)
     repo = out / "repo"
     n = sum(_copy(ROOT / p, repo / p) for p in CODE + DATA)
-    gens = [ROOT / args.gen] + ([ROOT / args.fund] if (ROOT / args.fund).exists() else [])
+    gens = [ROOT / args.gen] + [ROOT / f for f in args.fund if (ROOT / f).exists()]
     items = test_items(gens[:1])
     dst = repo / "data" / "auditor" / "baseline" / "test_items.jsonl.gz"
     dst.parent.mkdir(parents=True, exist_ok=True)

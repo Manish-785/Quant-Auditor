@@ -18,6 +18,11 @@ every decision it takes rests on something the student can see:
 4. ``submit_audit`` with the flaw types, lines and severities, each finding citing the call
    that supports it and an explanation built only from what the tools returned.
 
+Since v6 (traj-v6) a PUBLICATION_LAG finding found by the truncation test names its cause,
+the fundamentals dating line, instead of the look-ahead wording ("uses data from after the
+decision"): the v5 model read the pipeline flaw's tool evidence as LOOKAHEAD_SHIFT or ignored
+it. traj-v6 also has more pipeline pairs (fund-v2, four ways of writing the lag).
+
 Since v5 (traj-v5) the truncation test is asked for the reported period only (``start``):
 the GRPO model of 2026-10-26 raised most of its false alarms by reading a change at a cut
 before the reported period (its parameter search) as look-ahead, without comparing the
@@ -129,16 +134,21 @@ def _after_truncation(obs: Mapping[str, Any], report_start: str | None) -> str:
     return ""
 
 
-def _explain(flaw: str, call: Mapping[str, Any], report_start: str | None = None) -> str:
+def _explain(flaw: str, call: Mapping[str, Any], report_start: str | None = None,
+             line: int | None = None) -> str:  # fmt: skip
     obs = call["observation"]
     if call["tool"] == "truncation_test":
         found = reported_changes(obs, report_start)
         names = sorted(found, key=_priority)[:3]
+        # v6: the pipeline flaw names its cause, so it is not read as a shifted signal
+        cause = ("so the positions use data from after the decision." if flaw != "PUBLICATION_LAG"
+                 else f"which comes from the fundamentals dating (line {line}): each fact is "
+                 "dated by the end of the period it describes, so it enters the strategy "
+                 "before it was filed.")  # fmt: skip
         if names:
             first = names[0]
             return (f"Cutting the data at {found[first]} changes {', '.join(names)} on earlier "
-                    f"dates ({first} from {obs['first_difference'][first]}), so the positions "
-                    "use data from after the decision.")  # fmt: skip
+                    f"dates ({first} from {obs['first_difference'][first]}), {cause}")  # fmt: skip
         return "The code reads data from after the decision."
     if call["tool"] == "positions_test":
         be, to = obs.get("break_even_bps"), obs.get("annual_turnover")
@@ -379,7 +389,8 @@ def trajectory(
                     "line": f["line"],
                     "severity": f["severity"],
                     "evidence_call": n,
-                    "explanation": _explain(f["flaw_type"], env.calls[n - 1], report_start),
+                    "explanation": _explain(f["flaw_type"], env.calls[n - 1], report_start,
+                                            f["line"]),
                 }
             )
         answer = {"verdict": "flawed", "findings": findings,

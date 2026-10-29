@@ -1,8 +1,10 @@
 """Teacher trajectories for multi-turn SFT (context.md section 6.5).
 
-    python scripts/build_trajectories.py --items data/auditor/gen-v2/items.jsonl.gz \
-        data/auditor/fund-v1/items.jsonl.gz --out data/auditor/traj-v5 --pairs-per-cell 8 \
-        --val-pairs-per-cell 1 --workers 2
+    python scripts/build_trajectories.py --out data/auditor/traj-v6 --pairs-per-cell 8 \
+        --val-pairs-per-cell 1 --workers 2   # items: gen-v2, fund-v1, fund-v2
+
+v6: ``--cell-pairs`` takes more pairs from named cells (default: 40 train / 3 val
+PUBLICATION_LAG and 20 / 2 look-ahead pairs on the training fundamental template).
 
 Splits pairs as the single-step data (``auditor.sft.splits``: by template, val by pair hash),
 takes up to ``--pairs-per-cell`` pairs per (template, injected flaws) cell from train and
@@ -70,11 +72,16 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--items", nargs="+",
                     default=["data/auditor/gen-v2/items.jsonl.gz",
-                             "data/auditor/fund-v1/items.jsonl.gz"])  # fmt: skip
-    ap.add_argument("--out", default="data/auditor/traj-v5")
+                             "data/auditor/fund-v1/items.jsonl.gz",
+                             "data/auditor/fund-v2/items.jsonl.gz"])  # fmt: skip
+    ap.add_argument("--out", default="data/auditor/traj-v6")
     ap.add_argument("--pairs-per-cell", type=int, default=8, help="train cells")
     ap.add_argument("--val-pairs-per-cell", type=int, default=1, help="val cells (val has as "
                     "many cells as train but should be ~10%% of the data)")  # fmt: skip
+    ap.add_argument("--cell-pairs", nargs="*", default=[
+        "quality_roe:PUBLICATION_LAG=40/3", "quality_roe:LOOKAHEAD_SHIFT=20/2"],
+        help="TEMPLATE:FLAWS=TRAIN[/VAL] pairs for these cells instead of the per-cell numbers "
+             "(v6: the pipeline flaw and the fundamental look-ahead, weak in the v5 model)")
     ap.add_argument("--workers", type=int, default=2)
     ap.add_argument(
         "--code-only-share",
@@ -93,8 +100,15 @@ def main() -> None:
         if split in ("train", "val"):
             cells[(split, p["flawed"]["template"], "+".join(p["flawed"]["injected"]))].append(pid)
     per_cell = {"train": args.pairs_per_cell, "val": args.val_pairs_per_cell}
+    override: dict[tuple, int] = {}
+    for spec in args.cell_pairs or []:
+        cell, n = spec.split("=")
+        template, flaws = cell.split(":")
+        n_train, _, n_val = n.partition("/")
+        override[("train", template, flaws)] = int(n_train)
+        override[("val", template, flaws)] = int(n_val or per_cell["val"])
     chosen = [pid for key in sorted(cells) for pid in sorted(cells[key],
-              key=lambda s: zlib.crc32(s.encode()))[: per_cell[key[0]]]]  # fmt: skip
+              key=lambda s: zlib.crc32(s.encode()))[: override.get(key, per_cell[key[0]])]]  # fmt: skip
     keep = {pairs[pid][role]["id"] for pid in chosen for role in ("flawed", "control")}
     out = ROOT / args.out
     out.mkdir(parents=True, exist_ok=True)
@@ -140,7 +154,7 @@ def main() -> None:
         stats[split]["calls_total"] = sum(e["meta"]["n_calls"] for e in eps)
         stats[split]["code_only_episodes"] = sum(not e["meta"]["runnable"] for e in eps)
     card = {"dataset": "qa-auditor-traj-data", "system_prompt": SYSTEM_PROMPT,
-            "pairs_per_cell": per_cell, "source": args.items,
+            "pairs_per_cell": per_cell, "cell_pairs": args.cell_pairs or [], "source": args.items,
             "counts": {k: dict(sorted(v.items())) for k, v in stats.items()}}  # fmt: skip
     (out / "card.json").write_text(json.dumps(card, indent=1) + "\n")
     print(json.dumps(card["counts"], indent=1))

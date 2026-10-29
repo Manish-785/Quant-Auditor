@@ -140,3 +140,38 @@ def test_liquid_list_is_the_documented_rule_on_pre_2011_data():
         from auditor.fundamentals import liquid_tickers
 
         assert list(LIQUID_2010) == liquid_tickers()
+
+
+@pytest.mark.parametrize("form", ["period_end_month", "period_end_bday15"])
+def test_v6_lag_forms_change_only_the_dating_line_and_read_as_early(form):
+    """The v6 training forms of the lag: one line differs from the control, and the reading
+    note says the facts come before the filing deadline."""
+    from auditor.env.reading import _pit_date
+
+    inst = _templates()["quality_roe"].sample(4)
+    inst.params["LAG_FORM"] = form
+    clean, flawed = inst.render(), inst.render(pub_lag=True)
+    a, b = clean.text.splitlines(), flawed.text.splitlines()
+    diff = [i + 1 for i, (x, y) in enumerate(zip(a, b, strict=True)) if x != y]
+    assert diff == [clean.slot_lines["pit_date"][0]]
+    line = b[diff[0] - 1]
+    assert "period_end" in line and ("MonthEnd" in line or "BDay(15)" in line)
+    note = _pit_date((diff[0], diff[0]), [line])
+    assert "10-Q is filed up to 45 days" in note and "available_from" not in note
+
+
+def test_v6_generator_draws_the_four_lag_forms():
+    import importlib.util
+
+    from auditor import templates
+    from auditor.templates.fundamental import LAG_FORMS, MORE_LAG_FORMS
+
+    spec = importlib.util.spec_from_file_location(
+        "gfp", templates.__file__.replace("auditor/templates/__init__.py",
+                                          "scripts/generate_fundamental_pairs.py"))  # fmt: skip
+    gfp = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gfp)
+    t = gfp.with_lag_forms(_templates()["quality_roe"], LAG_FORMS + MORE_LAG_FORMS)
+    seen = {t.sample(seed).params["LAG_FORM"] for seed in range(40)}
+    assert seen == set(LAG_FORMS + MORE_LAG_FORMS)
+    assert _templates()["quality_roe"].sample(3).params["LAG_FORM"] in LAG_FORMS

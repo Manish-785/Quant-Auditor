@@ -1,6 +1,6 @@
 """Pack the multi-turn SFT data as the private Kaggle Dataset ``qa-auditor-traj-data``.
 
-    python kaggle/sft/build_dataset.py [--traj data/auditor/traj-v5] [--kaggle-user <you>]
+    python kaggle/sft/build_dataset.py [--traj data/auditor/traj-v6] [--kaggle-user <you>]
 
 Writes ``kaggle/sft/build/qa-auditor-traj-data/`` (gitignored) and a zip of it to upload
 (kaggle.com -> Datasets -> New Dataset, private; Kaggle unzips it). Contents:
@@ -29,7 +29,7 @@ NAME = "qa-auditor-traj-data"
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--traj", default="data/auditor/traj-v5")
+    ap.add_argument("--traj", default="data/auditor/traj-v6")
     ap.add_argument("--kaggle-user", default="YOUR_KAGGLE_USERNAME")
     ap.add_argument("--out", default="kaggle/sft/build")
     args = ap.parse_args()
