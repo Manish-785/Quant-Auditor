@@ -1,0 +1,352 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>117 s3_bucket_example</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>117 · s3_bucket_example</h1><div class='meta'><b>cuemacro_finmarketpy</b> · cuemacro_finmarketpy/finmarketpy_examples/finmarketpy_notebooks/s3_bucket_example.ipynb<br>library <b>finmarketpy</b> · platform <b>none</b> · data <b>quandl</b> · 13 code cells, 62 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># Using AWS S3 to read/write market data with findatapy
+
+May 2021 - Saeed Amen - https://www.cuemacro.com - saeed@cuemacro.com</pre></div>
+<div class="cell md"><div class="head">cell 2 · text</div><pre>## What is S3?
+
+S3 is basically storage in the cloud, which is managed by AWS. Dump as much data as want from anywhere on the web and you don&#x27;t need to worry about scaling your storage, which you&#x27;d obviously have to do in your own data centre, and also manage backups. Data is stored in S3 buckets, which are a bit like folders. Google Cloud Storage (GCS) is the equivalent on Google Cloud and Azure Blob is a similar service on Azure.</pre></div>
+<div class="cell md"><div class="head">cell 3 · text</div><pre>## What is the cost of S3?
+There are many other AWS storage services which you can find at https://aws.amazon.com/products/storage/, which are at different price levels and performance too. It is important to use the right services for storage which have the right performance cost balance for your specific use cases.
+
+The cost of S3 depends upon factors like:
+
+* how much data you store?
+* which service you use (are you using S3 Standard Storage for example, or S3 Infrequent Access Storage)?
+* how many requests you make for the data (PUT/GET etc.)?
+* which region is it in?
+* how much data you transfer from S3 out to the internet?
+
+An article on cloudhealthtech.com goes through the various ins and outs of the pricing at https://www.cloudhealthtech.com/blog/s3-cost-aws-cloud-storage-costs-explained. They note that the storage cost for Standard S3 (Nov 2020) is around 0.021 to 0.026 USD per month per GB. So for 1 TB that&#x27;s around 21-26 USD per month, roughly under 300 USD per year. This excludes any of the various request costs for example, which you need to take into account. The actual cost of a hardware is a lot cheaper (a quick browse of 1 TB drives online, suggested a cost of around 50 USD), but if we manage our own hardware, we need to take into hassle of managing it, including stuff like backup, convenience of access etc. The cost of losing data is likely to be significant if we choose to host our data locally.</pre></div>
+<div class="cell md"><div class="head">cell 4 · text</div><pre>## Making AWS accessible via Python
+
+Given that S3 is in the cloud, we need to make sure that AWS services need to be accessible from Python, whether we are running our process in the cloud (which seems preferable to reduce latency) or locally. Whilst we are using Python, S3 is also accessible from many other languages.
+
+* Hence, before going through this tutorial, you&#x27;ll need to go through several steps so AWS services are accessible from your machine
+    * You&#x27;ll need to create an IAM user, with appropriate permissions at https://console.aws.amazon.com/iam when you are logged into the AWS Console
+        * In our case this will to have permissions to use S3
+        * Get the Access key ID and secret access key for the IAM user
+        * If you want to make S3 accessible to users outside of your AWS account, I found this explanation at https://stackoverflow.com/questions/45336781/amazon-s3-access-for-other-aws-accounts
+        * Before changing any access rights to S3, I&#x27;d strongly recommend reading https://aws.amazon.com/s3/security/ which explains the various security mechanisms including being able to block any public access at all
+    * Install AWS CLI
+        * run `sudo apt install awscli`
+        * or you can download the zip file
+        * run `aws configure` to set the default access key ID, default AWS availability zone etc.
+        * this will create files in ~/.aws/credentials and ~/.aws/config
+    * AWS CLI instructions at https://docs.aws.amazon.com/cli/latest/userguide/install-cliv2-linux.html#cliv2-linux-install
+
+* Once your  credentials are set, we can use boto3, which is an SDK for Python developers to access AWS resources:
+    * `boto3` instructions https://boto3.amazonaws.com/v1/documentation/api/latest/index.html
+    * You can install `boto3` using pip
+    * You also need to install `s3fs` using pip to get access to S3 via Python
+    * If you follow the instructions at https://github.com/cuemacro/teaching/blob/master/pythoncourse/installation/installing_anaconda_and_pycharm.ipynb - you&#x27;ll create a conda environment `py38class` which includes boto3, and many useful data science libraries, which I use for my Python teaching
+    * You may need to install the latest version of findatapy from GitHub using `pip install git+https://github.com/cuemacro/findatapy.git` to run the code below.</pre></div>
+<div class="cell md"><div class="head">cell 5 · text</div><pre>## Creating your bucket on S3
+
+You can create your S3 bucket using AWS CLI (see https://docs.aws.amazon.com/cli/latest/reference/s3api/create-bucket.html). In the below example we create our bucket called `my-bucket` in the AWS region `us-east-1`
+
+`aws s3api create-bucket --bucket my-bucket --region us-east-1`
+
+Alternatively, you can also create it via the web GUI at https://s3.console.aws.amazon.com/s3/</pre></div>
+<div class="cell md"><div class="head">cell 6 · text</div><pre>## Using S3 with findatapy to store tick market data from Dukascopy
+
+In this notebook I&#x27;m going to show how to use S3 to easily store market data using findatapy. We are assuming that we have already setup AWS CLI with our credentials such as our access key ID etc.
+
+As a first step let&#x27;s download some tick data from Dukascopy for EURUSD spot, which is a free data source using findatapy. Findatapy provides a uniform wrapper to download from many different data sources. We can predefine ticker mappings from our own nicknames for tickers to the vendor tickers. It already comes out of the box, with Dukascopy ticker mappings predefined, but these are all customisable. Note, that we haven&#x27;t used the `data_engine` property. If this isn&#x27;t set, then findatapy will download from our data source directly.</pre></div>
+<div class="cell code"><div class="head">cell 7 · code · lines 1-3</div><pre><span class="ln">   1 </span># First disable the log so the output is neater
+<span class="ln">   2 </span>import logging, sys
+<span class="ln">   3 </span>logging.disable(sys.maxsize)</pre></div>
+<div class="cell code"><div class="head">cell 8 · code · lines 4-22</div><pre><span class="ln">   4 </span>from findatapy.market import Market, MarketDataRequest
+<span class="ln">   5 </span>
+<span class="ln">   6 </span># In this case we are saving predefined tick tickers to disk, and then reading back
+<span class="ln">   7 </span>from findatapy.market.ioengine import IOEngine
+<span class="ln">   8 </span>
+<span class="ln">   9 </span>md_request = MarketDataRequest(
+<span class="ln">  10 </span>    start_date=&#x27;04 Jan 2021&#x27;,
+<span class="ln">  11 </span>    finish_date=&#x27;05 Jan 2021&#x27;,
+<span class="ln">  12 </span>    category=&#x27;fx&#x27;,
+<span class="ln">  13 </span>    data_source=&#x27;dukascopy&#x27;,
+<span class="ln">  14 </span>    freq=&#x27;tick&#x27;,
+<span class="ln">  15 </span>    tickers=[&#x27;EURUSD&#x27;],
+<span class="ln">  16 </span>    fields=[&#x27;bid&#x27;, &#x27;ask&#x27;, &#x27;bidv&#x27;, &#x27;askv&#x27;],
+<span class="ln">  17 </span>    data_engine=None
+<span class="ln">  18 </span>)
+<span class="ln">  19 </span>
+<span class="ln">  20 </span>market = Market()
+<span class="ln">  21 </span>
+<span class="ln">  22 </span>df = market.fetch_market(md_request=md_request)</pre></div>
+<div class="cell md"><div class="head">cell 9 · text</div><pre>Let&#x27;s print the output...</pre></div>
+<div class="cell code"><div class="head">cell 10 · code · lines 23-23</div><pre><span class="ln">  23 </span>print(df)</pre></div>
+<div class="cell out"><div class="head">cell 10 · saved output</div><pre>                                  EURUSD.bid  EURUSD.ask  EURUSD.bidv  \
+Date                                                                    
+2021-01-04 00:00:00.401000+00:00     1.22499     1.22503         1.12   
+2021-01-04 00:00:00.604000+00:00     1.22499     1.22502         0.75   
+2021-01-04 00:00:00.706000+00:00     1.22496     1.22499         0.75   
+2021-01-04 00:00:00.807000+00:00     1.22495     1.22498         1.12   
+2021-01-04 00:00:00.909000+00:00     1.22494     1.22498         0.75   
+...                                      ...         ...          ...   
+2021-01-04 23:59:28.697000+00:00     1.22524     1.22527         0.75   
+2021-01-04 23:59:28.798000+00:00     1.22524     1.22529         2.51   
+2021-01-04 23:59:29.628000+00:00     1.22525     1.22530         0.75   
+2021-01-04 23:59:44.365000+00:00     1.22525     1.22529         0.75   
+2021-01-04 23:59:47.099000+00:00     1.22525     1.22530         0.75   
+
+                                  EURUSD.askv  
+Date                                           
+2021-01-04 00:00:00.401000+00:00         1.57  
+2021-01-04 00:00:00.604000+00:00         0.10  
+2021-01-04 00:00:00.706000+00:00         0.75  
+2021-01-04 00:00:00.807000+00:00         0.94  
+2021-01-04 00:00:00.909000+00:00         0.64  
+...                                       ...  
+2021-01-04 23:59:28.697000+00:00         4.57  
+2021-01-04 23:59:28.798000+00:00         3.75  
+2021-01-04 23:59:29.628000+00:00         4.95  
+2021-01-04 23:59:44.365000+00:00         3.00  
+2021-01-04 23:59:47.099000+00:00         2.51  
+
+[109520 rows x 4 columns]</pre></div>
+<div class="cell md"><div class="head">cell 11 · text</div><pre>Let&#x27;s type in our S3 bucket address, which you&#x27;ll need to change below. Note the use of `s3://` at the start of the expression.</pre></div>
+<div class="cell code"><div class="head">cell 12 · code · lines 24-24</div><pre><span class="ln">  24 </span>folder = &#x27;s3://type-here&#x27;</pre></div>
+<div class="cell md"><div class="head">cell 13 · text</div><pre>We can write our tick data DataFrame in Parquet format. We can give it the `MarketDataRequest` we used for fetching the data, which basically creates the filename in the format of `environment.category.data_source.freq.tickers` for high frequency data or in the format of `environment.category.data_source.freq` for daily data. This will enable us to more easily fetch the data using the same `MarketDataRequest` interface.
+
+In this case, the filename of the Parquet file is:
+
+* `s3://bla_bla_bla/backtest.fx.tick.dukascopy.NYC.EURUSD.parquet`
+* ie. the environment of our data is `backtest`
+* the `category` is `fx`
+* the `data_source` is `dukascopy`
+* the `freq` is `tick`
+* the `cut` (or time of close) is `NYC`
+* the `tickers` is `EURUSD`
+
+The Jupyter notebook [market_data_example.ipynb](../market_data_example.ipynb) explains in more detail this ticker format and the concept of a `MarketDataRequest`. We dump it disk using the `IOEngine` class. Note that the `write_time_series_cache_to_disk` and `read_time_series_from_disk` reads/writes from S3 in exactly the same way as we would do locally. We need to make sure that when we&#x27;re writing to disk, we have a data licence to do so (and this will clearly vary between data vendors), and in particular, that only those who read from the disk are authorised to use that data.</pre></div>
+<div class="cell code"><div class="head">cell 14 · code · lines 25-25</div><pre><span class="ln">  25 </span>IOEngine().write_time_series_cache_to_disk(folder, df, engine=&#x27;parquet&#x27;, md_request=md_request)</pre></div>
+<div class="cell md"><div class="head">cell 15 · text</div><pre>We could fetch the data directly using the S3 filename ie.</pre></div>
+<div class="cell code"><div class="head">cell 16 · code · lines 26-29</div><pre><span class="ln">  26 </span>s3_filename = folder + &#x27;/backtest.fx.dukascopy.tick.NYC.EURUSD.parquet&#x27; 
+<span class="ln">  27 </span>df = IOEngine().read_time_series_cache_from_disk(s3_filename, engine=&#x27;parquet&#x27;)
+<span class="ln">  28 </span>
+<span class="ln">  29 </span>print(df)</pre></div>
+<div class="cell out"><div class="head">cell 16 · saved output</div><pre>                                  EURUSD.bid  EURUSD.ask  EURUSD.bidv  \
+Date                                                                    
+2021-01-04 00:00:00.401000+00:00     1.22499     1.22503         1.12   
+2021-01-04 00:00:00.604000+00:00     1.22499     1.22502         0.75   
+2021-01-04 00:00:00.706000+00:00     1.22496     1.22499         0.75   
+2021-01-04 00:00:00.807000+00:00     1.22495     1.22498         1.12   
+2021-01-04 00:00:00.909000+00:00     1.22494     1.22498         0.75   
+...                                      ...         ...          ...   
+2021-01-04 23:59:28.697000+00:00     1.22524     1.22527         0.75   
+2021-01-04 23:59:28.798000+00:00     1.22524     1.22529         2.51   
+2021-01-04 23:59:29.628000+00:00     1.22525     1.22530         0.75   
+2021-01-04 23:59:44.365000+00:00     1.22525     1.22529         0.75   
+2021-01-04 23:59:47.099000+00:00     1.22525     1.22530         0.75   
+
+                                  EURUSD.askv  
+Date                                           
+2021-01-04 00:00:00.401000+00:00         1.57  
+2021-01-04 00:00:00.604000+00:00         0.10  
+2021-01-04 00:00:00.706000+00:00         0.75  
+2021-01-04 00:00:00.807000+00:00         0.94  
+2021-01-04 00:00:00.909000+00:00         0.64  
+...                                       ...  
+2021-01-04 23:59:28.697000+00:00         4.57  
+2021-01-04 23:59:28.798000+00:00         3.75  
+2021-01-04 23:59:29.628000+00:00         4.95  
+2021-01-04 23:59:44.365000+00:00         3.00  
+2021-01-04 23:59:47.099000+00:00         2.51  
+
+[109520 rows x 4 columns]</pre></div>
+<div class="cell md"><div class="head">cell 17 · text</div><pre>But it is more convenient to simply use the `MarketDataRequest` object we populated earlier. But in order to make it fetch from S3 instead of Dukascopy, we just need to set the `data_engine` property to give it the path of the S3 bucket and the postfix `/*.parquet`.</pre></div>
+<div class="cell code"><div class="head">cell 18 · code · lines 30-34</div><pre><span class="ln">  30 </span>md_request.data_engine = folder + &#x27;/*.parquet&#x27;
+<span class="ln">  31 </span>
+<span class="ln">  32 </span>df = market.fetch_market(md_request)
+<span class="ln">  33 </span>
+<span class="ln">  34 </span>print(df)</pre></div>
+<div class="cell out"><div class="head">cell 18 · saved output</div><pre>                                  EURUSD.bid  EURUSD.ask  EURUSD.bidv  \
+Date                                                                    
+2021-01-04 00:00:00.401000+00:00     1.22499     1.22503         1.12   
+2021-01-04 00:00:00.604000+00:00     1.22499     1.22502         0.75   
+2021-01-04 00:00:00.706000+00:00     1.22496     1.22499         0.75   
+2021-01-04 00:00:00.807000+00:00     1.22495     1.22498         1.12   
+2021-01-04 00:00:00.909000+00:00     1.22494     1.22498         0.75   
+...                                      ...         ...          ...   
+2021-01-04 23:59:28.697000+00:00     1.22524     1.22527         0.75   
+2021-01-04 23:59:28.798000+00:00     1.22524     1.22529         2.51   
+2021-01-04 23:59:29.628000+00:00     1.22525     1.22530         0.75   
+2021-01-04 23:59:44.365000+00:00     1.22525     1.22529         0.75   
+2021-01-04 23:59:47.099000+00:00     1.22525     1.22530         0.75   
+
+                                  EURUSD.askv  
+Date                                           
+2021-01-04 00:00:00.401000+00:00         1.57  
+2021-01-04 00:00:00.604000+00:00         0.10  
+2021-01-04 00:00:00.706000+00:00         0.75  
+2021-01-04 00:00:00.807000+00:00         0.94  
+2021-01-04 00:00:00.909000+00:00         0.64  
+...                                       ...  
+2021-01-04 23:59:28.697000+00:00         4.57  
+2021-01-04 23:59:28.798000+00:00         3.75  
+2021-01-04 23:59:29.628000+00:00         4.95  
+2021-01-04 23:59:44.365000+00:00         3.00  
+2021-01-04 23:59:47.099000+00:00         2.51  
+
+[109520 rows x 4 columns]</pre></div>
+<div class="cell md"><div class="head">cell 19 · text</div><pre>It should be noted there are many other ways to dump and read Parquet files from S3. We can use `pandas.read_parquet` to directly read Parquet files from S3. Libraries like Dask also support reading Parquet directly from S3 too. I&#x27;d also checkout AWS Data Wrangler, which makes it easier to use Pandas with many AWS services including S3, at https://github.com/awslabs/aws-data-wrangler</pre></div>
+<div class="cell md"><div class="head">cell 20 · text</div><pre>## Using S3 with findatapy to store daily market data from Quandl
+
+In this case we are downloading all G10 FX crosses from Quandl, which are predefined as `fx.quandl.daily.NYC` where our 
+* `category` is `fx`
+* `data_source` is `quandl`
+* `freq` is `daily`
+* `cut` is `NYC`
+
+Unlike in the previous where we specified the `MarketDataRequest` in full, here we just use the above string as shorthand, and we set the `quandl_api_key` using the `MarketDataRequest` and also the `start_date`. If we have Redis running locally (which is an in memory cache), this DataFrame will also be cached in our Redis instance. We&#x27;ll show how to take advantage of this cache later. If Redis is not installed, it&#x27;s not a big deal, it just means the cache won&#x27;t be operational. Hence, doing repeated `MarketDataRequest` calls will end up taking longer, as findatapy will seek to get the data from the data vendor directly.</pre></div>
+<div class="cell code"><div class="head">cell 21 · code · lines 35-45</div><pre><span class="ln">  35 </span>import os
+<span class="ln">  36 </span>from findatapy.market import Market, MarketDataRequest
+<span class="ln">  37 </span>
+<span class="ln">  38 </span># In this case we are saving predefined tick tickers to disk, and then reading back
+<span class="ln">  39 </span>from findatapy.market.ioengine import IOEngine
+<span class="ln">  40 </span>
+<span class="ln">  41 </span># Change this to your own Quandl API key
+<span class="ln">  42 </span>quandl_api_key = os.environ[&#x27;QUANDL_API_KEY&#x27;]
+<span class="ln">  43 </span>
+<span class="ln">  44 </span>md_request = market.create_md_request_from_str(md_request_str=&#x27;fx.quandl.daily.NYC&#x27;, 
+<span class="ln">  45 </span>    md_request=MarketDataRequest(start_date=&#x27;01 Jan 2021&#x27;, finish_date=&#x27;27 May 2021&#x27;, quandl_api_key=quandl_api_key))</pre></div>
+<div class="cell md"><div class="head">cell 22 · text</div><pre>We can print out the `MarketDataRequest` we just constructed. We should be able to see there `quandl` for the `data_source` and `fx` for the `category`, as well as the `start_date` (realise it&#x27;s difficult!)</pre></div>
+<div class="cell code"><div class="head">cell 23 · code · lines 46-46</div><pre><span class="ln">  46 </span>print(md_request)</pre></div>
+<div class="cell out"><div class="head">cell 23 · saved output</div><pre>MarketDataRequest summary - MarketDataRequest_778__abstract_curve_key-None__base_depos_currencies-EUR_GBP_AUD_NZD_USD_CAD_CHF_NOK_SEK_JPY__base_depos_tenor-ON_TN_SN_1W_2W_3W_1M_2M_3M_4M_6M_9M_1Y_2Y_3Y_5Y__category-fx__category_key-backtest.fx.quandl.daily.NYC__cut-NYC__data_engine-None__data_source-quandl__environment-backtest__expiry_date-NaT__fields-close__finish_date-2021-05-27 00:00:00__freeform_md_request-{}__freq-daily__freq_mult-1__fx_forwards_tenor-ON_TN_SN_1W_2W_3W_1M_2M_3M_4M_6M_9M_1Y_2Y_3Y_5Y__fx_vol_part-V_25R_10R_25B_10B__fx_vol_tenor-ON_1W_2W_3W_1M_2M_3M_4M_6M_9M_1Y_2Y_3Y_5Y__gran_freq-None__list_threads-1__old_tickers-None__push_to_cache-True__resample-None__resample_how-last__split_request_chunks-0__start_date-2021-01-01 00:00:00__tickers-None__trade_side-trade__vendor_fields-None__vendor_tickers-None_df</pre></div>
+<div class="cell md"><div class="head">cell 24 · text</div><pre>We can now fetch the market data from `quandl`.</pre></div>
+<div class="cell code"><div class="head">cell 25 · code · lines 47-49</div><pre><span class="ln">  47 </span>df = market.fetch_market(md_request)
+<span class="ln">  48 </span>
+<span class="ln">  49 </span>print(df)</pre></div>
+<div class="cell out"><div class="head">cell 25 · saved output</div><pre>            EURUSD.close  GBPUSD.close  AUDUSD.close  NZDUSD.close  \
+Date                                                                 
+2021-01-04        1.2254        1.3551        0.7657        0.7164   
+2021-01-05        1.2295        1.3620        0.7752        0.7242   
+2021-01-06        1.2290        1.3593        0.7787        0.7281   
+2021-01-07        1.2265        1.3551        0.7755        0.7249   
+2021-01-08        1.2252        1.3583        0.7778        0.7252   
+...                  ...           ...           ...           ...   
+2021-05-21        1.2178        1.4158        0.7731        0.7165   
+2021-05-24        1.2210        1.4147        0.7741        0.7205   
+2021-05-25        1.2233        1.4123        0.7741        0.7216   
+2021-05-26        1.2204        1.4129        0.7743        0.7292   
+2021-05-27        1.2194        1.4172        0.7736        0.7291   
+
+            USDCAD.close  USDCHF.close  USDNOK.close  USDSEK.close  \
+Date                                                                 
+2021-01-04        1.2781        0.8811        8.5660        8.2486   
+2021-01-05        1.2700        0.8784        8.4901        8.1856   
+2021-01-06        1.2685        0.8810        8.4206        8.1855   
+2021-01-07        1.2720        0.8841        8.4384        8.1992   
+2021-01-08        1.2698        0.8843        8.4074        8.2085   
+...                  ...           ...           ...           ...   
+2021-05-21        1.2072        0.8987        8.3992        8.3251   
+2021-05-24        1.2082        0.8973        8.3577        8.3226   
+2021-05-25        1.2069        0.8971        8.3231        8.2798   
+2021-05-26        1.2111        0.8973        8.3490        8.3117   
+2021-05-27        1.2075        0.8977        8.3615        8.2918   
+
+            USDJPY.close  
+Date                      
+... (13 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 26 · text</div><pre>Let&#x27;s write this to S3.</pre></div>
+<div class="cell code"><div class="head">cell 27 · code · lines 50-50</div><pre><span class="ln">  50 </span>IOEngine().write_time_series_cache_to_disk(folder, df, engine=&#x27;parquet&#x27;, md_request=md_request)</pre></div>
+<div class="cell md"><div class="head">cell 28 · text</div><pre>And we can read it back using a similar call to before, except this time we set the `data_engine` property of the `MarketDataRequest`.</pre></div>
+<div class="cell code"><div class="head">cell 29 · code · lines 51-56</div><pre><span class="ln">  51 </span>df = market.fetch_market(md_request_str=&#x27;fx.quandl.daily.NYC&#x27;, 
+<span class="ln">  52 </span>                         md_request=MarketDataRequest(start_date=&#x27;01 Jan 2021&#x27;, finish_date=&#x27;27 May 2021&#x27;,
+<span class="ln">  53 </span>                                                      quandl_api_key=quandl_api_key,
+<span class="ln">  54 </span>                                                     data_engine=folder + &#x27;/*.parquet&#x27;))
+<span class="ln">  55 </span>
+<span class="ln">  56 </span>print(df)</pre></div>
+<div class="cell out"><div class="head">cell 29 · saved output</div><pre>            EURUSD.close  GBPUSD.close  AUDUSD.close  NZDUSD.close  \
+Date                                                                 
+2021-01-04        1.2254        1.3551        0.7657        0.7164   
+2021-01-05        1.2295        1.3620        0.7752        0.7242   
+2021-01-06        1.2290        1.3593        0.7787        0.7281   
+2021-01-07        1.2265        1.3551        0.7755        0.7249   
+2021-01-08        1.2252        1.3583        0.7778        0.7252   
+...                  ...           ...           ...           ...   
+2021-05-21        1.2178        1.4158        0.7731        0.7165   
+2021-05-24        1.2210        1.4147        0.7741        0.7205   
+2021-05-25        1.2233        1.4123        0.7741        0.7216   
+2021-05-26        1.2204        1.4129        0.7743        0.7292   
+2021-05-27        1.2194        1.4172        0.7736        0.7291   
+
+            USDCAD.close  USDCHF.close  USDNOK.close  USDSEK.close  \
+Date                                                                 
+2021-01-04        1.2781        0.8811        8.5660        8.2486   
+2021-01-05        1.2700        0.8784        8.4901        8.1856   
+2021-01-06        1.2685        0.8810        8.4206        8.1855   
+2021-01-07        1.2720        0.8841        8.4384        8.1992   
+2021-01-08        1.2698        0.8843        8.4074        8.2085   
+...                  ...           ...           ...           ...   
+2021-05-21        1.2072        0.8987        8.3992        8.3251   
+2021-05-24        1.2082        0.8973        8.3577        8.3226   
+2021-05-25        1.2069        0.8971        8.3231        8.2798   
+2021-05-26        1.2111        0.8973        8.3490        8.3117   
+2021-05-27        1.2075        0.8977        8.3615        8.2918   
+
+            USDJPY.close  
+Date                      
+... (13 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 30 · text</div><pre>If we set the `cache_algo` property to `cache_algo_return` and remove the `data_engine` parameter (and if we have had Redis running, and make exactly the same data request call (same assets and dates), findatapy will look in the Redis cache locally to fetch the data. This is significantly quicker at around 20ms versus over 500ms for fetching from S3.</pre></div>
+<div class="cell code"><div class="head">cell 31 · code · lines 57-62</div><pre><span class="ln">  57 </span>df = market.fetch_market(md_request_str=&#x27;fx.quandl.daily.NYC&#x27;, 
+<span class="ln">  58 </span>                         md_request=MarketDataRequest(start_date=&#x27;01 Jan 2021&#x27;, finish_date=&#x27;27 May 2021&#x27;,
+<span class="ln">  59 </span>                                                      quandl_api_key=quandl_api_key,
+<span class="ln">  60 </span>                                                      cache_algo=&#x27;cache_algo_return&#x27;))
+<span class="ln">  61 </span>
+<span class="ln">  62 </span>print(df)</pre></div>
+<div class="cell out"><div class="head">cell 31 · saved output</div><pre>            EURUSD.close  GBPUSD.close  AUDUSD.close  NZDUSD.close  \
+Date                                                                 
+2021-01-04        1.2254        1.3551        0.7657        0.7164   
+2021-01-05        1.2295        1.3620        0.7752        0.7242   
+2021-01-06        1.2290        1.3593        0.7787        0.7281   
+2021-01-07        1.2265        1.3551        0.7755        0.7249   
+2021-01-08        1.2252        1.3583        0.7778        0.7252   
+...                  ...           ...           ...           ...   
+2021-05-21        1.2178        1.4158        0.7731        0.7165   
+2021-05-24        1.2210        1.4147        0.7741        0.7205   
+2021-05-25        1.2233        1.4123        0.7741        0.7216   
+2021-05-26        1.2204        1.4129        0.7743        0.7292   
+2021-05-27        1.2194        1.4172        0.7736        0.7291   
+
+            USDCAD.close  USDCHF.close  USDNOK.close  USDSEK.close  \
+Date                                                                 
+2021-01-04        1.2781        0.8811        8.5660        8.2486   
+2021-01-05        1.2700        0.8784        8.4901        8.1856   
+2021-01-06        1.2685        0.8810        8.4206        8.1855   
+2021-01-07        1.2720        0.8841        8.4384        8.1992   
+2021-01-08        1.2698        0.8843        8.4074        8.2085   
+...                  ...           ...           ...           ...   
+2021-05-21        1.2072        0.8987        8.3992        8.3251   
+2021-05-24        1.2082        0.8973        8.3577        8.3226   
+2021-05-25        1.2069        0.8971        8.3231        8.2798   
+2021-05-26        1.2111        0.8973        8.3490        8.3117   
+2021-05-27        1.2075        0.8977        8.3615        8.2918   
+
+            USDJPY.close  
+Date                      
+... (13 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 32 · text</div><pre>## Conclusion</pre></div>
+<div class="cell md"><div class="head">cell 33 · text</div><pre>We have seen that it&#x27;s pretty straightforward to store market data as Parquet files in S3 using findatapy. In particular, it makes it easy to use very similar `MarketDataRequest` calls we would use to fetch data from the `data_source` itself, as it is from S3 (or indeed from any local disk drive). We just need to be sure to set the `data_engine` property of the `MarketDataRequest`.
+
+We also briefly showed how to take advantage of in memory caching with Redis.</pre></div>

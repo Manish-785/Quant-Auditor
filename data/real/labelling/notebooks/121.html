@@ -1,0 +1,214 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>121 14. Modeling Slippage</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>121 · 14. Modeling Slippage</h1><div class='meta'><b>edtechre_pybroker</b> · edtechre_pybroker/docs/source/notebooks/14. Modeling Slippage.ipynb<br>library <b>pybroker</b> · platform <b>none</b> · data <b>yfinance</b> · 6 code cells, 79 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># Modeling Slippage
+
+In live trading, orders rarely fill at the exact price a backtest assumes. Factors like spreads, latency, and the market impact of your own order push fill prices in an adverse direction. This difference is called *slippage*. A backtest that ignores it will overstate a strategy&#x27;s true performance.
+
+This notebook demonstrates **PyBroker&#x27;s** three built-in slippage models added in v2. It also introduces the [SlippageModel](https://www.pybroker.com/en/latest/reference/pybroker.slippage.html#pybroker.slippage.SlippageModel) base class, which you can use to write your own custom models.</pre></div>
+<div class="cell md"><div class="head">cell 2 · text</div><pre>## A Baseline Strategy
+
+To see the effect of each model, we reuse the dip-buying strategy from [Backtesting a Strategy](https://www.pybroker.com/en/latest/notebooks/2.%20Backtesting%20a%20Strategy.html). The rule is simple: buy when the latest close drops below the previous day&#x27;s low. We allocate 25% of the portfolio to the position with [calc_target_shares](https://www.pybroker.com/en/latest/reference/pybroker.context.html#pybroker.context.ExecContext.calc_target_shares) and hold it for 3 bars via [hold_bars](https://www.pybroker.com/en/latest/reference/pybroker.context.html#pybroker.context.ExecContext.hold_bars). Because this strategy trades frequently, small per-fill costs will compound into a noticeable difference in total return.</pre></div>
+<div class="cell code"><div class="head">cell 3 · code · lines 1-23</div><pre><span class="ln">   1 </span>import pybroker
+<span class="ln">   2 </span>from pybroker import Strategy, YFinance
+<span class="ln">   3 </span>
+<span class="ln">   4 </span>pybroker.enable_data_source_cache(&quot;slippage&quot;)
+<span class="ln">   5 </span>
+<span class="ln">   6 </span>
+<span class="ln">   7 </span>def buy_low(ctx):
+<span class="ln">   8 </span>    # If shares were already purchased and are currently being held, then
+<span class="ln">   9 </span>    # return.
+<span class="ln">  10 </span>    if ctx.long_pos():
+<span class="ln">  11 </span>        return
+<span class="ln">  12 </span>    # If the latest close price is less than the previous day&#x27;s low price,
+<span class="ln">  13 </span>    # then place a buy order.
+<span class="ln">  14 </span>    if ctx.bars &gt;= 2 and ctx.close[-1] &lt; ctx.low[-2]:
+<span class="ln">  15 </span>        # Buy a number of shares that is equal to 25% of the portfolio.
+<span class="ln">  16 </span>        ctx.buy_shares = ctx.calc_target_shares(0.25)
+<span class="ln">  17 </span>        # Hold the position for 3 bars before liquidating.
+<span class="ln">  18 </span>        ctx.hold_bars = 3
+<span class="ln">  19 </span>
+<span class="ln">  20 </span>
+<span class="ln">  21 </span>symbols = [&quot;F&quot;, &quot;BAC&quot;, &quot;T&quot;]
+<span class="ln">  22 </span>strategy = Strategy(YFinance(), start_date=&quot;1/1/2021&quot;, end_date=&quot;1/1/2026&quot;)
+<span class="ln">  23 </span>strategy.add_execution(buy_low, symbols)</pre></div>
+<div class="cell md"><div class="head">cell 4 · text</div><pre>Now, we run the baseline backtest with no slippage. Every order fills at the the midpoint between the bar&#x27;s low and high prices ([PriceType.MIDDLE](https://www.pybroker.com/en/latest/reference/pybroker.common.html#pybroker.common.PriceType.MIDDLE)) by default:</pre></div>
+<div class="cell code"><div class="head">cell 5 · code · lines 24-26</div><pre><span class="ln">  24 </span>result = strategy.backtest()
+<span class="ln">  25 </span>print(f&quot;Total return: {result.metrics.total_return_pct:.2f}%&quot;)
+<span class="ln">  26 </span>result.orders.head()</pre></div>
+<div class="cell out"><div class="head">cell 5 · saved output</div><pre>Backtesting: 2021-01-01 00:00:00 to 2026-01-01 00:00:00
+
+
+Loading bar data...
+
+
+[                       0%                       ]
+
+[**********************67%*******                ]  2 of 3 completed
+
+[*********************100%***********************]  3 of 3 completed
+
+
+Loaded bar data: 0:00:01 
+
+
+Test split: 2021-01-04 00:00:00 to 2025-12-31 00:00:00
+
+
+[38;2;255;0;0m  0%[39m [38;2;255;0;0m(0 of 1255)[39m |                       | Elapsed Time: 0:00:00 ETA:  --:--:--
+
+[38;2;225;255;0m 67%[39m [38;2;225;255;0m(851 of 1255)[39m |##############       | Elapsed Time: 0:00:00 ETA:   0:00:00
+
+[38;2;0;255;0m100%[39m [38;2;0;255;0m(1255 of 1255)[39m |####################| Elapsed Time: 0:00:00 Time:  0:00:00
+
+
+
+
+Finished backtest: 0:00:01
+
+... (17 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 6 · text</div><pre>## Fixed Slippage
+
+The [FixedSlippageModel](https://www.pybroker.com/en/latest/reference/pybroker.slippage.html#pybroker.slippage.FixedSlippageModel) applies a fixed, adverse price adjustment measured in basis points (where 1 basis point equals 0.01%). Buy prices are increased by `bps`, while sell prices are decreased. Passing `bps=0` disables the adjustment entirely.
+
+Because the remaining examples run several more backtests, we will also disable logging with [disable_logging](https://www.pybroker.com/en/latest/reference/pybroker.scope.html#pybroker.scope.disable_logging) to keep the output short. Next, we attach the model to a [Strategy](https://www.pybroker.com/en/latest/reference/pybroker.strategy.html#pybroker.strategy.Strategy) with [set_slippage_model](https://www.pybroker.com/en/latest/reference/pybroker.strategy.html#pybroker.strategy.Strategy.set_slippage_model):</pre></div>
+<div class="cell code"><div class="head">cell 7 · code · lines 27-34</div><pre><span class="ln">  27 </span>from pybroker import FixedSlippageModel
+<span class="ln">  28 </span>
+<span class="ln">  29 </span>pybroker.disable_logging()
+<span class="ln">  30 </span>
+<span class="ln">  31 </span>strategy.set_slippage_model(FixedSlippageModel(bps=10))
+<span class="ln">  32 </span>result = strategy.backtest()
+<span class="ln">  33 </span>print(f&quot;Total return: {result.metrics.total_return_pct:.2f}%&quot;)
+<span class="ln">  34 </span>result.orders[result.orders[&quot;symbol&quot;] == &quot;T&quot;].head()</pre></div>
+<div class="cell out"><div class="head">cell 7 · saved output</div><pre>Total return: -8.66%
+
+    type symbol       date    created order_type         intent  shares  \
+id                                                                        
+2    buy      T 2021-01-11 2021-01-08     market    buy_to_open    1140   
+4   sell      T 2021-01-14        NaT   stop_bar  sell_to_close    1140   
+11   buy      T 2021-01-29 2021-01-28     market    buy_to_open    1128   
+14  sell      T 2021-02-03        NaT   stop_bar  sell_to_close    1128   
+17   buy      T 2021-02-09 2021-02-08     market    buy_to_open    1158   
+
+    limit_price  market_price  fill_price  fees  
+id                                               
+2           NaN         21.79       21.81   0.0  
+4           NaN         22.02       22.00   0.0  
+11          NaN         21.76       21.78   0.0  
+14          NaN         21.58       21.56   0.0  
+17          NaN         21.65       21.67   0.0  </pre></div>
+<div class="cell md"><div class="head">cell 8 · text</div><pre>## Volatility Slippage
+
+Because slippage tends to grow as volatility rises, the [VolatilitySlippageModel](https://www.pybroker.com/en/latest/reference/pybroker.slippage.html#pybroker.slippage.VolatilitySlippageModel) ties its adverse price adjustment directly to market movement. It scales the slippage using the fill bar&#x27;s [Average True Range (ATR)](https://en.wikipedia.org/wiki/Average_true_range) (see [atr](https://www.pybroker.com/en/latest/reference/pybroker.vect.html#pybroker.vect.atr)), moving the fill price against your order by `scale * ATR`. The ATR is calculated over the `atr_period` leading up to the fill bar, and any fills during the warmup period (before a full ATR window is established) remain unadjusted:</pre></div>
+<div class="cell code"><div class="head">cell 9 · code · lines 35-40</div><pre><span class="ln">  35 </span>from pybroker import VolatilitySlippageModel
+<span class="ln">  36 </span>
+<span class="ln">  37 </span>strategy.set_slippage_model(VolatilitySlippageModel(atr_period=14, scale=0.1))
+<span class="ln">  38 </span>result = strategy.backtest()
+<span class="ln">  39 </span>print(f&quot;Total return: {result.metrics.total_return_pct:.2f}%&quot;)
+<span class="ln">  40 </span>result.orders.head()</pre></div>
+<div class="cell out"><div class="head">cell 9 · saved output</div><pre>Total return: -39.55%
+
+    type symbol       date    created order_type         intent  shares  \
+id                                                                        
+1    buy    BAC 2021-01-11 2021-01-08     market    buy_to_open     768   
+2    buy      T 2021-01-11 2021-01-08     market    buy_to_open    1140   
+3   sell    BAC 2021-01-14        NaT   stop_bar  sell_to_close     768   
+4   sell      T 2021-01-14        NaT   stop_bar  sell_to_close    1140   
+5    buy    BAC 2021-01-19 2021-01-15     market    buy_to_open     767   
+
+    limit_price  market_price  fill_price  fees  
+id                                               
+1           NaN         32.52       32.52   0.0  
+2           NaN         21.79       21.79   0.0  
+3           NaN         33.89       33.89   0.0  
+4           NaN         22.02       22.02   0.0  
+5           NaN         32.90       32.90   0.0  </pre></div>
+<div class="cell md"><div class="head">cell 10 · text</div><pre>## Volume Slippage
+
+The [VolumeSlippageModel](https://www.pybroker.com/en/latest/reference/pybroker.slippage.html#pybroker.slippage.VolumeSlippageModel) accounts for limited market liquidity by applying two mechanics:
+
+1. **Volume limit:** The number of filled shares is capped at a percentage of the bar&#x27;s total volume (`volume_limit * volume`). Any shares exceeding this limit are canceled rather than carried over to the next bar.
+2. **Price impact:** The execution price moves against your order based on its size relative to the market. This adverse adjustment is calculated as `price_impact * (filled_shares / volume) ** 2` multiplied by the initial fill price.
+
+A $100,000 account will rarely hit these limits when trading liquid large caps. For example, a 25% allocation would just be a rounding error in Ford&#x27;s daily volume. However, that same allocation can be a significant portion of the day&#x27;s trading in thinly traded small caps. Without a volume model, the backtest unrealistically assumes the entire order fills at the quoted price:</pre></div>
+<div class="cell code"><div class="head">cell 11 · code · lines 41-53</div><pre><span class="ln">  41 </span>from pybroker import VolumeSlippageModel
+<span class="ln">  42 </span>
+<span class="ln">  43 </span>smallcaps = Strategy(YFinance(), start_date=&quot;1/1/2021&quot;, end_date=&quot;1/1/2026&quot;)
+<span class="ln">  44 </span>smallcaps.add_execution(buy_low, [&quot;ESCA&quot;, &quot;BSET&quot;, &quot;HURC&quot;])
+<span class="ln">  45 </span>result = smallcaps.backtest()
+<span class="ln">  46 </span>print(f&quot;Return without a volume model: {result.metrics.total_return_pct:.2f}%&quot;)
+<span class="ln">  47 </span>
+<span class="ln">  48 </span>smallcaps.set_slippage_model(
+<span class="ln">  49 </span>    VolumeSlippageModel(price_impact=0.1, volume_limit=0.025)
+<span class="ln">  50 </span>)
+<span class="ln">  51 </span>result = smallcaps.backtest()
+<span class="ln">  52 </span>print(f&quot;Return with a volume model: {result.metrics.total_return_pct:.2f}%&quot;)
+<span class="ln">  53 </span>result.orders.head()</pre></div>
+<div class="cell out"><div class="head">cell 11 · saved output</div><pre>Return without a volume model: 16.67%
+Return with a volume model: 12.46%
+
+    type symbol       date    created order_type         intent  shares  \
+id                                                                        
+1    buy   HURC 2021-01-06 2021-01-05     market    buy_to_open     874   
+2   sell   HURC 2021-01-11        NaT   stop_bar  sell_to_close     874   
+3    buy   ESCA 2021-01-11 2021-01-08     market    buy_to_open     677   
+4    buy   BSET 2021-01-12 2021-01-11     market    buy_to_open    1268   
+5   sell   ESCA 2021-01-14        NaT   stop_bar  sell_to_close     677   
+
+    limit_price  market_price  fill_price  fees  
+id                                               
+1           NaN         30.30       30.30   0.0  
+2           NaN         30.28       30.28   0.0  
+3           NaN         21.79       21.79   0.0  
+4           NaN         20.39       20.39   0.0  
+5           NaN         22.85       22.85   0.0  </pre></div>
+<div class="cell md"><div class="head">cell 12 · text</div><pre>## Writing a Custom Slippage Model
+
+To create your own model, subclass [SlippageModel](https://www.pybroker.com/en/latest/reference/pybroker.slippage.html#pybroker.slippage.SlippageModel) and override the [apply_slippage](https://www.pybroker.com/en/latest/reference/pybroker.slippage.html#pybroker.slippage.SlippageModel.apply_slippage) method. This method takes a [SlippageContext](https://www.pybroker.com/en/latest/reference/pybroker.slippage.html#pybroker.slippage.SlippageContext) object containing the order&#x27;s [side](https://www.pybroker.com/en/latest/reference/pybroker.slippage.html#pybroker.slippage.SlippageContext.side) (`&quot;buy&quot;` or `&quot;sell&quot;`), [symbol](https://www.pybroker.com/en/latest/reference/pybroker.slippage.html#pybroker.slippage.SlippageContext.symbol), [shares](https://www.pybroker.com/en/latest/reference/pybroker.slippage.html#pybroker.slippage.SlippageContext.shares), and the initial [fill_price](https://www.pybroker.com/en/latest/reference/pybroker.slippage.html#pybroker.slippage.SlippageContext.fill_price). Your method must then return a tuple with the adjusted `(shares, fill_price)`.
+
+The following example shows a model that applies a random amount of adverse slippage to every fill:
+</pre></div>
+<div class="cell code"><div class="head">cell 13 · code · lines 54-79</div><pre><span class="ln">  54 </span>from decimal import Decimal
+<span class="ln">  55 </span>
+<span class="ln">  56 </span>import numpy as np
+<span class="ln">  57 </span>from pybroker import SlippageContext, SlippageModel
+<span class="ln">  58 </span>
+<span class="ln">  59 </span>
+<span class="ln">  60 </span>class RandomSlippageModel(SlippageModel):
+<span class="ln">  61 </span>    &quot;&quot;&quot;Applies random adverse slippage of up to ``max_bps`` per fill.&quot;&quot;&quot;
+<span class="ln">  62 </span>
+<span class="ln">  63 </span>    def __init__(self, max_bps: float = 10, seed: int = 42):
+<span class="ln">  64 </span>        self.max_bps = max_bps
+<span class="ln">  65 </span>        self._rng = np.random.default_rng(seed)
+<span class="ln">  66 </span>
+<span class="ln">  67 </span>    def apply_slippage(self, ctx: SlippageContext) -&gt; tuple[Decimal, Decimal]:
+<span class="ln">  68 </span>        bps = self._rng.uniform(0, self.max_bps)
+<span class="ln">  69 </span>        adjustment = ctx.fill_price * Decimal(str(bps / 10_000))
+<span class="ln">  70 </span>        if ctx.side == &quot;buy&quot;:
+<span class="ln">  71 </span>            fill_price = ctx.fill_price + adjustment
+<span class="ln">  72 </span>        else:
+<span class="ln">  73 </span>            fill_price = ctx.fill_price - adjustment
+<span class="ln">  74 </span>        return ctx.shares, fill_price
+<span class="ln">  75 </span>
+<span class="ln">  76 </span>
+<span class="ln">  77 </span>strategy.set_slippage_model(RandomSlippageModel(max_bps=10, seed=42))
+<span class="ln">  78 </span>result = strategy.backtest()
+<span class="ln">  79 </span>print(f&quot;Total return: {result.metrics.total_return_pct:.2f}%&quot;)</pre></div>
+<div class="cell out"><div class="head">cell 13 · saved output</div><pre>Total return: 3.89%</pre></div>

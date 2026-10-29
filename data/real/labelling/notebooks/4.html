@@ -1,0 +1,192 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>4 Multiple Time Frames</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>4 · Multiple Time Frames</h1><div class='meta'><b>kernc/backtesting.py</b> · backtesting.py/doc/examples/Multiple Time Frames.ipynb<br>library <b>?</b> · platform <b>none</b> · data <b>?</b> · 5 code cells, 72 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre>Multiple Time Frames
+============
+
+Best trading strategies that rely on technical analysis might take into account price action on multiple time frames.
+This tutorial will show how to do that with _backtesting.py_, offloading most of the work to
+[pandas resampling](https://pandas.pydata.org/pandas-docs/stable/user_guide/timeseries.html#resampling).
+It is assumed you&#x27;re already familiar with
+[basic framework usage](https://kernc.github.io/backtesting.py/doc/examples/Quick%20Start%20User%20Guide.html).
+
+We will put to the test this long-only, supposed
+[400%-a-year trading strategy](https://web.archive.org/web/20180515044054/http://jbmarwood.com/stock-trading-strategy-300/),
+which uses daily and weekly
+[relative strength index](https://en.wikipedia.org/wiki/Relative_strength_index)
+(RSI) values and moving averages (MA).
+
+In practice, one should use functions from an indicator library, such as
+[TA-Lib](https://github.com/mrjbq7/ta-lib) or
+[Tulipy](https://tulipindicators.org),
+but among us, let&#x27;s introduce the two indicators we&#x27;ll be using.</pre></div>
+<div class="cell code"><div class="head">cell 2 · code · lines 1-17</div><pre><span class="ln">   1 </span>import pandas as pd
+<span class="ln">   2 </span>
+<span class="ln">   3 </span>
+<span class="ln">   4 </span>def SMA(array, n):
+<span class="ln">   5 </span>    &quot;&quot;&quot;Simple moving average&quot;&quot;&quot;
+<span class="ln">   6 </span>    return pd.Series(array).rolling(n).mean()
+<span class="ln">   7 </span>
+<span class="ln">   8 </span>
+<span class="ln">   9 </span>def RSI(array, n):
+<span class="ln">  10 </span>    &quot;&quot;&quot;Relative strength index&quot;&quot;&quot;
+<span class="ln">  11 </span>    # Approximate; good enough
+<span class="ln">  12 </span>    gain = pd.Series(array).diff()
+<span class="ln">  13 </span>    loss = gain.copy()
+<span class="ln">  14 </span>    gain[gain &lt; 0] = 0
+<span class="ln">  15 </span>    loss[loss &gt; 0] = 0
+<span class="ln">  16 </span>    rs = gain.ewm(n).mean() / loss.abs().ewm(n).mean()
+<span class="ln">  17 </span>    return 100 - 100 / (1 + rs)</pre></div>
+<div class="cell md"><div class="head">cell 3 · text</div><pre>The strategy roughly goes like this:
+
+Buy a position when:
+* weekly RSI(30) $\geq$ daily RSI(30) $&gt;$ 70
+* Close $&gt;$ MA(10) $&gt;$ MA(20) $&gt;$ MA(50) $&gt;$ MA(100)
+
+Close the position when:
+* Daily close is more than 2% _below_ MA(10)
+* 8% fixed stop loss is hit
+
+We need to provide bars data in the _lowest time frame_ (i.e. daily) and resample it to any higher time frame (i.e. weekly) that our strategy requires.</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 18-62</div><pre><span class="ln">  18 </span>from backtesting import Strategy, Backtest
+<span class="ln">  19 </span>from backtesting.lib import resample_apply
+<span class="ln">  20 </span>
+<span class="ln">  21 </span>
+<span class="ln">  22 </span>class System(Strategy):
+<span class="ln">  23 </span>    d_rsi = 30  # Daily RSI lookback periods
+<span class="ln">  24 </span>    w_rsi = 30  # Weekly
+<span class="ln">  25 </span>    level = 70
+<span class="ln">  26 </span>    
+<span class="ln">  27 </span>    def init(self):
+<span class="ln">  28 </span>        # Compute moving averages the strategy demands
+<span class="ln">  29 </span>        self.ma10 = self.I(SMA, self.data.Close, 10)
+<span class="ln">  30 </span>        self.ma20 = self.I(SMA, self.data.Close, 20)
+<span class="ln">  31 </span>        self.ma50 = self.I(SMA, self.data.Close, 50)
+<span class="ln">  32 </span>        self.ma100 = self.I(SMA, self.data.Close, 100)
+<span class="ln">  33 </span>        
+<span class="ln">  34 </span>        # Compute daily RSI(30)
+<span class="ln">  35 </span>        self.daily_rsi = self.I(RSI, self.data.Close, self.d_rsi)
+<span class="ln">  36 </span>        
+<span class="ln">  37 </span>        # To construct weekly RSI, we can use `resample_apply()`
+<span class="ln">  38 </span>        # helper function from the library
+<span class="ln">  39 </span>        self.weekly_rsi = resample_apply(
+<span class="ln">  40 </span>            &#x27;W-FRI&#x27;, RSI, self.data.Close, self.w_rsi)
+<span class="ln">  41 </span>        
+<span class="ln">  42 </span>        
+<span class="ln">  43 </span>    def next(self):
+<span class="ln">  44 </span>        price = self.data.Close[-1]
+<span class="ln">  45 </span>        
+<span class="ln">  46 </span>        # If we don&#x27;t already have a position, and
+<span class="ln">  47 </span>        # if all conditions are satisfied, enter long.
+<span class="ln">  48 </span>        if (not self.position and
+<span class="ln">  49 </span>            self.daily_rsi[-1] &gt; self.level and
+<span class="ln">  50 </span>            self.weekly_rsi[-1] &gt; self.level and
+<span class="ln">  51 </span>            self.weekly_rsi[-1] &gt; self.daily_rsi[-1] and
+<span class="ln">  52 </span>            self.ma10[-1] &gt; self.ma20[-1] &gt; self.ma50[-1] &gt; self.ma100[-1] and
+<span class="ln">  53 </span>            price &gt; self.ma10[-1]):
+<span class="ln">  54 </span>            
+<span class="ln">  55 </span>            # Buy at market price on next open, but do
+<span class="ln">  56 </span>            # set 8% fixed stop loss.
+<span class="ln">  57 </span>            self.buy(sl=.92 * price)
+<span class="ln">  58 </span>        
+<span class="ln">  59 </span>        # If the price closes 2% or more below 10-day MA
+<span class="ln">  60 </span>        # close the position, if any.
+<span class="ln">  61 </span>        elif price &lt; .98 * self.ma10[-1]:
+<span class="ln">  62 </span>            self.position.close()</pre></div>
+<div class="cell md"><div class="head">cell 5 · text</div><pre>Let&#x27;s see how our strategy fares replayed on nine years of Google stock data.</pre></div>
+<div class="cell code"><div class="head">cell 6 · code · lines 63-66</div><pre><span class="ln">  63 </span>from backtesting.test import GOOG
+<span class="ln">  64 </span>
+<span class="ln">  65 </span>backtest = Backtest(GOOG, System, commission=.002)
+<span class="ln">  66 </span>backtest.run()</pre></div>
+<div class="cell out"><div class="head">cell 6 · saved output</div><pre>Start                     2004-08-19 00:00:00
+End                       2013-03-01 00:00:00
+Duration                   3116 days 00:00:00
+Exposure Time [%]                        2.79
+Equity Final [$]                     10017.44
+Equity Peak [$]                      10978.38
+Return [%]                               0.17
+Buy &amp; Hold Return [%]                  703.46
+Max. Drawdown [%]                      -10.01
+Avg. Drawdown [%]                       -9.34
+Max. Drawdown Duration     2653 days 00:00:00
+Avg. Drawdown Duration     1410 days 00:00:00
+# Trades                                    4
+Win Rate [%]                            25.00
+Best Trade [%]                           9.69
+Worst Trade [%]                         -4.46
+Avg. Trade [%]                           0.08
+Max. Trade Duration          35 days 00:00:00
+Avg. Trade Duration          21 days 00:00:00
+Profit Factor                            1.11
+Expectancy [%]                           4.61
+SQN                                      0.01
+Sharpe Ratio                             0.01
+Sortino Ratio                            0.06
+Calmar Ratio                             0.01
+_strategy                              System
+_equity_curve                          Equ...
+_trades                      Size  EntryBa...
+dtype: object</pre></div>
+<div class="cell md"><div class="head">cell 7 · text</div><pre>Meager four trades in the span of nine years and with zero return? How about if we optimize the parameters a bit?</pre></div>
+<div class="cell code"><div class="head">cell 8 · code · lines 67-71</div><pre><span class="ln">  67 </span>pass  # sandbox: removed IPython-only line
+<span class="ln">  68 </span>
+<span class="ln">  69 </span>backtest.optimize(d_rsi=range(10, 35, 5),
+<span class="ln">  70 </span>                  w_rsi=range(10, 35, 5),
+<span class="ln">  71 </span>                  level=range(30, 80, 10))</pre></div>
+<div class="cell out"><div class="head">cell 8 · saved output</div><pre>HBox(children=(IntProgress(value=0, max=9), HTML(value=&#x27;&#x27;)))
+
+CPU times: user 187 ms, sys: 36.2 ms, total: 223 ms
+Wall time: 4.05 s
+
+Start                     2004-08-19 00:00:00
+End                       2013-03-01 00:00:00
+Duration                   3116 days 00:00:00
+Exposure Time [%]                       21.55
+Equity Final [$]                     22822.75
+Equity Peak [$]                      23395.59
+Return [%]                             128.23
+Buy &amp; Hold Return [%]                  703.46
+Max. Drawdown [%]                      -18.92
+Avg. Drawdown [%]                       -3.80
+Max. Drawdown Duration      778 days 00:00:00
+Avg. Drawdown Duration       97 days 00:00:00
+# Trades                                   22
+Win Rate [%]                            63.64
+Best Trade [%]                          25.03
+Worst Trade [%]                         -6.30
+Avg. Trade [%]                           3.60
+Max. Trade Duration          63 days 00:00:00
+Avg. Trade Duration          30 days 00:00:00
+Profit Factor                            4.75
+Expectancy [%]                           5.94
+SQN                                      2.40
+Sharpe Ratio                             0.45
+Sortino Ratio                            1.58
+Calmar Ratio                             0.19
+... (4 more lines)</pre></div>
+<div class="cell code"><div class="head">cell 9 · code · lines 72-72</div><pre><span class="ln">  72 </span>backtest.plot()</pre></div>
+<div class="cell md"><div class="head">cell 10 · text</div><pre>Better. While the strategy doesn&#x27;t perform as well as simple buy &amp; hold, it does so with significantly lower exposure (time in market).
+
+In conclusion, to test strategies on multiple time frames, you need to pass in OHLC data in the lowest time frame, then resample it to higher time frames, apply the indicators, then resample back to the lower time frame, filling in the in-betweens.
+Which is what the function [`backtesting.lib.resample_apply()`](https://kernc.github.io/backtesting.py/doc/backtesting/lib.html#backtesting.lib.resample_apply) does for you.</pre></div>
+<div class="cell md"><div class="head">cell 11 · text</div><pre>Learn more by exploring further
+[examples](https://kernc.github.io/backtesting.py/doc/backtesting/index.html#tutorials)
+or find more framework options in the
+[full API reference](https://kernc.github.io/backtesting.py/doc/backtesting/index.html#header-submodules).</pre></div>

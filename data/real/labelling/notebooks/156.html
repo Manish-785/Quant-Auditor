@@ -1,0 +1,441 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>156 notebook</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>156 · notebook</h1><div class='meta'><b>quantopian_research_public</b> · quantopian_research_public/notebooks/data/eventvestor.dividends/notebook.ipynb<br>library <b>pandas</b> · platform <b>quantopian</b> · data <b>library/none</b> · 15 code cells, 134 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># EventVestor: Dividend Announcements
+
+In this notebook, we&#x27;ll take a look at EventVestor&#x27;s *Cash Dividend Announcement* dataset, available on the [Quantopian Store](https://www.quantopian.com/store). This dataset spans January 01, 2007 through the current day, and documents cash dividend announcements, including special dividends.
+
+## Notebook Contents
+
+There are two ways to access the data and you&#x27;ll find both of them listed below. Just click on the section you&#x27;d like to read through.
+
+- &lt;a href=&#x27;#interactive&#x27;&gt;&lt;strong&gt;Interactive overview&lt;/strong&gt;&lt;/a&gt;: This is only available on Research and uses blaze to give you access to large amounts of data. Recommended for exploration and plotting.
+- &lt;a href=&#x27;#pipeline&#x27;&gt;&lt;strong&gt;Pipeline overview&lt;/strong&gt;&lt;/a&gt;: Data is made available through pipeline which is available on both the Research &amp; Backtesting environment. Recommended for custom factor development and moving back &amp; forth between research/backtesting.
+
+### Free samples and limits
+One key caveat: we limit the number of results returned from any given expression to 10,000 to protect against runaway memory usage. To be clear, you have access to all the data server side. We are limiting the size of the responses back from Blaze.
+
+There is a *free* version of this dataset as well as a paid one. The free sample includes data until 2 months prior to the current date.
+
+To access the most up-to-date values for this data set for trading a live algorithm (as with other partner sets), you need to purchase acess to the full set.
+
+With preamble in place, let&#x27;s get started:
+
+&lt;a id=&#x27;interactive&#x27;&gt;&lt;/a&gt;
+#Interactive Overview
+### Accessing the data with Blaze and Interactive on Research
+Partner datasets are available on Quantopian Research through an API service known as [Blaze](http://blaze.pydata.org). Blaze provides the Quantopian user with a convenient interface to access very large datasets, in an interactive, generic manner.
+
+Blaze provides an important function for accessing these datasets. Some of these sets are many millions of records. Bringing that data directly into Quantopian Research directly just is not viable. So Blaze allows us to provide a simple querying interface and shift the burden over to the server side.
+
+It is common to use Blaze to reduce your dataset in size, convert it over to Pandas and then to use Pandas for further computation, manipulation and visualization.
+
+Helpful links:
+* [Query building for Blaze](http://blaze.readthedocs.io/en/latest/queries.html)
+* [Pandas-to-Blaze dictionary](http://blaze.readthedocs.io/en/latest/rosetta-pandas.html)
+* [SQL-to-Blaze dictionary](http://blaze.readthedocs.io/en/latest/rosetta-sql.html).
+
+Once you&#x27;ve limited the size of your Blaze object, you can convert it to a Pandas DataFrames using:
+&gt; `from odo import odo`  
+&gt; `odo(expr, pandas.DataFrame)`
+
+
+###To see how this data can be used in your algorithm, search for the `Pipeline Overview` section of this notebook or head straight to &lt;a href=&#x27;#pipeline&#x27;&gt;Pipeline Overview&lt;/a&gt;</pre></div>
+<div class="cell code"><div class="head">cell 2 · code · lines 1-9</div><pre><span class="ln">   1 </span># import the dataset
+<span class="ln">   2 </span># from quantopian.interactive.data.eventvestor import dividends as dataset
+<span class="ln">   3 </span># or if you want to import the free dataset, use:
+<span class="ln">   4 </span>from quantopian.interactive.data.eventvestor import dividends_free  as dataset
+<span class="ln">   5 </span>
+<span class="ln">   6 </span># import data operations
+<span class="ln">   7 </span>from odo import odo
+<span class="ln">   8 </span># import other libraries we will use
+<span class="ln">   9 </span>import pandas as pd</pre></div>
+<div class="cell code"><div class="head">cell 3 · code · lines 10-11</div><pre><span class="ln">  10 </span># Let&#x27;s use blaze to understand the data a bit using Blaze dshape()
+<span class="ln">  11 </span>dataset.dshape</pre></div>
+<div class="cell out"><div class="head">cell 3 · saved output</div><pre>dshape(&quot;&quot;&quot;var * {
+  event_id: float64,
+  trade_date: ?datetime,
+  symbol: string,
+  event_type: ?string,
+  event_headline: ?string,
+  event_phase: ?string,
+  div_type: ?string,
+  div_amount: float64,
+  div_currency: ?string,
+  div_ex_date: ?datetime,
+  div_record_date: ?datetime,
+  div_pay_date: ?datetime,
+  event_rating: float64,
+  sid: int64,
+  asof_date: datetime,
+  timestamp: datetime
+  }&quot;&quot;&quot;)</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 12-14</div><pre><span class="ln">  12 </span># And how many rows are there?
+<span class="ln">  13 </span># N.B. we&#x27;re using a Blaze function to do this, not len()
+<span class="ln">  14 </span>dataset.count()</pre></div>
+<div class="cell out"><div class="head">cell 4 · saved output</div><pre>48578</pre></div>
+<div class="cell code"><div class="head">cell 5 · code · lines 15-16</div><pre><span class="ln">  15 </span># Let&#x27;s see what the data looks like. We&#x27;ll grab the first three rows.
+<span class="ln">  16 </span>dataset[:3]</pre></div>
+<div class="cell out"><div class="head">cell 5 · saved output</div><pre>   event_id  asof_date trade_date symbol event_type  \
+0    151608 2007-01-02 2007-01-03    RPM   Dividend   
+1   1071875 2007-01-02 2007-01-02    SUI   Dividend   
+2    149674 2007-01-02 2007-01-03    AFG   Dividend   
+
+                                      event_headline event_phase  \
+0      RPM International Hikes Quarterly Dividend 9%         NaN   
+1  Sun Communities Declares Quarterly Dividend of...         NaN   
+2  American Financial Increases Quarterly Dividen...         NaN   
+
+        div_type  div_amount div_currency div_ex_date div_record_date  \
+0       Increase       0.175            $  2007-01-10      2007-01-12   
+1  No Change QoQ       0.630            $  2007-01-10      2007-01-12   
+2       Increase       0.100            $  2007-01-11      2007-01-15   
+
+  div_pay_date  event_rating  timestamp    sid  
+0   2007-01-31             1 2007-01-03   6557  
+1   2007-01-22             1 2007-01-03  10535  
+2   2007-01-25             1 2007-01-03  12980  </pre></div>
+<div class="cell md"><div class="head">cell 6 · text</div><pre>Let&#x27;s go over the columns:
+- **event_id**: the unique identifier for this event.
+- **asof_date**: EventVestor&#x27;s timestamp of event capture.
+- **trade_date**: for event announcements made before trading ends, trade_date is the same as event_date. For announcements issued after market close, trade_date is next market open day.
+- **symbol**: stock ticker symbol of the affected company.
+- **event_type**: this should always be *Dividend*.
+- **event_headline**: a brief description of the event
+- **event_phase**: the inclusion of this field is likely an error on the part of the data vendor. We&#x27;re currently attempting to resolve this.
+- **div_type**: dividend type. Values include *no change, increase, decrease, initiation, defer, suspend, omission, stock, special*.   
+Note *QoQ* = quarter-on-quarter.
+- **div_amount**: dividend payment amount in local currency
+- **div_currency**: dividend payment currency code. Values include *$, BRL, CAD, CHF, EUR, GBP, JPY*.
+- **div_ex_date**: ex-dividend date
+- **div_record_date**: dividend payment record date
+- **div_pay_date**: dividend payment date
+- **event_rating**: this is always 1. The meaning of this is uncertain.
+- **timestamp**: this is our timestamp on when we registered the data.
+- **sid**: the equity&#x27;s unique identifier. Use this instead of the symbol.
+
+We&#x27;ve done much of the data processing for you. Fields like `timestamp` and `sid` are standardized across all our Store Datasets, so the datasets are easy to combine. We have standardized the `sid` across all our equity databases.
+
+We can select columns and rows with ease. Below, we&#x27;ll fetch all fifty-cent dividends.</pre></div>
+<div class="cell code"><div class="head">cell 7 · code · lines 17-19</div><pre><span class="ln">  17 </span>fiftyc = dataset[(dataset.div_amount==0.5) &amp; (dataset[&#x27;div_currency&#x27;]==&#x27;$&#x27;)]
+<span class="ln">  18 </span># When displaying a Blaze Data Object, the printout is automatically truncated to ten rows.
+<span class="ln">  19 </span>fiftyc.sort(&#x27;timestamp&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 7 · saved output</div><pre>    event_id  asof_date trade_date symbol event_type  \
+0     132448 2007-01-18 2007-01-18    PPG   Dividend   
+1     145007 2007-01-23 2007-01-23   CFFN   Dividend   
+2     144819 2007-01-25 2007-01-25    IMB   Dividend   
+3     132424 2007-02-21 2007-02-21    NUE   Dividend   
+4     131771 2007-02-22 2007-02-22    HIG   Dividend   
+5     132961 2007-02-27 2007-02-27    PSA   Dividend   
+6     524735 2007-03-01 2007-03-01   GLNG   Dividend   
+7     130886 2007-03-02 2007-03-02    FRE   Dividend   
+8    1066749 2007-03-05 2007-03-05    EGP   Dividend   
+9    1070046 2007-03-09 2007-03-09    NHI   Dividend   
+10    150309 2007-03-14 2007-03-14    AYR   Dividend   
+
+                                       event_headline event_phase  \
+0       PPG Industries Raises Quarterly Dividend 4.2%         NaN   
+1   Capitol Federal Declares Quarterly Dividend of...         NaN   
+2   IndyMac Declares Quarterly Dividend of $0.50 p...         NaN   
+3   Nucor Declares Supplemental Dividend of $0.50 ...         NaN   
+4   Hartford Declares Quarterly Dividend of $0.50 ...         NaN   
+5   Public Storage Declares Dividend of $0.50 per ...         NaN   
+6   Golar LNG Declares Quarterly Dividend of $0.50...         NaN   
+7   Freddie Mac Declares Quarterly Dividend of $0....         NaN   
+8      EastGroup Properties Increases Dividend by 2%          NaN   
+9    National Health Hikes Quarterly Dividend by 4.2%         NaN   
+10  Aircastle Raises Quarterly Dividend to $0.50 p...         NaN   
+
+         div_type  div_amount div_currency div_ex_date div_record_date  \
+0        Increase         0.5            $  2007-02-14      2007-02-16   
+1   No Change QoQ         0.5            $  2007-01-31      2007-02-02   
+2   No Change QoQ         0.5            $  2007-02-06      2007-02-08   
+... (21 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 8 · text</div><pre>We&#x27;ve done much of the data processing for you. Fields like `timestamp` and `sid` are standardized across all our Store Datasets, so the datasets are easy to combine. We have standardized the `sid` across all our equity databases.
+
+We can select columns and rows with ease. Below, we&#x27;ll fetch all fifty-cent dividends.</pre></div>
+<div class="cell code"><div class="head">cell 9 · code · lines 20-23</div><pre><span class="ln">  20 </span>fifty_df = odo(fiftyc, pd.DataFrame)
+<span class="ln">  21 </span>reduced = fifty_df[[&#x27;sid&#x27;,&#x27;div_type&#x27;,&#x27;timestamp&#x27;]]
+<span class="ln">  22 </span># When printed: pandas DataFrames display the head(30) and tail(30) rows, and truncate the middle.
+<span class="ln">  23 </span>reduced</pre></div>
+<div class="cell out"><div class="head">cell 9 · saved output</div><pre>       sid       div_type                  timestamp
+0     6116       Increase        2007-01-19 00:00:00
+1    19962  No Change QoQ        2007-01-24 00:00:00
+2    17256  No Change QoQ        2007-01-26 00:00:00
+3     5488        Special        2007-02-22 00:00:00
+4    14064  No Change QoQ        2007-02-23 00:00:00
+5    24962  No Change QoQ        2007-02-28 00:00:00
+6    24489  No Change QoQ        2007-03-02 00:00:00
+7     2988  No Change QoQ        2007-03-03 00:00:00
+8     2471       Increase        2007-03-06 00:00:00
+9     5303       Increase        2007-03-10 00:00:00
+10   32475       Increase        2007-03-15 00:00:00
+11   17850  No Change QoQ        2007-03-23 00:00:00
+12   27370       Decrease        2007-04-19 00:00:00
+13    6116  No Change QoQ        2007-04-20 00:00:00
+14   19962  No Change QoQ        2007-04-26 00:00:00
+15   17256  No Change QoQ        2007-04-27 00:00:00
+16   27577       Increase        2007-04-27 00:00:00
+17   22792       Decrease        2007-05-02 00:00:00
+18   24962  No Change QoQ        2007-05-04 00:00:00
+19    5219       Increase        2007-05-10 00:00:00
+20   14064  No Change QoQ        2007-05-18 00:00:00
+21   24489  No Change QoQ        2007-05-25 00:00:00
+22    2471  No Change QoQ        2007-05-31 00:00:00
+23    5488        Special        2007-06-06 00:00:00
+24    2988  No Change QoQ        2007-06-09 00:00:00
+25    5303  No Change QoQ        2007-06-12 00:00:00
+26   27830       Increase        2007-06-13 00:00:00
+27   17850  No Change QoQ        2007-07-18 00:00:00
+28   14064  No Change QoQ        2007-07-20 00:00:00
+... (34 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 10 · text</div><pre>Finally, suppose we want a DataFrame of that data, but we only want the sid, timestamp, and div_type:</pre></div>
+<div class="cell code"><div class="head">cell 11 · code · lines 24-27</div><pre><span class="ln">  24 </span>fifty_df = odo(fiftyc, pd.DataFrame)
+<span class="ln">  25 </span>reduced = fifty_df[[&#x27;sid&#x27;,&#x27;div_type&#x27;,&#x27;timestamp&#x27;]]
+<span class="ln">  26 </span># When printed: pandas DataFrames display the head(30) and tail(30) rows, and truncate the middle.
+<span class="ln">  27 </span>reduced</pre></div>
+<div class="cell out"><div class="head">cell 11 · saved output</div><pre>       sid       div_type                  timestamp
+0     6116       Increase        2007-01-19 00:00:00
+1    19962  No Change QoQ        2007-01-24 00:00:00
+2    17256  No Change QoQ        2007-01-26 00:00:00
+3     5488        Special        2007-02-22 00:00:00
+4    14064  No Change QoQ        2007-02-23 00:00:00
+5    24962  No Change QoQ        2007-02-28 00:00:00
+6    24489  No Change QoQ        2007-03-02 00:00:00
+7     2988  No Change QoQ        2007-03-03 00:00:00
+8     2471       Increase        2007-03-06 00:00:00
+9     5303       Increase        2007-03-10 00:00:00
+10   32475       Increase        2007-03-15 00:00:00
+11   17850  No Change QoQ        2007-03-23 00:00:00
+12   27370       Decrease        2007-04-19 00:00:00
+13    6116  No Change QoQ        2007-04-20 00:00:00
+14   19962  No Change QoQ        2007-04-26 00:00:00
+15   17256  No Change QoQ        2007-04-27 00:00:00
+16   27577       Increase        2007-04-27 00:00:00
+17   22792       Decrease        2007-05-02 00:00:00
+18   24962  No Change QoQ        2007-05-04 00:00:00
+19    5219       Increase        2007-05-10 00:00:00
+20   14064  No Change QoQ        2007-05-18 00:00:00
+21   24489  No Change QoQ        2007-05-25 00:00:00
+22    2471  No Change QoQ        2007-05-31 00:00:00
+23    5488        Special        2007-06-06 00:00:00
+24    2988  No Change QoQ        2007-06-09 00:00:00
+25    5303  No Change QoQ        2007-06-12 00:00:00
+26   27830       Increase        2007-06-13 00:00:00
+27   17850  No Change QoQ        2007-07-18 00:00:00
+28   14064  No Change QoQ        2007-07-20 00:00:00
+... (34 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 12 · text</div><pre>&lt;a id=&#x27;pipeline&#x27;&gt;&lt;/a&gt;
+
+#Pipeline Overview
+
+### Accessing the data in your algorithms &amp; research
+The only method for accessing partner data within algorithms running on Quantopian is via the pipeline API. Different data sets work differently but in the case of this data, you can add this data to your pipeline as follows:
+
+Import the data set here
+&gt; `from quantopian.pipeline.data.eventvestor import (`
+&gt; `DividendsByExDate,`
+&gt; `DividendsByPayDate,`
+&gt; `DividendsByAnnouncement`
+&gt; `)`
+
+Then in intialize() you could do something simple like adding the raw value of one of the fields to your pipeline:
+&gt; `pipe.add(DividendsByExDate.next_date.latest, &#x27;next_dividends&#x27;)`</pre></div>
+<div class="cell code"><div class="head">cell 13 · code · lines 28-31</div><pre><span class="ln">  28 </span># Import necessary Pipeline modules
+<span class="ln">  29 </span>from quantopian.pipeline import Pipeline
+<span class="ln">  30 </span>from quantopian.research import run_pipeline
+<span class="ln">  31 </span>from quantopian.pipeline.factors import AverageDollarVolume</pre></div>
+<div class="cell code"><div class="head">cell 14 · code · lines 32-45</div><pre><span class="ln">  32 </span># Import the datasets available
+<span class="ln">  33 </span>from quantopian.pipeline.data.eventvestor import (
+<span class="ln">  34 </span>    DividendsByExDate,
+<span class="ln">  35 </span>    DividendsByPayDate,
+<span class="ln">  36 </span>    DividendsByAnnouncementDate,
+<span class="ln">  37 </span>)
+<span class="ln">  38 </span>
+<span class="ln">  39 </span>from quantopian.pipeline.factors.eventvestor import (
+<span class="ln">  40 </span>    BusinessDaysSincePreviousExDate,
+<span class="ln">  41 </span>    BusinessDaysUntilNextExDate,
+<span class="ln">  42 </span>    BusinessDaysSincePreviousPayDate,
+<span class="ln">  43 </span>    BusinessDaysUntilNextPayDate,
+<span class="ln">  44 </span>    BusinessDaysSinceDividendAnnouncement,
+<span class="ln">  45 </span>)</pre></div>
+<div class="cell md"><div class="head">cell 15 · text</div><pre>Now that we&#x27;ve imported the data, let&#x27;s take a look at which fields are available for each dataset.
+
+You&#x27;ll find the dataset, the available fields, and the datatypes for each of those fields.</pre></div>
+<div class="cell code"><div class="head">cell 16 · code · lines 46-60</div><pre><span class="ln">  46 </span>print &quot;Here are the list of available fields per dataset:&quot;
+<span class="ln">  47 </span>print &quot;---------------------------------------------------\n&quot;
+<span class="ln">  48 </span>
+<span class="ln">  49 </span>def _print_fields(dataset):
+<span class="ln">  50 </span>    print &quot;Dataset: %s\n&quot; % dataset.__name__
+<span class="ln">  51 </span>    print &quot;Fields:&quot;
+<span class="ln">  52 </span>    for field in list(dataset.columns):
+<span class="ln">  53 </span>        print &quot;%s - %s&quot; % (field.name, field.dtype)
+<span class="ln">  54 </span>    print &quot;\n&quot;
+<span class="ln">  55 </span>
+<span class="ln">  56 </span>for data in (DividendsByExDate, DividendsByPayDate, DividendsByAnnouncementDate):
+<span class="ln">  57 </span>    _print_fields(data)
+<span class="ln">  58 </span>
+<span class="ln">  59 </span>
+<span class="ln">  60 </span>print &quot;---------------------------------------------------\n&quot;</pre></div>
+<div class="cell out"><div class="head">cell 16 · saved output</div><pre>Here are the list of available fields per dataset:
+---------------------------------------------------
+
+Dataset: DividendsByExDate
+
+Fields:
+previous_date - datetime64[ns]
+next_currency - object
+previous_type - object
+next_date - datetime64[ns]
+previous_currency - object
+next_amount - float64
+previous_amount - float64
+next_type - object
+
+
+Dataset: DividendsByPayDate
+
+Fields:
+previous_amount - float64
+previous_type - object
+next_currency - object
+previous_date - datetime64[ns]
+next_date - datetime64[ns]
+next_amount - float64
+previous_currency - object
+next_type - object
+
+
+Dataset: DividendsByAnnouncementDate
+... (10 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 17 · text</div><pre>Now that we know what fields we have access to, let&#x27;s see what this data looks like when we run it through Pipeline.
+
+
+This is constructed the same way as you would in the backtester. For more information on using Pipeline in Research view this thread:
+https://www.quantopian.com/posts/pipeline-in-research-build-test-and-visualize-your-factors-and-filters</pre></div>
+<div class="cell code"><div class="head">cell 18 · code · lines 61-74</div><pre><span class="ln">  61 </span># Let&#x27;s see what this data looks like when we run it through Pipeline
+<span class="ln">  62 </span># This is constructed the same way as you would in the backtester. For more information
+<span class="ln">  63 </span># on using Pipeline in Research view this thread:
+<span class="ln">  64 </span># https://www.quantopian.com/posts/pipeline-in-research-build-test-and-visualize-your-factors-and-filters
+<span class="ln">  65 </span>pipe = Pipeline()
+<span class="ln">  66 </span>       
+<span class="ln">  67 </span>pipe.add(DividendsByExDate.next_date.latest, &#x27;next_ex_date&#x27;)
+<span class="ln">  68 </span>pipe.add(DividendsByExDate.previous_date.latest, &#x27;prev_ex_date&#x27;)
+<span class="ln">  69 </span>pipe.add(DividendsByExDate.next_amount.latest, &#x27;next_amount&#x27;)
+<span class="ln">  70 </span>pipe.add(DividendsByExDate.previous_amount.latest, &#x27;prev_amount&#x27;)
+<span class="ln">  71 </span>pipe.add(DividendsByExDate.next_currency.latest, &#x27;next_currency&#x27;)
+<span class="ln">  72 </span>pipe.add(DividendsByExDate.previous_currency.latest, &#x27;prev_currency&#x27;)
+<span class="ln">  73 </span>pipe.add(DividendsByExDate.next_type.latest, &#x27;next_type&#x27;)
+<span class="ln">  74 </span>pipe.add(DividendsByExDate.previous_type.latest, &#x27;prev_type&#x27;)</pre></div>
+<div class="cell code"><div class="head">cell 19 · code · lines 75-79</div><pre><span class="ln">  75 </span># Setting some basic liquidity strings (just for good habit)
+<span class="ln">  76 </span>dollar_volume = AverageDollarVolume(window_length=20)
+<span class="ln">  77 </span>top_1000_most_liquid = dollar_volume.rank(ascending=False) &lt; 1000
+<span class="ln">  78 </span>
+<span class="ln">  79 </span>pipe.set_screen(top_1000_most_liquid &amp; DividendsByExDate.previous_amount.latest.notnan())</pre></div>
+<div class="cell code"><div class="head">cell 20 · code · lines 80-81</div><pre><span class="ln">  80 </span># The show_graph() method of pipeline objects produces a graph to show how it is being calculated.
+<span class="ln">  81 </span>pipe.show_graph(format=&#x27;png&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 20 · saved output</div><pre>&lt;IPython.core.display.Image object&gt;</pre></div>
+<div class="cell code"><div class="head">cell 21 · code · lines 82-84</div><pre><span class="ln">  82 </span># run_pipeline will show the output of your pipeline
+<span class="ln">  83 </span>pipe_output = run_pipeline(pipe, start_date=&#x27;2013-11-01&#x27;, end_date=&#x27;2013-11-25&#x27;)
+<span class="ln">  84 </span>pipe_output</pre></div>
+<div class="cell out"><div class="head">cell 21 · saved output</div><pre>                                                 next_amount next_currency  \
+2013-11-01 00:00:00+00:00 Equity(312 [ALOT])             NaN          None   
+                          Equity(548 [ASBI])             NaN          None   
+                          Equity(717 [BAMM])             NaN          None   
+                          Equity(925 [BKSC])             NaN          None   
+                          Equity(1088 [BRID])            NaN          None   
+                          Equity(2526 [EML])           0.110             $   
+                          Equity(3068 [FUNC])            NaN          None   
+                          Equity(3353 [GROW])          0.005             $   
+                          Equity(3536 [HFFC])            NaN          None   
+                          Equity(4292 [KOSS])          0.060             $   
+                          Equity(5859 [PEBK])            NaN          None   
+                          Equity(6270 [PWX])             NaN          None   
+                          Equity(6362 [RBPA_A])          NaN          None   
+                          Equity(6483 [ARKR])            NaN          None   
+                          Equity(6924 [SKY])             NaN          None   
+                          Equity(7510 [PULS])            NaN          None   
+                          Equity(7736 [UG])              NaN          None   
+                          Equity(7899 [VALU])            NaN          None   
+                          Equity(8759 [UBCP])            NaN          None   
+                          Equity(9849 [TLF])             NaN          None   
+                          Equity(10034 [SAL])          0.280             $   
+                          Equity(10833 [RGCO])           NaN          None   
+                          Equity(10981 [LARK])           NaN          None   
+                          Equity(11695 [THRD])         0.100             $   
+                          Equity(12664 [FWV])            NaN          None   
+                          Equity(12667 [ALLB])         0.050             $   
+                          Equity(13499 [AUBN])           NaN          None   
+                          Equity(14098 [LTRE])           NaN          None   
+                          Equity(14410 [OVBC])           NaN          None   
+... (223 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 22 · text</div><pre>Taking what we&#x27;ve seen from above, let&#x27;s see how we&#x27;d move that into the backtester.</pre></div>
+<div class="cell code"><div class="head">cell 23 · code · lines 85-134</div><pre><span class="ln">  85 </span># This section is only importable in the backtester
+<span class="ln">  86 </span>from quantopian.algorithm import attach_pipeline, pipeline_output
+<span class="ln">  87 </span>
+<span class="ln">  88 </span># General pipeline imports
+<span class="ln">  89 </span>from quantopian.pipeline import Pipeline
+<span class="ln">  90 </span>from quantopian.pipeline.factors import AverageDollarVolume
+<span class="ln">  91 </span>
+<span class="ln">  92 </span># Import the datasets available
+<span class="ln">  93 </span>from quantopian.pipeline.data.eventvestor import (
+<span class="ln">  94 </span>    DividendsByExDate,
+<span class="ln">  95 </span>    DividendsByPayDate,
+<span class="ln">  96 </span>    DividendsByAnnouncementDate,
+<span class="ln">  97 </span>)
+<span class="ln">  98 </span>from quantopian.pipeline.factors.eventvestor import (
+<span class="ln">  99 </span>    BusinessDaysSincePreviousExDate,
+<span class="ln"> 100 </span>    BusinessDaysUntilNextExDate,
+<span class="ln"> 101 </span>    BusinessDaysSinceDividendAnnouncement,
+<span class="ln"> 102 </span>)
+<span class="ln"> 103 </span>
+<span class="ln"> 104 </span>def make_pipeline():
+<span class="ln"> 105 </span>    # Create our pipeline
+<span class="ln"> 106 </span>    pipe = Pipeline()
+<span class="ln"> 107 </span>    
+<span class="ln"> 108 </span>    # Screen out penny stocks and low liquidity securities.
+<span class="ln"> 109 </span>    dollar_volume = AverageDollarVolume(window_length=20)
+<span class="ln"> 110 </span>    is_liquid = dollar_volume.rank(ascending=False) &lt; 1000
+<span class="ln"> 111 </span>    
+<span class="ln"> 112 </span>    # Create the mask that we will use for our percentile methods.
+<span class="ln"> 113 </span>    base_universe = (is_liquid)
+<span class="ln"> 114 </span>
+<span class="ln"> 115 </span>    # Add pipeline factors
+<span class="ln"> 116 </span>    pipe.add(DividendsByExDate.next_date.latest, &#x27;next_ex_date&#x27;)
+<span class="ln"> 117 </span>    pipe.add(DividendsByExDate.previous_date.latest, &#x27;prev_ex_date&#x27;)
+<span class="ln"> 118 </span>    pipe.add(DividendsByExDate.next_amount.latest, &#x27;next_amount&#x27;)
+<span class="ln"> 119 </span>    pipe.add(DividendsByExDate.previous_amount.latest, &#x27;prev_amount&#x27;)
+<span class="ln"> 120 </span>    pipe.add(DividendsByExDate.next_currency.latest, &#x27;next_currency&#x27;)
+<span class="ln"> 121 </span>    pipe.add(DividendsByExDate.previous_currency.latest, &#x27;prev_currency&#x27;)
+<span class="ln"> 122 </span>    pipe.add(DividendsByExDate.next_type.latest, &#x27;next_type&#x27;)
+<span class="ln"> 123 </span>    pipe.add(DividendsByExDate.previous_type.latest, &#x27;prev_type&#x27;)
+<span class="ln"> 124 </span>    pipe.add(BusinessDaysUntilNextExDate(), &#x27;business_days&#x27;)
+<span class="ln"> 125 </span>
+<span class="ln"> 126 </span>    # Set our pipeline screens
+<span class="ln"> 127 </span>    pipe.set_screen(is_liquid)
+<span class="ln"> 128 </span>    return pipe
+<span class="ln"> 129 </span>
+<span class="ln"> 130 </span>def initialize(context):
+<span class="ln"> 131 </span>    attach_pipeline(make_pipeline(), &quot;pipeline&quot;)
+<span class="ln"> 132 </span>    
+<span class="ln"> 133 </span>def before_trading_start(context, data):
+<span class="ln"> 134 </span>    results = pipeline_output(&#x27;pipeline&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 23 · saved output</div><pre>[error] ImportError: cannot import name DividendsByExDate</pre></div>
+<div class="cell md"><div class="head">cell 24 · text</div><pre>Now you can take that and begin to use it as a building block for your algorithms, for more examples on how to do that you can visit our &lt;a href=&#x27;https://www.quantopian.com/posts/pipeline-factor-library-for-data&#x27;&gt;data pipeline factor library&lt;/a&gt;</pre></div>

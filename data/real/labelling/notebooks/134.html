@@ -1,0 +1,293 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>134 2022-03-01-backtest_crypto_short</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>134 · 2022-03-01-backtest_crypto_short</h1><div class='meta'><b>enzoampil_fastquant</b> · enzoampil_fastquant/examples/2022-03-01-backtest_crypto_short.ipynb<br>library <b>fastquant</b> · platform <b>none</b> · data <b>library/none</b> · 20 code cells, 107 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># &quot;backtesting crypto with exit signal&quot;
+&gt; &quot;How to fetch and backtest crypto data using fastquant&quot;
+
+- toc: true
+- branch: master
+- badges: true
+- comments: true
+- author: Mikee Jazmines
+- categories: [crypto, backtest]</pre></div>
+<div class="cell md"><div class="head">cell 2 · text</div><pre>&lt;a href=&quot;https://colab.research.google.com/github/enzoampil/fastquant/blob/master/examples/2020-05-20-backtest_crypto.ipynb&quot; target=&quot;_parent&quot;&gt;&lt;img src=&quot;https://colab.research.google.com/assets/colab-badge.svg&quot; alt=&quot;Open In Colab&quot;/&gt;&lt;/a&gt;</pre></div>
+<div class="cell code"><div class="head">cell 3 · code · lines 1-3</div><pre><span class="ln">   1 </span># uncomment to install in colab
+<span class="ln">   2 </span># !pip3 install fastquant --update
+<span class="ln">   3 </span># or pip install git+https://www.github.com/enzoampil/fastquant.git@history</pre></div>
+<div class="cell md"><div class="head">cell 4 · text</div><pre>## fetch data from binance</pre></div>
+<div class="cell md"><div class="head">cell 5 · text</div><pre>### If a timestamp is given, it will return upto that timestamp</pre></div>
+<div class="cell code"><div class="head">cell 6 · code · lines 4-4</div><pre><span class="ln">   4 </span>from fastquant import get_crypto_data</pre></div>
+<div class="cell code"><div class="head">cell 7 · code · lines 5-9</div><pre><span class="ln">   5 </span>crypto = get_crypto_data(&quot;ADA/USDT&quot;, 
+<span class="ln">   6 </span>                         &quot;2022-01-01 00:00:00&quot;, 
+<span class="ln">   7 </span>                         &quot;2022-03-03 00:00:00&quot;,
+<span class="ln">   8 </span>                         time_resolution=&#x27;1h&#x27;
+<span class="ln">   9 </span>                        )</pre></div>
+<div class="cell code"><div class="head">cell 8 · code · lines 10-10</div><pre><span class="ln">  10 </span>crypto.tail()</pre></div>
+<div class="cell out"><div class="head">cell 8 · saved output</div><pre>                      open   high    low  close     volume
+dt                                                        
+2022-03-02 20:00:00  0.935  0.938  0.931  0.935  2939304.5
+2022-03-02 21:00:00  0.936  0.947  0.933  0.946  2943418.6
+2022-03-02 22:00:00  0.946  0.952  0.940  0.943  2918147.9
+2022-03-02 23:00:00  0.943  0.946  0.936  0.939  2451045.1
+2022-03-03 00:00:00  0.938  0.946  0.931  0.940  4678771.1</pre></div>
+<div class="cell md"><div class="head">cell 9 · text</div><pre>## EMA Crossover Example</pre></div>
+<div class="cell code"><div class="head">cell 10 · code · lines 11-11</div><pre><span class="ln">  11 </span>from fastquant import backtest</pre></div>
+<div class="cell code"><div class="head">cell 11 · code · lines 12-60</div><pre><span class="ln">  12 </span># Import modules
+<span class="ln">  13 </span>import backtrader as bt
+<span class="ln">  14 </span>
+<span class="ln">  15 </span># Import from package
+<span class="ln">  16 </span>from fastquant.strategies.base import BaseStrategy
+<span class="ln">  17 </span>
+<span class="ln">  18 </span>
+<span class="ln">  19 </span>class EMACStrategy(BaseStrategy):
+<span class="ln">  20 </span>    &quot;&quot;&quot;
+<span class="ln">  21 </span>    Exponential moving average crossover strategy
+<span class="ln">  22 </span>
+<span class="ln">  23 </span>    Parameters
+<span class="ln">  24 </span>    ----------
+<span class="ln">  25 </span>    fast_period : int
+<span class="ln">  26 </span>        The period used for the fast exponential moving average line (should be smaller than `slow_upper`)
+<span class="ln">  27 </span>    slow_period : int
+<span class="ln">  28 </span>        The period used for the slow exponential moving average line (should be larger than `fast_upper`)
+<span class="ln">  29 </span>
+<span class="ln">  30 </span>    &quot;&quot;&quot;
+<span class="ln">  31 </span>
+<span class="ln">  32 </span>    params = (
+<span class="ln">  33 </span>        (&quot;fast_period&quot;, 10),  # period for the fast moving average
+<span class="ln">  34 </span>        (&quot;slow_period&quot;, 30),
+<span class="ln">  35 </span>    )
+<span class="ln">  36 </span>
+<span class="ln">  37 </span>    def __init__(self):
+<span class="ln">  38 </span>        # Initialize global variables
+<span class="ln">  39 </span>        super().__init__()
+<span class="ln">  40 </span>        # Strategy level variables
+<span class="ln">  41 </span>        self.fast_period = self.params.fast_period
+<span class="ln">  42 </span>        self.slow_period = self.params.slow_period
+<span class="ln">  43 </span>        self.short_max = 1
+<span class="ln">  44 </span>
+<span class="ln">  45 </span>        if self.strategy_logging:
+<span class="ln">  46 </span>            print(&quot;===Strategy level arguments===&quot;)
+<span class="ln">  47 </span>            print(&quot;fast_period :&quot;, self.fast_period)
+<span class="ln">  48 </span>            print(&quot;slow_period :&quot;, self.slow_period)
+<span class="ln">  49 </span>            print(&quot;allow_short :&quot;, self.allow_short)
+<span class="ln">  50 </span>        ema_fast = bt.ind.EMA(period=self.fast_period)  # fast moving average
+<span class="ln">  51 </span>        ema_slow = bt.ind.EMA(period=self.slow_period)  # slow moving average
+<span class="ln">  52 </span>        self.crossover = bt.ind.CrossOver(
+<span class="ln">  53 </span>            ema_fast, ema_slow
+<span class="ln">  54 </span>        )  # crossover signal
+<span class="ln">  55 </span>
+<span class="ln">  56 </span>    def buy_signal(self):
+<span class="ln">  57 </span>        return self.crossover &gt; 0
+<span class="ln">  58 </span>
+<span class="ln">  59 </span>    def sell_signal(self):
+<span class="ln">  60 </span>        return self.crossover &lt; 0</pre></div>
+<div class="cell md"><div class="head">cell 12 · text</div><pre>### Long only</pre></div>
+<div class="cell code"><div class="head">cell 13 · code · lines 61-69</div><pre><span class="ln">  61 </span>results, history = backtest(EMACStrategy, 
+<span class="ln">  62 </span>                               crypto, 
+<span class="ln">  63 </span>                            fast_period = 20,
+<span class="ln">  64 </span>                            slow_period = 50,
+<span class="ln">  65 </span>                               plot=False,
+<span class="ln">  66 </span>                               verbose=False,
+<span class="ln">  67 </span>                               return_history=True,
+<span class="ln">  68 </span>                            # allow_short=True,
+<span class="ln">  69 </span>                              )</pre></div>
+<div class="cell code"><div class="head">cell 14 · code · lines 70-71</div><pre><span class="ln">  70 </span>orders = history[&#x27;orders&#x27;]
+<span class="ln">  71 </span>orders</pre></div>
+<div class="cell out"><div class="head">cell 14 · saved output</div><pre>    strat_id                   strat_name                  dt  type  price  \
+0          0  fast_period20_slow_period50 2022-01-05 11:00:00   buy  1.345   
+1          0  fast_period20_slow_period50 2022-01-05 13:00:00  sell  1.329   
+2          0  fast_period20_slow_period50 2022-01-11 20:00:00   buy  1.187   
+3          0  fast_period20_slow_period50 2022-01-19 06:00:00  sell  1.409   
+4          0  fast_period20_slow_period50 2022-01-26 13:00:00   buy  1.096   
+5          0  fast_period20_slow_period50 2022-01-27 05:00:00  sell  1.024   
+6          0  fast_period20_slow_period50 2022-01-29 07:00:00   buy  1.057   
+7          0  fast_period20_slow_period50 2022-01-30 20:00:00  sell  1.031   
+8          0  fast_period20_slow_period50 2022-02-01 04:00:00   buy  1.056   
+9          0  fast_period20_slow_period50 2022-02-02 22:00:00  sell  1.032   
+10         0  fast_period20_slow_period50 2022-02-04 06:00:00   buy  1.068   
+11         0  fast_period20_slow_period50 2022-02-09 04:00:00  sell  1.153   
+12         0  fast_period20_slow_period50 2022-02-09 08:00:00   buy  1.186   
+13         0  fast_period20_slow_period50 2022-02-10 22:00:00  sell  1.162   
+14         0  fast_period20_slow_period50 2022-02-15 07:00:00   buy  1.069   
+15         0  fast_period20_slow_period50 2022-02-17 10:00:00  sell  1.068   
+16         0  fast_period20_slow_period50 2022-02-23 12:00:00   buy  0.930   
+17         0  fast_period20_slow_period50 2022-02-24 00:00:00  sell  0.866   
+18         0  fast_period20_slow_period50 2022-02-25 16:00:00   buy  0.883   
+19         0  fast_period20_slow_period50 2022-02-27 21:00:00  sell  0.851   
+20         0  fast_period20_slow_period50 2022-02-28 15:00:00   buy  0.914   
+
+      size  order_value  portfolio_value  commission        pnl  
+0    74275    99899.875        98737.325         0.0      0.000  
+1   -74275    99899.875        98811.600         0.0  -1188.400  
+2    83161    98712.107        98894.761         0.0      0.000  
+3   -83161    98712.107       117273.342         0.0  18461.742  
+4   106894   117155.824       118662.964         0.0      0.000  
+5  -106894   117155.824       109576.974         0.0  -7696.368  
+... (15 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 15 · text</div><pre>The final value in `results` can be calculated from the `commission` and `pnl` (profit &amp; loss) of all the closed (bought and sold) transactions in history:</pre></div>
+<div class="cell code"><div class="head">cell 16 · code · lines 72-73</div><pre><span class="ln">  72 </span>r = results.squeeze()
+<span class="ln">  73 </span>r.final_value</pre></div>
+<div class="cell out"><div class="head">cell 16 · saved output</div><pre>101885.39199999996</pre></div>
+<div class="cell code"><div class="head">cell 17 · code · lines 74-76</div><pre><span class="ln">  74 </span>profit = (r.final_value - 100000)/100000*100
+<span class="ln">  75 </span>print(&quot;Strategy&quot;)
+<span class="ln">  76 </span>print(f&quot;Profit of asset: {profit}&quot;)</pre></div>
+<div class="cell out"><div class="head">cell 17 · saved output</div><pre>Strategy
+Profit of asset: 1.8853919999999635</pre></div>
+<div class="cell code"><div class="head">cell 18 · code · lines 77-80</div><pre><span class="ln">  77 </span>print(&quot;Buy and hold&quot;)
+<span class="ln">  78 </span>print(f&quot;Start price of asset: {crypto.iloc[0, 3]}&quot;)
+<span class="ln">  79 </span>print(f&quot;End price of asset: {crypto.iloc[-1, 3]}&quot;)
+<span class="ln">  80 </span>print(f&quot;Profit of asset: {(crypto.iloc[-1, 3] - crypto.iloc[0, 3])/crypto.iloc[0, 3]*100}&quot;)</pre></div>
+<div class="cell out"><div class="head">cell 18 · saved output</div><pre>Buy and hold
+Start price of asset: 1.334
+End price of asset: 0.94
+Profit of asset: -29.5352323838081</pre></div>
+<div class="cell md"><div class="head">cell 19 · text</div><pre>### Long and Short</pre></div>
+<div class="cell code"><div class="head">cell 20 · code · lines 81-89</div><pre><span class="ln">  81 </span>results, history = backtest(EMACStrategy, 
+<span class="ln">  82 </span>                               crypto, 
+<span class="ln">  83 </span>                            fast_period = 20,
+<span class="ln">  84 </span>                            slow_period = 50,
+<span class="ln">  85 </span>                               plot=False,
+<span class="ln">  86 </span>                               verbose=False,
+<span class="ln">  87 </span>                               return_history=True,
+<span class="ln">  88 </span>                             allow_short=True,
+<span class="ln">  89 </span>                              )</pre></div>
+<div class="cell code"><div class="head">cell 21 · code · lines 90-91</div><pre><span class="ln">  90 </span>orders = history[&#x27;orders&#x27;]
+<span class="ln">  91 </span>orders</pre></div>
+<div class="cell out"><div class="head">cell 21 · saved output</div><pre>    strat_id                   strat_name                  dt  type  price  \
+0          0  fast_period20_slow_period50 2022-01-03 22:00:00  sell  1.324   
+1          0  fast_period20_slow_period50 2022-01-05 11:00:00   buy  1.345   
+2          0  fast_period20_slow_period50 2022-01-05 13:00:00  sell  1.329   
+3          0  fast_period20_slow_period50 2022-01-11 20:00:00   buy  1.187   
+4          0  fast_period20_slow_period50 2022-01-19 06:00:00  sell  1.409   
+5          0  fast_period20_slow_period50 2022-01-26 13:00:00   buy  1.096   
+6          0  fast_period20_slow_period50 2022-01-27 05:00:00  sell  1.024   
+7          0  fast_period20_slow_period50 2022-01-29 07:00:00   buy  1.057   
+8          0  fast_period20_slow_period50 2022-01-30 20:00:00  sell  1.031   
+9          0  fast_period20_slow_period50 2022-02-01 04:00:00   buy  1.056   
+10         0  fast_period20_slow_period50 2022-02-02 22:00:00  sell  1.032   
+11         0  fast_period20_slow_period50 2022-02-04 06:00:00   buy  1.068   
+12         0  fast_period20_slow_period50 2022-02-09 04:00:00  sell  1.153   
+13         0  fast_period20_slow_period50 2022-02-09 08:00:00   buy  1.186   
+14         0  fast_period20_slow_period50 2022-02-10 22:00:00  sell  1.162   
+15         0  fast_period20_slow_period50 2022-02-15 07:00:00   buy  1.069   
+16         0  fast_period20_slow_period50 2022-02-17 10:00:00  sell  1.068   
+17         0  fast_period20_slow_period50 2022-02-23 12:00:00   buy  0.930   
+18         0  fast_period20_slow_period50 2022-02-24 00:00:00  sell  0.866   
+19         0  fast_period20_slow_period50 2022-02-25 16:00:00   buy  0.883   
+20         0  fast_period20_slow_period50 2022-02-27 21:00:00  sell  0.851   
+21         0  fast_period20_slow_period50 2022-02-28 15:00:00   buy  0.914   
+
+      size  order_value  portfolio_value  commission        pnl  
+0   -75585  -100074.540       100075.585         0.0      0.000  
+1   148605    -1862.640        97171.375         0.0  -1587.285  
+2  -146411      675.261        97537.959         0.0  -1168.320  
+3   163931     9934.341       107756.457         0.0  10421.522  
+4  -182325   -21854.085       129326.142         0.0  20099.880  
+... (17 more lines)</pre></div>
+<div class="cell code"><div class="head">cell 22 · code · lines 92-93</div><pre><span class="ln">  92 </span>periodic = history[&#x27;periodic&#x27;]
+<span class="ln">  93 </span>periodic.loc[periodic[&#x27;dt&#x27;]&gt;=&#x27;2022-01-30 19:00:00&#x27;].head(20)</pre></div>
+<div class="cell out"><div class="head">cell 22 · saved output</div><pre>     strat_id                   strat_name                  dt  \
+673         0  fast_period20_slow_period50 2022-01-30 19:00:00   
+674         0  fast_period20_slow_period50 2022-01-30 20:00:00   
+675         0  fast_period20_slow_period50 2022-01-30 21:00:00   
+676         0  fast_period20_slow_period50 2022-01-30 22:00:00   
+677         0  fast_period20_slow_period50 2022-01-30 23:00:00   
+678         0  fast_period20_slow_period50 2022-01-31 00:00:00   
+679         0  fast_period20_slow_period50 2022-01-31 01:00:00   
+680         0  fast_period20_slow_period50 2022-01-31 02:00:00   
+681         0  fast_period20_slow_period50 2022-01-31 03:00:00   
+682         0  fast_period20_slow_period50 2022-01-31 04:00:00   
+683         0  fast_period20_slow_period50 2022-01-31 05:00:00   
+684         0  fast_period20_slow_period50 2022-01-31 06:00:00   
+685         0  fast_period20_slow_period50 2022-01-31 07:00:00   
+686         0  fast_period20_slow_period50 2022-01-31 08:00:00   
+687         0  fast_period20_slow_period50 2022-01-31 09:00:00   
+688         0  fast_period20_slow_period50 2022-01-31 10:00:00   
+689         0  fast_period20_slow_period50 2022-01-31 11:00:00   
+690         0  fast_period20_slow_period50 2022-01-31 12:00:00   
+691         0  fast_period20_slow_period50 2022-01-31 13:00:00   
+692         0  fast_period20_slow_period50 2022-01-31 14:00:00   
+
+     portfolio_value        cash    size    return  
+673       138048.882     292.848  133614 -0.013369  
+674       137117.917  275166.727 -132995 -0.006744  
+675       137649.897  275166.727 -132995  0.003880  
+676       137383.907  275166.727 -132995 -0.001932  
+677       137516.902  275166.727 -132995  0.000968  
+678       140043.807  275166.727 -132995  0.018375  
+679       140043.807  275166.727 -132995  0.000000  
+... (13 more lines)</pre></div>
+<div class="cell code"><div class="head">cell 23 · code · lines 94-94</div><pre><span class="ln">  94 </span>periodic.loc[periodic[&#x27;dt&#x27;]&gt;=&#x27;2022-02-01 03:00:00&#x27;].head(20)</pre></div>
+<div class="cell out"><div class="head">cell 23 · saved output</div><pre>     strat_id                   strat_name                  dt  \
+705         0  fast_period20_slow_period50 2022-02-01 03:00:00   
+706         0  fast_period20_slow_period50 2022-02-01 04:00:00   
+707         0  fast_period20_slow_period50 2022-02-01 05:00:00   
+708         0  fast_period20_slow_period50 2022-02-01 06:00:00   
+709         0  fast_period20_slow_period50 2022-02-01 07:00:00   
+710         0  fast_period20_slow_period50 2022-02-01 08:00:00   
+711         0  fast_period20_slow_period50 2022-02-01 09:00:00   
+712         0  fast_period20_slow_period50 2022-02-01 10:00:00   
+713         0  fast_period20_slow_period50 2022-02-01 11:00:00   
+714         0  fast_period20_slow_period50 2022-02-01 12:00:00   
+715         0  fast_period20_slow_period50 2022-02-01 13:00:00   
+716         0  fast_period20_slow_period50 2022-02-01 14:00:00   
+717         0  fast_period20_slow_period50 2022-02-01 15:00:00   
+718         0  fast_period20_slow_period50 2022-02-01 16:00:00   
+719         0  fast_period20_slow_period50 2022-02-01 17:00:00   
+720         0  fast_period20_slow_period50 2022-02-01 18:00:00   
+721         0  fast_period20_slow_period50 2022-02-01 19:00:00   
+722         0  fast_period20_slow_period50 2022-02-01 20:00:00   
+723         0  fast_period20_slow_period50 2022-02-01 21:00:00   
+724         0  fast_period20_slow_period50 2022-02-01 22:00:00   
+
+     portfolio_value        cash    size    return  
+705       134724.007  275166.727 -132995 -0.010742  
+706       134596.688     275.143  127319 -0.000945  
+707       134342.050     275.143  127319 -0.001892  
+708       133832.774     275.143  127319 -0.003791  
+709       134724.007     275.143  127319  0.006659  
+710       135487.921     275.143  127319  0.005670  
+711       133960.093     275.143  127319 -0.011276  
+... (13 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 24 · text</div><pre>The final value in `results` can be calculated from the `commission` and `pnl` (profit &amp; loss) of all the closed (bought and sold) transactions in history:</pre></div>
+<div class="cell code"><div class="head">cell 25 · code · lines 95-96</div><pre><span class="ln">  95 </span>r = results.squeeze()
+<span class="ln">  96 </span>r.final_value</pre></div>
+<div class="cell out"><div class="head">cell 25 · saved output</div><pre>133244.36700000003</pre></div>
+<div class="cell code"><div class="head">cell 26 · code · lines 97-99</div><pre><span class="ln">  97 </span>profit2 = (r.final_value - 100000)/100000*100
+<span class="ln">  98 </span>print(&quot;Strategy&quot;)
+<span class="ln">  99 </span>print(f&quot;Profit of asset: {profit2}&quot;)</pre></div>
+<div class="cell out"><div class="head">cell 26 · saved output</div><pre>Strategy
+Profit of asset: 33.24436700000003</pre></div>
+<div class="cell code"><div class="head">cell 27 · code · lines 100-103</div><pre><span class="ln"> 100 </span>print(&quot;Buy and hold&quot;)
+<span class="ln"> 101 </span>print(f&quot;Start price of asset: {crypto.iloc[0, 3]}&quot;)
+<span class="ln"> 102 </span>print(f&quot;End price of asset: {crypto.iloc[-1, 3]}&quot;)
+<span class="ln"> 103 </span>print(f&quot;Profit of asset: {(crypto.iloc[-1, 3] - crypto.iloc[0, 3])/crypto.iloc[0, 3]*100}&quot;)</pre></div>
+<div class="cell out"><div class="head">cell 27 · saved output</div><pre>Buy and hold
+Start price of asset: 1.334
+End price of asset: 0.94
+Profit of asset: -29.5352323838081</pre></div>
+<div class="cell md"><div class="head">cell 28 · text</div><pre>## Final Results:</pre></div>
+<div class="cell code"><div class="head">cell 29 · code · lines 104-106</div><pre><span class="ln"> 104 </span>print(f&quot;Buy and hold profit %: {round((crypto.iloc[-1, 3] - crypto.iloc[0, 3])/crypto.iloc[0, 3]*100, 2)}%&quot;)
+<span class="ln"> 105 </span>print(f&quot;Long only profit %: {round(profit, 2)}%&quot;)
+<span class="ln"> 106 </span>print(f&quot;Long and Short profit %: {round(profit2, 2)}%&quot;)</pre></div>
+<div class="cell out"><div class="head">cell 29 · saved output</div><pre>Buy and hold profit %: -29.54%
+Long only profit %: 1.89%
+Long and Short profit %: 33.24%</pre></div>
+<div class="cell code"><div class="head">cell 30 · code · lines 107-107</div><pre><span class="ln"> 107 </span></pre></div>

@@ -1,0 +1,233 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>150 Tesla-and-Oil-(Short)</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>150 · Tesla-and-Oil-(Short)</h1><div class='meta'><b>quantopian_research_public</b> · quantopian_research_public/advanced_sample_analyses/Tesla-and-Oil-(Short).ipynb<br>library <b>pandas</b> · platform <b>quantopian</b> · data <b>library/none</b> · 12 code cells, 150 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre>## Tesla and Gasoline
+By John Loeber
+
+Notebook released under the Creative Commons Attribution 4.0 License.
+
+---
+
+### Introduction
+
+Is the stock price of Tesla Motors (TSLA) linked to the price of gasoline? 
+
+Some people think that cheap gasoline incentivizes the purchase of gas-fuelled cars, lowering demand for Teslas, thus causing a drop in TSLA stock price. I try to find out whether that is true: I investigate the relationship between the price of TSLA and the price of UGA, an ETF tracking the price of gasoline.
+
+
+### Conclusion
+
+The price of &lt;strong&gt;TSLA roughly follows the price of gasoline, with a lag of about 50 business days.&lt;/strong&gt; However, statistical correlations show only very weak results, which is likely due to two reasons:
+1. The price of TSLA is not only impacted by gas -- there are other factors: earnings reports, rumours, etc. They cause occasional (smaller) movements in TSLA that are not related to the price of gas.
+2. The lag is not necessarily constant --  there&#x27;s no reason why the offset should always be 50 business days. Sometimes TSLA may take longer to respond, and at other times it may respond more quickly. This makes it hard to fit the time-series to each other in a way that yields a strong correlation.
+
+
+### Going Further
+
+Use the result, that TSLA roughly follows the price of gasoline with a lag of about 50 business days, to construct a trading strategy. It will be worthwhile to [write an algorithm](https://www.quantopian.com/algorithms) to attempt to trade on this pattern.
+
+To expand further upon this project:
+ - Test against crude oil and energy ETFs to search for other signals in the data.
+ - Query the [Quantopian Fundamentals](https://www.quantopian.com/help/fundamentals) and use quarterly sales/revenue data to see how these details correspond to the price of gasoline. 
+ - Consider commodity prices from NYMEX or other potentially more informative datasets.
+ 
+Have questions? Post to the [community](https://www.quantopian.com/posts) or send us an email: feedback@quantopian.com. </pre></div>
+<div class="cell md"><div class="head">cell 2 · text</div><pre>## Investigation
+
+I&#x27;ll use [Kalman filters](https://www.quantopian.com/posts/quantopian-lecture-series-kalman-filters) to obtain moving averages, both of TSLA and of the ETFs. I overlay these moving average plots and look for relationships between the two (using both the obtained moving averages and the raw data).</pre></div>
+<div class="cell code"><div class="head">cell 3 · code · lines 1-7</div><pre><span class="ln">   1 </span># Import libraries
+<span class="ln">   2 </span>from matplotlib import pyplot
+<span class="ln">   3 </span>from pykalman import KalmanFilter
+<span class="ln">   4 </span>import numpy
+<span class="ln">   5 </span>import scipy
+<span class="ln">   6 </span>import time
+<span class="ln">   7 </span>import datetime</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 8-15</div><pre><span class="ln">   8 </span># Initialize a Kalman Filter.
+<span class="ln">   9 </span># Using kf to filter does not change the values of kf, so we don&#x27;t need to ever reinitialize it.
+<span class="ln">  10 </span>kf = KalmanFilter(transition_matrices = [1],
+<span class="ln">  11 </span>                  observation_matrices = [1],
+<span class="ln">  12 </span>                  initial_state_mean = 0,
+<span class="ln">  13 </span>                  initial_state_covariance = 1,
+<span class="ln">  14 </span>                  observation_covariance=1,
+<span class="ln">  15 </span>                  transition_covariance=.01)</pre></div>
+<div class="cell code"><div class="head">cell 5 · code · lines 16-37</div><pre><span class="ln">  16 </span># helper functions
+<span class="ln">  17 </span># for converting dates to a plottable form
+<span class="ln">  18 </span>def convert_date(mydate):
+<span class="ln">  19 </span>    # return time.mktime(datetime.datetime.strptime(mydate, &quot;%Y-%m-%d&quot;).timetuple())
+<span class="ln">  20 </span>    return datetime.datetime.strptime(mydate, &quot;%Y-%m-%d&quot;)
+<span class="ln">  21 </span>    
+<span class="ln">  22 </span># for grabbing dates and prices for a relevant equity
+<span class="ln">  23 </span>def get_data(equity_name,trading_start,trading_end=&#x27;2015-07-20&#x27;):
+<span class="ln">  24 </span>    # using today as a default arg.
+<span class="ln">  25 </span>    stock_data = get_pricing(equity_name,
+<span class="ln">  26 </span>                        start_date = trading_start,
+<span class="ln">  27 </span>                        end_date = trading_end,
+<span class="ln">  28 </span>                        fields = [&#x27;close_price&#x27;],
+<span class="ln">  29 </span>                        frequency = &#x27;daily&#x27;)
+<span class="ln">  30 </span>    stock_data[&#x27;date&#x27;] = stock_data.index
+<span class="ln">  31 </span>    # drop nans. For whatever reason, nans were causing the kf to return a nan array.
+<span class="ln">  32 </span>    stock_data = stock_data.dropna()
+<span class="ln">  33 </span>    # the dates are just those on which the prices were recorded
+<span class="ln">  34 </span>    dates = stock_data[&#x27;date&#x27;]
+<span class="ln">  35 </span>    dates = [convert_date(str(x)[:10]) for x in dates]
+<span class="ln">  36 </span>    prices = stock_data[&#x27;close_price&#x27;]
+<span class="ln">  37 </span>    return dates, prices</pre></div>
+<div class="cell code"><div class="head">cell 6 · code · lines 38-41</div><pre><span class="ln">  38 </span># TSLA started trading on Jun-29-2010.
+<span class="ln">  39 </span>dates_tsla, scores_tsla = get_data(&#x27;TSLA&#x27;,&#x27;2010-06-29&#x27;)
+<span class="ln">  40 </span># Apply Kalman filter to get a rolling average
+<span class="ln">  41 </span>scores_tsla_means, _ = kf.filter(scores_tsla.values)</pre></div>
+<div class="cell md"><div class="head">cell 7 · text</div><pre>I&#x27;ll plot the daily TSLA price and its Kalman-filtered moving average on it, simply to get a feel for the data.</pre></div>
+<div class="cell code"><div class="head">cell 8 · code · lines 42-49</div><pre><span class="ln">  42 </span># Use a scatterplot instead of a line plot because a line plot would be far too noisy.
+<span class="ln">  43 </span>pyplot.scatter(dates_tsla,scores_tsla,c=&#x27;gray&#x27;,label=&#x27;TSLA Price&#x27;)
+<span class="ln">  44 </span>pyplot.plot(dates_tsla,scores_tsla_means, c=&#x27;red&#x27;, label=&#x27;TSLA MA&#x27;)
+<span class="ln">  45 </span>pyplot.ylabel(&#x27;TSLA Price&#x27;)
+<span class="ln">  46 </span>pyplot.xlabel(&#x27;Date&#x27;)
+<span class="ln">  47 </span>pyplot.ylim([0,300])
+<span class="ln">  48 </span>pyplot.legend(loc=2)
+<span class="ln">  49 </span>pyplot.show()</pre></div>
+<div class="cell out"><div class="head">cell 8 · saved output</div><pre>&lt;matplotlib.figure.Figure at 0x7f3b2c51ca10&gt;</pre></div>
+<div class="cell md"><div class="head">cell 9 · text</div><pre>This plot raises an important consideration: in 2012, Tesla debuted the Model S and delivered 2650 vehicles. It was only midway through 2013 that Tesla rose to prominence, having dramatically increased their production output. Thus, the period between 2010 and mid-2013 is likely misleading/irrelevant. In this investigation, I will concentrate on data from June 2013 onwards.</pre></div>
+<div class="cell md"><div class="head">cell 10 · text</div><pre>### UGA
+
+UGA is the ETF tracking the price of gasoline.</pre></div>
+<div class="cell code"><div class="head">cell 11 · code · lines 50-56</div><pre><span class="ln">  50 </span># Get UGA data and apply the Kalman filter to get a moving average.
+<span class="ln">  51 </span>dates_uga, scores_uga = get_data(&#x27;UGA&#x27;,&#x27;2013-06-01&#x27;)
+<span class="ln">  52 </span>scores_uga_means, _ = kf.filter(scores_uga.values)
+<span class="ln">  53 </span>
+<span class="ln">  54 </span># Get TSLA for June 2013 onwards, and apply the Kalman Filter.
+<span class="ln">  55 </span>dates_tsla2, scores_tsla2 = get_data(&#x27;TSLA&#x27;,&#x27;2013-06-01&#x27;)
+<span class="ln">  56 </span>scores_tsla_means2, _ = kf.filter(scores_tsla2.values)</pre></div>
+<div class="cell md"><div class="head">cell 12 · text</div><pre>We&#x27;ll now plot the TSLA price (moving average) and the UGA price (moving average).</pre></div>
+<div class="cell code"><div class="head">cell 13 · code · lines 57-67</div><pre><span class="ln">  57 </span>_, ax1 = pyplot.subplots()
+<span class="ln">  58 </span>ax1.plot(dates_tsla2,scores_tsla_means2, c=&#x27;red&#x27;, label=&#x27;TSLA MA&#x27;)
+<span class="ln">  59 </span>pyplot.xlabel(&#x27;Date&#x27;)
+<span class="ln">  60 </span>pyplot.ylabel(&#x27;TSLA Price MA&#x27;)
+<span class="ln">  61 </span>pyplot.legend(loc=2)
+<span class="ln">  62 </span># twinx allows us to use the same plot
+<span class="ln">  63 </span>ax2 = ax1.twinx()
+<span class="ln">  64 </span>ax2.plot(dates_uga, scores_uga_means, c=&#x27;black&#x27;, label=&#x27;UGA Price MA&#x27;)
+<span class="ln">  65 </span>pyplot.ylabel(&#x27;UGA Price MA&#x27;)
+<span class="ln">  66 </span>pyplot.legend(loc=3)
+<span class="ln">  67 </span>pyplot.show()</pre></div>
+<div class="cell out"><div class="head">cell 13 · saved output</div><pre>&lt;matplotlib.figure.Figure at 0x7f3b2c36af50&gt;</pre></div>
+<div class="cell md"><div class="head">cell 14 · text</div><pre>You can immediately see a strong, though perhaps lagged correspondence. If you line up the most prominent peaks and troughs in prices, you can see that the two time-series appear to correlate strongly, albeit with a lag of what looks like about two or three months. We&#x27;ll use a function to find the lag that maximizes correlation.</pre></div>
+<div class="cell code"><div class="head">cell 15 · code · lines 68-107</div><pre><span class="ln">  68 </span>def find_offset(ts1,ts2,window):
+<span class="ln">  69 </span>    &quot;&quot;&quot; Finds the offset between two equal-length timeseries that maximizies correlation. 
+<span class="ln">  70 </span>        Window is # of days by which we want to left- or right-shift.
+<span class="ln">  71 </span>        N.B. You&#x27;ll have to adjust the function for negative correlations.&quot;&quot;&quot;
+<span class="ln">  72 </span>    l = len(ts1)
+<span class="ln">  73 </span>    if l!=len(ts2):
+<span class="ln">  74 </span>        raise Exception(&quot;Error! Timeseries lengths not equal!&quot;)
+<span class="ln">  75 </span>    max_i_spearman = -1000
+<span class="ln">  76 </span>    max_spearman = -1000
+<span class="ln">  77 </span>    spear_offsets = []
+<span class="ln">  78 </span>    
+<span class="ln">  79 </span>    # we try all possible offsets from -window to +window.
+<span class="ln">  80 </span>    # we record the spearman correlation for each offset.
+<span class="ln">  81 </span>    for i in range(window,0,-1):
+<span class="ln">  82 </span>        series1 = ts1[i:]
+<span class="ln">  83 </span>        series2 = ts2[:l-i]
+<span class="ln">  84 </span>        # spearmanr is a correlation test
+<span class="ln">  85 </span>        spear = scipy.stats.spearmanr(series1,series2)[0]
+<span class="ln">  86 </span>        spear_offsets.append(spear)
+<span class="ln">  87 </span>        
+<span class="ln">  88 </span>        if spear &gt; max_spearman:
+<span class="ln">  89 </span>            # update best correlation
+<span class="ln">  90 </span>            max_spearman = spear
+<span class="ln">  91 </span>            max_i_spearman = -i
+<span class="ln">  92 </span>
+<span class="ln">  93 </span>    for i in range(0,window):
+<span class="ln">  94 </span>        series1 = ts1[:l-i]
+<span class="ln">  95 </span>        series2 = ts2[i:]
+<span class="ln">  96 </span>        spear = scipy.stats.spearmanr(series1,series2)[0]
+<span class="ln">  97 </span>        spear_offsets.append(spear)
+<span class="ln">  98 </span>        if spear &gt; max_spearman:
+<span class="ln">  99 </span>            max_spearman = spear
+<span class="ln"> 100 </span>            max_i_spearman = i
+<span class="ln"> 101 </span>
+<span class="ln"> 102 </span>    print &quot;Max Spearman:&quot;, max_spearman, &quot; At offset: &quot;, max_i_spearman
+<span class="ln"> 103 </span>    pyplot.plot(range(-window,window),spear_offsets, c=&#x27;green&#x27;, label=&#x27;Spearman Correlation&#x27;)
+<span class="ln"> 104 </span>    pyplot.xlabel(&#x27;Offset Size (Number of Business Days)&#x27;)
+<span class="ln"> 105 </span>    pyplot.ylabel(&#x27;Spearman Correlation&#x27;)
+<span class="ln"> 106 </span>    pyplot.legend(loc=3)
+<span class="ln"> 107 </span>    pyplot.show()</pre></div>
+<div class="cell code"><div class="head">cell 16 · code · lines 108-111</div><pre><span class="ln"> 108 </span>print &quot;Kalman-Filtered Smoothed Data&quot;
+<span class="ln"> 109 </span>find_offset(scores_tsla_means2,scores_uga_means,200)
+<span class="ln"> 110 </span>print &quot;Raw Data&quot;
+<span class="ln"> 111 </span>find_offset(scores_tsla2,scores_uga,150)</pre></div>
+<div class="cell out"><div class="head">cell 16 · saved output</div><pre>Kalman-Filtered Smoothed Data
+Max Spearman: 0.122765668022  At offset:  -126
+
+&lt;matplotlib.figure.Figure at 0x7f3b2c247910&gt;
+Raw Data
+Max Spearman: -0.0133470797619  At offset:  -50
+
+&lt;matplotlib.figure.Figure at 0x7f3b2c247750&gt;</pre></div>
+<div class="cell md"><div class="head">cell 17 · text</div><pre>These plots are not promising at all! I want to find a strong positive correlation between TSLA and UGA, but neither in the smoothed nor in the raw data is there a strong, positive correlation. However, I did find that negative offsets of 126 and 50 days are correlation-maximizing, so we&#x27;ll take a look at the smoothed data with these offsets.</pre></div>
+<div class="cell code"><div class="head">cell 18 · code · lines 112-148</div><pre><span class="ln"> 112 </span># plotting formalities for 126-day offset
+<span class="ln"> 113 </span>
+<span class="ln"> 114 </span>d = 126
+<span class="ln"> 115 </span>cseries1 = scores_tsla_means2[d:]
+<span class="ln"> 116 </span>cseries2 = scores_uga_means[:len(scores_tsla_means2)-d]
+<span class="ln"> 117 </span>r = range(len(cseries1))
+<span class="ln"> 118 </span>
+<span class="ln"> 119 </span>_, ax1 = pyplot.subplots()
+<span class="ln"> 120 </span>ax1.plot(r, cseries1, c=&#x27;red&#x27;, label=&#x27;TSLA MA&#x27;)
+<span class="ln"> 121 </span>pyplot.xlabel(&#x27;Number of Business Days Elapsed&#x27;)
+<span class="ln"> 122 </span>pyplot.ylabel(&#x27;TSLA Price MA&#x27;)
+<span class="ln"> 123 </span>pyplot.legend(loc=2)
+<span class="ln"> 124 </span>ax2 = ax1.twinx()
+<span class="ln"> 125 </span>ax2.plot(r, cseries2, c=&#x27;black&#x27;, label=&#x27;UGA Price MA&#x27;)
+<span class="ln"> 126 </span>pyplot.ylabel(&#x27;UGA Price MA&#x27;)
+<span class="ln"> 127 </span>pyplot.legend(loc=4)
+<span class="ln"> 128 </span>pyplot.title(&quot;-126 Day Offset&quot;)
+<span class="ln"> 129 </span>pyplot.show()
+<span class="ln"> 130 </span>
+<span class="ln"> 131 </span># plotting for 50-day offset
+<span class="ln"> 132 </span>
+<span class="ln"> 133 </span>d = 50
+<span class="ln"> 134 </span>cseries1 = scores_tsla_means2[d:]
+<span class="ln"> 135 </span>cseries2 = scores_uga_means[:len(scores_tsla_means2)-d]
+<span class="ln"> 136 </span>r = range(len(cseries1))
+<span class="ln"> 137 </span>
+<span class="ln"> 138 </span>_, ax1 = pyplot.subplots()
+<span class="ln"> 139 </span>ax1.plot(r, cseries1, c=&#x27;red&#x27;, label=&#x27;TSLA MA&#x27;)
+<span class="ln"> 140 </span>pyplot.xlabel(&#x27;Number of Business Days Elapsed&#x27;)
+<span class="ln"> 141 </span>pyplot.ylabel(&#x27;TSLA Price MA&#x27;)
+<span class="ln"> 142 </span>pyplot.legend(loc=2)
+<span class="ln"> 143 </span>ax2 = ax1.twinx()
+<span class="ln"> 144 </span>ax2.plot(r, cseries2, c=&#x27;black&#x27;, label=&#x27;UGA Price MA&#x27;)
+<span class="ln"> 145 </span>pyplot.ylabel(&#x27;UGA Price MA&#x27;)
+<span class="ln"> 146 </span>pyplot.legend(loc=4)
+<span class="ln"> 147 </span>pyplot.title(&quot;-50 Day Offset&quot;)
+<span class="ln"> 148 </span>pyplot.show()</pre></div>
+<div class="cell out"><div class="head">cell 18 · saved output</div><pre>&lt;matplotlib.figure.Figure at 0x7f3b1c79e3d0&gt;
+&lt;matplotlib.figure.Figure at 0x7f3b1c5fead0&gt;</pre></div>
+<div class="cell md"><div class="head">cell 19 · text</div><pre>It is my opinion that the 50-day offset is a better fit. Not only do the 50-day plots visually appear to correspond more strongly (we can line up all major movements), it is also more plausible that gas price leads Tesla by 50 business days, rather than by 120 business days. However, looking at the 50-day plot, it is nonetheless surprising that the Spearman correlation is so low:</pre></div>
+<div class="cell code"><div class="head">cell 20 · code · lines 149-149</div><pre><span class="ln"> 149 </span>print scipy.stats.spearmanr(scores_tsla_means2[d:][250:],scores_uga_means[:len(scores_tsla_means2)-d][250:])</pre></div>
+<div class="cell out"><div class="head">cell 20 · saved output</div><pre>(0.54744356442426789, 6.2332048775765889e-20)</pre></div>
+<div class="cell md"><div class="head">cell 21 · text</div><pre>A correlation of 0.08 is statistically extremely weak -- basically signifying no relationship. To me, the visual relationship looks stronger than that. I guessed that there could be some noise obscuring the correlation, so I applied a second round of Kalman filters to both datasets. Doing this, I was able to drive the maximum correlation up to 0.20, but that&#x27;s still not as strong as we would want.
+
+I think the issue is twofold:
+1. The &lt;strong&gt;price of TSLA is not only impacted by gas&lt;/strong&gt; -- there are obviously other factors, like earnings reports, rumours, etc. This causes occasional movements in price that are not related to the price of gas.
+2. The &lt;strong&gt;offset is not necessarily constant&lt;/strong&gt; -- in the plot above, you can see that some movements seem not to line up entirely (which, of course, has disastrous consequences for the numerical correlation), and that&#x27;s to be expected: there&#x27;s no reason why the offset should always be 50 business days -- sometimes TSLA may take longer to respond, and at other times it may respond more quickly.
+
+In any case, I consider the above plot quite compelling -- I will devote a future investigation to attempting to trade on the lag between TSLA and UGA. I invite you to do the same.</pre></div>
+<div class="cell code"><div class="head">cell 22 · code · lines 150-150</div><pre><span class="ln"> 150 </span></pre></div>

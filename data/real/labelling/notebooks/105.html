@@ -1,0 +1,471 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>105 03_ml4t_with_zipline</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>105 · 03_ml4t_with_zipline</h1><div class='meta'><b>PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition</b> · PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition/08_ml4t_workflow/04_ml4t_workflow_with_zipline/03_ml4t_with_zipline.ipynb<br>library <b>zipline</b> · platform <b>none</b> · data <b>pandas_datareader</b> · 31 code cells, 370 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># ML4T Workflow with zipline</pre></div>
+<div class="cell md"><div class="head">cell 2 · text</div><pre>We can also integrate the model training into our backtest. The goal is to replicate the daily return predictions we used in [backtesting_with_zipline](02_backtesting_with_zipline.ipynb) and generated in [Chapter 7](../../07_linear_models). 
+
+We will, however, use a few additional Pipeline factors to illustrate their usage. The principal new element is a CustomFactor that receives features and returns as inputs to train a model and produce predictions. We follow the workflow displayed in the following figure:
+
+![ML4T with Zipline](../../assets/zip_pipe_model_flow.png &quot;ML4T Workflow with Zipline&quot;)</pre></div>
+<div class="cell md"><div class="head">cell 3 · text</div><pre>## Imports and Settings</pre></div>
+<div class="cell md"><div class="head">cell 4 · text</div><pre>### Imports</pre></div>
+<div class="cell code"><div class="head">cell 5 · code · lines 1-2</div><pre><span class="ln">   1 </span>import warnings
+<span class="ln">   2 </span>warnings.filterwarnings(&#x27;ignore&#x27;)</pre></div>
+<div class="cell code"><div class="head">cell 6 · code · lines 3-35</div><pre><span class="ln">   3 </span>from collections import OrderedDict
+<span class="ln">   4 </span>from time import time
+<span class="ln">   5 </span>
+<span class="ln">   6 </span>import numpy as np
+<span class="ln">   7 </span>import pandas as pd
+<span class="ln">   8 </span>import pandas_datareader.data as web
+<span class="ln">   9 </span>
+<span class="ln">  10 </span>import matplotlib.pyplot as plt
+<span class="ln">  11 </span>import seaborn as sns
+<span class="ln">  12 </span>
+<span class="ln">  13 </span>from scipy.stats import spearmanr
+<span class="ln">  14 </span>
+<span class="ln">  15 </span>from logbook import Logger, StderrHandler, INFO
+<span class="ln">  16 </span>
+<span class="ln">  17 </span>from sklearn.linear_model import SGDRegressor
+<span class="ln">  18 </span>from sklearn.preprocessing import StandardScaler
+<span class="ln">  19 </span>from sklearn.metrics import mean_squared_error, mean_absolute_error
+<span class="ln">  20 </span>
+<span class="ln">  21 </span>from zipline.pipeline import Pipeline, CustomFactor
+<span class="ln">  22 </span>from zipline.pipeline.data import USEquityPricing
+<span class="ln">  23 </span>from zipline.pipeline.factors import AverageDollarVolume, EWMA, Returns
+<span class="ln">  24 </span>from zipline.pipeline.factors.technical import RSI, MACDSignal, TrueRange
+<span class="ln">  25 </span>from zipline import run_algorithm
+<span class="ln">  26 </span>from zipline.api import (attach_pipeline, pipeline_output,
+<span class="ln">  27 </span>                         date_rules, time_rules,
+<span class="ln">  28 </span>                         schedule_function, commission, slippage,
+<span class="ln">  29 </span>                         set_slippage, set_commission,
+<span class="ln">  30 </span>                         record,
+<span class="ln">  31 </span>                         order_target, order_target_percent)
+<span class="ln">  32 </span>
+<span class="ln">  33 </span>import pyfolio as pf
+<span class="ln">  34 </span>from pyfolio.plotting import plot_rolling_returns, plot_rolling_sharpe
+<span class="ln">  35 </span>from pyfolio.timeseries import forecast_cone_bootstrap</pre></div>
+<div class="cell code"><div class="head">cell 7 · code · lines 36-36</div><pre><span class="ln">  36 </span>sns.set_style(&#x27;whitegrid&#x27;)</pre></div>
+<div class="cell md"><div class="head">cell 8 · text</div><pre>### Logging Setup</pre></div>
+<div class="cell code"><div class="head">cell 9 · code · lines 37-43</div><pre><span class="ln">  37 </span>log_handler = StderrHandler(
+<span class="ln">  38 </span>        format_string=&#x27;[{record.time:%Y-%m-%d %H:%M:%S.%f}]: &#x27; +
+<span class="ln">  39 </span>                      &#x27;{record.level_name}: {record.func_name}: {record.message}&#x27;,
+<span class="ln">  40 </span>        level=INFO
+<span class="ln">  41 </span>)
+<span class="ln">  42 </span>log_handler.push_application()
+<span class="ln">  43 </span>log = Logger(&#x27;Algorithm&#x27;)</pre></div>
+<div class="cell md"><div class="head">cell 10 · text</div><pre>### Algo Parameters</pre></div>
+<div class="cell code"><div class="head">cell 11 · code · lines 44-59</div><pre><span class="ln">  44 </span># Target long/short positions
+<span class="ln">  45 </span>N_LONGS = 25
+<span class="ln">  46 </span>N_SHORTS = 25
+<span class="ln">  47 </span>MIN_POSITIONS = 15
+<span class="ln">  48 </span>
+<span class="ln">  49 </span>UNIVERSE = 250
+<span class="ln">  50 </span>
+<span class="ln">  51 </span># Length of the training period (memory-intensive due to pre-processing)
+<span class="ln">  52 </span>TRAINING_PERIOD = 252 * 2
+<span class="ln">  53 </span>
+<span class="ln">  54 </span># train to predict N day forward returns
+<span class="ln">  55 </span>N_FORWARD_DAYS = 1
+<span class="ln">  56 </span>
+<span class="ln">  57 </span># How often to trade; align with prediction horizon
+<span class="ln">  58 </span># for weekly, set to date_rules.week_start(days_offset=1)
+<span class="ln">  59 </span>TRADE_FREQ = date_rules.every_day()  </pre></div>
+<div class="cell code"><div class="head">cell 12 · code · lines 60-61</div><pre><span class="ln">  60 </span>start = pd.Timestamp(&#x27;2015-01-01&#x27;, tz=&#x27;UTC&#x27;)
+<span class="ln">  61 </span>end = pd.Timestamp(&#x27;2017-12-31&#x27;, tz=&#x27;UTC&#x27;)</pre></div>
+<div class="cell md"><div class="head">cell 13 · text</div><pre>## Factor Engineering</pre></div>
+<div class="cell md"><div class="head">cell 14 · text</div><pre>To create a Pipeline Factor, we need one or more input variables, a window_length that indicates the number of most recent data points for each input and security, and the computation we want to conduct.</pre></div>
+<div class="cell md"><div class="head">cell 15 · text</div><pre>We will use ten custom and built-in factors as features for our model to capture risk factors like momentum and volatility. Next, we’ll come up with a CustomFactor that trains our model.</pre></div>
+<div class="cell md"><div class="head">cell 16 · text</div><pre>### Momentum</pre></div>
+<div class="cell code"><div class="head">cell 17 · code · lines 62-63</div><pre><span class="ln">  62 </span>def Price_Momentum_3M():
+<span class="ln">  63 </span>    return Returns(window_length=63)</pre></div>
+<div class="cell code"><div class="head">cell 18 · code · lines 64-65</div><pre><span class="ln">  64 </span>def Returns_39W():
+<span class="ln">  65 </span>    return Returns(window_length=215)</pre></div>
+<div class="cell md"><div class="head">cell 19 · text</div><pre>### Volatility</pre></div>
+<div class="cell code"><div class="head">cell 20 · code · lines 66-72</div><pre><span class="ln">  66 </span>class Vol_3M(CustomFactor):
+<span class="ln">  67 </span>    # 3 months volatility
+<span class="ln">  68 </span>    inputs = [Returns(window_length=2)]
+<span class="ln">  69 </span>    window_length = 63
+<span class="ln">  70 </span>
+<span class="ln">  71 </span>    def compute(self, today, assets, out, rets):
+<span class="ln">  72 </span>        out[:] = np.nanstd(rets, axis=0)</pre></div>
+<div class="cell md"><div class="head">cell 21 · text</div><pre>### Mean Reversion</pre></div>
+<div class="cell code"><div class="head">cell 22 · code · lines 73-81</div><pre><span class="ln">  73 </span>class Mean_Reversion_1M(CustomFactor):
+<span class="ln">  74 </span>    # standardized difference between latest monthly return
+<span class="ln">  75 </span>    # and their annual average 
+<span class="ln">  76 </span>    inputs = [Returns(window_length=21)]
+<span class="ln">  77 </span>    window_length = 252
+<span class="ln">  78 </span>
+<span class="ln">  79 </span>    def compute(self, today, assets, out, monthly_rets):
+<span class="ln">  80 </span>        out[:] = (monthly_rets[-1] - np.nanmean(monthly_rets, axis=0)) / \
+<span class="ln">  81 </span>                 np.nanstd(monthly_rets, axis=0)</pre></div>
+<div class="cell md"><div class="head">cell 23 · text</div><pre>### Money Flow Volume</pre></div>
+<div class="cell code"><div class="head">cell 24 · code · lines 82-104</div><pre><span class="ln">  82 </span>class Moneyflow_Volume_5d(CustomFactor):
+<span class="ln">  83 </span>    inputs = [USEquityPricing.close, USEquityPricing.volume]
+<span class="ln">  84 </span>    window_length = 5
+<span class="ln">  85 </span>
+<span class="ln">  86 </span>    def compute(self, today, assets, out, close, volume):
+<span class="ln">  87 </span>
+<span class="ln">  88 </span>        mfvs = []
+<span class="ln">  89 </span>
+<span class="ln">  90 </span>        for col_c, col_v in zip(close.T, volume.T):
+<span class="ln">  91 </span>
+<span class="ln">  92 </span>            # denominator
+<span class="ln">  93 </span>            denominator = np.dot(col_c, col_v)
+<span class="ln">  94 </span>
+<span class="ln">  95 </span>            # numerator
+<span class="ln">  96 </span>            numerator = 0.
+<span class="ln">  97 </span>            for n, price in enumerate(col_c.tolist()):
+<span class="ln">  98 </span>                if price &gt; col_c[n - 1]:
+<span class="ln">  99 </span>                    numerator += price * col_v[n]
+<span class="ln"> 100 </span>                else:
+<span class="ln"> 101 </span>                    numerator -= price * col_v[n]
+<span class="ln"> 102 </span>
+<span class="ln"> 103 </span>            mfvs.append(numerator / denominator)
+<span class="ln"> 104 </span>        out[:] = mfvs</pre></div>
+<div class="cell md"><div class="head">cell 25 · text</div><pre>### Price Trend</pre></div>
+<div class="cell md"><div class="head">cell 26 · text</div><pre>A linear price trend that we estimate using linear regression (see [Chapter 7](../../07_linear_models) works as follows: we use the 252 latest close prices to compute the regression coefficient on a linear time trend:</pre></div>
+<div class="cell code"><div class="head">cell 27 · code · lines 105-114</div><pre><span class="ln"> 105 </span>class Trendline(CustomFactor):
+<span class="ln"> 106 </span>    # linear 12 month price trend regression
+<span class="ln"> 107 </span>    inputs = [USEquityPricing.close]
+<span class="ln"> 108 </span>    window_length = 252
+<span class="ln"> 109 </span>
+<span class="ln"> 110 </span>    def compute(self, today, assets, out, close):
+<span class="ln"> 111 </span>        X = np.arange(self.window_length).reshape(-1, 1).astype(float)
+<span class="ln"> 112 </span>        X -= X.mean()
+<span class="ln"> 113 </span>        Y = close - np.nanmean(close, axis=0)
+<span class="ln"> 114 </span>        out[:] = (X.T @ Y / np.var(X)) / self.window_length</pre></div>
+<div class="cell md"><div class="head">cell 28 · text</div><pre>### Price Oscillator</pre></div>
+<div class="cell code"><div class="head">cell 29 · code · lines 115-122</div><pre><span class="ln"> 115 </span>class Price_Oscillator(CustomFactor):
+<span class="ln"> 116 </span>    inputs = [USEquityPricing.close]
+<span class="ln"> 117 </span>    window_length = 252
+<span class="ln"> 118 </span>
+<span class="ln"> 119 </span>    def compute(self, today, assets, out, close):
+<span class="ln"> 120 </span>        four_week_period = close[-20:]
+<span class="ln"> 121 </span>        out[:] = (np.nanmean(four_week_period, axis=0) /
+<span class="ln"> 122 </span>                  np.nanmean(close, axis=0)) - 1.</pre></div>
+<div class="cell md"><div class="head">cell 30 · text</div><pre>### Combine Features</pre></div>
+<div class="cell code"><div class="head">cell 31 · code · lines 123-131</div><pre><span class="ln"> 123 </span>vol_3M = Vol_3M()
+<span class="ln"> 124 </span>mean_reversion_1M = Mean_Reversion_1M()
+<span class="ln"> 125 </span>macd_signal_10d = MACDSignal()
+<span class="ln"> 126 </span>moneyflow_volume_5d = Moneyflow_Volume_5d()
+<span class="ln"> 127 </span>trendline = Trendline()
+<span class="ln"> 128 </span>price_oscillator = Price_Oscillator()
+<span class="ln"> 129 </span>price_momentum_3M = Price_Momentum_3M()
+<span class="ln"> 130 </span>returns_39W = Returns_39W()
+<span class="ln"> 131 </span>true_range = TrueRange()</pre></div>
+<div class="cell code"><div class="head">cell 32 · code · lines 132-142</div><pre><span class="ln"> 132 </span>features = {
+<span class="ln"> 133 </span>    &#x27;Vol 3M&#x27;             : vol_3M,
+<span class="ln"> 134 </span>    &#x27;Mean Reversion 1M&#x27;  : mean_reversion_1M,
+<span class="ln"> 135 </span>    &#x27;MACD Signal 10d&#x27;    : macd_signal_10d,
+<span class="ln"> 136 </span>    &#x27;Moneyflow Volume 5D&#x27;: moneyflow_volume_5d,
+<span class="ln"> 137 </span>    &#x27;Trendline&#x27;          : trendline,
+<span class="ln"> 138 </span>    &#x27;Price Oscillator&#x27;   : price_oscillator,
+<span class="ln"> 139 </span>    &#x27;Price Momentum 3M&#x27;  : price_momentum_3M,
+<span class="ln"> 140 </span>    &#x27;39 Week Returns&#x27;    : returns_39W,
+<span class="ln"> 141 </span>    &#x27;True Range&#x27;         : true_range
+<span class="ln"> 142 </span>}</pre></div>
+<div class="cell md"><div class="head">cell 33 · text</div><pre>## ML CustomFactor</pre></div>
+<div class="cell md"><div class="head">cell 34 · text</div><pre>Our `CustomFactor` called LinearModel will have the `StandardScaler` and a stochastic gradient descent (SGD) implementation of ridge regression as instance attributes, and we will train the model on three days a week.
+
+- The `compute` method generates predictions (addressing potential missing values), but first checks if the model should be trained.
+- The `_train_model` method is the centerpiece of the puzzle. It shifts the returns and aligns the resulting forward returns with the Factor features, removing missing values in the process. It scales the remaining data points and trains the linear SGDRegressor.</pre></div>
+<div class="cell code"><div class="head">cell 35 · code · lines 143-188</div><pre><span class="ln"> 143 </span>class LinearModel(CustomFactor):
+<span class="ln"> 144 </span>    &quot;&quot;&quot;Obtain model predictions&quot;&quot;&quot;
+<span class="ln"> 145 </span>    train_on_weekday = [0, 2, 4]
+<span class="ln"> 146 </span>
+<span class="ln"> 147 </span>    def __init__(self, *args, **kwargs):
+<span class="ln"> 148 </span>        super().__init__(self, *args, **kwargs)
+<span class="ln"> 149 </span>
+<span class="ln"> 150 </span>        self._scaler = StandardScaler()
+<span class="ln"> 151 </span>        self._model = SGDRegressor(penalty=&#x27;L2&#x27;)
+<span class="ln"> 152 </span>        self._trained = False
+<span class="ln"> 153 </span>
+<span class="ln"> 154 </span>    def _train_model(self, today, returns, inputs):
+<span class="ln"> 155 </span>
+<span class="ln"> 156 </span>        scaler = self._scaler
+<span class="ln"> 157 </span>        model = self._model
+<span class="ln"> 158 </span>
+<span class="ln"> 159 </span>        shift_by = N_FORWARD_DAYS + 1
+<span class="ln"> 160 </span>        outcome = returns[shift_by:].flatten()
+<span class="ln"> 161 </span>        features = np.dstack(inputs)[:-shift_by]
+<span class="ln"> 162 </span>        n_days, n_stocks, n_features = features.shape
+<span class="ln"> 163 </span>        features = features.reshape(-1, n_features)
+<span class="ln"> 164 </span>        features = features[~np.isnan(outcome)]
+<span class="ln"> 165 </span>        outcome = outcome[~np.isnan(outcome)]
+<span class="ln"> 166 </span>        outcome = outcome[np.all(~np.isnan(features), axis=1)]
+<span class="ln"> 167 </span>        features = features[np.all(~np.isnan(features), axis=1)]
+<span class="ln"> 168 </span>        features = scaler.fit_transform(features)
+<span class="ln"> 169 </span>
+<span class="ln"> 170 </span>        start = time()
+<span class="ln"> 171 </span>        model.fit(X=features, y=outcome)
+<span class="ln"> 172 </span>#         log.info(&#x27;{} | {:.2f}s&#x27;.format(today.date(), time() - start))
+<span class="ln"> 173 </span>        self._trained = True
+<span class="ln"> 174 </span>
+<span class="ln"> 175 </span>    def _maybe_train_model(self, today, returns, inputs):
+<span class="ln"> 176 </span>        if (today.weekday() in self.train_on_weekday) or not self._trained:
+<span class="ln"> 177 </span>            self._train_model(today, returns, inputs)
+<span class="ln"> 178 </span>
+<span class="ln"> 179 </span>    def compute(self, today, assets, out, returns, *inputs):
+<span class="ln"> 180 </span>        self._maybe_train_model(today, returns, inputs)
+<span class="ln"> 181 </span>
+<span class="ln"> 182 </span>        # Predict most recent feature values
+<span class="ln"> 183 </span>        X = np.dstack(inputs)[-1]
+<span class="ln"> 184 </span>        missing = np.any(np.isnan(X), axis=1)
+<span class="ln"> 185 </span>        X[missing, :] = 0
+<span class="ln"> 186 </span>        X = self._scaler.transform(X)
+<span class="ln"> 187 </span>        preds = self._model.predict(X)
+<span class="ln"> 188 </span>        out[:] = np.where(missing, np.nan, preds)</pre></div>
+<div class="cell md"><div class="head">cell 36 · text</div><pre>## Pipeline</pre></div>
+<div class="cell md"><div class="head">cell 37 · text</div><pre>The `make_ml_pipeline()` function preprocesses and combines the outcome, feature, and model parts into a Pipeline with a column for predictions.</pre></div>
+<div class="cell code"><div class="head">cell 38 · code · lines 189-207</div><pre><span class="ln"> 189 </span>def make_ml_pipeline(universe, window_length=21, n_forward_days=5):
+<span class="ln"> 190 </span>    pipeline_columns = OrderedDict()
+<span class="ln"> 191 </span>
+<span class="ln"> 192 </span>    # ensure that returns is the first input
+<span class="ln"> 193 </span>    pipeline_columns[&#x27;Returns&#x27;] = Returns(inputs=[USEquityPricing.open],
+<span class="ln"> 194 </span>                                          mask=universe,
+<span class="ln"> 195 </span>                                          window_length=n_forward_days + 1)
+<span class="ln"> 196 </span>
+<span class="ln"> 197 </span>    # convert factors to ranks; append to pipeline
+<span class="ln"> 198 </span>    pipeline_columns.update({k: v.rank(mask=universe)
+<span class="ln"> 199 </span>                             for k, v in features.items()})
+<span class="ln"> 200 </span>
+<span class="ln"> 201 </span>    # Create ML pipeline factor.
+<span class="ln"> 202 </span>    # window_length = length of the training period
+<span class="ln"> 203 </span>    pipeline_columns[&#x27;predictions&#x27;] = LinearModel(inputs=pipeline_columns.values(),
+<span class="ln"> 204 </span>                                         window_length=window_length + n_forward_days,
+<span class="ln"> 205 </span>                                         mask=universe)
+<span class="ln"> 206 </span>
+<span class="ln"> 207 </span>    return Pipeline(screen=universe, columns=pipeline_columns)</pre></div>
+<div class="cell md"><div class="head">cell 39 · text</div><pre>## Universe</pre></div>
+<div class="cell code"><div class="head">cell 40 · code · lines 208-211</div><pre><span class="ln"> 208 </span>def make_universe():
+<span class="ln"> 209 </span>    # Set screen
+<span class="ln"> 210 </span>    dollar_volume = AverageDollarVolume(window_length=90)
+<span class="ln"> 211 </span>    return dollar_volume.top(UNIVERSE)</pre></div>
+<div class="cell code"><div class="head">cell 41 · code · lines 212-212</div><pre><span class="ln"> 212 </span>universe = make_universe()</pre></div>
+<div class="cell md"><div class="head">cell 42 · text</div><pre>## Initialize Algorithm</pre></div>
+<div class="cell code"><div class="head">cell 43 · code · lines 213-240</div><pre><span class="ln"> 213 </span>def initialize(context):
+<span class="ln"> 214 </span>    &quot;&quot;&quot;
+<span class="ln"> 215 </span>    Called once at the start of the algorithm.
+<span class="ln"> 216 </span>    &quot;&quot;&quot;
+<span class="ln"> 217 </span>    
+<span class="ln"> 218 </span>    set_slippage(slippage.FixedSlippage(spread=0.00))
+<span class="ln"> 219 </span>    set_commission(commission.PerShare(cost=0, min_trade_cost=0))
+<span class="ln"> 220 </span>
+<span class="ln"> 221 </span>    schedule_function(rebalance, TRADE_FREQ,
+<span class="ln"> 222 </span>                      date_rules.every_day(),
+<span class="ln"> 223 </span>                      time_rules.market_open(hours=1, minutes=30),
+<span class="ln"> 224 </span>    )
+<span class="ln"> 225 </span>
+<span class="ln"> 226 </span>    schedule_function(record_vars, date_rules.every_day(),
+<span class="ln"> 227 </span>                      time_rules.market_close())
+<span class="ln"> 228 </span>
+<span class="ln"> 229 </span>    ml_pipeline = make_ml_pipeline(universe,
+<span class="ln"> 230 </span>                                   n_forward_days=N_FORWARD_DAYS,
+<span class="ln"> 231 </span>                                   window_length=TRAINING_PERIOD)
+<span class="ln"> 232 </span>
+<span class="ln"> 233 </span>    # Create our dynamic stock selector.
+<span class="ln"> 234 </span>    attach_pipeline(ml_pipeline, &#x27;ml_model&#x27;)
+<span class="ln"> 235 </span>
+<span class="ln"> 236 </span>    context.past_predictions = {}
+<span class="ln"> 237 </span>    context.ic = 0
+<span class="ln"> 238 </span>    context.rmse = 0
+<span class="ln"> 239 </span>    context.mae = 0
+<span class="ln"> 240 </span>    context.returns_spread_bps = 0</pre></div>
+<div class="cell md"><div class="head">cell 44 · text</div><pre>## Evaluate Predictive Accuracy</pre></div>
+<div class="cell md"><div class="head">cell 45 · text</div><pre>The `evaluate_predictions()` function does exactly this: it tracks the past predictions of our model and evaluates them once returns for the relevant time horizon materialize (in our example the next day):</pre></div>
+<div class="cell code"><div class="head">cell 46 · code · lines 241-265</div><pre><span class="ln"> 241 </span>def evaluate_predictions(output, context):
+<span class="ln"> 242 </span>    # Look at past predictions to evaluate model performance
+<span class="ln"> 243 </span>    # A day has passed, shift days and drop old ones
+<span class="ln"> 244 </span>    context.past_predictions = {
+<span class="ln"> 245 </span>        k - 1: v for k, v in context.past_predictions.items() if k &gt; 0
+<span class="ln"> 246 </span>    }
+<span class="ln"> 247 </span>
+<span class="ln"> 248 </span>    if 0 in context.past_predictions:
+<span class="ln"> 249 </span>        
+<span class="ln"> 250 </span>        # Use today&#x27;s n-day returns to evaluate predictions
+<span class="ln"> 251 </span>        returns, predictions = (output[&#x27;Returns&#x27;].dropna()
+<span class="ln"> 252 </span>                                .align(context.past_predictions[0].dropna(),
+<span class="ln"> 253 </span>                                       join=&#x27;inner&#x27;))
+<span class="ln"> 254 </span>        if len(returns) &gt; 0 and len(predictions) &gt; 0:
+<span class="ln"> 255 </span>            context.ic = spearmanr(returns, predictions)[0]
+<span class="ln"> 256 </span>            context.rmse = np.sqrt(
+<span class="ln"> 257 </span>                mean_squared_error(returns, predictions))
+<span class="ln"> 258 </span>            context.mae = mean_absolute_error(returns, predictions)
+<span class="ln"> 259 </span>
+<span class="ln"> 260 </span>            long_rets = returns[predictions &gt; 0].mean()
+<span class="ln"> 261 </span>            short_rets = returns[predictions &lt; 0].mean()
+<span class="ln"> 262 </span>            context.returns_spread_bps = (long_rets - short_rets) * 10000
+<span class="ln"> 263 </span>
+<span class="ln"> 264 </span>    # Store current predictions
+<span class="ln"> 265 </span>    context.past_predictions[N_FORWARD_DAYS] = context.predicted_returns</pre></div>
+<div class="cell md"><div class="head">cell 47 · text</div><pre>## Get Pipeline Output</pre></div>
+<div class="cell md"><div class="head">cell 48 · text</div><pre>We obtain new predictions using the `before_trading_start()` function that runs every morning before market open:</pre></div>
+<div class="cell code"><div class="head">cell 49 · code · lines 266-277</div><pre><span class="ln"> 266 </span>def before_trading_start(context, data):
+<span class="ln"> 267 </span>    &quot;&quot;&quot;
+<span class="ln"> 268 </span>    Called every day before market open.
+<span class="ln"> 269 </span>    &quot;&quot;&quot;
+<span class="ln"> 270 </span>    output = pipeline_output(&#x27;ml_model&#x27;)
+<span class="ln"> 271 </span>    context.predicted_returns = output[&#x27;predictions&#x27;]
+<span class="ln"> 272 </span>    context.predicted_returns.index.set_names([&#x27;equity&#x27;], inplace=True)
+<span class="ln"> 273 </span>
+<span class="ln"> 274 </span>    evaluate_predictions(output, context)
+<span class="ln"> 275 </span>
+<span class="ln"> 276 </span>    # These are the securities that we are interested in trading each day.
+<span class="ln"> 277 </span>    context.security_list = context.predicted_returns.index</pre></div>
+<div class="cell md"><div class="head">cell 50 · text</div><pre>## Rebalance</pre></div>
+<div class="cell code"><div class="head">cell 51 · code · lines 278-308</div><pre><span class="ln"> 278 </span>def rebalance(context, data):
+<span class="ln"> 279 </span>    &quot;&quot;&quot;
+<span class="ln"> 280 </span>    Execute orders according to our schedule_function() timing.
+<span class="ln"> 281 </span>    &quot;&quot;&quot;
+<span class="ln"> 282 </span>    predictions = context.predicted_returns
+<span class="ln"> 283 </span>
+<span class="ln"> 284 </span>    # Drop stocks that can not be traded
+<span class="ln"> 285 </span>    predictions = predictions.loc[data.can_trade(predictions.index)]
+<span class="ln"> 286 </span>    longs = (predictions[predictions &gt; 0]
+<span class="ln"> 287 </span>             .sort_values(ascending=False)[:N_LONGS]
+<span class="ln"> 288 </span>             .index
+<span class="ln"> 289 </span>             .tolist())
+<span class="ln"> 290 </span>    shorts = (predictions[predictions &lt; 0]
+<span class="ln"> 291 </span>              .sort_values()[:N_SHORTS]
+<span class="ln"> 292 </span>              .index
+<span class="ln"> 293 </span>              .tolist())
+<span class="ln"> 294 </span>    targets = set(longs + shorts)
+<span class="ln"> 295 </span>    for position in context.portfolio.positions:
+<span class="ln"> 296 </span>        if position not in targets:
+<span class="ln"> 297 </span>            order_target(position, 0)
+<span class="ln"> 298 </span>    
+<span class="ln"> 299 </span>    n_longs, n_shorts = len(longs), len(shorts)
+<span class="ln"> 300 </span>    if n_longs &gt; MIN_POSITIONS and n_shorts &gt; MIN_POSITIONS:
+<span class="ln"> 301 </span>        for stock in longs:
+<span class="ln"> 302 </span>            order_target_percent(stock, target=1/n_longs)
+<span class="ln"> 303 </span>        for stock in shorts:
+<span class="ln"> 304 </span>            order_target_percent(stock, target=-1/n_shorts)
+<span class="ln"> 305 </span>    else:
+<span class="ln"> 306 </span>        for stock in targets:
+<span class="ln"> 307 </span>            if stock in context.portfolio.positions:
+<span class="ln"> 308 </span>                order_target(stock, 0)</pre></div>
+<div class="cell md"><div class="head">cell 52 · text</div><pre>## Logging</pre></div>
+<div class="cell code"><div class="head">cell 53 · code · lines 309-319</div><pre><span class="ln"> 309 </span>def record_vars(context, data):
+<span class="ln"> 310 </span>    &quot;&quot;&quot;
+<span class="ln"> 311 </span>    Plot variables at the end of each day.
+<span class="ln"> 312 </span>    &quot;&quot;&quot;
+<span class="ln"> 313 </span>    record(
+<span class="ln"> 314 </span>            leverage=context.account.leverage,
+<span class="ln"> 315 </span>            ic=context.ic,
+<span class="ln"> 316 </span>            rmse=context.rmse,
+<span class="ln"> 317 </span>            mae=context.mae,
+<span class="ln"> 318 </span>            returns_spread_bps=context.returns_spread_bps
+<span class="ln"> 319 </span>    )</pre></div>
+<div class="cell md"><div class="head">cell 54 · text</div><pre>## Run Algo</pre></div>
+<div class="cell code"><div class="head">cell 55 · code · lines 320-330</div><pre><span class="ln"> 320 </span>go = time()
+<span class="ln"> 321 </span>results = run_algorithm(start=start,
+<span class="ln"> 322 </span>                        end=end,
+<span class="ln"> 323 </span>                        initialize=initialize,
+<span class="ln"> 324 </span>                        before_trading_start=before_trading_start,
+<span class="ln"> 325 </span>                        capital_base=1e6,
+<span class="ln"> 326 </span>                        data_frequency=&#x27;daily&#x27;,
+<span class="ln"> 327 </span>                        benchmark_returns=None,
+<span class="ln"> 328 </span>                        bundle=&#x27;quandl&#x27;)
+<span class="ln"> 329 </span>
+<span class="ln"> 330 </span>print(&#x27;{:.2f}&#x27;.format(time()-go))</pre></div>
+<div class="cell out"><div class="head">cell 55 · saved output</div><pre>[2021-04-15 20:35:21.712263]: WARNING: _can_order_asset: Cannot place order for COV, as it has de-listed. Any existing positions for this asset will be liquidated on 2015-01-27 00:00:00+00:00.
+[2021-04-15 20:35:31.205477]: INFO: handle_split: after split: asset: Equity(2509 [SBUX]), amount: 826, cost_basis: 47.04, last_sale_price: 95.23
+[2021-04-15 20:35:31.205864]: INFO: handle_split: returning cash: 0.0
+[2021-04-15 20:36:09.732804]: WARNING: _can_order_asset: Cannot place order for CTRX, as it has de-listed. Any existing positions for this asset will be liquidated on 2015-07-24 00:00:00+00:00.
+[2021-04-15 20:36:31.022819]: INFO: handle_split: after split: asset: Equity(1992 [NKE]), amount: 526, cost_basis: 65.92, last_sale_price: 128.71
+[2021-04-15 20:36:31.023204]: INFO: handle_split: returning cash: 0.0
+[2021-04-15 20:36:58.833296]: WARNING: _can_order_asset: Cannot place order for ACE, as it has de-listed. Any existing positions for this asset will be liquidated on 2016-01-15 00:00:00+00:00.
+[2021-04-15 20:37:00.973981]: WARNING: _can_order_asset: Cannot place order for BRCM, as it has de-listed. Any existing positions for this asset will be liquidated on 2016-01-30 00:00:00+00:00.
+[2021-04-15 20:37:00.974486]: WARNING: _can_order_asset: Cannot place order for PCP, as it has de-listed. Any existing positions for this asset will be liquidated on 2016-01-30 00:00:00+00:00.
+[2021-04-15 20:37:23.041558]: WARNING: _can_order_asset: Cannot place order for ANAC, as it has de-listed. Any existing positions for this asset will be liquidated on 2016-06-25 00:00:00+00:00.
+[2021-04-15 20:37:58.324479]: WARNING: _can_order_asset: Cannot place order for EMC, as it has de-listed. Any existing positions for this asset will be liquidated on 2016-09-07 00:00:00+00:00.
+[2021-04-15 20:38:16.125508]: WARNING: _can_order_asset: Cannot place order for STJ, as it has de-listed. Any existing positions for this asset will be liquidated on 2017-01-05 00:00:00+00:00.
+[2021-04-15 20:38:46.583753]: INFO: handle_split: after split: asset: Equity(606 [CMCSA]), amount: -1208, cost_basis: 37.66, last_sale_price: 75.32000000000001
+[2021-04-15 20:38:46.584150]: INFO: handle_split: returning cash: 0.0
+[2021-04-15 20:39:37.898542]: WARNING: _can_order_asset: Cannot place order for WFM, as it has de-listed. Any existing positions for this asset will be liquidated on 2017-08-29 00:00:00+00:00.
+[2021-04-15 20:39:50.973724]: INFO: handle_simulation_end: Simulated 755 trading days
+first open: 2015-01-02 14:31:00+00:00
+last close: 2017-12-29 21:00:00+00:00
+
+313.17</pre></div>
+<div class="cell md"><div class="head">cell 56 · text</div><pre>## Analyze using PyFolio</pre></div>
+<div class="cell code"><div class="head">cell 57 · code · lines 331-346</div><pre><span class="ln"> 331 </span>axes = (results[[&#x27;ic&#x27;, &#x27;returns_spread_bps&#x27;]]
+<span class="ln"> 332 </span>        .dropna()
+<span class="ln"> 333 </span>        .rolling(21)
+<span class="ln"> 334 </span>        .mean()
+<span class="ln"> 335 </span>        .plot(subplots=True, 
+<span class="ln"> 336 </span>              layout=(2,1), 
+<span class="ln"> 337 </span>              figsize=(14, 6), 
+<span class="ln"> 338 </span>              title=[&#x27;Informmation Coefficient (21-day Rolling Avg.)&#x27;, &#x27;Returns Spread (bps, 21-day Rolling Avg.)&#x27;],
+<span class="ln"> 339 </span>              legend=False))
+<span class="ln"> 340 </span>axes = axes.flatten()
+<span class="ln"> 341 </span>axes[0].set_ylabel(&#x27;IC&#x27;)
+<span class="ln"> 342 </span>axes[1].set_ylabel(&#x27;bps&#x27;)
+<span class="ln"> 343 </span>plt.suptitle(&#x27;Model Performance&#x27;, fontsize=14)
+<span class="ln"> 344 </span>sns.despine()
+<span class="ln"> 345 </span>plt.tight_layout()
+<span class="ln"> 346 </span>plt.subplots_adjust(top=.9);</pre></div>
+<div class="cell out"><div class="head">cell 57 · saved output</div><pre>&lt;Figure size 1008x432 with 2 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 58 · text</div><pre>### Get PyFolio Input</pre></div>
+<div class="cell code"><div class="head">cell 59 · code · lines 347-347</div><pre><span class="ln"> 347 </span>returns, positions, transactions = pf.utils.extract_rets_pos_txn_from_zipline(results)</pre></div>
+<div class="cell md"><div class="head">cell 60 · text</div><pre>### Get Benchmark Data</pre></div>
+<div class="cell code"><div class="head">cell 61 · code · lines 348-349</div><pre><span class="ln"> 348 </span>benchmark = web.DataReader(&#x27;SP500&#x27;, &#x27;fred&#x27;, &#x27;2014&#x27;, &#x27;2018&#x27;).squeeze()
+<span class="ln"> 349 </span>benchmark = benchmark.pct_change().tz_localize(&#x27;UTC&#x27;)</pre></div>
+<div class="cell md"><div class="head">cell 62 · text</div><pre>### Custom Performance Plots</pre></div>
+<div class="cell code"><div class="head">cell 63 · code · lines 350-363</div><pre><span class="ln"> 350 </span>fig, axes = plt.subplots(ncols=2, figsize=(16, 5))
+<span class="ln"> 351 </span>plot_rolling_returns(returns,
+<span class="ln"> 352 </span>                     factor_returns=benchmark,
+<span class="ln"> 353 </span>                     live_start_date=&#x27;2017-01-01&#x27;,
+<span class="ln"> 354 </span>                     logy=False,
+<span class="ln"> 355 </span>                     cone_std=2,
+<span class="ln"> 356 </span>                     legend_loc=&#x27;best&#x27;,
+<span class="ln"> 357 </span>                     volatility_match=False,
+<span class="ln"> 358 </span>                     cone_function=forecast_cone_bootstrap,
+<span class="ln"> 359 </span>                    ax=axes[0])
+<span class="ln"> 360 </span>plot_rolling_sharpe(returns, ax=axes[1])
+<span class="ln"> 361 </span>axes[0].set_title(&#x27;Cumulative Returns - In and Out-of-Sample&#x27;)
+<span class="ln"> 362 </span>sns.despine()
+<span class="ln"> 363 </span>fig.tight_layout();</pre></div>
+<div class="cell out"><div class="head">cell 63 · saved output</div><pre>&lt;Figure size 1152x360 with 2 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 64 · text</div><pre>### Full Tearsheet</pre></div>
+<div class="cell code"><div class="head">cell 65 · code · lines 364-369</div><pre><span class="ln"> 364 </span>pf.create_full_tear_sheet(returns, 
+<span class="ln"> 365 </span>                          positions=positions, 
+<span class="ln"> 366 </span>                          transactions=transactions,
+<span class="ln"> 367 </span>                          benchmark_rets=benchmark,
+<span class="ln"> 368 </span>                          live_start_date=&#x27;2017-01-01&#x27;, 
+<span class="ln"> 369 </span>                          round_trips=True)</pre></div>
+<div class="cell out"><div class="head">cell 65 · saved output</div><pre>&lt;IPython.core.display.HTML object&gt;
+&lt;IPython.core.display.HTML object&gt;
+&lt;IPython.core.display.HTML object&gt;
+&lt;IPython.core.display.HTML object&gt;
+&lt;IPython.core.display.HTML object&gt;
+&lt;IPython.core.display.HTML object&gt;
+&lt;IPython.core.display.HTML object&gt;
+&lt;IPython.core.display.HTML object&gt;
+&lt;IPython.core.display.HTML object&gt;
+&lt;IPython.core.display.HTML object&gt;
+&lt;IPython.core.display.HTML object&gt;
+&lt;IPython.core.display.HTML object&gt;
+&lt;Figure size 1008x5616 with 13 Axes&gt;
+&lt;Figure size 1008x432 with 2 Axes&gt;
+&lt;Figure size 1008x2592 with 6 Axes&gt;
+&lt;Figure size 1008x1728 with 4 Axes&gt;
+&lt;Figure size 1008x1296 with 5 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 66 · code · lines 370-370</div><pre><span class="ln"> 370 </span></pre></div>

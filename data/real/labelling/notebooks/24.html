@@ -1,0 +1,287 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>24 09_backtesting_with_zipline</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>24 · 09_backtesting_with_zipline</h1><div class='meta'><b>PacktPublishing/ML4T 2nd ed</b> · PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition/12_gradient_boosting_machines/09_backtesting_with_zipline.ipynb<br>library <b>?</b> · platform <b>none</b> · data <b>?</b> · 27 code cells, 202 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># Long-Short Strategy, Part 6: Backtesting with Zipline</pre></div>
+<div class="cell md"><div class="head">cell 2 · text</div><pre>In this section, we&#x27;ll start designing, implementing, and evaluating a trading strategy for US equities driven by daily return forecasts produced by gradient boosting models.
+
+As in the previous examples, we&#x27;ll lay out a framework and build a specific example that you can adapt to run your own experiments. There are numerous aspects that you can vary, from the asset class and investment universe to more granular aspects like the features, holding period, or trading rules. See, for example, the **Alpha Factor Library** in the [Appendix](../24_alpha_factor_library) for numerous additional features.
+
+We&#x27;ll keep the trading strategy simple and only use a single ML signal; a real-life application will likely use multiple signals from different sources, such as complementary ML models trained on different datasets or with different lookahead or lookback periods. It would also use sophisticated risk management, from simple stop-loss to value-at-risk analysis.
+
+**Six notebooks** cover our workflow sequence:
+
+1. [preparing_the_model_data](04_preparing_the_model_data.ipyny): we engineer a few simple features from the Quandl Wiki data 
+2. [trading_signals_with_lightgbm_and_catboost](05_trading_signals_with_lightgbm_and_catboost.ipynb): we tune hyperparameters for LightGBM and CatBoost to select a model, using 2015/16 as our validation period. 
+3. [evaluate_trading_signals](06_evaluate_trading_signals): we compare the cross-validation performance using various metrics to select the best model. 
+4. [model_interpretation](07_model_interpretation.ipynb): we take a closer look at the drivers behind the best model&#x27;s predictions.
+5. [making_out_of_sample_predictions](08_making_out_of_sample_predictions.ipynb) : we predict returns for our out-of-sample period 2017.
+6. `backtesting_with_zipline` (this noteboook): evaluate the historical performance of a long-short strategy based on our predictive signals using Zipline.</pre></div>
+<div class="cell md"><div class="head">cell 3 · text</div><pre>## Imports &amp; Settings</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 1-31</div><pre><span class="ln">   1 </span>from collections import defaultdict
+<span class="ln">   2 </span>from time import time
+<span class="ln">   3 </span>import warnings
+<span class="ln">   4 </span>
+<span class="ln">   5 </span>import numpy as np
+<span class="ln">   6 </span>import pandas as pd
+<span class="ln">   7 </span>
+<span class="ln">   8 </span>import matplotlib.pyplot as plt
+<span class="ln">   9 </span>import pandas_datareader.data as web
+<span class="ln">  10 </span>from logbook import Logger, StderrHandler, INFO, WARNING
+<span class="ln">  11 </span>
+<span class="ln">  12 </span>from zipline import run_algorithm
+<span class="ln">  13 </span>from zipline.api import (attach_pipeline, pipeline_output,
+<span class="ln">  14 </span>                         date_rules, time_rules, record,
+<span class="ln">  15 </span>                         schedule_function, commission, slippage,
+<span class="ln">  16 </span>                         set_slippage, set_commission, set_max_leverage,
+<span class="ln">  17 </span>                         order_target, order_target_percent,
+<span class="ln">  18 </span>                         get_open_orders, cancel_order)
+<span class="ln">  19 </span>from zipline.data import bundles
+<span class="ln">  20 </span>from zipline.utils.run_algo import load_extensions
+<span class="ln">  21 </span>from zipline.pipeline import Pipeline, CustomFactor
+<span class="ln">  22 </span>from zipline.pipeline.data import Column, DataSet
+<span class="ln">  23 </span>from zipline.pipeline.domain import US_EQUITIES
+<span class="ln">  24 </span>from zipline.pipeline.filters import StaticAssets
+<span class="ln">  25 </span>from zipline.pipeline.loaders import USEquityPricingLoader
+<span class="ln">  26 </span>from zipline.pipeline.loaders.frame import DataFrameLoader
+<span class="ln">  27 </span>from trading_calendars import get_calendar
+<span class="ln">  28 </span>
+<span class="ln">  29 </span>import pyfolio as pf
+<span class="ln">  30 </span>from pyfolio.plotting import plot_rolling_returns, plot_rolling_sharpe
+<span class="ln">  31 </span>from pyfolio.timeseries import forecast_cone_bootstrap</pre></div>
+<div class="cell code"><div class="head">cell 5 · code · lines 32-34</div><pre><span class="ln">  32 </span># optional; not pre-installed; see above
+<span class="ln">  33 </span># import seaborn as sns
+<span class="ln">  34 </span># sns.set_style(&#x27;darkgrid&#x27;)</pre></div>
+<div class="cell code"><div class="head">cell 6 · code · lines 35-36</div><pre><span class="ln">  35 </span>warnings.filterwarnings(&#x27;ignore&#x27;)
+<span class="ln">  36 </span>np.random.seed(42)</pre></div>
+<div class="cell md"><div class="head">cell 7 · text</div><pre>### Load zipline extensions</pre></div>
+<div class="cell md"><div class="head">cell 8 · text</div><pre>Only need this in notebook to find bundle.</pre></div>
+<div class="cell code"><div class="head">cell 9 · code · lines 37-40</div><pre><span class="ln">  37 </span>load_extensions(default=True,
+<span class="ln">  38 </span>                extensions=[],
+<span class="ln">  39 </span>                strict=True,
+<span class="ln">  40 </span>                environ=None)</pre></div>
+<div class="cell code"><div class="head">cell 10 · code · lines 41-45</div><pre><span class="ln">  41 </span>log_handler = StderrHandler(format_string=&#x27;[{record.time:%Y-%m-%d %H:%M:%S.%f}]: &#x27; +
+<span class="ln">  42 </span>                            &#x27;{record.level_name}: {record.func_name}: {record.message}&#x27;,
+<span class="ln">  43 </span>                            level=WARNING)
+<span class="ln">  44 </span>log_handler.push_application()
+<span class="ln">  45 </span>log = Logger(&#x27;Algorithm&#x27;)</pre></div>
+<div class="cell md"><div class="head">cell 11 · text</div><pre>## Algo Params</pre></div>
+<div class="cell code"><div class="head">cell 12 · code · lines 46-48</div><pre><span class="ln">  46 </span>N_LONGS = 25
+<span class="ln">  47 </span>N_SHORTS = 25
+<span class="ln">  48 </span>MIN_POSITIONS = 20</pre></div>
+<div class="cell md"><div class="head">cell 13 · text</div><pre>## Load Data</pre></div>
+<div class="cell md"><div class="head">cell 14 · text</div><pre>### Quandl Wiki Bundle</pre></div>
+<div class="cell md"><div class="head">cell 15 · text</div><pre>Requires running `zipline ingest` (see installation instructions and Chapter 8). If you haven&#x27;t done so yet (but have provided your QUANDL API KEY when launching Docker), uncomment and run the following cell:</pre></div>
+<div class="cell code"><div class="head">cell 16 · code · lines 49-49</div><pre><span class="ln">  49 </span># !zipline ingest</pre></div>
+<div class="cell code"><div class="head">cell 17 · code · lines 50-50</div><pre><span class="ln">  50 </span>bundle_data = bundles.load(&#x27;quandl&#x27;)</pre></div>
+<div class="cell md"><div class="head">cell 18 · text</div><pre>### ML Predictions</pre></div>
+<div class="cell md"><div class="head">cell 19 · text</div><pre>If you run into difficulties reading the predictions, run the following to upgrade `tables` ([source](https://stackoverflow.com/questions/54210073/pd-read-hdf-throws-cannot-set-writable-flag-to-true-of-this-array)).</pre></div>
+<div class="cell code"><div class="head">cell 20 · code · lines 51-51</div><pre><span class="ln">  51 </span># !pip install --upgrade tables</pre></div>
+<div class="cell code"><div class="head">cell 21 · code · lines 52-71</div><pre><span class="ln">  52 </span>def load_predictions(bundle):
+<span class="ln">  53 </span>    predictions = (pd.read_hdf(&#x27;data/predictions.h5&#x27;, &#x27;lgb/train/01&#x27;)
+<span class="ln">  54 </span>                   .append(pd.read_hdf(&#x27;data/predictions.h5&#x27;, &#x27;lgb/test/01&#x27;).drop(&#x27;y_test&#x27;, axis=1)))
+<span class="ln">  55 </span>    predictions = (predictions.loc[~predictions.index.duplicated()]
+<span class="ln">  56 </span>                   .iloc[:, :10]
+<span class="ln">  57 </span>                   .mean(1)
+<span class="ln">  58 </span>                   .sort_index()
+<span class="ln">  59 </span>                   .dropna()
+<span class="ln">  60 </span>                  .to_frame(&#x27;prediction&#x27;))
+<span class="ln">  61 </span>    tickers = predictions.index.get_level_values(&#x27;symbol&#x27;).unique().tolist()
+<span class="ln">  62 </span>
+<span class="ln">  63 </span>    assets = bundle.asset_finder.lookup_symbols(tickers, as_of_date=None)
+<span class="ln">  64 </span>    predicted_sids = pd.Int64Index([asset.sid for asset in assets])
+<span class="ln">  65 </span>    ticker_map = dict(zip(tickers, predicted_sids))
+<span class="ln">  66 </span>
+<span class="ln">  67 </span>    return (predictions
+<span class="ln">  68 </span>            .unstack(&#x27;symbol&#x27;)
+<span class="ln">  69 </span>            .rename(columns=ticker_map)
+<span class="ln">  70 </span>            .prediction
+<span class="ln">  71 </span>            .tz_localize(&#x27;UTC&#x27;)), assets</pre></div>
+<div class="cell code"><div class="head">cell 22 · code · lines 72-72</div><pre><span class="ln">  72 </span>predictions, assets = load_predictions(bundle_data)</pre></div>
+<div class="cell code"><div class="head">cell 23 · code · lines 73-73</div><pre><span class="ln">  73 </span>predictions.info()</pre></div>
+<div class="cell out"><div class="head">cell 23 · saved output</div><pre>&lt;class &#x27;pandas.core.frame.DataFrame&#x27;&gt;
+DatetimeIndex: 753 entries, 2015-01-02 00:00:00+00:00 to 2017-12-28 00:00:00+00:00
+Columns: 995 entries, 0 to 3188
+dtypes: float64(995)
+memory usage: 5.7 MB</pre></div>
+<div class="cell md"><div class="head">cell 24 · text</div><pre>### Define Custom Dataset</pre></div>
+<div class="cell code"><div class="head">cell 25 · code · lines 74-76</div><pre><span class="ln">  74 </span>class SignalData(DataSet):
+<span class="ln">  75 </span>    predictions = Column(dtype=float)
+<span class="ln">  76 </span>    domain = US_EQUITIES</pre></div>
+<div class="cell md"><div class="head">cell 26 · text</div><pre>### Define Pipeline Loaders</pre></div>
+<div class="cell code"><div class="head">cell 27 · code · lines 77-78</div><pre><span class="ln">  77 </span>signal_loader = {SignalData.predictions:
+<span class="ln">  78 </span>                     DataFrameLoader(SignalData.predictions, predictions)}</pre></div>
+<div class="cell md"><div class="head">cell 28 · text</div><pre>## Pipeline Setup</pre></div>
+<div class="cell md"><div class="head">cell 29 · text</div><pre>### Custom ML Factor</pre></div>
+<div class="cell code"><div class="head">cell 30 · code · lines 79-86</div><pre><span class="ln">  79 </span>class MLSignal(CustomFactor):
+<span class="ln">  80 </span>    &quot;&quot;&quot;Converting signals to Factor
+<span class="ln">  81 </span>        so we can rank and filter in Pipeline&quot;&quot;&quot;
+<span class="ln">  82 </span>    inputs = [SignalData.predictions]
+<span class="ln">  83 </span>    window_length = 1
+<span class="ln">  84 </span>
+<span class="ln">  85 </span>    def compute(self, today, assets, out, predictions):
+<span class="ln">  86 </span>        out[:] = predictions</pre></div>
+<div class="cell md"><div class="head">cell 31 · text</div><pre>### Create Pipeline</pre></div>
+<div class="cell code"><div class="head">cell 32 · code · lines 87-92</div><pre><span class="ln">  87 </span>def compute_signals():
+<span class="ln">  88 </span>    signals = MLSignal()
+<span class="ln">  89 </span>    return Pipeline(columns={
+<span class="ln">  90 </span>        &#x27;longs&#x27; : signals.top(N_LONGS, mask=signals &gt; 0),
+<span class="ln">  91 </span>        &#x27;shorts&#x27;: signals.bottom(N_SHORTS, mask=signals &lt; 0)},
+<span class="ln">  92 </span>            screen=StaticAssets(assets))</pre></div>
+<div class="cell md"><div class="head">cell 33 · text</div><pre>## Initialize Algorithm</pre></div>
+<div class="cell code"><div class="head">cell 34 · code · lines 93-117</div><pre><span class="ln">  93 </span>def initialize(context):
+<span class="ln">  94 </span>    &quot;&quot;&quot;
+<span class="ln">  95 </span>    Called once at the start of the algorithm.
+<span class="ln">  96 </span>    &quot;&quot;&quot;
+<span class="ln">  97 </span>    context.n_longs = N_LONGS
+<span class="ln">  98 </span>    context.n_shorts = N_SHORTS
+<span class="ln">  99 </span>    context.min_positions = MIN_POSITIONS
+<span class="ln"> 100 </span>    context.universe = assets
+<span class="ln"> 101 </span>    context.trades = pd.Series()
+<span class="ln"> 102 </span>    context.longs = context.shorts = 0
+<span class="ln"> 103 </span>    
+<span class="ln"> 104 </span>    set_slippage(slippage.FixedSlippage(spread=0.00))
+<span class="ln"> 105 </span>    set_commission(commission.PerShare(cost=0.001, min_trade_cost=0))
+<span class="ln"> 106 </span>
+<span class="ln"> 107 </span>    schedule_function(rebalance,
+<span class="ln"> 108 </span>                      date_rules.every_day(),
+<span class="ln"> 109 </span>#                       date_rules.week_start(),
+<span class="ln"> 110 </span>                      time_rules.market_open(hours=1, minutes=30))
+<span class="ln"> 111 </span>
+<span class="ln"> 112 </span>    schedule_function(record_vars,
+<span class="ln"> 113 </span>                      date_rules.every_day(),
+<span class="ln"> 114 </span>                      time_rules.market_close())
+<span class="ln"> 115 </span>
+<span class="ln"> 116 </span>    pipeline = compute_signals()
+<span class="ln"> 117 </span>    attach_pipeline(pipeline, &#x27;signals&#x27;)</pre></div>
+<div class="cell md"><div class="head">cell 35 · text</div><pre>### Get daily Pipeline results</pre></div>
+<div class="cell code"><div class="head">cell 36 · code · lines 118-130</div><pre><span class="ln"> 118 </span>def before_trading_start(context, data):
+<span class="ln"> 119 </span>    &quot;&quot;&quot;
+<span class="ln"> 120 </span>    Called every day before market open.
+<span class="ln"> 121 </span>    &quot;&quot;&quot;
+<span class="ln"> 122 </span>    output = pipeline_output(&#x27;signals&#x27;)
+<span class="ln"> 123 </span>    df = (output[&#x27;longs&#x27;].astype(int)
+<span class="ln"> 124 </span>                      .append(output[&#x27;shorts&#x27;].astype(int).mul(-1)))
+<span class="ln"> 125 </span>    
+<span class="ln"> 126 </span>    holdings = df[df!=0]
+<span class="ln"> 127 </span>    other = df[df==0]
+<span class="ln"> 128 </span>    other = other[~other.index.isin(holdings.index) &amp; ~other.index.duplicated()]
+<span class="ln"> 129 </span>    context.trades = holdings.append(other)
+<span class="ln"> 130 </span>    assert len(context.trades.index.unique()) == len(context.trades)</pre></div>
+<div class="cell md"><div class="head">cell 37 · text</div><pre>## Define Rebalancing Logic</pre></div>
+<div class="cell code"><div class="head">cell 38 · code · lines 131-158</div><pre><span class="ln"> 131 </span>def rebalance(context, data):
+<span class="ln"> 132 </span>    &quot;&quot;&quot;
+<span class="ln"> 133 </span>    Execute orders according to schedule_function() date &amp; time rules.
+<span class="ln"> 134 </span>    &quot;&quot;&quot;
+<span class="ln"> 135 </span>    trades = defaultdict(list)
+<span class="ln"> 136 </span>    for symbol, open_orders in get_open_orders().items():
+<span class="ln"> 137 </span>        for open_order in open_orders:
+<span class="ln"> 138 </span>            cancel_order(open_order)
+<span class="ln"> 139 </span>      
+<span class="ln"> 140 </span>    positions = context.portfolio.positions
+<span class="ln"> 141 </span>    s=pd.Series({s:v.amount*v.last_sale_price for s, v in positions.items()}).sort_values(ascending=False)
+<span class="ln"> 142 </span>    for stock, trade in context.trades.items():
+<span class="ln"> 143 </span>        if trade == 0:
+<span class="ln"> 144 </span>            order_target(stock, target=0)
+<span class="ln"> 145 </span>        else:
+<span class="ln"> 146 </span>            trades[trade].append(stock)
+<span class="ln"> 147 </span>    
+<span class="ln"> 148 </span>    context.longs, context.shorts = len(trades[1]), len(trades[-1])
+<span class="ln"> 149 </span>#     log.warning(&#x27;{} {:,.0f}&#x27;.format(len(positions), context.portfolio.portfolio_value))
+<span class="ln"> 150 </span>    if context.longs &gt; context.min_positions and context.shorts &gt; context.min_positions:
+<span class="ln"> 151 </span>        for stock in trades[-1]:
+<span class="ln"> 152 </span>            order_target_percent(stock, -1 / context.shorts)
+<span class="ln"> 153 </span>        for stock in trades[1]:
+<span class="ln"> 154 </span>            order_target_percent(stock, 1 / context.longs)
+<span class="ln"> 155 </span>    else:
+<span class="ln"> 156 </span>        for stock in trades[-1] + trades[1]:
+<span class="ln"> 157 </span>            if stock in positions:
+<span class="ln"> 158 </span>                order_target(stock, 0)</pre></div>
+<div class="cell md"><div class="head">cell 39 · text</div><pre>## Record Data Points</pre></div>
+<div class="cell code"><div class="head">cell 40 · code · lines 159-165</div><pre><span class="ln"> 159 </span>def record_vars(context, data):
+<span class="ln"> 160 </span>    &quot;&quot;&quot;
+<span class="ln"> 161 </span>    Plot variables at the end of each day.
+<span class="ln"> 162 </span>    &quot;&quot;&quot;
+<span class="ln"> 163 </span>    record(leverage=context.account.leverage,
+<span class="ln"> 164 </span>           longs=context.longs,
+<span class="ln"> 165 </span>           shorts=context.shorts)</pre></div>
+<div class="cell md"><div class="head">cell 41 · text</div><pre>## Run Algorithm</pre></div>
+<div class="cell md"><div class="head">cell 42 · text</div><pre>We backtest our strategy during the (in-sample) validation and out-of-sample test period:</pre></div>
+<div class="cell code"><div class="head">cell 43 · code · lines 166-167</div><pre><span class="ln"> 166 </span>dates = predictions.index.get_level_values(&#x27;date&#x27;)
+<span class="ln"> 167 </span>start_date, end_date = dates.min(), dates.max()</pre></div>
+<div class="cell code"><div class="head">cell 44 · code · lines 168-168</div><pre><span class="ln"> 168 </span>print(&#x27;Start: {}\nEnd:   {}&#x27;.format(start_date.date(), end_date.date()))</pre></div>
+<div class="cell out"><div class="head">cell 44 · saved output</div><pre>Start: 2015-01-02
+End:   2017-12-28</pre></div>
+<div class="cell code"><div class="head">cell 45 · code · lines 169-179</div><pre><span class="ln"> 169 </span>start = time()
+<span class="ln"> 170 </span>results = run_algorithm(start=start_date,
+<span class="ln"> 171 </span>                        end=end_date,
+<span class="ln"> 172 </span>                        initialize=initialize,
+<span class="ln"> 173 </span>                        before_trading_start=before_trading_start,
+<span class="ln"> 174 </span>                        capital_base=1e5,
+<span class="ln"> 175 </span>                        data_frequency=&#x27;daily&#x27;,
+<span class="ln"> 176 </span>                        bundle=&#x27;quandl&#x27;,
+<span class="ln"> 177 </span>                        custom_loader=signal_loader)  # need to modify zipline
+<span class="ln"> 178 </span>
+<span class="ln"> 179 </span>print(&#x27;Duration: {:.2f}s&#x27;.format(time() - start))</pre></div>
+<div class="cell out"><div class="head">cell 45 · saved output</div><pre>Duration: 92.61s</pre></div>
+<div class="cell md"><div class="head">cell 46 · text</div><pre>## PyFolio Analysis</pre></div>
+<div class="cell md"><div class="head">cell 47 · text</div><pre>To visualize the out-of-sample performance, we pass &#x27;2017-01-01&#x27; as start date for the `live_start_date`:</pre></div>
+<div class="cell code"><div class="head">cell 48 · code · lines 180-180</div><pre><span class="ln"> 180 </span>returns, positions, transactions = pf.utils.extract_rets_pos_txn_from_zipline(results)</pre></div>
+<div class="cell code"><div class="head">cell 49 · code · lines 181-182</div><pre><span class="ln"> 181 </span>benchmark = web.DataReader(&#x27;SP500&#x27;, &#x27;fred&#x27;, &#x27;2014&#x27;, &#x27;2018&#x27;).squeeze()
+<span class="ln"> 182 </span>benchmark = benchmark.pct_change().tz_localize(&#x27;UTC&#x27;)</pre></div>
+<div class="cell md"><div class="head">cell 50 · text</div><pre>### Custom Plots</pre></div>
+<div class="cell code"><div class="head">cell 51 · code · lines 183-196</div><pre><span class="ln"> 183 </span>fig, axes = plt.subplots(ncols=2, figsize=(16, 5))
+<span class="ln"> 184 </span>plot_rolling_returns(returns,
+<span class="ln"> 185 </span>                     factor_returns=benchmark,
+<span class="ln"> 186 </span>                     live_start_date=&#x27;2017-01-01&#x27;,
+<span class="ln"> 187 </span>                     logy=False,
+<span class="ln"> 188 </span>                     cone_std=2,
+<span class="ln"> 189 </span>                     legend_loc=&#x27;best&#x27;,
+<span class="ln"> 190 </span>                     volatility_match=False,
+<span class="ln"> 191 </span>                     cone_function=forecast_cone_bootstrap,
+<span class="ln"> 192 </span>                    ax=axes[0])
+<span class="ln"> 193 </span>plot_rolling_sharpe(returns, ax=axes[1], rolling_window=63)
+<span class="ln"> 194 </span>axes[0].set_title(&#x27;Cumulative Returns - In and Out-of-Sample&#x27;)
+<span class="ln"> 195 </span>axes[1].set_title(&#x27;Rolling Sharpe Ratio (3 Months)&#x27;)
+<span class="ln"> 196 </span>fig.tight_layout();</pre></div>
+<div class="cell out"><div class="head">cell 51 · saved output</div><pre>&lt;Figure size 1152x360 with 2 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 52 · text</div><pre>### Tear Sheets</pre></div>
+<div class="cell code"><div class="head">cell 53 · code · lines 197-202</div><pre><span class="ln"> 197 </span>pf.create_full_tear_sheet(returns, 
+<span class="ln"> 198 </span>                          positions=positions, 
+<span class="ln"> 199 </span>                          transactions=transactions,
+<span class="ln"> 200 </span>                          benchmark_rets=benchmark,
+<span class="ln"> 201 </span>                          live_start_date=&#x27;2017-01-01&#x27;, 
+<span class="ln"> 202 </span>                          round_trips=True)</pre></div>
+<div class="cell out"><div class="head">cell 53 · saved output</div><pre>&lt;IPython.core.display.HTML object&gt;
+&lt;IPython.core.display.HTML object&gt;
+&lt;IPython.core.display.HTML object&gt;
+&lt;IPython.core.display.HTML object&gt;
+&lt;IPython.core.display.HTML object&gt;
+&lt;IPython.core.display.HTML object&gt;
+&lt;IPython.core.display.HTML object&gt;
+&lt;IPython.core.display.HTML object&gt;
+&lt;IPython.core.display.HTML object&gt;
+&lt;IPython.core.display.HTML object&gt;
+&lt;IPython.core.display.HTML object&gt;
+&lt;IPython.core.display.HTML object&gt;
+&lt;Figure size 1008x5616 with 13 Axes&gt;
+&lt;Figure size 1008x432 with 2 Axes&gt;
+&lt;Figure size 1008x2592 with 6 Axes&gt;
+&lt;Figure size 1008x1728 with 4 Axes&gt;
+&lt;Figure size 1008x1296 with 5 Axes&gt;</pre></div>

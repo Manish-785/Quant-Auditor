@@ -1,0 +1,118 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>179 commodity_momentum</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>179 · commodity_momentum</h1><div class='meta'><b>rolling-panda-san_notebooks</b> · rolling-panda-san_notebooks/commodity_momentum.ipynb<br>library <b>pandas</b> · platform <b>none</b> · data <b>library/none</b> · 9 code cells, 38 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># Commodity momentum
+
+This notebook analyses commodity cross-sectional momentum strategy. The strategy takes long positions on contracts with best 1-year perfomance and short positions on ones with worst 1-year performance.</pre></div>
+<div class="cell code"><div class="head">cell 2 · code · lines 1-17</div><pre><span class="ln">   1 </span>from datetime import datetime
+<span class="ln">   2 </span>import logging
+<span class="ln">   3 </span>import warnings
+<span class="ln">   4 </span>warnings.simplefilter(action=&#x27;ignore&#x27;, category=FutureWarning)
+<span class="ln">   5 </span>
+<span class="ln">   6 </span>import pandas as pd
+<span class="ln">   7 </span>import pytz
+<span class="ln">   8 </span>import matplotlib.pyplot as plt
+<span class="ln">   9 </span>import matplotlib.ticker as mticker
+<span class="ln">  10 </span>plt.style.use(&#x27;bmh&#x27;)
+<span class="ln">  11 </span>
+<span class="ln">  12 </span>from vivace.backtest import signal
+<span class="ln">  13 </span>from vivace.backtest import processing
+<span class="ln">  14 </span>from vivace.backtest.contract import all_futures_hollstein2020
+<span class="ln">  15 </span>from vivace.backtest.engine import BacktestEngine
+<span class="ln">  16 </span>from vivace.backtest.stats import Performance
+<span class="ln">  17 </span>from vivace.enums import Strategy</pre></div>
+<div class="cell md"><div class="head">cell 3 · text</div><pre># Data
+
+26 commodity futures are used as per Hollstein 2020.</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 18-18</div><pre><span class="ln">  18 </span>all_futures_hollstein2020</pre></div>
+<div class="cell out"><div class="head">cell 4 · saved output</div><pre>                   name
+ticker                 
+CO      Brent Crude Oil
+CC                Cocoa
+KC               Coffee
+C                  Corn
+CT               Cotton
+FC        Feeder Cattle
+GC                 Gold
+HO          Heating Oil
+HG               Copper
+LH             Lean Hog
+LC          Live Cattle
+LB               Lumber
+DA                 Milk
+NG          Natural Gas
+ZO                 Oats
+OJ         Orange Juice
+PA            Palladium
+PL             Platinum
+RR           Rough Rice
+SI               Silver
+S               Soybean
+SM         Soybean Meal
+BO          Soybean Oil
+SB                Sugar
+W                 Wheat
+CL        WTI Crude Oil</pre></div>
+<div class="cell code"><div class="head">cell 5 · code · lines 19-19</div><pre><span class="ln">  19 </span>all_futures_hollstein2020.shape</pre></div>
+<div class="cell out"><div class="head">cell 5 · saved output</div><pre>(26, 1)</pre></div>
+<div class="cell md"><div class="head">cell 6 · text</div><pre># Performance</pre></div>
+<div class="cell md"><div class="head">cell 7 · text</div><pre>## Run backtest
+
+A simple portfolio is constructed by using trailing 1-year returns of each commodity futures. Unlike studies in equities, the recent 1-month is included in the formation period. Positions are rebalanced on a monthly basis.
+
+Similar to other popular academic strategies, this commodity momentum signal has been stalling since around 2015.</pre></div>
+<div class="cell code"><div class="head">cell 8 · code · lines 20-26</div><pre><span class="ln">  20 </span>engine = BacktestEngine(
+<span class="ln">  21 </span>    strategy=Strategy.DELTA_ONE.value,
+<span class="ln">  22 </span>    instrument=all_futures_hollstein2020.index,
+<span class="ln">  23 </span>    signal=signal.XSMomentum(lookback=252),
+<span class="ln">  24 </span>    log_level=logging.WARN,
+<span class="ln">  25 </span>)
+<span class="ln">  26 </span>engine.run()</pre></div>
+<div class="cell code"><div class="head">cell 9 · code · lines 27-28</div><pre><span class="ln">  27 </span>portfolio_return = (engine.calculate_equity_curve(calculate_net=False)
+<span class="ln">  28 </span>                    .rename(&#x27;Commodity momentum portfolio&#x27;))</pre></div>
+<div class="cell code"><div class="head">cell 10 · code · lines 29-32</div><pre><span class="ln">  29 </span>fig, ax = plt.subplots(figsize=(8, 4.5))
+<span class="ln">  30 </span>portfolio_return.plot(ax=ax, logy=True);
+<span class="ln">  31 </span>ax.set_title(&#x27;Commodity momentum portfolio&#x27;)
+<span class="ln">  32 </span>ax.set_ylabel(&#x27;Cumulative returns&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 10 · saved output</div><pre>&lt;Figure size 800x450 with 1 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 11 · code · lines 33-33</div><pre><span class="ln">  33 </span>portfolio_return.pipe(Performance).summary()</pre></div>
+<div class="cell out"><div class="head">cell 11 · saved output</div><pre>                 Commodity momentum portfolio
+CAGR                                 0.108670
+Annualised vol                       0.182070
+Sharpe ratio                         0.596859
+Max drawdown                         0.561606
+Calmar ratio                         0.193499
+Skewness                            -0.196735
+Kurtosis                             2.824551
+Worst return                        -0.112846
+Worst 1d return                     -0.112846
+Worst 1w return                     -0.156072
+Worst 1m return                     -0.226649</pre></div>
+<div class="cell md"><div class="head">cell 12 · text</div><pre>## Recent performance</pre></div>
+<div class="cell code"><div class="head">cell 13 · code · lines 34-37</div><pre><span class="ln">  34 </span>fig, ax = plt.subplots(figsize=(8, 4.5))
+<span class="ln">  35 </span>portfolio_return.tail(252 * 2).plot(ax=ax, logy=True);
+<span class="ln">  36 </span>ax.set_title(&#x27;Commodity momentum portfolio&#x27;)
+<span class="ln">  37 </span>ax.set_ylabel(&#x27;Cumulative returns&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 13 · saved output</div><pre>&lt;Figure size 800x450 with 1 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 14 · text</div><pre># Reference
+- Asness, C.S., Moskowitz, T.J. and Pedersen, L.H., 2013. Value and momentum everywhere. The Journal of Finance, 68(3), pp.929-985.
+- Hollstein, F., Prokopczuk, M. and Tharann, B., 2020. Anomalies in commodity futures markets: Risk or mispricing?. Available at SSRN.</pre></div>
+<div class="cell code"><div class="head">cell 15 · code · lines 38-38</div><pre><span class="ln">  38 </span>print(f&#x27;Updated: {datetime.now(pytz.utc).strftime(&quot;%d-%b-%Y %H:%M&quot;)}&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 15 · saved output</div><pre>Updated: 08-Oct-2026 23:21</pre></div>

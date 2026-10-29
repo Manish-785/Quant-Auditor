@@ -1,0 +1,324 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>155 notebook</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>155 · notebook</h1><div class='meta'><b>quantopian_research_public</b> · quantopian_research_public/notebooks/data/eventvestor.buyback_auth/notebook.ipynb<br>library <b>pandas</b> · platform <b>quantopian</b> · data <b>library/none</b> · 16 code cells, 109 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># EventVestor: Buyback Authorizations
+
+In this notebook, we&#x27;ll take a look at EventVestor&#x27;s *Buyback Authorizations* dataset, available on the [Quantopian Store](https://www.quantopian.com/store). This dataset spans January 01, 2007 through the current day.
+
+## Notebook Contents
+
+There are two ways to access the data and you&#x27;ll find both of them listed below. Just click on the section you&#x27;d like to read through.
+
+- &lt;a href=&#x27;#interactive&#x27;&gt;&lt;strong&gt;Interactive overview&lt;/strong&gt;&lt;/a&gt;: This is only available on Research and uses blaze to give you access to large amounts of data. Recommended for exploration and plotting.
+- &lt;a href=&#x27;#pipeline&#x27;&gt;&lt;strong&gt;Pipeline overview&lt;/strong&gt;&lt;/a&gt;: Data is made available through pipeline which is available on both the Research &amp; Backtesting environment. Recommended for custom factor development and moving back &amp; forth between research/backtesting.
+
+### Free samples and limits
+One key caveat: we limit the number of results returned from any given expression to 10,000 to protect against runaway memory usage. To be clear, you have access to all the data server side. We are limiting the size of the responses back from Blaze.
+
+There is a *free* version of this dataset as well as a paid one. The free sample includes data until 2 months prior to the current date.
+
+To access the most up-to-date values for this data set for trading a live algorithm (as with other partner sets), you need to purchase acess to the full set.
+
+With preamble in place, let&#x27;s get started:
+
+&lt;a id=&#x27;interactive&#x27;&gt;&lt;/a&gt;
+#Interactive Overview
+### Accessing the data with Blaze and Interactive on Research
+Partner datasets are available on Quantopian Research through an API service known as [Blaze](http://blaze.pydata.org). Blaze provides the Quantopian user with a convenient interface to access very large datasets, in an interactive, generic manner.
+
+Blaze provides an important function for accessing these datasets. Some of these sets are many millions of records. Bringing that data directly into Quantopian Research directly just is not viable. So Blaze allows us to provide a simple querying interface and shift the burden over to the server side.
+
+It is common to use Blaze to reduce your dataset in size, convert it over to Pandas and then to use Pandas for further computation, manipulation and visualization.
+
+Helpful links:
+* [Query building for Blaze](http://blaze.readthedocs.io/en/latest/queries.html)
+* [Pandas-to-Blaze dictionary](http://blaze.readthedocs.io/en/latest/rosetta-pandas.html)
+* [SQL-to-Blaze dictionary](http://blaze.readthedocs.io/en/latest/rosetta-sql.html).
+
+Once you&#x27;ve limited the size of your Blaze object, you can convert it to a Pandas DataFrames using:
+&gt; `from odo import odo`  
+&gt; `odo(expr, pandas.DataFrame)`
+
+
+###To see how this data can be used in your algorithm, search for the `Pipeline Overview` section of this notebook or head straight to &lt;a href=&#x27;#pipeline&#x27;&gt;Pipeline Overview&lt;/a&gt;</pre></div>
+<div class="cell code"><div class="head">cell 2 · code · lines 1-11</div><pre><span class="ln">   1 </span># import the dataset
+<span class="ln">   2 </span>from quantopian.interactive.data.eventvestor import buyback_auth as dataset
+<span class="ln">   3 </span>
+<span class="ln">   4 </span># or if you want to import the free dataset, use:
+<span class="ln">   5 </span>#from quantopian.data.eventvestor import buyback_auth_free
+<span class="ln">   6 </span>
+<span class="ln">   7 </span># import data operations
+<span class="ln">   8 </span>from odo import odo
+<span class="ln">   9 </span># import other libraries we will use
+<span class="ln">  10 </span>import pandas as pd
+<span class="ln">  11 </span>import matplotlib.pyplot as plt</pre></div>
+<div class="cell code"><div class="head">cell 3 · code · lines 12-13</div><pre><span class="ln">  12 </span># Let&#x27;s use blaze to understand the data a bit using Blaze dshape()
+<span class="ln">  13 </span>dataset.dshape</pre></div>
+<div class="cell out"><div class="head">cell 3 · saved output</div><pre>dshape(&quot;&quot;&quot;var * {
+  event_id: float64,
+  trade_date: ?datetime,
+  symbol: string,
+  event_type: ?string,
+  event_headline: ?string,
+  buyback_type: ?string,
+  buyback_purpose: ?string,
+  offer_type: ?string,
+  buyback_amount: float64,
+  buyback_units: ?string,
+  event_rating: float64,
+  sid: int64,
+  asof_date: datetime,
+  timestamp: datetime
+  }&quot;&quot;&quot;)</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 14-16</div><pre><span class="ln">  14 </span># And how many rows are there?
+<span class="ln">  15 </span># N.B. we&#x27;re using a Blaze function to do this, not len()
+<span class="ln">  16 </span>dataset.count()</pre></div>
+<div class="cell out"><div class="head">cell 4 · saved output</div><pre>8894</pre></div>
+<div class="cell code"><div class="head">cell 5 · code · lines 17-18</div><pre><span class="ln">  17 </span># Let&#x27;s see what the data looks like. We&#x27;ll grab the first three rows.
+<span class="ln">  18 </span>dataset[:3]</pre></div>
+<div class="cell out"><div class="head">cell 5 · saved output</div><pre>   event_id trade_date symbol event_type  \
+0    199282 2007-01-05   IIIN    Buyback   
+1    131132 2007-01-12    COP    Buyback   
+2    150579 2007-01-17    VLY    Buyback   
+
+                                      event_headline buyback_type  \
+0    Insteel Industries Announces $25M Share Buyback          New   
+1  ConocoPhillips Announces $1B Share Repurchase ...          New   
+2  Valley National Bancorp Announces 3.5M Share R...          New   
+
+     buyback_purpose   offer_type  buyback_amount buyback_units  event_rating  \
+0  General Corporate  Open Market            25.0            $M             1   
+1  General Corporate  Open Market          1000.0            $M             1   
+2  General Corporate  Open Market             3.5       Mshares             1   
+
+     sid  asof_date  timestamp  
+0   3849 2007-01-05 2007-01-06  
+1  23998 2007-01-12 2007-01-13  
+2   8011 2007-01-17 2007-01-18  </pre></div>
+<div class="cell md"><div class="head">cell 6 · text</div><pre>Let&#x27;s go over the columns:
+- **event_id**: the unique identifier for this buyback authorization.
+- **asof_date**: EventVestor&#x27;s timestamp of event capture.
+- **trade_date**: for event announcements made before trading ends, trade_date is the same as event_date. For announcements issued after market close, trade_date is next market open day.
+- **symbol**: stock ticker symbol of the affected company.
+- **event_type**: this should always be *Buyback*.
+- **event_headline**: a short description of the event.
+- **buyback_type**: types include *new*, *additional*, *reinstates*, *suspends*, *reduction*
+- **buyback_purpose**: types include *general corporate*, *undervalued*, *stock options*, *acquisition*
+- **offer_type**: types include *open market, private placement, mixed offer, dutch auction, tender offers.*
+- **buyback_amount**: the amount of buyback_units being bought back
+- **buyback_units**: the units of buyback_amount: values include millions of dollars (or other local currency), shares in millions, or percent of shares outstanding.
+- **event_rating**: this is always 1. The meaning of this is uncertain.
+- **timestamp**: this is our timestamp on when we registered the data.
+- **sid**: the equity&#x27;s unique identifier. Use this instead of the symbol.
+
+We&#x27;ve done much of the data processing for you. Fields like `timestamp` and `sid` are standardized across all our Store Datasets, so the datasets are easy to combine. We have standardized the `sid` across all our equity databases.
+
+We can select columns and rows with ease. Below, we&#x27;ll fetch all entries for Microsoft. We&#x27;re really only interested in the buyback amount, the units, and the date, so we&#x27;ll display only those columns.</pre></div>
+<div class="cell code"><div class="head">cell 7 · code · lines 19-20</div><pre><span class="ln">  19 </span># get the sid for MSFT
+<span class="ln">  20 </span>symbols(&#x27;MSFT&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 7 · saved output</div><pre>Equity(5061, symbol=u&#x27;MSFT&#x27;, asset_name=u&#x27;MICROSOFT CORP&#x27;, exchange=u&#x27;NASDAQ GLOBAL SELECT MARKET&#x27;, start_date=Timestamp(&#x27;1993-01-04 00:00:00+0000&#x27;, tz=&#x27;UTC&#x27;), end_date=Timestamp(&#x27;2016-05-24 00:00:00+0000&#x27;, tz=&#x27;UTC&#x27;), first_traded=None, auto_close_date=Timestamp(&#x27;2016-05-27 00:00:00+0000&#x27;, tz=&#x27;UTC&#x27;))</pre></div>
+<div class="cell code"><div class="head">cell 8 · code · lines 21-23</div><pre><span class="ln">  21 </span># knowing that the MSFT sid is 5061:
+<span class="ln">  22 </span>msft = dataset[dataset.sid==5061][[&#x27;timestamp&#x27;,&#x27;buyback_amount&#x27;, &#x27;buyback_units&#x27;]].sort(&#x27;timestamp&#x27;)
+<span class="ln">  23 </span>msft</pre></div>
+<div class="cell out"><div class="head">cell 8 · saved output</div><pre>   timestamp  buyback_amount buyback_units
+0 2008-09-23           40000            $M
+1 2013-09-18           40000            $M</pre></div>
+<div class="cell md"><div class="head">cell 9 · text</div><pre>Finally, suppose we want a DataFrame of Apple Buybacks, sorted in descending order by the buyback amount:</pre></div>
+<div class="cell code"><div class="head">cell 10 · code · lines 24-24</div><pre><span class="ln">  24 </span>aapl_sid = symbols(&#x27;AAPL&#x27;).sid</pre></div>
+<div class="cell code"><div class="head">cell 11 · code · lines 25-27</div><pre><span class="ln">  25 </span>aapl = dataset[dataset.sid==aapl_sid].sort(&#x27;buyback_amount&#x27;,ascending=False)
+<span class="ln">  26 </span>aapl_df = odo(aapl, pd.DataFrame)
+<span class="ln">  27 </span>aapl_df</pre></div>
+<div class="cell out"><div class="head">cell 11 · saved output</div><pre>   event_id trade_date symbol event_type  \
+0   1570151 2013-04-24   AAPL    Buyback   
+1   1918113 2015-04-28   AAPL    Buyback   
+2   2162722 2016-04-27   AAPL    Buyback   
+3   1708179 2014-04-24   AAPL    Buyback   
+4   1410570 2012-03-19   AAPL    Buyback   
+
+                                      event_headline buyback_type  \
+0      Apple Raises Share Repurchase Program to $60B   Additional   
+1  Apple Announces Additional $50B Share Repurcha...   Additional   
+2  Apple Increases Share Repurchase Authorization...   Additional   
+3  Apple Announces Additional $30B Share Repurcha...   Additional   
+4                   Apple to Repurchase $10B Shares           New   
+
+     buyback_purpose   offer_type  buyback_amount buyback_units  event_rating  \
+0  General Corporate  Open Market           50000            $M             1   
+1  General Corporate  Open Market           50000            $M             1   
+2  General Corporate  Open Market           35000            $M             1   
+3  General Corporate  Open Market           30000            $M             1   
+4  General Corporate  Open Market           10000            $M             1   
+
+   sid  asof_date                  timestamp  
+0   24 2013-04-23        2013-04-24 00:00:00  
+1   24 2015-04-27        2015-04-28 00:00:00  
+2   24 2016-04-26 2016-04-27 11:02:42.070375  
+3   24 2014-04-23        2014-04-24 00:00:00  
+4   24 2012-03-19        2012-03-20 00:00:00  </pre></div>
+<div class="cell md"><div class="head">cell 12 · text</div><pre>&lt;a id=&#x27;pipeline&#x27;&gt;&lt;/a&gt;
+
+#Pipeline Overview
+
+### Accessing the data in your algorithms &amp; research
+The only method for accessing partner data within algorithms running on Quantopian is via the pipeline API. Different data sets work differently but in the case of this data, you can add this data to your pipeline as follows:
+
+Import the data set here
+&gt; `from quantopian.pipeline.data.eventvestor import BuybackAuthorizations`
+
+Then in intialize() you could do something simple like adding the raw value of one of the fields to your pipeline:
+&gt; `pipe.add(BuybackAuthorizations.total_scanned_messages.latest, &#x27;total_scanned_messages&#x27;)`</pre></div>
+<div class="cell code"><div class="head">cell 13 · code · lines 28-31</div><pre><span class="ln">  28 </span># Import necessary Pipeline modules
+<span class="ln">  29 </span>from quantopian.pipeline import Pipeline
+<span class="ln">  30 </span>from quantopian.research import run_pipeline
+<span class="ln">  31 </span>from quantopian.pipeline.factors import AverageDollarVolume</pre></div>
+<div class="cell code"><div class="head">cell 14 · code · lines 32-36</div><pre><span class="ln">  32 </span># For use in your algorithms
+<span class="ln">  33 </span># Using the full dataset in your pipeline algo
+<span class="ln">  34 </span>from quantopian.pipeline.data.eventvestor import BuybackAuthorizations
+<span class="ln">  35 </span>
+<span class="ln">  36 </span>from quantopian.pipeline.factors.eventvestor import BusinessDaysSinceBuybackAuth</pre></div>
+<div class="cell md"><div class="head">cell 15 · text</div><pre>Now that we&#x27;ve imported the data, let&#x27;s take a look at which fields are available for each dataset.
+
+You&#x27;ll find the dataset, the available fields, and the datatypes for each of those fields.</pre></div>
+<div class="cell code"><div class="head">cell 16 · code · lines 37-51</div><pre><span class="ln">  37 </span>print &quot;Here are the list of available fields per dataset:&quot;
+<span class="ln">  38 </span>print &quot;---------------------------------------------------\n&quot;
+<span class="ln">  39 </span>
+<span class="ln">  40 </span>def _print_fields(dataset):
+<span class="ln">  41 </span>    print &quot;Dataset: %s\n&quot; % dataset.__name__
+<span class="ln">  42 </span>    print &quot;Fields:&quot;
+<span class="ln">  43 </span>    for field in list(dataset.columns):
+<span class="ln">  44 </span>        print &quot;%s - %s&quot; % (field.name, field.dtype)
+<span class="ln">  45 </span>    print &quot;\n&quot;
+<span class="ln">  46 </span>
+<span class="ln">  47 </span>for data in (BuybackAuthorizations,):
+<span class="ln">  48 </span>    _print_fields(data)
+<span class="ln">  49 </span>
+<span class="ln">  50 </span>
+<span class="ln">  51 </span>print &quot;---------------------------------------------------\n&quot;</pre></div>
+<div class="cell out"><div class="head">cell 16 · saved output</div><pre>Here are the list of available fields per dataset:
+---------------------------------------------------
+
+Dataset: BuybackAuthorizations
+
+Fields:
+previous_date - datetime64[ns]
+previous_type - object
+previous_amount - float64
+previous_unit - object
+
+
+---------------------------------------------------
+</pre></div>
+<div class="cell md"><div class="head">cell 17 · text</div><pre>Now that we know what fields we have access to, let&#x27;s see what this data looks like when we run it through Pipeline.
+
+
+This is constructed the same way as you would in the backtester. For more information on using Pipeline in Research view this thread:
+https://www.quantopian.com/posts/pipeline-in-research-build-test-and-visualize-your-factors-and-filters</pre></div>
+<div class="cell code"><div class="head">cell 18 · code · lines 52-60</div><pre><span class="ln">  52 </span># Let&#x27;s see what this data looks like when we run it through Pipeline
+<span class="ln">  53 </span># This is constructed the same way as you would in the backtester. For more information
+<span class="ln">  54 </span># on using Pipeline in Research view this thread:
+<span class="ln">  55 </span># https://www.quantopian.com/posts/pipeline-in-research-build-test-and-visualize-your-factors-and-filters
+<span class="ln">  56 </span>pipe = Pipeline()
+<span class="ln">  57 </span>       
+<span class="ln">  58 </span>pipe.add(BuybackAuthorizations.previous_date.latest, &#x27;previous_date&#x27;)
+<span class="ln">  59 </span>pipe.add(BuybackAuthorizations.previous_amount.latest, &#x27;previous_amount&#x27;)
+<span class="ln">  60 </span>pipe.add(BusinessDaysSinceBuybackAuth(), &quot;business_days&quot;)</pre></div>
+<div class="cell code"><div class="head">cell 19 · code · lines 61-65</div><pre><span class="ln">  61 </span># Setting some basic liquidity strings (just for good habit)
+<span class="ln">  62 </span>dollar_volume = AverageDollarVolume(window_length=20)
+<span class="ln">  63 </span>top_1000_most_liquid = dollar_volume.rank(ascending=False) &lt; 1000
+<span class="ln">  64 </span>
+<span class="ln">  65 </span>pipe.set_screen(top_1000_most_liquid &amp; BuybackAuthorizations.previous_amount.latest.notnan())</pre></div>
+<div class="cell code"><div class="head">cell 20 · code · lines 66-67</div><pre><span class="ln">  66 </span># The show_graph() method of pipeline objects produces a graph to show how it is being calculated.
+<span class="ln">  67 </span>pipe.show_graph(format=&#x27;png&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 20 · saved output</div><pre>&lt;IPython.core.display.Image object&gt;</pre></div>
+<div class="cell code"><div class="head">cell 21 · code · lines 68-70</div><pre><span class="ln">  68 </span># run_pipeline will show the output of your pipeline
+<span class="ln">  69 </span>pipe_output = run_pipeline(pipe, start_date=&#x27;2013-11-01&#x27;, end_date=&#x27;2013-11-25&#x27;)
+<span class="ln">  70 </span>pipe_output</pre></div>
+<div class="cell out"><div class="head">cell 21 · saved output</div><pre>                                                business_days  \
+2013-11-01 00:00:00+00:00 Equity(2 [AA])                 1323   
+                          Equity(24 [AAPL])               138   
+                          Equity(62 [ABT])                100   
+                          Equity(67 [ADSK])               358   
+                          Equity(76 [TAP])                588   
+                          Equity(114 [ADBE])              406   
+                          Equity(122 [ADI])               769   
+                          Equity(128 [ADM])              1750   
+                          Equity(166 [AES])               177   
+                          Equity(168 [AET])                25   
+                          Equity(185 [AFL])               843   
+                          Equity(197 [AGCO])              331   
+                          Equity(239 [AIG])                66   
+                          Equity(300 [ALK])               287   
+                          Equity(328 [ALTR])               47   
+                          Equity(337 [AMAT])              434   
+                          Equity(338 [BEAM])               61   
+                          Equity(353 [AME])               521   
+                          Equity(357 [TWX])               192   
+                          Equity(368 [AMGN])              231   
+                          Equity(410 [AN])                336   
+                          Equity(438 [AON])               401   
+                          Equity(448 [APA])               126   
+                          Equity(455 [APC])              1354   
+                          Equity(460 [APD])               554   
+                          Equity(465 [APH])               206   
+                          Equity(510 [ARG])               268   
+                          Equity(559 [ASH])               122   
+                          Equity(607 [ATML])              392   
+... (97 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 22 · text</div><pre>Taking what we&#x27;ve seen from above, let&#x27;s see how we&#x27;d move that into the backtester.</pre></div>
+<div class="cell code"><div class="head">cell 23 · code · lines 71-109</div><pre><span class="ln">  71 </span># This section is only importable in the backtester
+<span class="ln">  72 </span>from quantopian.algorithm import attach_pipeline, pipeline_output
+<span class="ln">  73 </span>
+<span class="ln">  74 </span># General pipeline imports
+<span class="ln">  75 </span>from quantopian.pipeline import Pipeline
+<span class="ln">  76 </span>from quantopian.pipeline.factors import AverageDollarVolume
+<span class="ln">  77 </span>
+<span class="ln">  78 </span># Import the datasets available
+<span class="ln">  79 </span># For use in your algorithms
+<span class="ln">  80 </span># Using the full dataset in your pipeline algo
+<span class="ln">  81 </span>from quantopian.pipeline.data.eventvestor import BuybackAuthorizations
+<span class="ln">  82 </span>from quantopian.pipeline.factors.eventvestor import BusinessDaysSinceBuybackAuth
+<span class="ln">  83 </span>
+<span class="ln">  84 </span>
+<span class="ln">  85 </span>def make_pipeline():
+<span class="ln">  86 </span>    # Create our pipeline
+<span class="ln">  87 </span>    pipe = Pipeline()
+<span class="ln">  88 </span>    
+<span class="ln">  89 </span>    # Screen out penny stocks and low liquidity securities.
+<span class="ln">  90 </span>    dollar_volume = AverageDollarVolume(window_length=20)
+<span class="ln">  91 </span>    is_liquid = dollar_volume.rank(ascending=False) &lt; 1000
+<span class="ln">  92 </span>    
+<span class="ln">  93 </span>    # Create the mask that we will use for our percentile methods.
+<span class="ln">  94 </span>    base_universe = (is_liquid)
+<span class="ln">  95 </span>
+<span class="ln">  96 </span>    # Add pipeline factors
+<span class="ln">  97 </span>    pipe.add(BuybackAuthorizations.previous_date.latest, &#x27;previous_date&#x27;)
+<span class="ln">  98 </span>    pipe.add(BuybackAuthorizations.previous_amount.latest, &#x27;previous_amount&#x27;)
+<span class="ln">  99 </span>    pipe.add(BusinessDaysSinceBuybackAuth(), &quot;business_days&quot;)
+<span class="ln"> 100 </span>
+<span class="ln"> 101 </span>    # Set our pipeline screens
+<span class="ln"> 102 </span>    pipe.set_screen(is_liquid)
+<span class="ln"> 103 </span>    return pipe
+<span class="ln"> 104 </span>
+<span class="ln"> 105 </span>def initialize(context):
+<span class="ln"> 106 </span>    attach_pipeline(make_pipeline(), &quot;pipeline&quot;)
+<span class="ln"> 107 </span>    
+<span class="ln"> 108 </span>def before_trading_start(context, data):
+<span class="ln"> 109 </span>    results = pipeline_output(&#x27;pipeline&#x27;)</pre></div>
+<div class="cell md"><div class="head">cell 24 · text</div><pre>Now you can take that and begin to use it as a building block for your algorithms, for more examples on how to do that you can visit our &lt;a href=&#x27;https://www.quantopian.com/posts/pipeline-factor-library-for-data&#x27;&gt;data pipeline factor library&lt;/a&gt;</pre></div>

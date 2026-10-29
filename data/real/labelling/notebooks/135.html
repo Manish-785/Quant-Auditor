@@ -1,0 +1,471 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>135 backtest_disclosures</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>135 · backtest_disclosures</h1><div class='meta'><b>enzoampil_fastquant</b> · enzoampil_fastquant/examples/backtest_disclosures.ipynb<br>library <b>fastquant</b> · platform <b>none</b> · data <b>library/none</b> · 13 code cells, 361 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre>&lt;a href=&quot;https://colab.research.google.com/github/enzoampil/fastquant/blob/master/examples/backtest_disclosures.ipynb&quot; target=&quot;_parent&quot;&gt;&lt;img src=&quot;https://colab.research.google.com/assets/colab-badge.svg&quot; alt=&quot;Open In Colab&quot;/&gt;&lt;/a&gt;</pre></div>
+<div class="cell code"><div class="head">cell 2 · code · lines 1-2</div><pre><span class="ln">   1 </span># uncomment to install in colab
+<span class="ln">   2 </span># !pip install -e git+https://github.com/enzoampil/fastquant.git@master#egg=fastquant</pre></div>
+<div class="cell md"><div class="head">cell 3 · text</div><pre>## Company disclosures-based trading strategy</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 3-5</div><pre><span class="ln">   3 </span>from fastquant import DisclosuresPSE
+<span class="ln">   4 </span>
+<span class="ln">   5 </span>dpse = DisclosuresPSE(&quot;JFC&quot;, start_date=&quot;01-01-2015&quot;)</pre></div>
+<div class="cell out"><div class="head">cell 4 · saved output</div><pre>Pulling JFC disclosures summary...
+3 pages detected!
+Found 145 disclosures between 01-01-2015 &amp; 07-15-2020 with 16 types:
+[&#x27;Material Information/Transactions&#x27;
+ &quot;Notice of Annual or Special Stockholders&#x27; Meeting&quot; &#x27;Press Release&#x27;
+ &quot;Notice of Analysts&#x27;/Investors&#x27; Briefing&quot; &#x27;Declaration of Cash Dividends&#x27;
+ &#x27;Joint Ventures&#x27; &#x27;Change in Corporate Contact Details and/or Website&#x27;
+ &#x27;Substantial Acquisitions&#x27; &#x27;Clarification of News Reports&#x27;
+ &quot;Results of Annual or Special Stockholders&#x27; Meeting&quot;
+ &#x27;Results of Organizational Meeting of Board of Directors&#x27;
+ &#x27;Acquisition or Disposition of Shares of Another Corporation&#x27;
+ &#x27;Change in Directors and/or Officers (Resignation, Removal or Appointment, Election and/or Promotion)&#x27;
+ &#x27;Amendments to By-Laws&#x27; &#x27;Amendments to Articles of Incorporation&#x27;
+ &#x27;Update on Corporate Actions/Material Transactions/Agreements&#x27;]
+Pulling details in all JFC disclosures...
+
+100%|██████████| 1/1 [00:00&lt;00:00,  6.50it/s]
+
+Loaded: /home/jgendrinal/rprojects/fastquant/examples/src/fastquant/python/fastquant/data/JFC_disclosures_01-01-2015_07-15-2020.csv</pre></div>
+<div class="cell code"><div class="head">cell 5 · code · lines 6-6</div><pre><span class="ln">   6 </span>dpse.disclosures_combined</pre></div>
+<div class="cell out"><div class="head">cell 5 · saved output</div><pre>                   Company Name  \
+0    Jollibee Foods Corporation   
+1    Jollibee Foods Corporation   
+2    Jollibee Foods Corporation   
+3    Jollibee Foods Corporation   
+4    Jollibee Foods Corporation   
+..                          ...   
+140  Jollibee Foods Corporation   
+141  Jollibee Foods Corporation   
+142  Jollibee Foods Corporation   
+143  Jollibee Foods Corporation   
+144  Jollibee Foods Corporation   
+
+                                         Template Name PSE Form Number  \
+0           [Amend-1]Material Information/Transactions            4-30   
+1                    Material Information/Transactions            4-30   
+2                    Material Information/Transactions            4-30   
+3    Notice of Annual or Special Stockholders&#x27; Meeting             7-1   
+4                                        Press Release            4-31   
+..                                                 ...             ...   
+140                      Declaration of Cash Dividends             6-1   
+141                                      Press Release            4-31   
+142                      Clarification of News Reports            4-13   
+143  Update on Corporate Actions/Material Transacti...            16-1   
+144  Update on Corporate Actions/Material Transacti...            16-1   
+
+    Announce Date and Time Circular Number                           edge_no  \
+0      2020-06-25 07:37:00     C04444-2020  68f4aa3616d6457c0de8473cebbd6407   
+1      2020-06-19 08:01:00     C04295-2020  0be4ceaf09ea28090de8473cebbd6407   
+2      2020-06-17 10:39:00     C04227-2020  d1a0237ac4559bda0de8473cebbd6407   
+... (62 more lines)</pre></div>
+<div class="cell code"><div class="head">cell 6 · code · lines 7-7</div><pre><span class="ln">   7 </span>#!pip install nltk</pre></div>
+<div class="cell code"><div class="head">cell 7 · code · lines 8-14</div><pre><span class="ln">   8 </span>import nltk
+<span class="ln">   9 </span>import warnings
+<span class="ln">  10 </span>warnings.filterwarnings(&#x27;ignore&#x27;)
+<span class="ln">  11 </span>from nltk.sentiment.vader import SentimentIntensityAnalyzer
+<span class="ln">  12 </span>nltk.download(&#x27;vader_lexicon&#x27;)
+<span class="ln">  13 </span>
+<span class="ln">  14 </span>sia = SentimentIntensityAnalyzer()</pre></div>
+<div class="cell out"><div class="head">cell 7 · saved output</div><pre>[nltk_data] Downloading package vader_lexicon to
+[nltk_data]     /home/jgendrinal/nltk_data...
+[nltk_data]   Package vader_lexicon is already up-to-date!</pre></div>
+<div class="cell code"><div class="head">cell 8 · code · lines 15-16</div><pre><span class="ln">  15 </span># nltk.download(&#x27;punkt&#x27;)
+<span class="ln">  16 </span># nltk.download(&#x27;averaged_perceptron_tagger&#x27;)</pre></div>
+<div class="cell code"><div class="head">cell 9 · code · lines 17-27</div><pre><span class="ln">  17 </span>date_sentiments = {}
+<span class="ln">  18 </span>for idx,row in dpse.disclosures_combined.iterrows():
+<span class="ln">  19 </span>    date = row[&#x27;Announce Date and Time&#x27;]
+<span class="ln">  20 </span>    paragraph = row[&#x27;Background/Description of the Disclosure&#x27;]
+<span class="ln">  21 </span>    if paragraph is not None:
+<span class="ln">  22 </span>        #split paragraph into sentences 
+<span class="ln">  23 </span>    #     sentences = nltk.sent_tokenize(paragraph)
+<span class="ln">  24 </span>    #     for sentence in sentences: 
+<span class="ln">  25 </span>    #         sentiment = sia.polarity_scores(sentence)[&#x27;compound&#x27;]
+<span class="ln">  26 </span>        sentiment = sia.polarity_scores(paragraph)[&#x27;compound&#x27;]
+<span class="ln">  27 </span>        date_sentiments[date] = sentiment</pre></div>
+<div class="cell code"><div class="head">cell 10 · code · lines 28-28</div><pre><span class="ln">  28 </span>date_sentiments</pre></div>
+<div class="cell out"><div class="head">cell 10 · saved output</div><pre>{Timestamp(&#x27;2020-06-25 07:37:00&#x27;): 0.9538,
+ Timestamp(&#x27;2020-06-19 08:01:00&#x27;): 0.8176,
+ Timestamp(&#x27;2020-06-17 10:39:00&#x27;): 0.8658,
+ Timestamp(&#x27;2020-05-28 07:23:00&#x27;): 0.6908,
+ Timestamp(&#x27;2020-05-28 07:17:00&#x27;): 0.936,
+ Timestamp(&#x27;2020-05-22 11:03:00&#x27;): 0.7096,
+ Timestamp(&#x27;2020-04-15 07:41:00&#x27;): 0.9796,
+ Timestamp(&#x27;2020-04-07 10:16:00&#x27;): 0.8807,
+ Timestamp(&#x27;2020-03-20 07:16:00&#x27;): 0.8074,
+ Timestamp(&#x27;2020-03-16 12:49:00&#x27;): 0.4939,
+ Timestamp(&#x27;2020-03-13 15:49:00&#x27;): 0.0,
+ Timestamp(&#x27;2020-02-18 15:26:00&#x27;): 0.0,
+ Timestamp(&#x27;2020-02-04 09:34:00&#x27;): 0.0,
+ Timestamp(&#x27;2020-01-24 07:35:00&#x27;): 0.0,
+ Timestamp(&#x27;2020-01-17 08:17:00&#x27;): 0.4019,
+ Timestamp(&#x27;2020-01-09 14:03:00&#x27;): 0.4767,
+ Timestamp(&#x27;2019-11-14 11:38:00&#x27;): 0.0,
+ Timestamp(&#x27;2019-11-14 08:06:00&#x27;): 0.4767,
+ Timestamp(&#x27;2019-11-11 14:52:00&#x27;): 0.91,
+ Timestamp(&#x27;2019-10-07 12:42:00&#x27;): 0.0,
+ Timestamp(&#x27;2019-10-02 15:46:00&#x27;): 0.7351,
+ Timestamp(&#x27;2019-09-24 15:43:00&#x27;): 0.4767,
+ Timestamp(&#x27;2019-09-16 11:10:00&#x27;): 0.0,
+ Timestamp(&#x27;2019-09-06 15:50:00&#x27;): 0.7964,
+ Timestamp(&#x27;2019-09-06 15:17:00&#x27;): 0.4215,
+ Timestamp(&#x27;2019-08-05 15:01:00&#x27;): 0.6588,
+ Timestamp(&#x27;2019-08-01 09:48:00&#x27;): 0.7351,
+ Timestamp(&#x27;2019-07-08 07:32:00&#x27;): 0.4404,
+ Timestamp(&#x27;2019-07-01 13:15:00&#x27;): 0.8176,
+ Timestamp(&#x27;2019-06-28 15:59:00&#x27;): 0.0,
+... (101 more lines)</pre></div>
+<div class="cell code"><div class="head">cell 11 · code · lines 29-174</div><pre><span class="ln">  29 </span>pass  # sandbox: removed __future__
+<span class="ln">  30 </span>
+<span class="ln">  31 </span>import matplotlib.pyplot as pl
+<span class="ln">  32 </span>pl.style.use(&quot;default&quot;)
+<span class="ln">  33 </span>
+<span class="ln">  34 </span>import backtrader as bt
+<span class="ln">  35 </span>import backtrader.indicators as btind
+<span class="ln">  36 </span>from datetime import datetime
+<span class="ln">  37 </span>import os.path
+<span class="ln">  38 </span>import sys
+<span class="ln">  39 </span>
+<span class="ln">  40 </span>class Sentiment(bt.Indicator):
+<span class="ln">  41 </span>    lines = (&#x27;sentiment&#x27;,)
+<span class="ln">  42 </span>    plotinfo = dict(
+<span class="ln">  43 </span>        plotymargin=0.15,
+<span class="ln">  44 </span>        plothlines=[0],
+<span class="ln">  45 </span>        plotyticks=[1.0, 0, -1.0])
+<span class="ln">  46 </span>    
+<span class="ln">  47 </span>    def next(self):
+<span class="ln">  48 </span>        self.date = self.data.datetime
+<span class="ln">  49 </span>        date = bt.num2date(self.date[0]).date()
+<span class="ln">  50 </span>        prev_sentiment = self.sentiment
+<span class="ln">  51 </span>        if date in date_sentiments:
+<span class="ln">  52 </span>            self.sentiment = date_sentiments[date]
+<span class="ln">  53 </span>        self.lines.sentiment[0] = self.sentiment
+<span class="ln">  54 </span>
+<span class="ln">  55 </span>
+<span class="ln">  56 </span>class SentimentStrat(bt.Strategy):
+<span class="ln">  57 </span>    params = (
+<span class="ln">  58 </span>        (&#x27;period&#x27;, 15),
+<span class="ln">  59 </span>        (&#x27;printlog&#x27;, True),
+<span class="ln">  60 </span>    )
+<span class="ln">  61 </span>
+<span class="ln">  62 </span>    def log(self, txt, dt=None, doprint=False):
+<span class="ln">  63 </span>        &#x27;&#x27;&#x27; Logging function for this strategy&#x27;&#x27;&#x27;
+<span class="ln">  64 </span>        if self.params.printlog or doprint:
+<span class="ln">  65 </span>            dt = dt or self.datas[0].datetime.date(0)
+<span class="ln">  66 </span>            print(&#x27;%s, %s&#x27; % (dt.isoformat(), txt))
+<span class="ln">  67 </span>
+<span class="ln">  68 </span>    def __init__(self):
+<span class="ln">  69 </span>        # Keep a reference to the &quot;close&quot; line in the data[0] dataseries
+<span class="ln">  70 </span>        self.dataclose = self.datas[0].close
+<span class="ln">  71 </span>        # Keep track of pending orders
+<span class="ln">  72 </span>        self.order = None
+<span class="ln">  73 </span>        self.buyprice = None
+<span class="ln">  74 </span>        self.buycomm = None
+<span class="ln">  75 </span>        self.sma = bt.indicators.SimpleMovingAverage(
+<span class="ln">  76 </span>            self.datas[0], period=self.params.period)
+<span class="ln">  77 </span>        self.date = self.data.datetime
+<span class="ln">  78 </span>        self.sentiment = None
+<span class="ln">  79 </span>        Sentiment(self.data)
+<span class="ln">  80 </span>        
+<span class="ln">  81 </span>    def notify_order(self, order):
+<span class="ln">  82 </span>        if order.status in [order.Submitted, order.Accepted]:
+<span class="ln">  83 </span>            # Buy/Sell order submitted/accepted to/by broker - Nothing to do
+<span class="ln">  84 </span>            return
+<span class="ln">  85 </span>        
+<span class="ln">  86 </span>        # Check if an order has been completed
+<span class="ln">  87 </span>        # Attention: broker could reject order if not enough cash
+<span class="ln">  88 </span>        if order.status in [order.Completed]:
+<span class="ln">  89 </span>            if order.isbuy():
+<span class="ln">  90 </span>                self.log(
+<span class="ln">  91 </span>                    &#x27;BUY EXECUTED, Price: %.2f, Cost: %.2f, Comm %.2f&#x27; %
+<span class="ln">  92 </span>                    (order.executed.price,
+<span class="ln">  93 </span>                     order.executed.value,
+<span class="ln">  94 </span>                     order.executed.comm))
+<span class="ln">  95 </span>                self.buyprice = order.executed.price
+<span class="ln">  96 </span>                self.buycomm = order.executed.comm
+<span class="ln">  97 </span>            else:  # Sell
+<span class="ln">  98 </span>                self.log(&#x27;SELL EXECUTED, Price: %.2f, Cost: %.2f, Comm %.2f&#x27; %
+<span class="ln">  99 </span>                         (order.executed.price,
+<span class="ln"> 100 </span>                          order.executed.value,
+<span class="ln"> 101 </span>                          order.executed.comm))
+<span class="ln"> 102 </span>                
+<span class="ln"> 103 </span>            self.bar_executed = len(self)     
+<span class="ln"> 104 </span>            
+<span class="ln"> 105 </span>        elif order.status in [order.Canceled, order.Margin, order.Rejected]:
+<span class="ln"> 106 </span>            self.log(&#x27;Order Canceled/Margin/Rejected&#x27;)
+<span class="ln"> 107 </span>            
+<span class="ln"> 108 </span>        # Write down: no pending order
+<span class="ln"> 109 </span>        self.order = None
+<span class="ln"> 110 </span>        
+<span class="ln"> 111 </span>    def notify_trade(self, trade):
+<span class="ln"> 112 </span>        if not trade.isclosed:
+<span class="ln"> 113 </span>            return
+<span class="ln"> 114 </span>
+<span class="ln"> 115 </span>        self.log(&#x27;OPERATION PROFIT, GROSS %.2f, NET %.2f&#x27; %
+<span class="ln"> 116 </span>                 (trade.pnl, trade.pnlcomm))
+<span class="ln"> 117 </span>    
+<span class="ln"> 118 </span>    ### Main Strat ###
+<span class="ln"> 119 </span>    def next(self):
+<span class="ln"> 120 </span>        # log closing price of the series from the reference
+<span class="ln"> 121 </span>        self.log(&#x27;Close, %.2f&#x27; % self.dataclose[0])
+<span class="ln"> 122 </span>        
+<span class="ln"> 123 </span>        date = bt.num2date(self.date[0]).date()
+<span class="ln"> 124 </span>        prev_sentiment = self.sentiment
+<span class="ln"> 125 </span>        if date in date_sentiments:
+<span class="ln"> 126 </span>            self.sentiment = date_sentiments[date]
+<span class="ln"> 127 </span>        
+<span class="ln"> 128 </span>        # Check if an order is pending. if yes, we cannot send a 2nd one
+<span class="ln"> 129 </span>        if self.order:
+<span class="ln"> 130 </span>            return
+<span class="ln"> 131 </span>        print(self.sentiment)
+<span class="ln"> 132 </span>        # If not in the market and previous sentiment not none
+<span class="ln"> 133 </span>        if not self.position and prev_sentiment:
+<span class="ln"> 134 </span>            # buy if current close more than sma AND sentiment increased by &gt;= 0.5
+<span class="ln"> 135 </span>            if self.dataclose[0] &gt; self.sma[0] and self.sentiment - prev_sentiment &gt;= 0.5:
+<span class="ln"> 136 </span>                self.log(&#x27;BUY CREATE, %.2f&#x27; % self.dataclose[0])
+<span class="ln"> 137 </span>                self.order = self.buy()
+<span class="ln"> 138 </span>                
+<span class="ln"> 139 </span>        # Already in the market and previous sentiment not none
+<span class="ln"> 140 </span>        elif prev_sentiment:
+<span class="ln"> 141 </span>            # sell if current close less than sma AND sentiment decreased by &gt;= 0.5
+<span class="ln"> 142 </span>            if self.dataclose[0] &lt; self.sma[0] and self.sentiment - prev_sentiment &lt;= -0.5:
+<span class="ln"> 143 </span>                self.log(&#x27;SELL CREATE, %.2f&#x27; % self.dataclose[0])
+<span class="ln"> 144 </span>                self.order = self.sell()
+<span class="ln"> 145 </span>
+<span class="ln"> 146 </span>    def stop(self):
+<span class="ln"> 147 </span>        self.log(&#x27;(MA Period %2d) Ending Value %.2f&#x27; %
+<span class="ln"> 148 </span>                 (self.params.period, self.broker.getvalue()), doprint=True)
+<span class="ln"> 149 </span>        
+<span class="ln"> 150 </span>
+<span class="ln"> 151 </span>if __name__ == &#x27;__main__&#x27;:
+<span class="ln"> 152 </span>    cerebro = bt.Cerebro()
+<span class="ln"> 153 </span>    
+<span class="ln"> 154 </span>    # Strategy
+<span class="ln"> 155 </span>    cerebro.addstrategy(SentimentStrat)
+<span class="ln"> 156 </span>
+<span class="ln"> 157 </span>    # Data Feed
+<span class="ln"> 158 </span>    data = bt.feeds.YahooFinanceData(
+<span class="ln"> 159 </span>        dataname = &#x27;JBFCF&#x27;,
+<span class="ln"> 160 </span>        fromdate = min(date_sentiments.keys()),
+<span class="ln"> 161 </span>        todate = datetime.now().date(),
+<span class="ln"> 162 </span>        reverse = False
+<span class="ln"> 163 </span>    )
+<span class="ln"> 164 </span>    
+<span class="ln"> 165 </span>    cerebro.adddata(data)
+<span class="ln"> 166 </span>
+<span class="ln"> 167 </span>    cerebro.broker.setcash(100000.0)
+<span class="ln"> 168 </span>    cerebro.addsizer(bt.sizers.FixedSize, stake=10)
+<span class="ln"> 169 </span>    cerebro.broker.setcommission(commission=0.001)
+<span class="ln"> 170 </span>    print(&#x27;Starting Portfolio Value: %.2f&#x27; % cerebro.broker.getvalue())
+<span class="ln"> 171 </span>    cerebro.run()
+<span class="ln"> 172 </span>    print(&#x27;Final Portfolio Value: %.2f&#x27; % cerebro.broker.getvalue())
+<span class="ln"> 173 </span>    
+<span class="ln"> 174 </span>    cerebro.plot()</pre></div>
+<div class="cell out"><div class="head">cell 11 · saved output</div><pre>Starting Portfolio Value: 100000.00
+
+[error] TypeError: must be real number, not LineBuffer</pre></div>
+<div class="cell md"><div class="head">cell 12 · text</div><pre>## rappler news sentiment</pre></div>
+<div class="cell code"><div class="head">cell 13 · code · lines 175-213</div><pre><span class="ln"> 175 </span>from urllib.request import urlopen
+<span class="ln"> 176 </span>from bs4 import BeautifulSoup
+<span class="ln"> 177 </span>from datetime import datetime
+<span class="ln"> 178 </span>import time
+<span class="ln"> 179 </span>
+<span class="ln"> 180 </span>import nltk
+<span class="ln"> 181 </span>import warnings
+<span class="ln"> 182 </span>warnings.filterwarnings(&#x27;ignore&#x27;)
+<span class="ln"> 183 </span>from nltk.sentiment.vader import SentimentIntensityAnalyzer
+<span class="ln"> 184 </span># nltk.download(&#x27;vader_lexicon&#x27;)
+<span class="ln"> 185 </span>
+<span class="ln"> 186 </span>sia = SentimentIntensityAnalyzer()
+<span class="ln"> 187 </span>
+<span class="ln"> 188 </span>base_url = &quot;http://rappler.com&quot;
+<span class="ln"> 189 </span>
+<span class="ln"> 190 </span>page = urlopen(base_url+&#x27;/previous-articles?filterMeta=Jollibee&#x27;).read()
+<span class="ln"> 191 </span>soup = BeautifulSoup(page, features=&quot;html.parser&quot;)
+<span class="ln"> 192 </span>posts = soup.findAll(&quot;div&quot;, {&quot;class&quot;: &quot;col-xs-12 col-sm-8&quot;})
+<span class="ln"> 193 </span>
+<span class="ln"> 194 </span>date_sentiments = {}
+<span class="ln"> 195 </span>for post in posts[:10]: #default up to 50 posts
+<span class="ln"> 196 </span>    time.sleep(1)
+<span class="ln"> 197 </span>    url = post.a[&#x27;href&#x27;]
+<span class="ln"> 198 </span>    #date = post.time.text
+<span class="ln"> 199 </span>    date_string = post.span.text.split(&#x27;-&#x27;)[0].strip()
+<span class="ln"> 200 </span>    date = datetime.strptime(date_string, &#x27;%b %d, %Y&#x27;).date()
+<span class="ln"> 201 </span>    print(date, base_url+url)
+<span class="ln"> 202 </span>    try:
+<span class="ln"> 203 </span>        link_page = urlopen(base_url+url).read()
+<span class="ln"> 204 </span>    except:
+<span class="ln"> 205 </span>        url = url[:-2]
+<span class="ln"> 206 </span>        link_page = urlopen(url).read()
+<span class="ln"> 207 </span>    link_soup = BeautifulSoup(link_page)
+<span class="ln"> 208 </span>    sentences = link_soup.findAll(&quot;p&quot;)
+<span class="ln"> 209 </span>    passage = &quot;&quot;
+<span class="ln"> 210 </span>    for sentence in sentences:
+<span class="ln"> 211 </span>        passage += sentence.text
+<span class="ln"> 212 </span>    sentiment = sia.polarity_scores(passage)[&#x27;compound&#x27;]
+<span class="ln"> 213 </span>    date_sentiments[date] = sentiment</pre></div>
+<div class="cell code"><div class="head">cell 14 · code · lines 214-214</div><pre><span class="ln"> 214 </span>date_sentiments</pre></div>
+<div class="cell code"><div class="head">cell 15 · code · lines 215-360</div><pre><span class="ln"> 215 </span>pass  # sandbox: removed __future__
+<span class="ln"> 216 </span>
+<span class="ln"> 217 </span>import matplotlib.pyplot as pl
+<span class="ln"> 218 </span>pl.style.use(&quot;default&quot;)
+<span class="ln"> 219 </span>
+<span class="ln"> 220 </span>import backtrader as bt
+<span class="ln"> 221 </span>import backtrader.indicators as btind
+<span class="ln"> 222 </span>from datetime import datetime
+<span class="ln"> 223 </span>import os.path
+<span class="ln"> 224 </span>import sys
+<span class="ln"> 225 </span>
+<span class="ln"> 226 </span>class Sentiment(bt.Indicator):
+<span class="ln"> 227 </span>    lines = (&#x27;sentiment&#x27;,)
+<span class="ln"> 228 </span>    plotinfo = dict(
+<span class="ln"> 229 </span>        plotymargin=0.15,
+<span class="ln"> 230 </span>        plothlines=[0],
+<span class="ln"> 231 </span>        plotyticks=[1.0, 0, -1.0])
+<span class="ln"> 232 </span>    
+<span class="ln"> 233 </span>    def next(self):
+<span class="ln"> 234 </span>        self.date = self.data.datetime
+<span class="ln"> 235 </span>        date = bt.num2date(self.date[0]).date()
+<span class="ln"> 236 </span>        prev_sentiment = self.sentiment
+<span class="ln"> 237 </span>        if date in date_sentiments:
+<span class="ln"> 238 </span>            print(date_sentiments[date])
+<span class="ln"> 239 </span>            self.sentiment = date_sentiments[date]
+<span class="ln"> 240 </span>        self.lines.sentiment[0] = self.sentiment
+<span class="ln"> 241 </span>
+<span class="ln"> 242 </span>
+<span class="ln"> 243 </span>class SentimentStrat(bt.Strategy):
+<span class="ln"> 244 </span>    params = (
+<span class="ln"> 245 </span>        (&#x27;period&#x27;, 15),
+<span class="ln"> 246 </span>        (&#x27;printlog&#x27;, True),
+<span class="ln"> 247 </span>    )
+<span class="ln"> 248 </span>
+<span class="ln"> 249 </span>    def log(self, txt, dt=None, doprint=False):
+<span class="ln"> 250 </span>        &#x27;&#x27;&#x27; Logging function for this strategy&#x27;&#x27;&#x27;
+<span class="ln"> 251 </span>        if self.params.printlog or doprint:
+<span class="ln"> 252 </span>            dt = dt or self.datas[0].datetime.date(0)
+<span class="ln"> 253 </span>            print(&#x27;%s, %s&#x27; % (dt.isoformat(), txt))
+<span class="ln"> 254 </span>
+<span class="ln"> 255 </span>    def __init__(self):
+<span class="ln"> 256 </span>        # Keep a reference to the &quot;close&quot; line in the data[0] dataseries
+<span class="ln"> 257 </span>        self.dataclose = self.datas[0].close
+<span class="ln"> 258 </span>        # Keep track of pending orders
+<span class="ln"> 259 </span>        self.order = None
+<span class="ln"> 260 </span>        self.buyprice = None
+<span class="ln"> 261 </span>        self.buycomm = None
+<span class="ln"> 262 </span>        self.sma = bt.indicators.SimpleMovingAverage(
+<span class="ln"> 263 </span>            self.datas[0], period=self.params.period)
+<span class="ln"> 264 </span>        self.date = self.data.datetime
+<span class="ln"> 265 </span>        self.sentiment = None
+<span class="ln"> 266 </span>        Sentiment(self.data)
+<span class="ln"> 267 </span>        
+<span class="ln"> 268 </span>    def notify_order(self, order):
+<span class="ln"> 269 </span>        if order.status in [order.Submitted, order.Accepted]:
+<span class="ln"> 270 </span>            # Buy/Sell order submitted/accepted to/by broker - Nothing to do
+<span class="ln"> 271 </span>            return
+<span class="ln"> 272 </span>        
+<span class="ln"> 273 </span>        # Check if an order has been completed
+<span class="ln"> 274 </span>        # Attention: broker could reject order if not enough cash
+<span class="ln"> 275 </span>        if order.status in [order.Completed]:
+<span class="ln"> 276 </span>            if order.isbuy():
+<span class="ln"> 277 </span>                self.log(
+<span class="ln"> 278 </span>                    &#x27;BUY EXECUTED, Price: %.2f, Cost: %.2f, Comm %.2f&#x27; %
+<span class="ln"> 279 </span>                    (order.executed.price,
+<span class="ln"> 280 </span>                     order.executed.value,
+<span class="ln"> 281 </span>                     order.executed.comm))
+<span class="ln"> 282 </span>                self.buyprice = order.executed.price
+<span class="ln"> 283 </span>                self.buycomm = order.executed.comm
+<span class="ln"> 284 </span>            else:  # Sell
+<span class="ln"> 285 </span>                self.log(&#x27;SELL EXECUTED, Price: %.2f, Cost: %.2f, Comm %.2f&#x27; %
+<span class="ln"> 286 </span>                         (order.executed.price,
+<span class="ln"> 287 </span>                          order.executed.value,
+<span class="ln"> 288 </span>                          order.executed.comm))
+<span class="ln"> 289 </span>                
+<span class="ln"> 290 </span>            self.bar_executed = len(self)     
+<span class="ln"> 291 </span>            
+<span class="ln"> 292 </span>        elif order.status in [order.Canceled, order.Margin, order.Rejected]:
+<span class="ln"> 293 </span>            self.log(&#x27;Order Canceled/Margin/Rejected&#x27;)
+<span class="ln"> 294 </span>            
+<span class="ln"> 295 </span>        # Write down: no pending order
+<span class="ln"> 296 </span>        self.order = None
+<span class="ln"> 297 </span>        
+<span class="ln"> 298 </span>    def notify_trade(self, trade):
+<span class="ln"> 299 </span>        if not trade.isclosed:
+<span class="ln"> 300 </span>            return
+<span class="ln"> 301 </span>
+<span class="ln"> 302 </span>        self.log(&#x27;OPERATION PROFIT, GROSS %.2f, NET %.2f&#x27; %
+<span class="ln"> 303 </span>                 (trade.pnl, trade.pnlcomm))
+<span class="ln"> 304 </span>    
+<span class="ln"> 305 </span>    ### Main Strat ###
+<span class="ln"> 306 </span>    def next(self):
+<span class="ln"> 307 </span>        # log closing price of the series from the reference
+<span class="ln"> 308 </span>        self.log(&#x27;Close, %.2f&#x27; % self.dataclose[0])
+<span class="ln"> 309 </span>        
+<span class="ln"> 310 </span>        date = bt.num2date(self.date[0]).date()
+<span class="ln"> 311 </span>        prev_sentiment = self.sentiment
+<span class="ln"> 312 </span>        if date in date_sentiments:
+<span class="ln"> 313 </span>            self.sentiment = date_sentiments[date]
+<span class="ln"> 314 </span>        
+<span class="ln"> 315 </span>        # Check if an order is pending. if yes, we cannot send a 2nd one
+<span class="ln"> 316 </span>        if self.order:
+<span class="ln"> 317 </span>            return
+<span class="ln"> 318 </span>        print(self.sentiment)
+<span class="ln"> 319 </span>        # If not in the market and previous sentiment not none
+<span class="ln"> 320 </span>        if not self.position and prev_sentiment:
+<span class="ln"> 321 </span>            # buy if current close more than sma AND sentiment increased by &gt;= 0.5
+<span class="ln"> 322 </span>            if self.dataclose[0] &gt; self.sma[0] and self.sentiment - prev_sentiment &gt;= 0.5:
+<span class="ln"> 323 </span>                self.log(&#x27;BUY CREATE, %.2f&#x27; % self.dataclose[0])
+<span class="ln"> 324 </span>                self.order = self.buy()
+<span class="ln"> 325 </span>                
+<span class="ln"> 326 </span>        # Already in the market and previous sentiment not none
+<span class="ln"> 327 </span>        elif prev_sentiment:
+<span class="ln"> 328 </span>            # sell if current close less than sma AND sentiment decreased by &gt;= 0.5
+<span class="ln"> 329 </span>            if self.dataclose[0] &lt; self.sma[0] and self.sentiment - prev_sentiment &lt;= -0.5:
+<span class="ln"> 330 </span>                self.log(&#x27;SELL CREATE, %.2f&#x27; % self.dataclose[0])
+<span class="ln"> 331 </span>                self.order = self.sell()
+<span class="ln"> 332 </span>
+<span class="ln"> 333 </span>    def stop(self):
+<span class="ln"> 334 </span>        self.log(&#x27;(MA Period %2d) Ending Value %.2f&#x27; %
+<span class="ln"> 335 </span>                 (self.params.period, self.broker.getvalue()), doprint=True)
+<span class="ln"> 336 </span>        
+<span class="ln"> 337 </span>if __name__ == &#x27;__main__&#x27;:
+<span class="ln"> 338 </span>    cerebro = bt.Cerebro()
+<span class="ln"> 339 </span>    
+<span class="ln"> 340 </span>    # Strategy
+<span class="ln"> 341 </span>    cerebro.addstrategy(SentimentStrat)
+<span class="ln"> 342 </span>
+<span class="ln"> 343 </span>    # Data Feed
+<span class="ln"> 344 </span>    data = bt.feeds.YahooFinanceData(
+<span class="ln"> 345 </span>        dataname = &#x27;JBFCF&#x27;,
+<span class="ln"> 346 </span>        fromdate = min(date_sentiments.keys()),
+<span class="ln"> 347 </span>        todate = datetime.now().date(),
+<span class="ln"> 348 </span>        reverse = False
+<span class="ln"> 349 </span>    )
+<span class="ln"> 350 </span>    
+<span class="ln"> 351 </span>    cerebro.adddata(data)
+<span class="ln"> 352 </span>
+<span class="ln"> 353 </span>    cerebro.broker.setcash(100000.0)
+<span class="ln"> 354 </span>    cerebro.addsizer(bt.sizers.FixedSize, stake=10)
+<span class="ln"> 355 </span>    cerebro.broker.setcommission(commission=0.001)
+<span class="ln"> 356 </span>    print(&#x27;Starting Portfolio Value: %.2f&#x27; % cerebro.broker.getvalue())
+<span class="ln"> 357 </span>    cerebro.run()
+<span class="ln"> 358 </span>    print(&#x27;Final Portfolio Value: %.2f&#x27; % cerebro.broker.getvalue())
+<span class="ln"> 359 </span>    
+<span class="ln"> 360 </span>    cerebro.plot()</pre></div>
+<div class="cell code"><div class="head">cell 16 · code · lines 361-361</div><pre><span class="ln"> 361 </span></pre></div>

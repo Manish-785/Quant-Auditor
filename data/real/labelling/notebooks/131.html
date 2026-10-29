@@ -1,0 +1,232 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>131 2020-10-26-user_defined_strategy</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>131 · 2020-10-26-user_defined_strategy</h1><div class='meta'><b>enzoampil_fastquant</b> · enzoampil_fastquant/examples/2020-10-26-user_defined_strategy.ipynb<br>library <b>fastquant</b> · platform <b>none</b> · data <b>library/none</b> · 13 code cells, 92 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># &quot;Backtesting with your own custom strategy&quot;
+&gt; &quot;Write your own buy and sell signals from custom indicators and built-in indicators&quot;
+
+- toc: true
+- branch: master
+- badges: true
+- comments: true
+- author: Benj Del Mundo
+- categories: [backtest, custom strategy]</pre></div>
+<div class="cell md"><div class="head">cell 2 · text</div><pre># Overview
+
+In this example, we will
+1. Create a new indicator outside fastquant (this could be anything from time-series methods to machine-learning-based methods)
+2. Combine our new indicator with some built-in indicators in our strategy
+3. Use multiple conditions on buy and sell signals</pre></div>
+<div class="cell code"><div class="head">cell 3 · code · lines 1-2</div><pre><span class="ln">   1 </span># uncomment to install in colab
+<span class="ln">   2 </span># !pip3 install fastquant</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 3-4</div><pre><span class="ln">   3 </span>from fastquant import backtest,get_stock_data
+<span class="ln">   4 </span>import numpy as np</pre></div>
+<div class="cell code"><div class="head">cell 5 · code · lines 5-5</div><pre><span class="ln">   5 </span>df = get_stock_data(&quot;AAPL&quot;,start_date=&#x27;2019-01-01&#x27;,end_date=&#x27;2019-06-01&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 5 · saved output</div><pre>[*********************100%***********************]  1 of 1 completed</pre></div>
+<div class="cell code"><div class="head">cell 6 · code · lines 6-6</div><pre><span class="ln">   6 </span>df.head()</pre></div>
+<div class="cell out"><div class="head">cell 6 · saved output</div><pre>                 open       high        low      close     volume
+dt                                                               
+2019-01-02  38.722500  39.712502  38.557499  39.480000  148158800
+2019-01-03  35.994999  36.430000  35.500000  35.547501  365248800
+2019-01-04  36.132500  37.137501  35.950001  37.064999  234428400
+2019-01-07  37.174999  37.207500  36.474998  36.982498  219111200
+2019-01-08  37.389999  37.955002  37.130001  37.687500  164101200</pre></div>
+<div class="cell md"><div class="head">cell 7 · text</div><pre>### Create our own custom indicator. In this case, we&#x27;ll use scipy implementation of Arnaud Legoux Moving Average (ALMA)
+
+&gt; Arnaud Legoux Moving Average (ALMA) removes small price fluctuations and enhances the trend by applying a moving average twice, once from left to right, and once from right to left. At the end of this process the phase shift (price lag) commonly associated with moving averages is significantly reduced
+
+(https://www.interactivebrokers.com/en/software/tws/usersguidebook/technicalanalytics/arnaudlegoux.htm)
+</pre></div>
+<div class="cell code"><div class="head">cell 8 · code · lines 7-14</div><pre><span class="ln">   7 </span>from scipy.ndimage import convolve1d as conv
+<span class="ln">   8 </span>
+<span class="ln">   9 </span>def alma_indicator(data,window=9,offset=0.85,sigma=6):
+<span class="ln">  10 </span>    m = int(offset * window-1)
+<span class="ln">  11 </span>    s = window/sigma
+<span class="ln">  12 </span>    dss = 2*s*s
+<span class="ln">  13 </span>    wtds = np.exp(-(np.arange(window) - m)**2/dss)
+<span class="ln">  14 </span>    return conv(data, weights=wtds/wtds.sum(),axis=0, mode=&#x27;nearest&#x27;)</pre></div>
+<div class="cell code"><div class="head">cell 9 · code · lines 15-20</div><pre><span class="ln">  15 </span>pass  # sandbox: removed IPython-only line
+<span class="ln">  16 </span>df[&quot;alma&quot;] = alma_indicator(df.close, window=9,offset=0.85,sigma=6)
+<span class="ln">  17 </span>df[&quot;sma&quot;] = df.close.rolling(9).mean()
+<span class="ln">  18 </span>
+<span class="ln">  19 </span>
+<span class="ln">  20 </span>df[[&quot;close&quot;,&quot;alma&quot;,&quot;sma&quot;]].plot(figsize=(30,10),title=&quot;Comparison of SMA(9) vs ALMA(9)&quot;)</pre></div>
+<div class="cell out"><div class="head">cell 9 · saved output</div><pre>&lt;matplotlib.axes._subplots.AxesSubplot at 0x7f4293094bb0&gt;
+&lt;Figure size 2160x720 with 1 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 10 · code · lines 21-21</div><pre><span class="ln">  21 </span>df.head()</pre></div>
+<div class="cell out"><div class="head">cell 10 · saved output</div><pre>                 open       high        low      close     volume       alma  \
+dt                                                                             
+2019-01-02  38.722500  39.712502  38.557499  39.480000  148158800  39.309765   
+2019-01-03  35.994999  36.430000  35.500000  35.547501  365248800  38.916997   
+2019-01-04  36.132500  37.137501  35.950001  37.064999  234428400  38.217196   
+2019-01-07  37.174999  37.207500  36.474998  36.982498  219111200  37.482952   
+2019-01-08  37.389999  37.955002  37.130001  37.687500  164101200  37.115681   
+
+            sma  
+dt               
+2019-01-02  NaN  
+2019-01-03  NaN  
+2019-01-04  NaN  
+2019-01-07  NaN  
+2019-01-08  NaN  </pre></div>
+<div class="cell md"><div class="head">cell 11 · text</div><pre>## Implementing our custom strategy
+
+In this strategy we will have the following signals:
+
+Buy on:
+- Closing price is above ALMA
+- MACD crosses above the MACD signal line
+
+Sell on:
+- Closing price falls below ALMA</pre></div>
+<div class="cell code"><div class="head">cell 12 · code · lines 22-85</div><pre><span class="ln">  22 </span>from fastquant import CustomStrategy, BaseStrategy
+<span class="ln">  23 </span>from fastquant.indicators import MACD, CrossOver 
+<span class="ln">  24 </span>from fastquant.indicators.custom import CustomIndicator
+<span class="ln">  25 </span>
+<span class="ln">  26 </span>
+<span class="ln">  27 </span># Create a subclass of the BaseStrategy, We call this MAMAStrategy (MACD + ALMA)
+<span class="ln">  28 </span>class MAMAStrategy(BaseStrategy):
+<span class="ln">  29 </span>    
+<span class="ln">  30 </span>    params = (
+<span class="ln">  31 </span>        (&quot;alma_column&quot;, &quot;alma&quot;),   # name for the ALMA column from the dataframe
+<span class="ln">  32 </span>        (&quot;macd_fast_period&quot;, 12),  # period for the MACD
+<span class="ln">  33 </span>        (&quot;macd_slow_period&quot;, 16),
+<span class="ln">  34 </span>        (&quot;macd_signal_period&quot;,9)
+<span class="ln">  35 </span>    )
+<span class="ln">  36 </span>
+<span class="ln">  37 </span>    def __init__(self):
+<span class="ln">  38 </span>        # Initialize global variables
+<span class="ln">  39 </span>        super().__init__()
+<span class="ln">  40 </span>        
+<span class="ln">  41 </span>        # Setup MACD indicator parameters
+<span class="ln">  42 </span>        self.macd_fast_period = self.params.macd_fast_period
+<span class="ln">  43 </span>        self.macd_slow_period = self.params.macd_slow_period
+<span class="ln">  44 </span>        self.macd_signal_period = self.params.macd_signal_period
+<span class="ln">  45 </span>       
+<span class="ln">  46 </span>        
+<span class="ln">  47 </span>        # Setup MACD indicator, macd line and macd signal line, and macd signal line crossover
+<span class="ln">  48 </span>        self.macd_ind = MACD(
+<span class="ln">  49 </span>            period_me1=self.macd_fast_period, 
+<span class="ln">  50 </span>            period_me2=self.macd_slow_period, 
+<span class="ln">  51 </span>            period_signal=self.macd_signal_period
+<span class="ln">  52 </span>        )
+<span class="ln">  53 </span>        self.macd = self.macd_ind.macd
+<span class="ln">  54 </span>        self.macd_signal = self.macd_ind.signal
+<span class="ln">  55 </span>        
+<span class="ln">  56 </span>        # Add signal line cross over
+<span class="ln">  57 </span>        self.macd_signal_crossover = CrossOver(
+<span class="ln">  58 </span>            self.macd_ind, self.macd_signal
+<span class="ln">  59 </span>        )
+<span class="ln">  60 </span>        
+<span class="ln">  61 </span>        # Assign ALMA column from the dataframe
+<span class="ln">  62 </span>        self.alma_column = self.params.alma_column
+<span class="ln">  63 </span>        
+<span class="ln">  64 </span>        # Set ALMA indicator from the alma column of data
+<span class="ln">  65 </span>        self.alma = CustomIndicator(
+<span class="ln">  66 </span>            self.data, custom_column=self.alma_column,
+<span class="ln">  67 </span>        )
+<span class="ln">  68 </span>        
+<span class="ln">  69 </span>        # Plot the ALMA indicator along with the price instead of a separate plot
+<span class="ln">  70 </span>        self.alma.plotinfo.subplot = False
+<span class="ln">  71 </span>        self.alma.plotinfo.plotname = &quot;ALMA&quot;
+<span class="ln">  72 </span>
+<span class="ln">  73 </span>        print(&quot;===Strategy level arguments===&quot;)
+<span class="ln">  74 </span>        print(&quot;PARAMS: &quot;, self.params)
+<span class="ln">  75 </span>        
+<span class="ln">  76 </span>
+<span class="ln">  77 </span>    # Buy when the custom indicator is below the lower limit, and sell when it&#x27;s above the upper limit
+<span class="ln">  78 </span>    def buy_signal(self):
+<span class="ln">  79 </span>        alma_buy =  self.dataclose[0] &gt; self.alma[0]    # Close is above ALMA
+<span class="ln">  80 </span>        macd_buy = self.macd_signal_crossover &gt; 0       # MACD crosses signal line upward
+<span class="ln">  81 </span>        
+<span class="ln">  82 </span>        
+<span class="ln">  83 </span>        return alma_buy and macd_buy 
+<span class="ln">  84 </span>    def sell_signal(self):
+<span class="ln">  85 </span>        return self.alma[0] &gt; self.dataclose[0]</pre></div>
+<div class="cell code"><div class="head">cell 13 · code · lines 86-88</div><pre><span class="ln">  86 </span>pass  # sandbox: removed IPython-only line
+<span class="ln">  87 </span>result, history = backtest(MAMAStrategy,df, verbose=False, return_history=True)
+<span class="ln">  88 </span># result</pre></div>
+<div class="cell out"><div class="head">cell 13 · saved output</div><pre>===Global level arguments===
+init_cash : 100000
+buy_prop : 1
+sell_prop : 1
+commission : 0.0075
+stop_loss : None
+stop_trail : None
+===Strategy level arguments===
+PARAMS:  &lt;backtrader.metabase.AutoInfoClass_LineRoot_LineMultiple_LineSeries_LineIterator_DataAccessor_StrategyBase_Strategy_BaseStrategy_MAMAStrategy object at 0x7f42935f0cd0&gt;
+Final Portfolio Value: 93388.75828515051
+Final PnL: -6611.24
+Time used (seconds): 0.05437421798706055
+Optimal parameters: {&#x27;init_cash&#x27;: 100000, &#x27;buy_prop&#x27;: 1, &#x27;sell_prop&#x27;: 1, &#x27;commission&#x27;: 0.0075, &#x27;stop_loss&#x27;: None, &#x27;stop_trail&#x27;: None, &#x27;execution_type&#x27;: &#x27;close&#x27;, &#x27;channel&#x27;: None, &#x27;symbol&#x27;: None, &#x27;allow_short&#x27;: False, &#x27;short_max&#x27;: 1.5, &#x27;add_cash_amount&#x27;: None, &#x27;add_cash_freq&#x27;: &#x27;M&#x27;, &#x27;alma_column&#x27;: &#x27;alma&#x27;, &#x27;macd_fast_period&#x27;: 12, &#x27;macd_slow_period&#x27;: 16, &#x27;macd_signal_period&#x27;: 9}
+Optimal metrics: {&#x27;rtot&#x27;: -0.06839920896995008, &#x27;ravg&#x27;: -0.0006576847016341354, &#x27;rnorm&#x27;: -0.152730577686816, &#x27;rnorm100&#x27;: -15.2730577686816, &#x27;len&#x27;: 49, &#x27;drawdown&#x27;: 12.742882982202364, &#x27;moneydown&#x27;: 13638.337586126348, &#x27;max&#x27;: AutoOrderedDict([(&#x27;len&#x27;, 49), (&#x27;drawdown&#x27;, 12.742882982202364), (&#x27;moneydown&#x27;, 13638.337586126348)]), &#x27;maxdrawdown&#x27;: 12.742882982202364, &#x27;maxdrawdownperiod&#x27;: 49, &#x27;sharperatio&#x27;: None, &#x27;pnl&#x27;: -6611.24, &#x27;final_value&#x27;: 93388.75828515051}
+
+&lt;IPython.core.display.Javascript object&gt;
+&lt;IPython.core.display.HTML object&gt;
+&lt;Figure size 432x288 with 6 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 14 · code · lines 89-89</div><pre><span class="ln">  89 </span>result</pre></div>
+<div class="cell out"><div class="head">cell 14 · saved output</div><pre>   strat_id  init_cash  buy_prop  sell_prop  commission stop_loss stop_trail  \
+0         0     100000         1          1      0.0075      None       None   
+
+  execution_type channel symbol  ...   rnorm100  len   drawdown     moneydown  \
+0          close    None   None  ... -15.273058   49  12.742883  13638.337586   
+
+                                                 max  maxdrawdown  \
+0  {&#x27;len&#x27;: 49, &#x27;drawdown&#x27;: 12.742882982202364, &#x27;m...    12.742883   
+
+   maxdrawdownperiod  sharperatio      pnl   final_value  
+0                 49         None -6611.24  93388.758285  
+
+[1 rows x 31 columns]</pre></div>
+<div class="cell code"><div class="head">cell 15 · code · lines 90-90</div><pre><span class="ln">  90 </span>history[&#x27;orders&#x27;]</pre></div>
+<div class="cell out"><div class="head">cell 15 · saved output</div><pre>   strat_id strat_name         dt  type      price  size          value  \
+0         0            2019-03-13   buy  45.227501  2192   99138.682007   
+1         0            2019-03-26  sell  46.697498 -2192   99138.682007   
+2         0            2019-04-04   buy  48.837502  2065  100849.440651   
+3         0            2019-04-12  sell  49.717499 -2065  100849.440651   
+4         0            2019-04-24   buy  51.869999  1949  101094.627918   
+5         0            2019-04-26  sell  51.075001 -1949  101094.627918   
+6         0            2019-05-06   buy  52.937500  1853   98093.187500   
+7         0            2019-05-07  sell  50.715000 -1853   98093.187500   
+
+   commission          pnl  
+0  743.540115     0.000000  
+1  767.706872  3222.234314  
+2  756.370805     0.000000  
+3  769.999762  1817.194328  
+4  758.209709     0.000000  
+5  746.588824 -1549.451431  
+6  735.698906     0.000000  
+7  704.811715 -4118.292217  </pre></div>
+<div class="cell code"><div class="head">cell 16 · code · lines 91-91</div><pre><span class="ln">  91 </span>history[&#x27;indicators&#x27;]</pre></div>
+<div class="cell out"><div class="head">cell 16 · saved output</div><pre>     strat_id strat_name         dt  MACD (12, 16, 9)  CrossOver       ALMA
+0           0            2019-01-02               NaN        NaN  39.309765
+1           0            2019-01-03               NaN        NaN  38.916997
+2           0            2019-01-04               NaN        NaN  38.217196
+3           0            2019-01-07               NaN        NaN  37.482952
+4           0            2019-01-08               NaN        NaN  37.115681
+..        ...        ...        ...               ...        ...        ...
+99          0            2019-05-24         -0.530910        0.0  45.578881
+100         0            2019-05-28         -0.553283        0.0  45.182577
+101         0            2019-05-29         -0.567664        0.0  44.788032
+102         0            2019-05-30         -0.559801        0.0  44.557318
+103         0            2019-05-31         -0.573030        0.0  44.396019
+
+[104 rows x 6 columns]</pre></div>
+<div class="cell code"><div class="head">cell 17 · code · lines 92-92</div><pre><span class="ln">  92 </span></pre></div>

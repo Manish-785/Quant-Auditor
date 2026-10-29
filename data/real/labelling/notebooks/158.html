@@ -1,0 +1,182 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>158 notebook</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>158 · notebook</h1><div class='meta'><b>quantopian_research_public</b> · quantopian_research_public/notebooks/data/eventvestor.issue_equity/notebook.ipynb<br>library <b>pandas</b> · platform <b>quantopian</b> · data <b>library/none</b> · 7 code cells, 28 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># EventVestor: Issue Equity
+
+In this notebook, we&#x27;ll take a look at EventVestor&#x27;s *Issue Equity* dataset, available on the [Quantopian Store](https://www.quantopian.com/store). This dataset spans January 01, 2007 through the current day, and documents events and announcements covering secondary equity issues by companies.
+
+### Blaze
+Before we dig into the data, we want to tell you about how  you generally access Quantopian Store data sets. These datasets are available through an API service known as [Blaze](http://blaze.pydata.org). Blaze provides the Quantopian user with a convenient interface to access very large datasets.
+
+Blaze provides an important function for accessing these datasets. Some of these sets are many millions of records. Bringing that data directly into Quantopian Research directly just is not viable. So Blaze allows us to provide a simple querying interface and shift the burden over to the server side.
+
+It is common to use Blaze to reduce your dataset in size, convert it over to Pandas and then to use Pandas for further computation, manipulation and visualization.
+
+Helpful links:
+* [Query building for Blaze](http://blaze.pydata.org/en/latest/queries.html)
+* [Pandas-to-Blaze dictionary](http://blaze.pydata.org/en/latest/rosetta-pandas.html)
+* [SQL-to-Blaze dictionary](http://blaze.pydata.org/en/latest/rosetta-sql.html).
+
+Once you&#x27;ve limited the size of your Blaze object, you can convert it to a Pandas DataFrames using:
+&gt; `from odo import odo`  
+&gt; `odo(expr, pandas.DataFrame)`
+
+### Free samples and limits
+One other key caveat: we limit the number of results returned from any given expression to 10,000 to protect against runaway memory usage. To be clear, you have access to all the data server side. We are limiting the size of the responses back from Blaze.
+
+There is a *free* version of this dataset as well as a paid one. The free one includes about three years of historical data, though not up to the current day.
+
+With preamble in place, let&#x27;s get started:</pre></div>
+<div class="cell code"><div class="head">cell 2 · code · lines 1-9</div><pre><span class="ln">   1 </span># import the dataset
+<span class="ln">   2 </span>from quantopian.interactive.data.eventvestor import issue_equity
+<span class="ln">   3 </span># or if you want to import the free dataset, use:
+<span class="ln">   4 </span># from quantopian.interactive.data.eventvestor import issue_equity_free
+<span class="ln">   5 </span>
+<span class="ln">   6 </span># import data operations
+<span class="ln">   7 </span>from odo import odo
+<span class="ln">   8 </span># import other libraries we will use
+<span class="ln">   9 </span>import pandas as pd</pre></div>
+<div class="cell code"><div class="head">cell 3 · code · lines 10-11</div><pre><span class="ln">  10 </span># Let&#x27;s use blaze to understand the data a bit using Blaze dshape()
+<span class="ln">  11 </span>issue_equity.dshape</pre></div>
+<div class="cell out"><div class="head">cell 3 · saved output</div><pre>dshape(&quot;&quot;&quot;var * {
+  event_id: ?float64,
+  asof_date: datetime,
+  trade_date: ?datetime,
+  symbol: ?string,
+  event_type: ?string,
+  event_headline: ?string,
+  issue_amount: ?float64,
+  issue_units: ?string,
+  issue_stage: ?string,
+  event_rating: ?float64,
+  timestamp: datetime,
+  sid: ?int64
+  }&quot;&quot;&quot;)</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 12-14</div><pre><span class="ln">  12 </span># And how many rows are there?
+<span class="ln">  13 </span># N.B. we&#x27;re using a Blaze function to do this, not len()
+<span class="ln">  14 </span>issue_equity.count()</pre></div>
+<div class="cell out"><div class="head">cell 4 · saved output</div><pre>15985</pre></div>
+<div class="cell code"><div class="head">cell 5 · code · lines 15-16</div><pre><span class="ln">  15 </span># Let&#x27;s see what the data looks like. We&#x27;ll grab the first three rows.
+<span class="ln">  16 </span>issue_equity[:3]</pre></div>
+<div class="cell out"><div class="head">cell 5 · saved output</div><pre>   event_id  asof_date trade_date symbol    event_type  \
+0    131337 2007-01-03 2007-01-03     WM  Issue Equity   
+1    132940 2007-01-04 2007-01-04    PSA  Issue Equity   
+2   1158828 2007-01-06 2007-01-06   AXTI  Issue Equity   
+
+                                      event_headline  issue_amount  \
+0  Washington Mutual to convert  its 4% convertib...        0.0000   
+1  Public Storage Prices 20M depositary shares at...      500.0000   
+2             AXT Issues 0.9M Shares to Underwriters        0.8625   
+
+  issue_units            issue_stage  event_rating  timestamp    sid  
+0         NaN                    NaN             1 2007-01-04  19181  
+1          $M                    NaN             1 2007-01-05  24962  
+2     MShares  Underwriters Exercise             1 2007-01-07  18661  </pre></div>
+<div class="cell md"><div class="head">cell 6 · text</div><pre>Let&#x27;s go over the columns:
+- **event_id**: the unique identifier for this event.
+- **asof_date**: EventVestor&#x27;s timestamp of event capture.
+- **trade_date**: for event announcements made before trading ends, trade_date is the same as event_date. For announcements issued after market close, trade_date is next market open day.
+- **symbol**: stock ticker symbol of the affected company.
+- **event_type**: this should always be *Issue Equity*.
+- **event_headline**: a brief description of the event
+- **issue_amount**: value of the equity issued in issue_units 
+- **issue_units**: units of the issue_amount: most commonly millions of dollars or millions of shares
+- **issue_stage**: phase of the issue process: *announcement, closing, pricing, etc.* Note: currently, there appear to be unrelated entries in this column. We are speaking with the data vendor to amend this.
+- **event_rating**: this is always 1. The meaning of this is uncertain.
+- **timestamp**: this is our timestamp on when we registered the data.
+- **sid**: the equity&#x27;s unique identifier. Use this instead of the symbol.</pre></div>
+<div class="cell md"><div class="head">cell 7 · text</div><pre>We&#x27;ve done much of the data processing for you. Fields like `timestamp` and `sid` are standardized across all our Store Datasets, so the datasets are easy to combine. We have standardized the `sid` across all our equity databases.
+
+We can select columns and rows with ease. Below, we&#x27;ll fetch all 2015 equity issues smaller than $20M.</pre></div>
+<div class="cell code"><div class="head">cell 8 · code · lines 17-22</div><pre><span class="ln">  17 </span>issues = issue_equity[(&#x27;2014-12-31&#x27; &lt; issue_equity[&#x27;asof_date&#x27;]) &amp; 
+<span class="ln">  18 </span>                        (issue_equity[&#x27;asof_date&#x27;] &lt;&#x27;2016-01-01&#x27;) &amp; 
+<span class="ln">  19 </span>                        (issue_equity.issue_amount &lt; 20)&amp;
+<span class="ln">  20 </span>                        (issue_equity.issue_units  == &quot;$M&quot;)]
+<span class="ln">  21 </span># When displaying a Blaze Data Object, the printout is automatically truncated to ten rows.
+<span class="ln">  22 </span>issues.sort(&#x27;asof_date&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 8 · saved output</div><pre>    event_id  asof_date trade_date symbol    event_type  \
+0    1820118 2015-01-05 2015-01-05   STAG  Issue Equity   
+1    1821470 2015-01-08 2015-01-09   CERU  Issue Equity   
+2    1821647 2015-01-09 2015-01-09   ADMP  Issue Equity   
+3    1822765 2015-01-13 2015-01-13   ALDX  Issue Equity   
+4    1823486 2015-01-15 2015-01-15   ALDX  Issue Equity   
+5    1823866 2015-01-16 2015-01-16   PRKR  Issue Equity   
+6    1824453 2015-01-20 2015-01-20   ALDX  Issue Equity   
+7    1824465 2015-01-20 2015-01-20    ANH  Issue Equity   
+8    1825591 2015-01-22 2015-01-22   ALDX  Issue Equity   
+9    1826474 2015-01-26 2015-01-26    CTP  Issue Equity   
+10   1827204 2015-01-27 2015-01-27   WAVX  Issue Equity   
+
+                                       event_headline  issue_amount  \
+0                STAG Industrial Issues $18.5 Stock          18.500   
+1   Cerulean Pharma Issues $1M Common Stock in Pri...         1.000   
+2   Adamis Pharmaceuticals Corp. Prices $10M Commo...        10.000   
+3   Aldeyra Therapeutics to Issue $7.79M Common Stock         7.790   
+4   Aldeyra Therapeutics Completes $7.79M Common S...         7.790   
+5          ParkerVision Closes Sale of $1.3M Warrants         1.300   
+6   Aldeyra Therapeutics to Issue $2M Common Stock...         2.000   
+7   Anworth Mortgage Asset Corp. Prices $7.35M Pre...         7.350   
+8   Aldeyra Therapeutics Completes $2M Common Stoc...         2.000   
+9   CTPartners Executive Search Announces $12.5M C...        12.500   
+10  Wave Systems Corp. Closes $3.6M Common Stock O...         3.583   
+
+   issue_units   issue_stage  event_rating  timestamp    sid  
+0           $M  Announcement             1 2015-01-06  41271  
+1           $M  Announcement             1 2015-01-09  46730  
+2           $M       Pricing             1 2015-01-10  13331  
+... (8 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 9 · text</div><pre>Now suppose we want a DataFrame of the Blaze Data Object above, want to filter it further down to the announcements only, and we only want the sid, issue_amount, and the asof_date.</pre></div>
+<div class="cell code"><div class="head">cell 10 · code · lines 23-27</div><pre><span class="ln">  23 </span>df = odo(issues, pd.DataFrame)
+<span class="ln">  24 </span>df = df[df.issue_stage == &quot;Announcement&quot;]
+<span class="ln">  25 </span>df = df[[&#x27;sid&#x27;, &#x27;issue_amount&#x27;, &#x27;asof_date&#x27;]].dropna()
+<span class="ln">  26 </span># When printing a pandas DataFrame, the head 30 and tail 30 rows are displayed. The middle is truncated.
+<span class="ln">  27 </span>df</pre></div>
+<div class="cell out"><div class="head">cell 10 · saved output</div><pre>       sid  issue_amount  asof_date
+1    41271        18.500 2015-01-05
+2    46730         1.000 2015-01-08
+4    46746         7.790 2015-01-13
+7    46746         2.000 2015-01-20
+10   40551        12.500 2015-01-26
+11   11869         3.583 2015-01-27
+15   40551         5.000 2015-01-30
+16   46498        10.000 2015-02-03
+17   16176         8.000 2015-02-04
+18   32415         4.200 2015-02-04
+19   22702         4.200 2015-02-04
+24   46309        10.000 2015-02-09
+27   21423        11.000 2015-02-11
+30   35335        15.000 2015-02-11
+32   24470         4.900 2015-02-13
+33    8732         1.830 2015-02-17
+35   32481         2.500 2015-02-20
+36   36189         3.500 2015-02-23
+41   36318         9.500 2015-02-26
+42   41717         1.800 2015-02-26
+43   39350        17.900 2015-02-27
+45   31163         6.000 2015-03-03
+47   39287        13.500 2015-03-04
+51    3428         5.560 2015-03-10
+55    5264         2.500 2015-03-13
+58   17902         0.400 2015-03-20
+59    9621        10.000 2015-03-20
+60    8732         5.000 2015-03-20
+63   34779         3.400 2015-03-30
+... (34 more lines)</pre></div>
+<div class="cell code"><div class="head">cell 11 · code · lines 28-28</div><pre><span class="ln">  28 </span></pre></div>

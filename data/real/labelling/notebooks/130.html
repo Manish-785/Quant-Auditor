@@ -1,0 +1,325 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>130 2020-04-20-backtest_with_grid_search</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>130 · 2020-04-20-backtest_with_grid_search</h1><div class='meta'><b>enzoampil_fastquant</b> · enzoampil_fastquant/examples/2020-04-20-backtest_with_grid_search.ipynb<br>library <b>fastquant</b> · platform <b>none</b> · data <b>library/none</b> · 21 code cells, 165 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># &quot;# backtesting with grid search&quot;
+&gt; &quot;Easily backtest a grid of parameters in a given trading strategy&quot;
+
+- toc: true
+- branch: master
+- badges: true
+- comments: true
+- author: Jerome de Leon
+- categories: [grid search, backtest]</pre></div>
+<div class="cell md"><div class="head">cell 2 · text</div><pre>&lt;a href=&quot;https://colab.research.google.com/github/enzoampil/fastquant/blob/master/examples/2020-04-20-backtest_with_grid_search.ipynb&quot; target=&quot;_parent&quot;&gt;&lt;img src=&quot;https://colab.research.google.com/assets/colab-badge.svg&quot; alt=&quot;Open In Colab&quot;/&gt;&lt;/a&gt;</pre></div>
+<div class="cell code"><div class="head">cell 3 · code · lines 1-2</div><pre><span class="ln">   1 </span># uncomment to install in colab
+<span class="ln">   2 </span># !pip3 install fastquant</pre></div>
+<div class="cell md"><div class="head">cell 4 · text</div><pre>## backtest SMAC</pre></div>
+<div class="cell md"><div class="head">cell 5 · text</div><pre>`fastquant` offers a convenient way to backtest several trading strategies. To backtest using Simple Moving Average Crossover (`SMAC`), we do the following.
+
+```python
+backtest(&#x27;smac&#x27;, dcv_data, fast_period=15, slow_period=40)
+```
+
+`fast_period` and `slow_period` are two `SMAC` parameters that can be changed depending on the user&#x27;s preferences. A simple way to fine tune these parameters is to run `backtest` on a grid of values and find which combination of `fast_period` and `slow_period` yields the highest net profit.
+
+First, we fetch `JFC`&#x27;s historical data comprised of date, close price, and volume.</pre></div>
+<div class="cell code"><div class="head">cell 6 · code · lines 3-11</div><pre><span class="ln">   3 </span>from fastquant import get_stock_data, backtest
+<span class="ln">   4 </span>
+<span class="ln">   5 </span>symbol=&#x27;JFC&#x27;
+<span class="ln">   6 </span>dcv_data = get_stock_data(symbol, 
+<span class="ln">   7 </span>                    start_date=&#x27;2018-01-01&#x27;, 
+<span class="ln">   8 </span>                    end_date=&#x27;2020-04-28&#x27;,
+<span class="ln">   9 </span>                    format=&#x27;cv&#x27;,
+<span class="ln">  10 </span>                   )
+<span class="ln">  11 </span>dcv_data.head()</pre></div>
+<div class="cell out"><div class="head">cell 6 · saved output</div><pre>849it [04:08,  4.04it/s]
+
+            close  volume
+dt                       
+2018-01-03  255.4  745780
+2018-01-04  255.0  617010
+2018-01-05  255.0  946040
+2018-01-08  256.0  840630
+2018-01-09  255.8  978180</pre></div>
+<div class="cell code"><div class="head">cell 7 · code · lines 12-13</div><pre><span class="ln">  12 </span>import matplotlib.pyplot as pl
+<span class="ln">  13 </span>pl.style.use(&quot;default&quot;)</pre></div>
+<div class="cell code"><div class="head">cell 8 · code · lines 14-22</div><pre><span class="ln">  14 </span>from fastquant import backtest
+<span class="ln">  15 </span>
+<span class="ln">  16 </span>results = backtest(&quot;smac&quot;, 
+<span class="ln">  17 </span>                   dcv_data, 
+<span class="ln">  18 </span>                   fast_period=15, 
+<span class="ln">  19 </span>                   slow_period=40, 
+<span class="ln">  20 </span>                   verbose=False, 
+<span class="ln">  21 </span>                   plot=True
+<span class="ln">  22 </span>                  )</pre></div>
+<div class="cell out"><div class="head">cell 8 · saved output</div><pre>===Global level arguments===
+init_cash : 100000
+buy_prop : 1
+sell_prop : 1
+===Strategy level arguments===
+fast_period : 15
+slow_period : 40
+Final PnL: -31257.65
+Time used (seconds): 0.10944700241088867
+Optimal parameters: {&#x27;init_cash&#x27;: 100000, &#x27;buy_prop&#x27;: 1, &#x27;sell_prop&#x27;: 1, &#x27;execution_type&#x27;: &#x27;close&#x27;, &#x27;fast_period&#x27;: 15, &#x27;slow_period&#x27;: 40}
+Optimal metrics: {&#x27;rtot&#x27;: -0.37480465562458976, &#x27;ravg&#x27;: -0.0006645472617457265, &#x27;rnorm&#x27;: -0.15419454966091925, &#x27;rnorm100&#x27;: -15.419454966091925, &#x27;sharperatio&#x27;: -0.9821454406209409, &#x27;pnl&#x27;: -31257.65, &#x27;final_value&#x27;: 68742.35499999995}
+
+&lt;IPython.core.display.Javascript object&gt;
+&lt;IPython.core.display.HTML object&gt;</pre></div>
+<div class="cell md"><div class="head">cell 9 · text</div><pre>The plot above is optional. `backtest` returns a dataframe of parameters and corresponding metrics:</pre></div>
+<div class="cell code"><div class="head">cell 10 · code · lines 23-23</div><pre><span class="ln">  23 </span>results.head()</pre></div>
+<div class="cell out"><div class="head">cell 10 · saved output</div><pre>   init_cash  buy_prop  sell_prop execution_type  fast_period  slow_period  \
+0     100000         1          1          close           15           40   
+
+       rtot      ravg     rnorm   rnorm100  sharperatio       pnl  final_value  
+0 -0.374805 -0.000665 -0.154195 -15.419455    -0.982145 -31257.65    68742.355  </pre></div>
+<div class="cell md"><div class="head">cell 11 · text</div><pre>## define the search space</pre></div>
+<div class="cell md"><div class="head">cell 12 · text</div><pre>Second, we specify the range of reasonable values to explore for `fast_period` and `slow_period`. Let&#x27;s take between 1 and 20 trading days (roughly a month) in steps of 1 day for `fast_period`, and between 21 and 240 trading days (roughly a year) in steps of 5 days for `slow_period`.</pre></div>
+<div class="cell code"><div class="head">cell 13 · code · lines 24-31</div><pre><span class="ln">  24 </span>import numpy as np
+<span class="ln">  25 </span>
+<span class="ln">  26 </span>fast_periods = np.arange(1,20,1, dtype=int)
+<span class="ln">  27 </span>slow_periods = np.arange(20,241,5, dtype=int)
+<span class="ln">  28 </span>
+<span class="ln">  29 </span># make a grid of 0&#x27;s (placeholder)
+<span class="ln">  30 </span>period_grid = np.zeros(shape=(len(fast_periods),len(slow_periods)))
+<span class="ln">  31 </span>period_grid.shape</pre></div>
+<div class="cell out"><div class="head">cell 13 · saved output</div><pre>(19, 45)</pre></div>
+<div class="cell md"><div class="head">cell 14 · text</div><pre>## run grid search</pre></div>
+<div class="cell md"><div class="head">cell 15 · text</div><pre>Third, we run backtest for each iteration over each pair of `fast_period` and `slow_period`, saving each time the net profit to the `period_grid` variable.</pre></div>
+<div class="cell md"><div class="head">cell 16 · text</div><pre>Note: Before running backtest over a large grid, try measuring how long it takes your machine to run one backtest instance.
+```python
+%timeit
+backtest(...)
+```</pre></div>
+<div class="cell md"><div class="head">cell 17 · text</div><pre>In my machine with 8 cores, `backtest` takes
+```
+101 ms ± 8.3 ms per loop (mean ± std. dev. of 7 runs, 10 loops each)
+```</pre></div>
+<div class="cell code"><div class="head">cell 18 · code · lines 32-49</div><pre><span class="ln">  32 </span>from time import time
+<span class="ln">  33 </span>
+<span class="ln">  34 </span>init_cash=100000
+<span class="ln">  35 </span>
+<span class="ln">  36 </span>start_time = time()
+<span class="ln">  37 </span>for i,fast_period in enumerate(fast_periods): 
+<span class="ln">  38 </span>    for j,slow_period in enumerate(slow_periods):
+<span class="ln">  39 </span>        results = backtest(&#x27;smac&#x27;, 
+<span class="ln">  40 </span>                           dcv_data, 
+<span class="ln">  41 </span>                           fast_period=fast_period,
+<span class="ln">  42 </span>                           slow_period=slow_period,
+<span class="ln">  43 </span>                           init_cash=100000,
+<span class="ln">  44 </span>                           verbose=False, 
+<span class="ln">  45 </span>                           plot=False
+<span class="ln">  46 </span>                          )
+<span class="ln">  47 </span>        net_profit = results.final_value.values[0]-init_cash
+<span class="ln">  48 </span>        period_grid[i,j] = net_profit
+<span class="ln">  49 </span>end_time = time()</pre></div>
+<div class="cell code"><div class="head">cell 19 · code · lines 50-51</div><pre><span class="ln">  50 </span>time_basic = end_time-start_time
+<span class="ln">  51 </span>print(&quot;Basic grid search took {:.1f} sec&quot;.format(time_basic))</pre></div>
+<div class="cell out"><div class="head">cell 19 · saved output</div><pre>Basic grid search took 100.4 sec</pre></div>
+<div class="cell md"><div class="head">cell 20 · text</div><pre>## visualize the period grid</pre></div>
+<div class="cell md"><div class="head">cell 21 · text</div><pre>Next, we visualize `period_grid` as a 2D matrix.</pre></div>
+<div class="cell code"><div class="head">cell 22 · code · lines 52-96</div><pre><span class="ln">  52 </span>import matplotlib.colors as mcolors
+<span class="ln">  53 </span>import matplotlib.pyplot as pl
+<span class="ln">  54 </span>pl.style.use(&quot;default&quot;)
+<span class="ln">  55 </span>
+<span class="ln">  56 </span>fig, ax = pl.subplots(1,1, figsize=(8,4))
+<span class="ln">  57 </span>xmin, xmax = slow_periods[0],slow_periods[-1]
+<span class="ln">  58 </span>ymin, ymax = fast_periods[0],fast_periods[-1]
+<span class="ln">  59 </span>
+<span class="ln">  60 </span>#make a diverging color map such that profit&lt;0 is red and blue otherwise
+<span class="ln">  61 </span>cmap = pl.get_cmap(&#x27;RdBu&#x27;)
+<span class="ln">  62 </span>norm = mcolors.TwoSlopeNorm(vmin=period_grid.min(), 
+<span class="ln">  63 </span>                             vmax = period_grid.max(), 
+<span class="ln">  64 </span>                             vcenter=0
+<span class="ln">  65 </span>                            )
+<span class="ln">  66 </span>#plot matrix
+<span class="ln">  67 </span>cbar = ax.imshow(period_grid, 
+<span class="ln">  68 </span>                 origin=&#x27;lower&#x27;, 
+<span class="ln">  69 </span>                 interpolation=&#x27;none&#x27;, 
+<span class="ln">  70 </span>                 extent=[xmin, xmax, ymin, ymax], 
+<span class="ln">  71 </span>                 cmap=cmap,
+<span class="ln">  72 </span>                 norm=norm
+<span class="ln">  73 </span>                )
+<span class="ln">  74 </span>pl.colorbar(cbar, ax=ax, shrink=0.9,
+<span class="ln">  75 </span>            label=&#x27;net profit&#x27;, orientation=&quot;horizontal&quot;)
+<span class="ln">  76 </span>
+<span class="ln">  77 </span># search position with highest net profit
+<span class="ln">  78 </span>y, x = np.unravel_index(np.argmax(period_grid), period_grid.shape)
+<span class="ln">  79 </span>best_slow_period = slow_periods[x]
+<span class="ln">  80 </span>best_fast_period = fast_periods[y]
+<span class="ln">  81 </span># mark position
+<span class="ln">  82 </span># ax.annotate(f&quot;max profit={period_grid[y, x]:.0f}@({best_slow_period}, {best_fast_period}) days&quot;, 
+<span class="ln">  83 </span>#             (best_slow_period+5,best_fast_period+1)
+<span class="ln">  84 </span>#            )
+<span class="ln">  85 </span>ax.axvline(best_slow_period, 0, 1, c=&#x27;k&#x27;, ls=&#x27;--&#x27;)
+<span class="ln">  86 </span>ax.axhline(best_fast_period+0.5, 0, 1, c=&#x27;k&#x27;, ls=&#x27;--&#x27;)
+<span class="ln">  87 </span>
+<span class="ln">  88 </span># add labels
+<span class="ln">  89 </span>ax.set_aspect(5)
+<span class="ln">  90 </span>pl.setp(ax,
+<span class="ln">  91 </span>        xlim=(xmin,xmax),
+<span class="ln">  92 </span>        ylim=(ymin,ymax),
+<span class="ln">  93 </span>        xlabel=&#x27;slow period (days)&#x27;,
+<span class="ln">  94 </span>        ylabel=&#x27;fast period (days)&#x27;,
+<span class="ln">  95 </span>        title=&#x27;JFC w/ SMAC&#x27;,
+<span class="ln">  96 </span>       );</pre></div>
+<div class="cell out"><div class="head">cell 22 · saved output</div><pre>&lt;IPython.core.display.Javascript object&gt;
+&lt;IPython.core.display.HTML object&gt;</pre></div>
+<div class="cell code"><div class="head">cell 23 · code · lines 97-97</div><pre><span class="ln">  97 </span>print(f&quot;max profit={period_grid[y, x]:.0f} @ ({best_slow_period},{best_fast_period}) days&quot;)</pre></div>
+<div class="cell out"><div class="head">cell 23 · saved output</div><pre>max profit=7042 @ (105,3) days</pre></div>
+<div class="cell md"><div class="head">cell 24 · text</div><pre>From the plot above, there are only a few period combinations which we can guarantee non-negative net profit using SMAC strategy. The best result is achieved with (105,30) for period_slow and period_fast, respectively.
+
+In fact SMAC strategy is so bad such that there is only 9% chance it will yield profit when using any random period combinations in our grid, which is smaller than the 12% chance it will yield break even at least.</pre></div>
+<div class="cell code"><div class="head">cell 25 · code · lines 98-99</div><pre><span class="ln">  98 </span>percent_positive_profit=(period_grid&gt;0).sum()/np.product(period_grid.shape)*100
+<span class="ln">  99 </span>percent_positive_profit</pre></div>
+<div class="cell out"><div class="head">cell 25 · saved output</div><pre>9.005847953216374</pre></div>
+<div class="cell code"><div class="head">cell 26 · code · lines 100-101</div><pre><span class="ln"> 100 </span>percent_breakeven=(period_grid==0).sum()/np.product(period_grid.shape)*100
+<span class="ln"> 101 </span>percent_breakeven</pre></div>
+<div class="cell out"><div class="head">cell 26 · saved output</div><pre>12.397660818713451</pre></div>
+<div class="cell md"><div class="head">cell 27 · text</div><pre>Anyway, let&#x27;s check the results of backtest using the `best_fast_period` and `best_slow_period`.</pre></div>
+<div class="cell code"><div class="head">cell 28 · code · lines 102-110</div><pre><span class="ln"> 102 </span>results = backtest(&#x27;smac&#x27;, 
+<span class="ln"> 103 </span>                   dcv_data, 
+<span class="ln"> 104 </span>                   fast_period=best_fast_period, 
+<span class="ln"> 105 </span>                   slow_period=best_slow_period, 
+<span class="ln"> 106 </span>                   verbose=True, 
+<span class="ln"> 107 </span>                   plot=True
+<span class="ln"> 108 </span>                  )
+<span class="ln"> 109 </span>net_profit = results.final_value.values[0]-init_cash
+<span class="ln"> 110 </span>net_profit</pre></div>
+<div class="cell out"><div class="head">cell 28 · saved output</div><pre>Starting Portfolio Value: 100000.00
+===Global level arguments===
+init_cash : 100000
+buy_prop : 1
+sell_prop : 1
+===Strategy level arguments===
+fast_period : 3
+slow_period : 105
+2018-08-22, BUY CREATE, 286.00
+2018-08-22, Cash: 100000.0
+2018-08-22, Price: 286.0
+2018-08-22, Buy prop size: 346
+2018-08-22, Afforded size: 346
+2018-08-22, Final size: 346
+2018-08-23, BUY EXECUTED, Price: 286.00, Cost: 98956.00, Comm 742.17
+2018-09-12, SELL CREATE, 277.00
+2018-09-13, SELL EXECUTED, Price: 277.00, Cost: 98956.00, Comm 718.81
+2018-09-13, OPERATION PROFIT, GROSS -3114.00, NET -4574.98
+2018-10-23, BUY CREATE, 268.00
+2018-10-23, Cash: 95425.015
+2018-10-23, Price: 268.0
+2018-10-23, Buy prop size: 353
+2018-10-23, Afforded size: 353
+2018-10-23, Final size: 353
+2018-10-24, BUY EXECUTED, Price: 268.00, Cost: 94604.00, Comm 709.53
+2018-10-25, SELL CREATE, 270.00
+2018-10-26, SELL EXECUTED, Price: 270.00, Cost: 94604.00, Comm 714.83
+2018-10-26, OPERATION PROFIT, GROSS 706.00, NET -718.36
+2018-10-30, BUY CREATE, 264.00
+2018-10-30, Cash: 94706.66
+... (22 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 29 · text</div><pre>There are only 6 cross-over events of which only the latest transaction yielded positive gains resulting to a 7% net profit. Is 7% profit over a ~two-year baseline better than the market benchmark?</pre></div>
+<div class="cell md"><div class="head">cell 30 · text</div><pre>## built-in grid search in fastquant</pre></div>
+<div class="cell md"><div class="head">cell 31 · text</div><pre>The good news is `backtest` provides a built-in grid search if strategy parameters are lists. Let&#x27;s re-run `backtest` with a grid we used above.</pre></div>
+<div class="cell code"><div class="head">cell 32 · code · lines 111-122</div><pre><span class="ln"> 111 </span>from fastquant import backtest
+<span class="ln"> 112 </span>
+<span class="ln"> 113 </span>start_time = time()
+<span class="ln"> 114 </span>results = backtest(&quot;smac&quot;, 
+<span class="ln"> 115 </span>                   dcv_data, 
+<span class="ln"> 116 </span>                   fast_period=fast_periods, 
+<span class="ln"> 117 </span>                   slow_period=slow_periods, 
+<span class="ln"> 118 </span>                   verbose=False, 
+<span class="ln"> 119 </span>                   plot=False
+<span class="ln"> 120 </span>                  )
+<span class="ln"> 121 </span>end_time = time()
+<span class="ln"> 122 </span>time_optimized = end_time-start_time</pre></div>
+<div class="cell code"><div class="head">cell 33 · code · lines 123-123</div><pre><span class="ln"> 123 </span>print(&quot;Optimized grid search took {:.1f} sec&quot;.format(time_optimized))</pre></div>
+<div class="cell out"><div class="head">cell 33 · saved output</div><pre>Optimized grid search took 95.6 sec</pre></div>
+<div class="cell md"><div class="head">cell 34 · text</div><pre>`results` is automatically ranked based on `rnorm` which is a proxy for performance. In this case, the best `fast_period`,`slow_period`=(8,200) d.
+
+The returned parameters are should have `len(fast_periods)`x`len(slow_periods)` (19x45=855 in this case). </pre></div>
+<div class="cell code"><div class="head">cell 35 · code · lines 124-124</div><pre><span class="ln"> 124 </span>results.shape</pre></div>
+<div class="cell out"><div class="head">cell 35 · saved output</div><pre>(855, 13)</pre></div>
+<div class="cell code"><div class="head">cell 36 · code · lines 125-125</div><pre><span class="ln"> 125 </span>results.head()</pre></div>
+<div class="cell out"><div class="head">cell 36 · saved output</div><pre>   init_cash  buy_prop  sell_prop execution_type  fast_period  slow_period  \
+0     100000         1          1          close            3          105   
+1     100000         1          1          close            8          205   
+2     100000         1          1          close           11          170   
+3     100000         1          1          close            8          200   
+4     100000         1          1          close            9           95   
+
+       rtot      ravg     rnorm  rnorm100  sharperatio      pnl  final_value  
+0  0.068051  0.000121  0.030873  3.087288     0.785045  7042.02  107042.0225  
+1  0.037052  0.000066  0.016693  1.669276     0.085703  3774.66  103774.6555  
+2  0.037052  0.000066  0.016693  1.669276     0.085703  3774.66  103774.6555  
+3  0.037052  0.000066  0.016693  1.669276     0.085703  3774.66  103774.6555  
+4  0.033320  0.000059  0.014999  1.499897     0.092115  3388.12  103388.1175  </pre></div>
+<div class="cell md"><div class="head">cell 37 · text</div><pre>Now, we recreate the 2D matrix before, but this time using scatter plot.</pre></div>
+<div class="cell code"><div class="head">cell 38 · code · lines 126-161</div><pre><span class="ln"> 126 </span>fig, ax = pl.subplots(1,1, figsize=(8,4))
+<span class="ln"> 127 </span>
+<span class="ln"> 128 </span>#make a diverging color map such that profit&lt;0 is red and blue otherwise
+<span class="ln"> 129 </span>cmap = pl.get_cmap(&#x27;RdBu&#x27;)
+<span class="ln"> 130 </span>norm = mcolors.TwoSlopeNorm(vmin=period_grid.min(), 
+<span class="ln"> 131 </span>                             vmax = period_grid.max(), 
+<span class="ln"> 132 </span>                             vcenter=0
+<span class="ln"> 133 </span>                            )
+<span class="ln"> 134 </span>#plot scatter
+<span class="ln"> 135 </span>results[&#x27;net_profit&#x27;] = results[&#x27;final_value&#x27;]-results[&#x27;init_cash&#x27;]
+<span class="ln"> 136 </span>df = results[[&#x27;slow_period&#x27;,&#x27;fast_period&#x27;,&#x27;net_profit&#x27;]]
+<span class="ln"> 137 </span>ax2 = df.plot.scatter(x=&#x27;slow_period&#x27;, y=&#x27;fast_period&#x27;, c=&#x27;net_profit&#x27;,
+<span class="ln"> 138 </span>                     norm=norm, cmap=cmap, ax=ax
+<span class="ln"> 139 </span>                    )
+<span class="ln"> 140 </span>ymin,ymax = df.fast_period.min(), df.fast_period.max()
+<span class="ln"> 141 </span>xmin,xmax = df.slow_period.min(), df.slow_period.max()
+<span class="ln"> 142 </span>
+<span class="ln"> 143 </span># best performance (instead of highest profit)
+<span class="ln"> 144 </span>best_fast_period, best_slow_period, net_profit = df.loc[0,[&#x27;fast_period&#x27;,&#x27;slow_period&#x27;,&#x27;net_profit&#x27;]]
+<span class="ln"> 145 </span># mark position
+<span class="ln"> 146 </span># ax.annotate(f&quot;max profit={net_profit:.0f}@({best_slow_period}, {best_fast_period}) days&quot;, 
+<span class="ln"> 147 </span>#             (best_slow_period-100,best_fast_period+1), color=&#x27;r&#x27;
+<span class="ln"> 148 </span>#            )
+<span class="ln"> 149 </span>ax.axvline(best_slow_period, 0, 1, c=&#x27;r&#x27;, ls=&#x27;--&#x27;)
+<span class="ln"> 150 </span>ax.axhline(best_fast_period+0.5, 0, 1, c=&#x27;r&#x27;, ls=&#x27;--&#x27;)
+<span class="ln"> 151 </span>
+<span class="ln"> 152 </span>ax.set_aspect(5)
+<span class="ln"> 153 </span>pl.setp(ax,
+<span class="ln"> 154 </span>        xlim=(xmin,xmax),
+<span class="ln"> 155 </span>        ylim=(ymin,ymax),
+<span class="ln"> 156 </span>        xlabel=&#x27;slow period (days)&#x27;,
+<span class="ln"> 157 </span>        ylabel=&#x27;fast period (days)&#x27;,
+<span class="ln"> 158 </span>        title=&#x27;JFC w/ SMAC&#x27;,
+<span class="ln"> 159 </span>       );
+<span class="ln"> 160 </span>
+<span class="ln"> 161 </span># fig.colorbar(ax2, orientation=&quot;horizontal&quot;, shrink=0.9, label=&#x27;net profit&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 38 · saved output</div><pre>&lt;IPython.core.display.Javascript object&gt;
+&lt;IPython.core.display.HTML object&gt;</pre></div>
+<div class="cell code"><div class="head">cell 39 · code · lines 162-162</div><pre><span class="ln"> 162 </span>print(f&quot;max profit={net_profit:.0f} @ ({best_slow_period},{best_fast_period}) days&quot;)</pre></div>
+<div class="cell out"><div class="head">cell 39 · saved output</div><pre>max profit=7042 @ (105.0,3.0) days</pre></div>
+<div class="cell md"><div class="head">cell 40 · text</div><pre>Note also that built-in grid search in `backtest` is optimized and slightly faster than the basic loop-based grid search.</pre></div>
+<div class="cell code"><div class="head">cell 41 · code · lines 163-164</div><pre><span class="ln"> 163 </span>#time
+<span class="ln"> 164 </span>time_basic/time_optimized</pre></div>
+<div class="cell out"><div class="head">cell 41 · saved output</div><pre>1.0497938879462785</pre></div>
+<div class="cell md"><div class="head">cell 42 · text</div><pre>## Final notes
+
+While it is tempting to do a grid search over larger search space and finer resolutions, it is computationally expensive, inefficient, and prone to overfitting. There are better methods than brute force grid search which we will tackle in the next example.
+
+As an exercise, it is good to try the following:
+* Use different trading strategies and compare their results
+* Use a longer data baseline</pre></div>
+<div class="cell code"><div class="head">cell 43 · code · lines 165-165</div><pre><span class="ln"> 165 </span></pre></div>

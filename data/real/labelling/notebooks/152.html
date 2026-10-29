@@ -1,0 +1,332 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>152 Vanderbei</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>152 · Vanderbei</h1><div class='meta'><b>quantopian_research_public</b> · quantopian_research_public/drafts/Vanderbei.ipynb<br>library <b>zipline</b> · platform <b>quantopian</b> · data <b>library/none</b> · 14 code cells, 220 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre>#Portfolio Optimization with Linear Programming
+By Thomas Wiecki
+
+Notebook released under the Creative Commons Attribution 4.0 License.
+
+---
+
+
+## Introduction
+Given a set of securities that we&#x27;re considering including in our portfolio, we&#x27;d like to pick a combination of them which maximizes returns while minimizing risk. In this notebook, we&#x27;ll be using an alternative definition of risk (that is, not standard deviation) which allows us to formulate portfolio optimization as a linear program, according to the method developed by Professor Robert Vanderbei.
+
+As usual, let&#x27;s start by importing a few modules which we need later. We&#x27;ll use the LP solver in `cvxopt` to find the return-maximizing portfolio subject to some linear inequalities.
+
+## Simulations</pre></div>
+<div class="cell code"><div class="head">cell 2 · code · lines 1-10</div><pre><span class="ln">   1 </span>import numpy as np
+<span class="ln">   2 </span>import matplotlib.pyplot as plt
+<span class="ln">   3 </span>import cvxopt as opt
+<span class="ln">   4 </span>from cvxopt import blas, solvers, matrix
+<span class="ln">   5 </span>import pandas as pd
+<span class="ln">   6 </span>
+<span class="ln">   7 </span>np.random.seed(123)
+<span class="ln">   8 </span>
+<span class="ln">   9 </span># Turn off progress printing 
+<span class="ln">  10 </span>solvers.options[&#x27;show_progress&#x27;] = False</pre></div>
+<div class="cell md"><div class="head">cell 3 · text</div><pre>Assume that we have 4 assets, each with a return series of length 1000. We can use `numpy.random.randn` to sample returns from a normal distribution.</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 11-17</div><pre><span class="ln">  11 </span>## NUMBER OF ASSETS
+<span class="ln">  12 </span>n_assets = 4
+<span class="ln">  13 </span>
+<span class="ln">  14 </span>## NUMBER OF OBSERVATIONS
+<span class="ln">  15 </span>n_obs = 1000
+<span class="ln">  16 </span>
+<span class="ln">  17 </span>return_vec = np.random.randn(n_assets, n_obs)</pre></div>
+<div class="cell code"><div class="head">cell 5 · code · lines 18-20</div><pre><span class="ln">  18 </span>plt.plot(return_vec.T, alpha=.4);
+<span class="ln">  19 </span>plt.xlabel(&#x27;time&#x27;);
+<span class="ln">  20 </span>plt.ylabel(&#x27;returns&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 5 · saved output</div><pre>&lt;matplotlib.figure.Figure at 0x7f545becc8d0&gt;</pre></div>
+<div class="cell md"><div class="head">cell 6 · text</div><pre>We can create different portfolios by including more or less of each asset. We will give the assets weights to represent the composition of our portfolio. The weights for all the assets must sum to one. To generate a random portfolio, we need to generate random weights:</pre></div>
+<div class="cell code"><div class="head">cell 7 · code · lines 21-27</div><pre><span class="ln">  21 </span>def rand_weights(n):
+<span class="ln">  22 </span>    &#x27;&#x27;&#x27; Produces n random weights that sum to 1 &#x27;&#x27;&#x27;
+<span class="ln">  23 </span>    k = np.random.rand(n)
+<span class="ln">  24 </span>    return k / sum(k)
+<span class="ln">  25 </span>
+<span class="ln">  26 </span>print rand_weights(n_assets)
+<span class="ln">  27 </span>print rand_weights(n_assets)</pre></div>
+<div class="cell out"><div class="head">cell 7 · saved output</div><pre>[ 0.39554701  0.16250763  0.12883616  0.3131092 ]
+[ 0.25620569  0.15066985  0.34925393  0.24387053]</pre></div>
+<div class="cell md"><div class="head">cell 8 · text</div><pre>In order to compare risks and returns across different possible portfolios, we&#x27;ll generate random ones and compute the mean return and the average absolute deviation for each. Unlike in the standard deviation picture of volatility, where we square the difference between the mean return and the actual return, here we are taking the absolute value of that difference. This will allow us to have only linear constraints on what our portfolio can be, and no quadratic ones.</pre></div>
+<div class="cell code"><div class="head">cell 9 · code · lines 28-45</div><pre><span class="ln">  28 </span>def random_portfolio(returns):
+<span class="ln">  29 </span>    &#x27;&#x27;&#x27; 
+<span class="ln">  30 </span>    Returns the mean and standard deviation of returns for a random portfolio
+<span class="ln">  31 </span>    &#x27;&#x27;&#x27;
+<span class="ln">  32 </span>    p = np.asmatrix(np.mean(returns, axis=1))
+<span class="ln">  33 </span>    w = np.asmatrix(rand_weights(returns.shape[0]))
+<span class="ln">  34 </span>    wr = np.asmatrix(w*returns)
+<span class="ln">  35 </span>    
+<span class="ln">  36 </span>    mu = w * p.T
+<span class="ln">  37 </span>        
+<span class="ln">  38 </span>    dist = [abs(mu - x) for x in returns.T * w.T]
+<span class="ln">  39 </span>    risk = sum(dist)/len(dist)
+<span class="ln">  40 </span>    
+<span class="ln">  41 </span>    
+<span class="ln">  42 </span>    # This recursion reduces outliers to keep plots pretty
+<span class="ln">  43 </span>    if risk &gt; 1:
+<span class="ln">  44 </span>        return random_portfolio(returns)
+<span class="ln">  45 </span>    return mu, risk</pre></div>
+<div class="cell md"><div class="head">cell 10 · text</div><pre>The formula we are using for risk here is
+$$\frac{1}{T} \sum_{t=1}^T \lvert return(t) - \mu \rvert$$
+where the return on the portfolio is the weighted sum of the returns on the included assets.
+
+Let&#x27;s generate the mean returns and volatility for 500 random portfolios:</pre></div>
+<div class="cell code"><div class="head">cell 11 · code · lines 46-50</div><pre><span class="ln">  46 </span>n_portfolios = 500
+<span class="ln">  47 </span>means, risks = np.column_stack([
+<span class="ln">  48 </span>    random_portfolio(return_vec) 
+<span class="ln">  49 </span>    for _ in xrange(n_portfolios)
+<span class="ln">  50 </span>])</pre></div>
+<div class="cell md"><div class="head">cell 12 · text</div><pre>Just like with the standard deviation formula for risk in regular Markowitz optimization, the means and returns of these portfolios form the characteristic parabolic shape called the ‘Markowitz bullet‘, whose upper boundary is called the &#x27;efficient frontier&#x27;. The efficient frontier gives the highest possible return  at a given volatility, and conversely the lowest possible volatility at a given return.</pre></div>
+<div class="cell code"><div class="head">cell 13 · code · lines 51-54</div><pre><span class="ln">  51 </span>plt.plot(risks, means, &#x27;o&#x27;, markersize=5)
+<span class="ln">  52 </span>plt.xlabel(&#x27;risk&#x27;)
+<span class="ln">  53 </span>plt.ylabel(&#x27;mean&#x27;)
+<span class="ln">  54 </span>plt.title(&#x27;Mean and risk of returns of randomly generated portfolios&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 13 · saved output</div><pre>&lt;matplotlib.figure.Figure at 0x7f546020a350&gt;</pre></div>
+<div class="cell md"><div class="head">cell 14 · text</div><pre>## Linear Markowitz optimization and the Efficient Frontier
+
+We can solve for the efficient frontier by using an LP solver, which finds the values for our variables that minimize a given quantity (in our case, the negative expected return) subject to some inequalities of the form linear-combination-of-variables $\leq$ constant (our constraints are: risk is at most a given value, weights sum to 1, and weights are nonnegative). Note that there is no objectively best portfolio, only one which has the best returns for a given maximum risk tolerance, so we must specify this in the variable `maxrisk`. The function below will find the weights for the best portfolio based on the historical mean and historical risk of the assets.
+
+Using `solvers.lp()` takes a bit of work. Mathematically, the inequalities we are using are
+$$risk = \frac{1}{T} \sum_{t=1}^T \left| \sum_j x_j (return_j(t) - \mu_j) \right| \leq maxrisk$$
+where $j$ runs over the different assets, $x_j$ is the weight of asset $j$, and $\mu_j$ is the mean return of asset $j$;
+$$\sum_j x_j \leq 1$$
+$$-\sum_j x_j \leq -1$$
+i.e. the sum of the weights is 1; and
+$$x_j \geq 0 \, \text{ for all } j.$$
+Because absolute values are not allowed in a linear program, we introduce variables $y_t = \left| \sum_j x_j (return_j(t) - \mu_j) \right|$, which we relax to the pair of inequalities $-y_t \leq \sum_j x_j (return_j(t) - \mu_j) \leq y_t$. This allows $y_t$ to be larger than $\left| \sum_j x_j (return_j(t) - \mu_j) \right|$, but that&#x27;s okay as we are still constrained by $\frac{1}{T} \sum_{t=1}^T y_t \leq maxrisk$.
+
+We feed these inequalities to our solver as follows: `goal` contains the coefficients of our decision variables, the $x$s and the $y$s, in the quantity we want to maximize; `RHS` contains the constants on the right-hand sides of the inequalities; and `LHS` contains the coefficients of our decision variables on the left-hand sides the inequalities, in the format [[coeff. of var1 in eq1, coeff. of var1 in eq2, ...], [coeff. of var2 in eq2, ...], ...].</pre></div>
+<div class="cell code"><div class="head">cell 15 · code · lines 55-106</div><pre><span class="ln">  55 </span>def optimal_portfolio(returns, maxrisk):
+<span class="ln">  56 </span>    &#x27;&#x27;&#x27;
+<span class="ln">  57 </span>    Returns the weights, return, and risk for the return-maximizing portfolio
+<span class="ln">  58 </span>    subject to a cap on the risk.
+<span class="ln">  59 </span>    &#x27;&#x27;&#x27;
+<span class="ln">  60 </span>    
+<span class="ln">  61 </span>    returns = np.asarray(returns)
+<span class="ln">  62 </span>    n = len(returns)
+<span class="ln">  63 </span>    time = len(returns[0])
+<span class="ln">  64 </span>    tot = time + n
+<span class="ln">  65 </span>    
+<span class="ln">  66 </span>    # Helper arrays will make assembling LHS easier
+<span class="ln">  67 </span>    y_indic = [[-1 if j == i else 0 for j in xrange(tot)] for i in xrange(n, tot)]
+<span class="ln">  68 </span>    x_indic = [[-1 if j == i else 0 for j in xrange(tot)] for i in xrange(n)]
+<span class="ln">  69 </span>    means = np.mean(returns, axis=1)
+<span class="ln">  70 </span>    ydef = np.asarray([[returns[i][j]-means[i] if i&lt;n else 0 for i in xrange(tot)] for j in xrange(time)])
+<span class="ln">  71 </span>    
+<span class="ln">  72 </span>    # Want to maximize expected returns, which depend on weights*unweighted returns and not on dummy y_t&#x27;s
+<span class="ln">  73 </span>    goal = matrix((-1*means).tolist() + [0]*time)
+<span class="ln">  74 </span>    
+<span class="ln">  75 </span>    # Linear program coefficients
+<span class="ln">  76 </span>    RHS = matrix([0]*(2*time + tot) + [maxrisk, 1, -1])
+<span class="ln">  77 </span>    LHS = (matrix((ydef + y_indic).tolist() + (-1*ydef + y_indic).tolist() + x_indic + y_indic +
+<span class="ln">  78 </span>               [[0 if j &lt; n else float(1)/time for j in xrange(tot)]] +
+<span class="ln">  79 </span>               [[1 if j &lt; n else 0 for j in xrange(tot)]] + [[-1 if j &lt; n else 0 for j in xrange(tot)]])).T
+<span class="ln">  80 </span>    
+<span class="ln">  81 </span>    sol = solvers.lp(goal, LHS, RHS)
+<span class="ln">  82 </span>    if sol[&#x27;status&#x27;] == &#x27;primal infeasible&#x27; or sol[&#x27;status&#x27;] == &#x27;dual infeasible&#x27;:
+<span class="ln">  83 </span>        return None, None, None
+<span class="ln">  84 </span>    
+<span class="ln">  85 </span>    # Compute return and risk for the portfolio given by the solver
+<span class="ln">  86 </span>    w = np.asmatrix((np.array(sol[&#x27;x&#x27;][:n]))).T
+<span class="ln">  87 </span>    wr = np.asmatrix(w*returns)
+<span class="ln">  88 </span>    mu = w * np.asmatrix(means).T
+<span class="ln">  89 </span>    dist = [abs(mu - x) for x in returns.T * w.T]
+<span class="ln">  90 </span>    risk = sum(dist)/len(dist)
+<span class="ln">  91 </span>    
+<span class="ln">  92 </span>    return w.T, mu, risk
+<span class="ln">  93 </span>
+<span class="ln">  94 </span># Plot for visualization
+<span class="ln">  95 </span>plt.plot(risks, means, &#x27;o&#x27;)
+<span class="ln">  96 </span>plt.ylabel(&#x27;mean&#x27;)
+<span class="ln">  97 </span>plt.xlabel(&#x27;risk&#x27;);
+<span class="ln">  98 </span>  
+<span class="ln">  99 </span>for i in range(30):
+<span class="ln"> 100 </span>    cap = .525 - .005*i
+<span class="ln"> 101 </span>    _, mean, risk = optimal_portfolio(return_vec, cap)
+<span class="ln"> 102 </span>    if mean:
+<span class="ln"> 103 </span>        plt.plot(risk, mean, &#x27;y-o&#x27;);
+<span class="ln"> 104 </span>    else:
+<span class="ln"> 105 </span>        print &#x27;No portfolio with risk cap &#x27; + str(cap) + &#x27; was found.&#x27;
+<span class="ln"> 106 </span>        break</pre></div>
+<div class="cell out"><div class="head">cell 15 · saved output</div><pre>&lt;matplotlib.figure.Figure at 0x7f545b6bbe10&gt;</pre></div>
+<div class="cell md"><div class="head">cell 16 · text</div><pre>In yellow you can see the optimal portfolios for each of the desired risks. We also can find out the weights necessary to achieve these portfolios; for instance, here are the weights for the optimal portfolio of the ones whose risk is at most 0.38:</pre></div>
+<div class="cell code"><div class="head">cell 17 · code · lines 107-107</div><pre><span class="ln"> 107 </span>print weights</pre></div>
+<div class="cell out"><div class="head">cell 17 · saved output</div><pre>[[ 0.01607007]
+ [ 0.23034698]
+ [ 0.24786915]
+ [ 0.5057138 ]]</pre></div>
+<div class="cell md"><div class="head">cell 18 · text</div><pre>## Backtesting on real market data
+Now that we see how linear portfolio optimization works, we can create an algorithm in [`zipline`](http://github.com/quantopian/zipline) -- the open-source backtester that powers [Quantopian](https://www.quantopian.com) -- which uses this optimization to rebalance an actual portfolio day by day.
+
+First we load some historical data using `get_pricing()`.</pre></div>
+<div class="cell code"><div class="head">cell 19 · code · lines 108-109</div><pre><span class="ln"> 108 </span>assets = [&#x27;XLU&#x27;, &#x27;XLB&#x27;, &#x27;XLI&#x27;, &#x27;XLV&#x27;, &#x27;XLF&#x27;, &#x27;XLE&#x27;, &#x27;MDY&#x27;, &#x27;XLK&#x27;, &#x27;XLY&#x27;, &#x27;XLP&#x27;, &#x27;QQQ&#x27;, &#x27;SPY&#x27;]
+<span class="ln"> 109 </span>data = get_pricing(assets, start_date=&#x27;2010-01-04&#x27;, end_date=&#x27;2015-02-12&#x27;)</pre></div>
+<div class="cell code"><div class="head">cell 20 · code · lines 110-113</div><pre><span class="ln"> 110 </span>data.loc[&#x27;price&#x27;, :, :].plot(figsize=(10,7), colors=[&#x27;r&#x27;, &#x27;g&#x27;, &#x27;b&#x27;, &#x27;y&#x27;, &#x27;k&#x27;, &#x27;c&#x27;, &#x27;m&#x27;, &#x27;orange&#x27;,
+<span class="ln"> 111 </span>                                                     &#x27;chartreuse&#x27;, &#x27;maroon&#x27;, &#x27;slateblue&#x27;, &#x27;silver&#x27;])
+<span class="ln"> 112 </span>plt.legend(bbox_to_anchor=(1.05, 1), loc=2, borderaxespad=0.)
+<span class="ln"> 113 </span>plt.ylabel(&#x27;price in $&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 20 · saved output</div><pre>&lt;matplotlib.figure.Figure at 0x7f545b2a1a90&gt;</pre></div>
+<div class="cell md"><div class="head">cell 21 · text</div><pre>For now, let&#x27;s just consider the annualized returns, and compare the performances of random portfolios and the individual assets with the efficient frontier.</pre></div>
+<div class="cell code"><div class="head">cell 22 · code · lines 114-122</div><pre><span class="ln"> 114 </span>rreturns = (data.loc[&#x27;price&#x27;, :, :]).pct_change()[1:] # let&#x27;s not reuse variable names from our simulation
+<span class="ln"> 115 </span>rreturns = np.asarray(rreturns).T
+<span class="ln"> 116 </span>
+<span class="ln"> 117 </span># Generates and computes means and risks for random portfolios
+<span class="ln"> 118 </span>n_portfolios = 500
+<span class="ln"> 119 </span>rmeans, rrisks = np.column_stack([
+<span class="ln"> 120 </span>    random_portfolio(rreturns) 
+<span class="ln"> 121 </span>    for _ in xrange(n_portfolios)
+<span class="ln"> 122 </span>])</pre></div>
+<div class="cell code"><div class="head">cell 23 · code · lines 123-144</div><pre><span class="ln"> 123 </span>fig, ax = plt.subplots()
+<span class="ln"> 124 </span>
+<span class="ln"> 125 </span># Compute and plot means and risks for each of the individual assets
+<span class="ln"> 126 </span>for i in range(12):
+<span class="ln"> 127 </span>    mu = np.mean(rreturns[i,:])
+<span class="ln"> 128 </span>    dist = [abs(mu - x) for x in rreturns[i,:]]
+<span class="ln"> 129 </span>    risk = sum(dist)/len(dist)
+<span class="ln"> 130 </span>    
+<span class="ln"> 131 </span>    ax.plot(risk, mu, &#x27;r-o&#x27;, markersize = 5)
+<span class="ln"> 132 </span>    ax.annotate(assets[i], (risk, mu))
+<span class="ln"> 133 </span>    
+<span class="ln"> 134 </span># Sketch out the efficient froniter and print the weights used to achieve efficient portfolios
+<span class="ln"> 135 </span>print &#x27; | &#x27;.join(assets), &#x27;|| Reward | Risk&#x27;
+<span class="ln"> 136 </span>for i in range(21):
+<span class="ln"> 137 </span>    weights, mean, risk = optimal_portfolio(rreturns, (i/20.0)*0.0053 + (1-i/20.0)*0.0083)
+<span class="ln"> 138 </span>    plt.plot(risk, mean, &#x27;y-o&#x27;);
+<span class="ln"> 139 </span>    print &#x27; &#x27;.join(map(lambda x: &quot;%.3f&quot; %x, weights)), &quot;%.5f&quot; %mean[0], &quot;%.4f&quot; %risk[0]
+<span class="ln"> 140 </span>    
+<span class="ln"> 141 </span>plt.plot(rrisks, rmeans, &#x27;o&#x27;, markersize=5)
+<span class="ln"> 142 </span>plt.xlabel(&#x27;risk&#x27;)
+<span class="ln"> 143 </span>plt.ylabel(&#x27;mean&#x27;)
+<span class="ln"> 144 </span>plt.title(&#x27;Mean and risk of returns of randomly generated portfolios&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 23 · saved output</div><pre>XLU | XLB | XLI | XLV | XLF | XLE | MDY | XLK | XLY | XLP | QQQ | SPY || Reward | Risk
+0.000 0.000 0.000 0.000 0.000 0.000 0.000 0.000 1.000 0.000 0.000 0.000 0.00077 0.0079
+0.000 0.000 0.000 0.000 0.000 0.000 0.000 0.000 1.000 0.000 0.000 0.000 0.00077 0.0079
+0.000 0.000 0.000 0.000 0.000 0.000 0.000 0.000 1.000 0.000 0.000 0.000 0.00077 0.0079
+0.000 0.000 0.000 0.026 0.000 0.000 0.000 0.000 0.974 0.000 0.000 0.000 0.00076 0.0078
+0.000 0.000 0.000 0.079 0.000 0.000 0.000 0.000 0.921 0.000 0.000 0.000 0.00076 0.0077
+0.000 0.000 0.000 0.135 0.000 0.000 0.000 0.000 0.865 0.000 0.000 0.000 0.00075 0.0075
+0.000 0.000 0.000 0.197 0.000 0.000 0.000 0.000 0.803 0.000 0.000 0.000 0.00075 0.0074
+0.000 0.000 0.000 0.265 0.000 0.000 0.000 0.000 0.735 0.000 0.000 0.000 0.00074 0.0072
+0.000 0.000 0.000 0.341 0.000 0.000 0.000 0.000 0.659 0.000 0.000 0.000 0.00073 0.0071
+0.000 0.000 0.000 0.431 0.000 0.000 0.000 0.000 0.569 0.000 0.000 0.000 0.00072 0.0069
+0.000 0.000 0.000 0.510 0.000 0.000 0.000 0.000 0.477 0.014 0.000 0.000 0.00071 0.0068
+0.000 0.000 0.000 0.483 0.000 0.000 0.000 0.000 0.445 0.072 0.000 0.000 0.00070 0.0066
+0.000 0.000 0.000 0.458 0.000 0.000 0.000 0.000 0.409 0.133 0.000 0.000 0.00069 0.0065
+0.000 0.000 0.000 0.425 0.000 0.000 0.000 0.000 0.375 0.200 0.000 0.000 0.00067 0.0063
+0.000 0.000 0.000 0.405 0.000 0.000 0.000 0.000 0.328 0.267 0.000 0.000 0.00066 0.0062
+0.000 0.000 0.000 0.394 0.000 0.000 0.000 0.000 0.271 0.336 0.000 0.000 0.00064 0.0060
+0.000 0.000 0.000 0.367 0.000 0.000 0.000 0.000 0.217 0.416 0.000 0.000 0.00062 0.0059
+0.000 0.000 0.000 0.339 0.000 0.000 0.000 0.000 0.155 0.504 0.001 0.000 0.00060 0.0057
+0.000 0.000 0.000 0.285 0.000 0.000 0.000 0.000 0.098 0.617 0.000 0.000 0.00058 0.0056
+0.021 0.000 0.000 0.237 0.000 0.000 0.000 0.000 0.000 0.703 0.039 0.000 0.00055 0.0054
+0.149 0.000 0.000 0.121 0.000 0.000 0.000 0.000 0.000 0.730 0.000 0.000 0.00050 0.0053
+
+&lt;matplotlib.figure.Figure at 0x7f5460052ad0&gt;</pre></div>
+<div class="cell md"><div class="head">cell 24 · text</div><pre>The efficient frontier has the same parabolic shape as before, and all of the possible portfolios are bounded above and on the left by it. However, because of the large number of securities, our random portfolios do not fill out the bullet -- it is too unlikely to randomly generate a portfolio consisting mostly of XLP, for instance, and next to none of the other 11 assets.
+
+Next, we&#x27;ll create a `zipline` algorithm by defining two functions -- `initialize()` which is called once before the simulation starts, and `handle_data()` which is called for every trading bar. We then instantiate the algorithm object. It will tell us how to rebalance our portfolio each trading day.
+
+If you are confused about the syntax of `zipline`, check out the [tutorial](http://nbviewer.ipython.org/github/quantopian/zipline/blob/master/docs/tutorial.ipynb).</pre></div>
+<div class="cell code"><div class="head">cell 25 · code · lines 145-220</div><pre><span class="ln"> 145 </span>import zipline
+<span class="ln"> 146 </span>from zipline.api import (add_history, 
+<span class="ln"> 147 </span>                         history, 
+<span class="ln"> 148 </span>                         set_slippage, 
+<span class="ln"> 149 </span>                         slippage,
+<span class="ln"> 150 </span>                         set_commission, 
+<span class="ln"> 151 </span>                         commission, 
+<span class="ln"> 152 </span>                         order_target_percent)
+<span class="ln"> 153 </span>
+<span class="ln"> 154 </span>from zipline import TradingAlgorithm
+<span class="ln"> 155 </span>
+<span class="ln"> 156 </span>
+<span class="ln"> 157 </span>def initialize(context):
+<span class="ln"> 158 </span>    &#x27;&#x27;&#x27;
+<span class="ln"> 159 </span>    Called once at the very beginning of a backtest (and live trading). 
+<span class="ln"> 160 </span>    Use this method to set up any bookkeeping variables.
+<span class="ln"> 161 </span>    
+<span class="ln"> 162 </span>    The context object is passed to all the other methods in your algorithm.
+<span class="ln"> 163 </span>
+<span class="ln"> 164 </span>    Parameters
+<span class="ln"> 165 </span>
+<span class="ln"> 166 </span>    context: An initialized and empty Python dictionary that has been 
+<span class="ln"> 167 </span>             augmented so that properties can be accessed using dot 
+<span class="ln"> 168 </span>             notation as well as the traditional bracket notation.
+<span class="ln"> 169 </span>    
+<span class="ln"> 170 </span>    Returns None
+<span class="ln"> 171 </span>    &#x27;&#x27;&#x27;
+<span class="ln"> 172 </span>    # Register history container to keep a window of the last 100 prices.
+<span class="ln"> 173 </span>    add_history(100, &#x27;1d&#x27;, &#x27;price&#x27;)
+<span class="ln"> 174 </span>    # Turn off the slippage model
+<span class="ln"> 175 </span>    set_slippage(slippage.FixedSlippage(spread=0.0))
+<span class="ln"> 176 </span>    # Set the commission model (Interactive Brokers Commission)
+<span class="ln"> 177 </span>    set_commission(commission.PerShare(cost=0.01, min_trade_cost=1.0))
+<span class="ln"> 178 </span>    context.tick = 0
+<span class="ln"> 179 </span>    
+<span class="ln"> 180 </span>def handle_data(context, data):
+<span class="ln"> 181 </span>    &#x27;&#x27;&#x27;
+<span class="ln"> 182 </span>    Called when a market event occurs for any of the algorithm&#x27;s 
+<span class="ln"> 183 </span>    securities. 
+<span class="ln"> 184 </span>
+<span class="ln"> 185 </span>    Parameters
+<span class="ln"> 186 </span>
+<span class="ln"> 187 </span>    data: A dictionary keyed by security id containing the current 
+<span class="ln"> 188 </span>          state of the securities in the algo&#x27;s universe.
+<span class="ln"> 189 </span>
+<span class="ln"> 190 </span>    context: The same context object from the initialize function.
+<span class="ln"> 191 </span>             Stores the up to date portfolio as well as any state 
+<span class="ln"> 192 </span>             variables defined.
+<span class="ln"> 193 </span>
+<span class="ln"> 194 </span>    Returns None
+<span class="ln"> 195 </span>    &#x27;&#x27;&#x27;
+<span class="ln"> 196 </span>    # Allow history to accumulate 100 days of prices before trading
+<span class="ln"> 197 </span>    # and rebalance every day thereafter.
+<span class="ln"> 198 </span>    context.tick += 1
+<span class="ln"> 199 </span>    if context.tick &lt; 100:
+<span class="ln"> 200 </span>        return
+<span class="ln"> 201 </span>    # Get rolling window of past prices and compute returns
+<span class="ln"> 202 </span>    prices = history(100, &#x27;1d&#x27;, &#x27;price&#x27;).dropna()
+<span class="ln"> 203 </span>    returns = prices.pct_change().dropna()
+<span class="ln"> 204 </span>    try:
+<span class="ln"> 205 </span>        # Perform linear portfolio optimization
+<span class="ln"> 206 </span>        weights, _, _ = optimal_portfolio(returns.T, .04)
+<span class="ln"> 207 </span>        # Rebalance portfolio accordingly
+<span class="ln"> 208 </span>        for stock, weight in zip(prices.columns, weights):
+<span class="ln"> 209 </span>            order_target_percent(stock, weight)
+<span class="ln"> 210 </span>    except ValueError as e:
+<span class="ln"> 211 </span>        # Sometimes this error is thrown
+<span class="ln"> 212 </span>        # ValueError: Rank(A) &lt; p or Rank([P; A; G]) &lt; n
+<span class="ln"> 213 </span>        pass
+<span class="ln"> 214 </span>        
+<span class="ln"> 215 </span># Instantinate algorithm        
+<span class="ln"> 216 </span>algo = TradingAlgorithm(initialize=initialize, 
+<span class="ln"> 217 </span>                        handle_data=handle_data)
+<span class="ln"> 218 </span># Run algorithm
+<span class="ln"> 219 </span>results = algo.run(data.swapaxes(2, 0, 1))
+<span class="ln"> 220 </span>results.portfolio_value.plot();</pre></div>
+<div class="cell out"><div class="head">cell 25 · saved output</div><pre>[2015-06-04 22:50] INFO: Performance: Simulated 1287 trading days out of 1287.
+[2015-06-04 22:50] INFO: Performance: first open: 2010-01-04 14:31:00+00:00
+[2015-06-04 22:50] INFO: Performance: last close: 2015-02-12 21:00:00+00:00
+
+&lt;matplotlib.figure.Figure at 0x7f545adf1990&gt;</pre></div>
+<div class="cell md"><div class="head">cell 26 · text</div><pre>## Next steps
+
+* Clone this notebook in the [Quantopian Research Platform](http://blog.quantopian.com/quantopian-research-your-backtesting-data-meets-ipython-notebook/) and run it on your own to see if you can enhance the performance. You can also see how changing the `maxrisk` parameter changes the performance.
+* You can also download just the notebook for use in your own environment [here]().
+* We are currently in the process of adding `cvxopt` to the Quantopian backtester -- stay tuned!</pre></div>

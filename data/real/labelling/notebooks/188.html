@@ -1,0 +1,122 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>188 overnight_returns</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>188 · overnight_returns</h1><div class='meta'><b>rolling-panda-san_notebooks</b> · rolling-panda-san_notebooks/overnight_returns.ipynb<br>library <b>pandas</b> · platform <b>none</b> · data <b>library/none</b> · 7 code cells, 83 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># Overnight returns
+
+This notebook shows the striking divergence of overnight and intraday returns. This divergence is observed in equity indices in most of the major countries with a notable exception of China. Furtuermore, a significant portion of equity risk premium appears to be captures during overnight. And in fact, intraday returns appear to have *negative* risk premium. Possible expalanations are dicussed in [1].</pre></div>
+<div class="cell code"><div class="head">cell 2 · code · lines 1-13</div><pre><span class="ln">   1 </span>from datetime import datetime
+<span class="ln">   2 </span>import logging
+<span class="ln">   3 </span>import warnings
+<span class="ln">   4 </span>warnings.simplefilter(action=&#x27;ignore&#x27;, category=FutureWarning)
+<span class="ln">   5 </span>
+<span class="ln">   6 </span>import pandas as pd
+<span class="ln">   7 </span>import pytz
+<span class="ln">   8 </span>import matplotlib.pyplot as plt
+<span class="ln">   9 </span>plt.style.use(&#x27;bmh&#x27;)
+<span class="ln">  10 </span>
+<span class="ln">  11 </span>from vivace.backtest.contract import InstrumentDef
+<span class="ln">  12 </span>from vivace.backtest.engine import BacktestEngine
+<span class="ln">  13 </span>from vivace.enums import Strategy, PnLType</pre></div>
+<div class="cell md"><div class="head">cell 3 · text</div><pre># Run backtest
+
+A number of equity indices or ETFs are used for the backtest. Data for UK and China are missing in Yahoo Finance and omitted in this analysis. Following the methodology in [1], intraday and overnight returns are calculated as 
+$$
+r_{intraday, t} = \frac{Close_t}{Open_t} - 1, \\
+r_{overnight, t} = \frac{ \frac{AdjClose_{t}}{AdjClose_{t-1}} }{ \frac{Close_t}{Open_t} } - 1.
+$$
+
+Furthermore some backtests start in later dates than inception dates because of the lack of open prices.</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 14-35</div><pre><span class="ln">  14 </span>ticker_map = dict([
+<span class="ln">  15 </span>    (&quot;SPY&quot;, dict(name=&quot;S&amp;P 500 SPDR ETF&quot;, country=&quot;United States&quot;)),
+<span class="ln">  16 </span>    (&quot;^IXIC&quot;, dict(name=&quot;NASDAQ Composite&quot;, country=&quot;United States&quot;, start_date=datetime(1984, 10, 10))),
+<span class="ln">  17 </span>    (&quot;XIU.TO&quot;, dict(name=&quot;iShares TSX 60 ETF&quot;, country=&quot;Canada&quot;)),
+<span class="ln">  18 </span>    (&quot;^FCHI&quot;, dict(name=&quot;CAC 40&quot;, country=&quot;France&quot;)),
+<span class="ln">  19 </span>    (&quot;^GDAXI&quot;, dict(name=&quot;DAX&quot;, country=&quot;Germany&quot;, start_date=datetime(1993, 12, 13))),
+<span class="ln">  20 </span>    (&quot;^AEX&quot;, dict(name=&quot;AEX&quot;, country=&quot;Netherlands&quot;)),
+<span class="ln">  21 </span>    (&quot;^TA125.TA&quot;, dict(name=&quot;TA-125&quot;, country=&quot;Israel&quot;,
+<span class="ln">  22 </span>                       # more than half of the TA-125 overnight returns are zero before 2007.
+<span class="ln">  23 </span>                       start_date=datetime(2007, 1, 8))),
+<span class="ln">  24 </span>    (&quot;STW.AX&quot;, dict(name=&quot;SPDR S&amp;P/ASX 200 Fund&quot;, country=&quot;Australia&quot;)),
+<span class="ln">  25 </span>    (&quot;^NSEI&quot;, dict(name=&quot;NIFTY 50&quot;, country=&quot;India&quot;)),
+<span class="ln">  26 </span>    (&quot;^BSESN&quot;, dict(name=&quot;S&amp;P BSE SENSEX&quot;, country=&quot;India&quot;)),
+<span class="ln">  27 </span>    (&quot;^HSI&quot;, dict(name=&quot;Hang Seng Index&quot;, country=&quot;Hong Kong&quot;)),
+<span class="ln">  28 </span>    (&quot;ES3.SI&quot;, dict(name=&quot;SPDR Straits Times Index ETF&quot;, country=&quot;Singapore&quot;)),
+<span class="ln">  29 </span>    (&quot;^N225&quot;, dict(name=&quot;Nikkei 225&quot;, country=&quot;Japan&quot;, start_date=datetime(1988, 4, 7))),
+<span class="ln">  30 </span>    (&quot;IMIB.MI&quot;, dict(name=&quot;iShares FTSE MIB ETF&quot;, country=&quot;Italy&quot;)),
+<span class="ln">  31 </span>    (&quot;^KS11&quot;, dict(name=&quot;KOSPI Composite Index&quot;, country=&quot;Korea&quot;)),
+<span class="ln">  32 </span>    (&quot;^TWII&quot;, dict(name=&quot;TSEC Weighted Index&quot;, country=&quot;Taiwan&quot;)),
+<span class="ln">  33 </span>    (&quot;EWW&quot;, dict(name=&quot;iShares MSCI Mexico Capped ETF&quot;, country=&quot;Mexico&quot;)),
+<span class="ln">  34 </span>    (&quot;EWZ&quot;, dict(name=&quot;iShares MSCI Brazil Capped ETF&quot;, country=&quot;Brazil&quot;)),
+<span class="ln">  35 </span>])</pre></div>
+<div class="cell code"><div class="head">cell 5 · code · lines 36-63</div><pre><span class="ln">  36 </span>result = dict()
+<span class="ln">  37 </span>
+<span class="ln">  38 </span>for key, value in ticker_map.items():
+<span class="ln">  39 </span>    common_params = {
+<span class="ln">  40 </span>        &#x27;strategy&#x27;: Strategy.DELTA_ONE.value,
+<span class="ln">  41 </span>        &#x27;log_level&#x27;: logging.WARNING,
+<span class="ln">  42 </span>    }
+<span class="ln">  43 </span>    if &#x27;start_date&#x27; in value.keys():
+<span class="ln">  44 </span>        common_params[&#x27;start_date&#x27;] = value[&#x27;start_date&#x27;]
+<span class="ln">  45 </span>    if &#x27;end_date&#x27; in value.keys():
+<span class="ln">  46 </span>        common_params[&#x27;end_date&#x27;] = value[&#x27;end_date&#x27;]
+<span class="ln">  47 </span>    
+<span class="ln">  48 </span>    overnight_engine = BacktestEngine(
+<span class="ln">  49 </span>        instrument=InstrumentDef(key, pnl_type=PnLType.CLOSE_TO_OPEN.value, rebalance_freq=&#x27;d&#x27;),
+<span class="ln">  50 </span>        **common_params
+<span class="ln">  51 </span>    )
+<span class="ln">  52 </span>    intraday_engine = BacktestEngine(
+<span class="ln">  53 </span>        instrument=InstrumentDef(key, pnl_type=PnLType.OPEN_TO_CLOSE.value, rebalance_freq=&#x27;d&#x27;),
+<span class="ln">  54 </span>        **common_params
+<span class="ln">  55 </span>    )
+<span class="ln">  56 </span>    overnight_engine.run()
+<span class="ln">  57 </span>    intraday_engine.run()
+<span class="ln">  58 </span>    
+<span class="ln">  59 </span>    overnight_equity = overnight_engine.calculate_equity_curve(calculate_net=False).rename(&#x27;overnight&#x27;)
+<span class="ln">  60 </span>    intraday_equity = intraday_engine.calculate_equity_curve(calculate_net=False).rename(&#x27;intraday&#x27;)
+<span class="ln">  61 </span>    result[f&#x27;{value[&quot;country&quot;]} - {value[&quot;name&quot;]}&#x27;] = pd.concat((overnight_equity, intraday_equity), axis=1)
+<span class="ln">  62 </span>    
+<span class="ln">  63 </span>#     break</pre></div>
+<div class="cell code"><div class="head">cell 6 · code · lines 64-67</div><pre><span class="ln">  64 </span># Get the union of indices for the plot to align the x-axis
+<span class="ln">  65 </span>plot_xaxis = pd.DatetimeIndex([])
+<span class="ln">  66 </span>for value in result.values():
+<span class="ln">  67 </span>    plot_xaxis = plot_xaxis.union(value.index)</pre></div>
+<div class="cell md"><div class="head">cell 7 · text</div><pre>## Since inception</pre></div>
+<div class="cell code"><div class="head">cell 8 · code · lines 68-74</div><pre><span class="ln">  68 </span>fig, axes = plt.subplots(7, 3, figsize=(14, 20), sharex=True, sharey=True)
+<span class="ln">  69 </span>axes = axes.flatten()
+<span class="ln">  70 </span>
+<span class="ln">  71 </span>for idx, (key, value) in enumerate(result.items()):
+<span class="ln">  72 </span>    ax = axes[idx]
+<span class="ln">  73 </span>    value.reindex(index=plot_xaxis).plot(ax=ax, logy=True)
+<span class="ln">  74 </span>    ax.set_title(key)</pre></div>
+<div class="cell out"><div class="head">cell 8 · saved output</div><pre>&lt;Figure size 1400x2000 with 21 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 9 · text</div><pre>## Recent performance</pre></div>
+<div class="cell code"><div class="head">cell 10 · code · lines 75-82</div><pre><span class="ln">  75 </span>fig, axes = plt.subplots(7, 3, figsize=(14, 20), sharex=True, sharey=True)
+<span class="ln">  76 </span>axes = axes.flatten()
+<span class="ln">  77 </span>
+<span class="ln">  78 </span>for idx, (key, value) in enumerate(result.items()):
+<span class="ln">  79 </span>    ax = axes[idx]
+<span class="ln">  80 </span>    (value.reindex(index=plot_xaxis).tail(252 * 2).pct_change().fillna(0).add(1).cumprod().mul(100)
+<span class="ln">  81 </span>     .plot(ax=ax, logy=True))
+<span class="ln">  82 </span>    ax.set_title(key)</pre></div>
+<div class="cell out"><div class="head">cell 10 · saved output</div><pre>&lt;Figure size 1400x2000 with 21 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 11 · text</div><pre># Reference
+- Knuteson, B., 2020. Strikingly Suspicious Overnight and Intraday Returns. arXiv preprint arXiv:2010.01727.</pre></div>
+<div class="cell code"><div class="head">cell 12 · code · lines 83-83</div><pre><span class="ln">  83 </span>print(f&#x27;Updated: {datetime.now(pytz.utc):%d-%b-%Y %H:%M}&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 12 · saved output</div><pre>Updated: 08-Oct-2026 23:15</pre></div>

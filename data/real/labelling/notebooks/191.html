@@ -1,0 +1,321 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>191 trend_following_baltas2020</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>191 · trend_following_baltas2020</h1><div class='meta'><b>rolling-panda-san_notebooks</b> · rolling-panda-san_notebooks/trend_following_baltas2020.ipynb<br>library <b>pandas</b> · platform <b>none</b> · data <b>library/none</b> · 29 code cells, 137 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># Trend-following
+
+This notebook implements a few improvements that Baltas and Kosowski (2020) (BK2020, hereafter) propose to the time-series momentum strategy which originally appeared in Moskowitz et al (2012).
+
+Note that like other notebooks, all backtests are performed by using a private library called `vivace`.</pre></div>
+<div class="cell code"><div class="head">cell 2 · code · lines 1-17</div><pre><span class="ln">   1 </span>from datetime import datetime
+<span class="ln">   2 </span>import logging
+<span class="ln">   3 </span>import warnings
+<span class="ln">   4 </span>warnings.simplefilter(action=&#x27;ignore&#x27;, category=FutureWarning)
+<span class="ln">   5 </span>
+<span class="ln">   6 </span>import pandas as pd
+<span class="ln">   7 </span>import pytz
+<span class="ln">   8 </span>import matplotlib.pyplot as plt
+<span class="ln">   9 </span>import matplotlib.ticker as mticker
+<span class="ln">  10 </span>plt.style.use(&#x27;bmh&#x27;)
+<span class="ln">  11 </span>
+<span class="ln">  12 </span>from vivace.backtest import signal
+<span class="ln">  13 </span>from vivace.backtest import processing
+<span class="ln">  14 </span>from vivace.backtest.contract import all_futures_baltas2020
+<span class="ln">  15 </span>from vivace.backtest.engine import BacktestEngine
+<span class="ln">  16 </span>from vivace.backtest.stats import Performance
+<span class="ln">  17 </span>from vivace.enums import Strategy, Weighting, RealisedVolatility</pre></div>
+<div class="cell md"><div class="head">cell 3 · text</div><pre># Data</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 18-18</div><pre><span class="ln">  18 </span>all_futures_baltas2020[&#x27;name&#x27;].values</pre></div>
+<div class="cell out"><div class="head">cell 4 · saved output</div><pre>&lt;ArrowStringArray&gt;
+[          &#x27;WTI Crude Oil&#x27;,         &#x27;Brent Crude Oil&#x27;,
+             &#x27;Heating Oil&#x27;,             &#x27;Natural Gas&#x27;,
+                &#x27;Gasoline&#x27;,                  &#x27;Copper&#x27;,
+                    &#x27;Gold&#x27;,               &#x27;Palladium&#x27;,
+                &#x27;Platinum&#x27;,                  &#x27;Silver&#x27;,
+           &#x27;Feeder Cattle&#x27;,             &#x27;Live Cattle&#x27;,
+                &#x27;Lean Hog&#x27;,                    &#x27;Corn&#x27;,
+                    &#x27;Oats&#x27;,             &#x27;Soybean Oil&#x27;,
+            &#x27;Soybean Meal&#x27;,                 &#x27;Soybean&#x27;,
+                   &#x27;Wheat&#x27;,                   &#x27;Cocoa&#x27;,
+                  &#x27;Coffee&#x27;,                  &#x27;Cotton&#x27;,
+                  &#x27;Lumber&#x27;,            &#x27;Orange Juice&#x27;,
+                   &#x27;Sugar&#x27;,       &#x27;Australian Dollar&#x27;,
+         &#x27;Canadian Dollar&#x27;,             &#x27;Swiss Franc&#x27;,
+                    &#x27;Euro&#x27;,           &#x27;British Pound&#x27;,
+            &#x27;Japanese Yen&#x27;,       &#x27;E-Mini Nasdaq 100&#x27;,
+          &#x27;E-mini S&amp;P 500&#x27;,     &#x27;E-mini Russell 2000&#x27;,
+                &#x27;FTSE 100&#x27;,                     &#x27;DAX&#x27;,
+                  &#x27;CAC 40&#x27;,                 &#x27;IBEX 35&#x27;,
+                     &#x27;AEX&#x27;,      &#x27;Swiss Market Index&#x27;,
+                 &#x27;SPI 200&#x27;,                   &#x27;Topix&#x27;,
+               &#x27;Hang Seng&#x27;,      &#x27;US 2-year Treasury&#x27;,
+      &#x27;US 5-year Treasury&#x27;,     &#x27;US 10-year Treasury&#x27;,
+        &#x27;US treasury Bond&#x27;,          &#x27;Germany Schatz&#x27;,
+            &#x27;Germany Bobl&#x27;,            &#x27;Germany Bund&#x27;,
+            &#x27;Germany Buxl&#x27;,                    &#x27;Gilt&#x27;,
+ &#x27;Canada 10-year Treasury&#x27;,                     &#x27;JGB&#x27;]
+Length: 54, dtype: str</pre></div>
+<div class="cell code"><div class="head">cell 5 · code · lines 19-19</div><pre><span class="ln">  19 </span>print(len(all_futures_baltas2020))</pre></div>
+<div class="cell out"><div class="head">cell 5 · saved output</div><pre>54</pre></div>
+<div class="cell md"><div class="head">cell 6 · text</div><pre>We try to use the same contract as the original paper where possible, resulting 54 futures contracts to analyse. The trading universe covers a wide range of asset classes and regions, and is made up of following instruments:
+- Equity index futures
+- Government bond futures
+- FX futures
+- Commodity futures
+
+where the same trend detection method is applied.</pre></div>
+<div class="cell md"><div class="head">cell 7 · text</div><pre># Performance
+</pre></div>
+<div class="cell md"><div class="head">cell 8 · text</div><pre>## Moskowitz et al
+
+First we calculate the original trend-following portfolio with a more traditional close-to-close realised volatility estimator. Although Moskowitz et al uses the exponentially weighted standard deviation, BK2020 appears to compare against the rolling standard deviation.</pre></div>
+<div class="cell code"><div class="head">cell 9 · code · lines 20-31</div><pre><span class="ln">  20 </span>engine_original = BacktestEngine(
+<span class="ln">  21 </span>    strategy=Strategy.DELTA_ONE.value,
+<span class="ln">  22 </span>    instrument=all_futures_baltas2020.index,
+<span class="ln">  23 </span>    signal=signal.ParallelSignal([
+<span class="ln">  24 </span>        signal.VolatilityScale(agg_method=&#x27;rolling&#x27;, window=21, ann_factor=261, 
+<span class="ln">  25 </span>                               target_volatility=0.4, signal_cap=0.95),
+<span class="ln">  26 </span>        signal.TSMOMMoskowitz2012(post_process=processing.AsFreq(freq=&#x27;ME&#x27;, method=&#x27;pad&#x27;))
+<span class="ln">  27 </span>    ], weighting=&#x27;product&#x27;),
+<span class="ln">  28 </span>    weighting=Weighting.EQUAL_WEIGHT.value,
+<span class="ln">  29 </span>    log_level=logging.WARN,
+<span class="ln">  30 </span>)
+<span class="ln">  31 </span>engine_original.run()</pre></div>
+<div class="cell code"><div class="head">cell 10 · code · lines 32-33</div><pre><span class="ln">  32 </span>engine_original_eq = (engine_original.calculate_equity_curve(calculate_net=False, rebalance_freq=&#x27;ME&#x27;)
+<span class="ln">  33 </span>                      .rename(&#x27;Trend-following portfolio (Moskowitz 2012)&#x27;))</pre></div>
+<div class="cell code"><div class="head">cell 11 · code · lines 34-37</div><pre><span class="ln">  34 </span>fig, ax = plt.subplots(figsize=(8, 4.5))
+<span class="ln">  35 </span>engine_original_eq.plot(ax=ax, logy=True)
+<span class="ln">  36 </span>ax.set_title(&#x27;Trend-following portfolio (Moskowitz 2012)&#x27;)
+<span class="ln">  37 </span>ax.set_ylabel(&#x27;Cumulative returns&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 11 · saved output</div><pre>&lt;Figure size 800x450 with 1 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 12 · code · lines 38-38</div><pre><span class="ln">  38 </span>engine_original_eq.pipe(Performance).summary()</pre></div>
+<div class="cell out"><div class="head">cell 12 · saved output</div><pre>                 Trend-following portfolio (Moskowitz 2012)
+CAGR                                               0.276491
+Annualised vol                                   470.992301
+Sharpe ratio                                       0.000587
+Max drawdown                                       0.259527
+Calmar ratio                                       1.065364
+Skewness                                         131.726932
+Kurtosis                                       17351.989785
+Worst return                                      -0.126276
+Worst 1d return                                   -0.126276
+Worst 1w return                                   -0.107771
+Worst 1m return                                   -0.152686</pre></div>
+<div class="cell md"><div class="head">cell 13 · text</div><pre>
+## Volatility estimator
+BK2020 proposes a few changes in order to enhance the original trend-following strategy Moskowitz et al reported. The first thing is to use a more sophisticated realised volatility estimators for volatility scaling. Moskowitz used the exponentially weighted standard deviation with close-to-close. On the other hand, BK2020 suggests to use Yang-Zhang estimator as it is much more efficient.</pre></div>
+<div class="cell code"><div class="head">cell 14 · code · lines 39-51</div><pre><span class="ln">  39 </span>engine_vol = BacktestEngine(
+<span class="ln">  40 </span>    strategy=Strategy.DELTA_ONE.value,
+<span class="ln">  41 </span>    instrument=all_futures_baltas2020.index,
+<span class="ln">  42 </span>    signal=signal.ParallelSignal([
+<span class="ln">  43 </span>        signal.VolatilityScale(volatility_type=RealisedVolatility.YZ.value,
+<span class="ln">  44 </span>                               agg_method=&#x27;rolling&#x27;, window=21, min_periods=10,
+<span class="ln">  45 </span>                               target_volatility=0.4, signal_cap=0.95, ann_factor=261),
+<span class="ln">  46 </span>        signal.TSMOMMoskowitz2012(post_process=processing.AsFreq(freq=&#x27;ME&#x27;, method=&#x27;pad&#x27;))
+<span class="ln">  47 </span>    ], weighting=&#x27;product&#x27;),
+<span class="ln">  48 </span>    weighting=Weighting.EQUAL_WEIGHT.value,
+<span class="ln">  49 </span>    log_level=logging.WARN,
+<span class="ln">  50 </span>)
+<span class="ln">  51 </span>engine_vol.run()</pre></div>
+<div class="cell code"><div class="head">cell 15 · code · lines 52-53</div><pre><span class="ln">  52 </span>engine_vol_eq = (engine_vol.calculate_equity_curve(calculate_net=False, rebalance_freq=&#x27;ME&#x27;)
+<span class="ln">  53 </span>                 .rename(&#x27;Trend-following portfolio (YZ estimator)&#x27;))</pre></div>
+<div class="cell code"><div class="head">cell 16 · code · lines 54-57</div><pre><span class="ln">  54 </span>fig, ax = plt.subplots(figsize=(8, 4.5))
+<span class="ln">  55 </span>engine_vol_eq.plot(ax=ax, logy=True);
+<span class="ln">  56 </span>ax.set_title(&#x27;Trend-following portfolio (YZ estimator)&#x27;)
+<span class="ln">  57 </span>ax.set_ylabel(&#x27;Cumulative returns&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 16 · saved output</div><pre>&lt;Figure size 800x450 with 1 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 17 · code · lines 58-58</div><pre><span class="ln">  58 </span>engine_vol_eq.pipe(Performance).summary()</pre></div>
+<div class="cell out"><div class="head">cell 17 · saved output</div><pre>                 Trend-following portfolio (YZ estimator)
+CAGR                                             0.136257
+Annualised vol                                   0.126145
+Sharpe ratio                                     1.080164
+Max drawdown                                     0.313728
+Calmar ratio                                     0.434316
+Skewness                                         0.242770
+Kurtosis                                        21.868282
+Worst return                                    -0.137043
+Worst 1d return                                 -0.137043
+Worst 1w return                                 -0.098382
+Worst 1m return                                 -0.168733</pre></div>
+<div class="cell md"><div class="head">cell 18 · text</div><pre>## TREND signal
+
+Another improvement BK2020 proposes is to use a continuous signal rather than a binary one in order to reduce the turnover when signals are weak. Specifically they used the t-values with the Newey-West standard error as the signal. They further capped and floored the signal between -1 and +1 to avoid extreme positions.
+
+`statsmodels`&#x27;s `OLS` class provides a method to compute the Newey-West standard error. https://www.statsmodels.org/stable/generated/statsmodels.regression.linear_model.OLS.html</pre></div>
+<div class="cell code"><div class="head">cell 19 · code · lines 59-70</div><pre><span class="ln">  59 </span>engine_trend = BacktestEngine(
+<span class="ln">  60 </span>    strategy=Strategy.DELTA_ONE.value,
+<span class="ln">  61 </span>    instrument=all_futures_baltas2020.index,
+<span class="ln">  62 </span>    signal=signal.ParallelSignal([
+<span class="ln">  63 </span>        signal.VolatilityScale(agg_method=&#x27;rolling&#x27;, window=21, ann_factor=261, 
+<span class="ln">  64 </span>                               target_volatility=0.4, signal_cap=0.95),
+<span class="ln">  65 </span>        signal.TSMOMBaltas2020()
+<span class="ln">  66 </span>    ], weighting=&#x27;product&#x27;),
+<span class="ln">  67 </span>    weighting=Weighting.EQUAL_WEIGHT.value,
+<span class="ln">  68 </span>    log_level=logging.WARN,
+<span class="ln">  69 </span>)
+<span class="ln">  70 </span>engine_trend.run()</pre></div>
+<div class="cell code"><div class="head">cell 20 · code · lines 71-72</div><pre><span class="ln">  71 </span>engine_trend_eq = (engine_trend.calculate_equity_curve(calculate_net=False, rebalance_freq=&#x27;ME&#x27;)
+<span class="ln">  72 </span>                   .rename(&#x27;Trend-following portfolio (TREND signal)&#x27;))</pre></div>
+<div class="cell code"><div class="head">cell 21 · code · lines 73-76</div><pre><span class="ln">  73 </span>fig, ax = plt.subplots(figsize=(8, 4.5))
+<span class="ln">  74 </span>engine_trend_eq.plot(ax=ax, logy=True);
+<span class="ln">  75 </span>ax.set_title(&#x27;Trend-following portfolio (TREND signal)&#x27;)
+<span class="ln">  76 </span>ax.set_ylabel(&#x27;Cumulative returns&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 21 · saved output</div><pre>&lt;Figure size 800x450 with 1 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 22 · code · lines 77-77</div><pre><span class="ln">  77 </span>engine_trend_eq.pipe(Performance).summary()</pre></div>
+<div class="cell out"><div class="head">cell 22 · saved output</div><pre>                 Trend-following portfolio (TREND signal)
+CAGR                                             0.270230
+Annualised vol                                 434.629173
+Sharpe ratio                                     0.000622
+Max drawdown                                     0.302772
+Calmar ratio                                     0.892519
+Skewness                                       131.726926
+Kurtosis                                     17351.988743
+Worst return                                    -0.121289
+Worst 1d return                                 -0.121289
+Worst 1w return                                 -0.110846
+Worst 1m return                                 -0.175178</pre></div>
+<div class="cell md"><div class="head">cell 23 · text</div><pre>## Combined
+
+Finally we run a backtest by using both the Yang-Zhang volatility estimator and the TREND signal.</pre></div>
+<div class="cell code"><div class="head">cell 24 · code · lines 78-90</div><pre><span class="ln">  78 </span>engine_combined = BacktestEngine(
+<span class="ln">  79 </span>    strategy=Strategy.DELTA_ONE.value,
+<span class="ln">  80 </span>    instrument=all_futures_baltas2020.index,
+<span class="ln">  81 </span>    signal=signal.ParallelSignal([
+<span class="ln">  82 </span>        signal.VolatilityScale(volatility_type=RealisedVolatility.YZ.value,
+<span class="ln">  83 </span>                               agg_method=&#x27;rolling&#x27;, window=21, min_periods=10,
+<span class="ln">  84 </span>                               target_volatility=0.4, signal_cap=0.95, ann_factor=261),
+<span class="ln">  85 </span>        signal.TSMOMBaltas2020()
+<span class="ln">  86 </span>    ], weighting=&#x27;product&#x27;),
+<span class="ln">  87 </span>    weighting=Weighting.EQUAL_WEIGHT.value,
+<span class="ln">  88 </span>    log_level=logging.WARN,
+<span class="ln">  89 </span>)
+<span class="ln">  90 </span>engine_combined.run()</pre></div>
+<div class="cell code"><div class="head">cell 25 · code · lines 91-92</div><pre><span class="ln">  91 </span>engine_combined_eq = (engine_combined.calculate_equity_curve(calculate_net=False, rebalance_freq=&#x27;ME&#x27;)
+<span class="ln">  92 </span>                      .rename(&#x27;Trend-following portfolio (YZ estimator + TREND signal)&#x27;))</pre></div>
+<div class="cell code"><div class="head">cell 26 · code · lines 93-96</div><pre><span class="ln">  93 </span>fig, ax = plt.subplots(figsize=(8, 4.5))
+<span class="ln">  94 </span>engine_combined_eq.plot(ax=ax, logy=True)
+<span class="ln">  95 </span>ax.set_title(&#x27;Trend-following portfolio (YZ estimator + TREND signal)&#x27;)
+<span class="ln">  96 </span>ax.set_ylabel(&#x27;Cumulative returns&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 26 · saved output</div><pre>&lt;Figure size 800x450 with 1 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 27 · code · lines 97-97</div><pre><span class="ln">  97 </span>engine_combined_eq.pipe(Performance).summary()</pre></div>
+<div class="cell out"><div class="head">cell 27 · saved output</div><pre>                 Trend-following portfolio (YZ estimator + TREND signal)
+CAGR                                                      0.131581      
+Annualised vol                                            0.109409      
+Sharpe ratio                                              1.202648      
+Max drawdown                                              0.332494      
+Calmar ratio                                              0.395739      
+Skewness                                                  0.255864      
+Kurtosis                                                 32.351984      
+Worst return                                             -0.130121      
+Worst 1d return                                          -0.130121      
+Worst 1w return                                          -0.112677      
+Worst 1m return                                          -0.189552      </pre></div>
+<div class="cell md"><div class="head">cell 28 · text</div><pre># Comparison
+
+In this section we compare the above 4 backtests.</pre></div>
+<div class="cell md"><div class="head">cell 29 · text</div><pre>## Performance
+
+As reported in BK2020, using the YZ estimator and TREND signal does not alter the performance characteristics. Rather, the TREND signal somewhat improves the Sharpe ratio. Also the TREND signal lowers the annualised volatility from 12.5% to 10.8% with the close-to-close realised volatility.</pre></div>
+<div class="cell code"><div class="head">cell 30 · code · lines 98-99</div><pre><span class="ln">  98 </span>performance_comp = pd.concat((engine_original_eq, engine_vol_eq, 
+<span class="ln">  99 </span>                              engine_trend_eq, engine_combined_eq), axis=1)</pre></div>
+<div class="cell code"><div class="head">cell 31 · code · lines 100-103</div><pre><span class="ln"> 100 </span>fig, ax = plt.subplots(figsize=(8, 4.5))
+<span class="ln"> 101 </span>performance_comp.plot(ax=ax, logy=True);
+<span class="ln"> 102 </span>ax.set_title(&#x27;Trend-following portfolio&#x27;)
+<span class="ln"> 103 </span>ax.set_ylabel(&#x27;Cumulative returns&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 31 · saved output</div><pre>&lt;Figure size 800x450 with 1 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 32 · code · lines 104-104</div><pre><span class="ln"> 104 </span>performance_comp.pipe(Performance).summary()</pre></div>
+<div class="cell out"><div class="head">cell 32 · saved output</div><pre>                 Trend-following portfolio (Moskowitz 2012)  \
+CAGR                                               0.276491   
+Annualised vol                                   470.992301   
+Sharpe ratio                                       0.000587   
+Max drawdown                                       0.259527   
+Calmar ratio                                       1.065364   
+Skewness                                         131.726932   
+Kurtosis                                       17351.989785   
+Worst return                                      -0.126276   
+Worst 1d return                                   -0.126276   
+Worst 1w return                                   -0.107771   
+Worst 1m return                                   -0.152686   
+
+                 Trend-following portfolio (YZ estimator)  \
+CAGR                                             0.135966   
+Annualised vol                                   0.126146   
+Sharpe ratio                                     1.077853   
+Max drawdown                                     0.313728   
+Calmar ratio                                     0.433390   
+Skewness                                         0.242306   
+Kurtosis                                        21.911123   
+Worst return                                    -0.137043   
+Worst 1d return                                 -0.137043   
+Worst 1w return                                 -0.098382   
+Worst 1m return                                 -0.168733   
+
+                 Trend-following portfolio (TREND signal)  \
+CAGR                                             0.270230   
+Annualised vol                                 434.629173   
+Sharpe ratio                                     0.000622   
+... (21 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 33 · text</div><pre>## Turnover reduction
+
+Again, as reported in BK2020, both enhancements reduce the turnover significantly while not affecting the performance. The chart below shows the reduction in turnover for each futures contract. By utilising the YZ realised volatility and the TREND signal, overall the turnover is reduced by more than 30%.</pre></div>
+<div class="cell code"><div class="head">cell 34 · code · lines 105-108</div><pre><span class="ln"> 105 </span>engine_original_pos = engine_original.get_position_by_instrument()
+<span class="ln"> 106 </span>engine_vol_pos = engine_vol.get_position_by_instrument()
+<span class="ln"> 107 </span>engine_trend_pos = engine_trend.get_position_by_instrument()
+<span class="ln"> 108 </span>engine_combined_pos = engine_combined.get_position_by_instrument()</pre></div>
+<div class="cell code"><div class="head">cell 35 · code · lines 109-116</div><pre><span class="ln"> 109 </span>engine_original_turnover = (engine_original_pos.diff().abs().mean().mul(261)
+<span class="ln"> 110 </span>                            .rename(&#x27;Trend-following portfolio (Moskowitz 2012)&#x27;))
+<span class="ln"> 111 </span>engine_vol_turnover = (engine_vol_pos.diff().abs().mean().mul(261)
+<span class="ln"> 112 </span>                       .rename(&#x27;Trend-following portfolio (YZ estimator)&#x27;))
+<span class="ln"> 113 </span>engine_trend_turnover = (engine_trend_pos.diff().abs().mean().mul(261)
+<span class="ln"> 114 </span>                         .rename(&#x27;Trend-following portfolio (TREND signal)&#x27;))
+<span class="ln"> 115 </span>engine_combined_turnover = (engine_combined_pos.diff().abs().mean().mul(261)
+<span class="ln"> 116 </span>                            .rename(&#x27;Trend-following portfolio (YZ estimator + TREND signal)&#x27;))</pre></div>
+<div class="cell code"><div class="head">cell 36 · code · lines 117-123</div><pre><span class="ln"> 117 </span>turnover_reduction = (
+<span class="ln"> 118 </span>    pd.concat((engine_vol_turnover, engine_trend_turnover, engine_combined_turnover), axis=1)
+<span class="ln"> 119 </span>    .div(engine_original_turnover, axis=0)
+<span class="ln"> 120 </span>    .sub(1)
+<span class="ln"> 121 </span>    .reindex(index=all_futures_baltas2020.index)
+<span class="ln"> 122 </span>    .rename(index=all_futures_baltas2020[&#x27;name&#x27;])
+<span class="ln"> 123 </span>)</pre></div>
+<div class="cell code"><div class="head">cell 37 · code · lines 124-124</div><pre><span class="ln"> 124 </span>turnover_reduction.mean()</pre></div>
+<div class="cell out"><div class="head">cell 37 · saved output</div><pre>Trend-following portfolio (YZ estimator)                  -0.190127
+Trend-following portfolio (TREND signal)                  -0.220220
+Trend-following portfolio (YZ estimator + TREND signal)   -0.356382
+dtype: float64</pre></div>
+<div class="cell code"><div class="head">cell 38 · code · lines 125-132</div><pre><span class="ln"> 125 </span>ax = turnover_reduction.plot(kind=&#x27;bar&#x27;, figsize=(14, 4))
+<span class="ln"> 126 </span>ax.yaxis.set_major_formatter(mticker.PercentFormatter(1))
+<span class="ln"> 127 </span>ax.axhline(0, color=&#x27;black&#x27;, lw=1)
+<span class="ln"> 128 </span>ax.axvline(24.5, color=&#x27;black&#x27;, lw=1)
+<span class="ln"> 129 </span>ax.axvline(30.5, color=&#x27;black&#x27;, lw=1)
+<span class="ln"> 130 </span>ax.axvline(42.5, color=&#x27;black&#x27;, lw=1)
+<span class="ln"> 131 </span>ax.set_xlabel(&#x27;Contract&#x27;)
+<span class="ln"> 132 </span>ax.set_ylabel(&#x27;Turnover reduction&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 38 · saved output</div><pre>&lt;Figure size 1400x400 with 1 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 39 · text</div><pre># Recent performance</pre></div>
+<div class="cell code"><div class="head">cell 40 · code · lines 133-136</div><pre><span class="ln"> 133 </span>fig, ax = plt.subplots(figsize=(8, 4.5))
+<span class="ln"> 134 </span>performance_comp.tail(252 * 2).pct_change().fillna(0).add(1).cumprod().plot(ax=ax, logy=True);
+<span class="ln"> 135 </span>ax.set_title(&#x27;Trend-following portfolio&#x27;)
+<span class="ln"> 136 </span>ax.set_ylabel(&#x27;Cumulative returns&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 40 · saved output</div><pre>&lt;Figure size 800x450 with 1 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 41 · text</div><pre># Reference
+
+- Baltas, N. and Kosowski, R., 2020. Demystifying time-series momentum strategies: Volatility estimators, trading rules and pairwise correlations. Market Momentum: Theory and Practice&quot;, Wiley.
+- Moskowitz, T.J., Ooi, Y.H. and Pedersen, L.H., 2012. Time series momentum. Journal of financial economics, 104(2), pp.228-250.</pre></div>
+<div class="cell code"><div class="head">cell 42 · code · lines 137-137</div><pre><span class="ln"> 137 </span>print(f&#x27;Updated: {datetime.now(pytz.utc):%d-%b-%Y %H:%M}&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 42 · saved output</div><pre>Updated: 09-Oct-2026 00:31</pre></div>

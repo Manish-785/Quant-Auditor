@@ -1,0 +1,338 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>3 Trading with Machine Learning</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>3 · Trading with Machine Learning</h1><div class='meta'><b>kernc/backtesting.py</b> · backtesting.py/doc/examples/Trading with Machine Learning.ipynb<br>library <b>?</b> · platform <b>none</b> · data <b>?</b> · 8 code cells, 175 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># Trading with Machine Learning Models
+
+This tutorial will show how to train and backtest a 
+[machine learning](https://en.wikipedia.org/wiki/Machine_learning)
+price forecast model with _backtesting.py_ framework. It is assumed you&#x27;re already familiar with
+[basic framework usage](https://kernc.github.io/backtesting.py/doc/examples/Quick%20Start%20User%20Guide.html)
+and machine learning in general.
+
+For this tutorial, we&#x27;ll use almost a year&#x27;s worth sample of hourly EUR/USD forex data:</pre></div>
+<div class="cell code"><div class="head">cell 2 · code · lines 1-4</div><pre><span class="ln">   1 </span>from backtesting.test import EURUSD, SMA
+<span class="ln">   2 </span>
+<span class="ln">   3 </span>data = EURUSD.copy()
+<span class="ln">   4 </span>data</pre></div>
+<div class="cell out"><div class="head">cell 2 · saved output</div><pre>                     Open  High  Low  Close  Volume
+2017-04-19 09:00:00  1.07  1.07 1.07   1.07    1413
+2017-04-19 10:00:00  1.07  1.07 1.07   1.07    1241
+2017-04-19 11:00:00  1.07  1.07 1.07   1.07    1025
+2017-04-19 12:00:00  1.07  1.07 1.07   1.07    1460
+2017-04-19 13:00:00  1.07  1.07 1.07   1.07    1554
+...                   ...   ...  ...    ...     ...
+2018-02-07 11:00:00  1.23  1.24 1.23   1.24    2203
+2018-02-07 12:00:00  1.24  1.24 1.23   1.23    2325
+2018-02-07 13:00:00  1.23  1.23 1.23   1.23    2824
+2018-02-07 14:00:00  1.23  1.23 1.23   1.23    4065
+2018-02-07 15:00:00  1.23  1.23 1.23   1.23    6143
+
+[5000 rows x 5 columns]</pre></div>
+<div class="cell md"><div class="head">cell 3 · text</div><pre>In
+[supervised machine learning](https://en.wikipedia.org/wiki/Supervised_learning), 
+we try to learn a function that maps input feature vectors (independent variables) into known output values (dependent variable):
+
+$$ f\colon X \to \mathbf{y} $$
+
+That way, provided our model function is sufficient, we can predict future output values from the newly acquired input feature vectors to some degree of certainty.
+In our example, we&#x27;ll try to map several price-derived features and common technical indicators to the price point two days in the future.
+We construct [model design matrix](https://en.wikipedia.org/wiki/Design_matrix) $X$ below:</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 5-44</div><pre><span class="ln">   5 </span>def BBANDS(data, n_lookback, n_std):
+<span class="ln">   6 </span>    &quot;&quot;&quot;Bollinger bands indicator&quot;&quot;&quot;
+<span class="ln">   7 </span>    hlc3 = (data.High + data.Low + data.Close) / 3
+<span class="ln">   8 </span>    mean, std = hlc3.rolling(n_lookback).mean(), hlc3.rolling(n_lookback).std()
+<span class="ln">   9 </span>    upper = mean + n_std*std
+<span class="ln">  10 </span>    lower = mean - n_std*std
+<span class="ln">  11 </span>    return upper, lower
+<span class="ln">  12 </span>
+<span class="ln">  13 </span>
+<span class="ln">  14 </span>close = data.Close.values
+<span class="ln">  15 </span>sma10 = SMA(data.Close, 10)
+<span class="ln">  16 </span>sma20 = SMA(data.Close, 20)
+<span class="ln">  17 </span>sma50 = SMA(data.Close, 50)
+<span class="ln">  18 </span>sma100 = SMA(data.Close, 100)
+<span class="ln">  19 </span>upper, lower = BBANDS(data, 20, 2)
+<span class="ln">  20 </span>
+<span class="ln">  21 </span># Design matrix / independent features:
+<span class="ln">  22 </span>
+<span class="ln">  23 </span># Price-derived features
+<span class="ln">  24 </span>data[&#x27;X_SMA10&#x27;] = (close - sma10) / close
+<span class="ln">  25 </span>data[&#x27;X_SMA20&#x27;] = (close - sma20) / close
+<span class="ln">  26 </span>data[&#x27;X_SMA50&#x27;] = (close - sma50) / close
+<span class="ln">  27 </span>data[&#x27;X_SMA100&#x27;] = (close - sma100) / close
+<span class="ln">  28 </span>
+<span class="ln">  29 </span>data[&#x27;X_DELTA_SMA10&#x27;] = (sma10 - sma20) / close
+<span class="ln">  30 </span>data[&#x27;X_DELTA_SMA20&#x27;] = (sma20 - sma50) / close
+<span class="ln">  31 </span>data[&#x27;X_DELTA_SMA50&#x27;] = (sma50 - sma100) / close
+<span class="ln">  32 </span>
+<span class="ln">  33 </span># Indicator features
+<span class="ln">  34 </span>data[&#x27;X_MOM&#x27;] = data.Close.pct_change(periods=2)
+<span class="ln">  35 </span>data[&#x27;X_BB_upper&#x27;] = (upper - close) / close
+<span class="ln">  36 </span>data[&#x27;X_BB_lower&#x27;] = (lower - close) / close
+<span class="ln">  37 </span>data[&#x27;X_BB_width&#x27;] = (upper - lower) / close
+<span class="ln">  38 </span>data[&#x27;X_Sentiment&#x27;] = ~data.index.to_series().between(&#x27;2017-09-27&#x27;, &#x27;2017-12-14&#x27;)
+<span class="ln">  39 </span>
+<span class="ln">  40 </span># Some datetime features for good measure
+<span class="ln">  41 </span>data[&#x27;X_day&#x27;] = data.index.dayofweek
+<span class="ln">  42 </span>data[&#x27;X_hour&#x27;] = data.index.hour
+<span class="ln">  43 </span>
+<span class="ln">  44 </span>data = data.dropna().astype(float)</pre></div>
+<div class="cell md"><div class="head">cell 5 · text</div><pre>Since all our indicators work only with past values, we can safely precompute the design matrix in advance. Alternatively, we would reconstruct the matrix every time before training the model.
+
+Notice the made-up _sentiment_ feature. In real life, one would obtain similar features by parsing news sources, Twitter sentiment, Stocktwits or similar.
+This is just to show input data can contain all sorts of additional explanatory columns.
+
+As mentioned, our dependent variable will be the price (return) two days in the future, simplified into values $1$ when the return is positive (and significant), $-1$ when negative, or $0$ when the return after two days is roughly around zero. Let&#x27;s write some functions that return our model matrix $X$ and dependent, class variable $\mathbf{y}$ as plain NumPy arrays:</pre></div>
+<div class="cell code"><div class="head">cell 6 · code · lines 45-69</div><pre><span class="ln">  45 </span>import numpy as np
+<span class="ln">  46 </span>
+<span class="ln">  47 </span>
+<span class="ln">  48 </span>def get_X(data):
+<span class="ln">  49 </span>    &quot;&quot;&quot;Return model design matrix X&quot;&quot;&quot;
+<span class="ln">  50 </span>    return data.filter(like=&#x27;X&#x27;).values
+<span class="ln">  51 </span>
+<span class="ln">  52 </span>
+<span class="ln">  53 </span>def get_y(data):
+<span class="ln">  54 </span>    &quot;&quot;&quot;Return dependent variable y&quot;&quot;&quot;
+<span class="ln">  55 </span>    y = data.Close.pct_change(48).shift(-48)  # Returns after roughly two days
+<span class="ln">  56 </span>    y[y.between(-.004, .004)] = 0             # Devalue returns smaller than 0.4%
+<span class="ln">  57 </span>    y[y &gt; 0] = 1
+<span class="ln">  58 </span>    y[y &lt; 0] = -1
+<span class="ln">  59 </span>    return y
+<span class="ln">  60 </span>
+<span class="ln">  61 </span>
+<span class="ln">  62 </span>def get_clean_Xy(df):
+<span class="ln">  63 </span>    &quot;&quot;&quot;Return (X, y) cleaned of NaN values&quot;&quot;&quot;
+<span class="ln">  64 </span>    X = get_X(df)
+<span class="ln">  65 </span>    y = get_y(df).values
+<span class="ln">  66 </span>    isnan = np.isnan(y)
+<span class="ln">  67 </span>    X = X[~isnan]
+<span class="ln">  68 </span>    y = y[~isnan]
+<span class="ln">  69 </span>    return X, y</pre></div>
+<div class="cell md"><div class="head">cell 7 · text</div><pre>Let&#x27;s see how our data performs modeled using a simple
+[k-nearest neighbors](https://en.wikipedia.org/wiki/K-nearest_neighbors_algorithm)
+(kNN) algorithm from the state of the art
+[scikit-learn](https://scikit-learn.org)
+Python machine learning package.
+To avoid (or at least demonstrate)
+[overfitting](https://scikit-learn.org/stable/auto_examples/model_selection/plot_underfitting_overfitting.html),
+always split your data into _train_ and _test_ sets; in particular, don&#x27;t validate your model performance on the same data it was built on.</pre></div>
+<div class="cell code"><div class="head">cell 8 · code · lines 70-83</div><pre><span class="ln">  70 </span>import pandas as pd
+<span class="ln">  71 </span>from sklearn.neighbors import KNeighborsClassifier
+<span class="ln">  72 </span>from sklearn.model_selection import train_test_split
+<span class="ln">  73 </span>
+<span class="ln">  74 </span>X, y = get_clean_Xy(data)
+<span class="ln">  75 </span>X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=.5, random_state=0)
+<span class="ln">  76 </span>
+<span class="ln">  77 </span>clf = KNeighborsClassifier(7)  # Model the output based on 7 &quot;nearest&quot; examples
+<span class="ln">  78 </span>clf.fit(X_train, y_train)
+<span class="ln">  79 </span>
+<span class="ln">  80 </span>y_pred = clf.predict(X_test)
+<span class="ln">  81 </span>
+<span class="ln">  82 </span>_ = pd.DataFrame({&#x27;y_true&#x27;: y_test, &#x27;y_pred&#x27;: y_pred}).plot(figsize=(15, 2), alpha=.7)
+<span class="ln">  83 </span>print(&#x27;Classification accuracy: &#x27;, np.mean(y_test == y_pred))</pre></div>
+<div class="cell out"><div class="head">cell 8 · saved output</div><pre>KNeighborsClassifier(n_neighbors=7)
+Classification accuracy:  0.4210960032962505
+
+&lt;Figure size 1080x144 with 1 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 9 · text</div><pre>We see the forecasts are all over the place (classification accuracy 42%), but is the model of any use under real backtesting?
+
+Let&#x27;s backtest a simple strategy that buys the asset for 20% of available equity with 20:1 leverage whenever the forecast is positive (the price in two days is predicted to go up),
+and sells under the same terms when the forecast is negative, all the while setting reasonable stop-loss and take-profit levels. Notice also the steady use of
+[`data.df`](https://kernc.github.io/backtesting.py/doc/backtesting/backtesting.html#backtesting.backtesting.Strategy.data)
+accessor:</pre></div>
+<div class="cell code"><div class="head">cell 10 · code · lines 84-147</div><pre><span class="ln">  84 </span>pass  # sandbox: removed IPython-only line
+<span class="ln">  85 </span>
+<span class="ln">  86 </span>from backtesting import Backtest, Strategy
+<span class="ln">  87 </span>
+<span class="ln">  88 </span>N_TRAIN = 400
+<span class="ln">  89 </span>
+<span class="ln">  90 </span>
+<span class="ln">  91 </span>class MLTrainOnceStrategy(Strategy):
+<span class="ln">  92 </span>    price_delta = .004  # 0.4%
+<span class="ln">  93 </span>
+<span class="ln">  94 </span>    def init(self):        
+<span class="ln">  95 </span>        # Init our model, a kNN classifier
+<span class="ln">  96 </span>        self.clf = KNeighborsClassifier(7)
+<span class="ln">  97 </span>
+<span class="ln">  98 </span>        # Train the classifier in advance on the first N_TRAIN examples
+<span class="ln">  99 </span>        df = self.data.df.iloc[:N_TRAIN]
+<span class="ln"> 100 </span>        X, y = get_clean_Xy(df)
+<span class="ln"> 101 </span>        self.clf.fit(X, y)
+<span class="ln"> 102 </span>
+<span class="ln"> 103 </span>        # Plot y for inspection
+<span class="ln"> 104 </span>        self.I(get_y, self.data.df, name=&#x27;y_true&#x27;)
+<span class="ln"> 105 </span>
+<span class="ln"> 106 </span>        # Prepare empty, all-NaN forecast indicator
+<span class="ln"> 107 </span>        self.forecasts = self.I(lambda: np.repeat(np.nan, len(self.data)), name=&#x27;forecast&#x27;)
+<span class="ln"> 108 </span>
+<span class="ln"> 109 </span>    def next(self):
+<span class="ln"> 110 </span>        # Skip the training, in-sample data
+<span class="ln"> 111 </span>        if len(self.data) &lt; N_TRAIN:
+<span class="ln"> 112 </span>            return
+<span class="ln"> 113 </span>
+<span class="ln"> 114 </span>        # Proceed only with out-of-sample data. Prepare some variables
+<span class="ln"> 115 </span>        high, low, close = self.data.High, self.data.Low, self.data.Close
+<span class="ln"> 116 </span>        current_time = self.data.index[-1]
+<span class="ln"> 117 </span>
+<span class="ln"> 118 </span>        # Forecast the next movement
+<span class="ln"> 119 </span>        X = get_X(self.data.df.iloc[-1:])
+<span class="ln"> 120 </span>        forecast = self.clf.predict(X)[0]
+<span class="ln"> 121 </span>
+<span class="ln"> 122 </span>        # Update the plotted &quot;forecast&quot; indicator
+<span class="ln"> 123 </span>        self.forecasts[-1] = forecast
+<span class="ln"> 124 </span>
+<span class="ln"> 125 </span>        # If our forecast is upwards and we don&#x27;t already hold a long position
+<span class="ln"> 126 </span>        # place a long order for 20% of available account equity. Vice versa for short.
+<span class="ln"> 127 </span>        # Also set target take-profit and stop-loss prices to be one price_delta
+<span class="ln"> 128 </span>        # away from the current closing price.
+<span class="ln"> 129 </span>        upper, lower = close[-1] * (1 + np.r_[1, -1]*self.price_delta)
+<span class="ln"> 130 </span>
+<span class="ln"> 131 </span>        if forecast == 1 and not self.position.is_long:
+<span class="ln"> 132 </span>            self.buy(size=.2, tp=upper, sl=lower)
+<span class="ln"> 133 </span>        elif forecast == -1 and not self.position.is_short:
+<span class="ln"> 134 </span>            self.sell(size=.2, tp=lower, sl=upper)
+<span class="ln"> 135 </span>
+<span class="ln"> 136 </span>        # Additionally, set aggressive stop-loss on trades that have been open 
+<span class="ln"> 137 </span>        # for more than two days
+<span class="ln"> 138 </span>        for trade in self.trades:
+<span class="ln"> 139 </span>            if current_time - trade.entry_time &gt; pd.Timedelta(&#x27;2 days&#x27;):
+<span class="ln"> 140 </span>                if trade.is_long:
+<span class="ln"> 141 </span>                    trade.sl = max(trade.sl, low)
+<span class="ln"> 142 </span>                else:
+<span class="ln"> 143 </span>                    trade.sl = min(trade.sl, high)
+<span class="ln"> 144 </span>
+<span class="ln"> 145 </span>
+<span class="ln"> 146 </span>bt = Backtest(data, MLTrainOnceStrategy, commission=.0002, margin=.05)
+<span class="ln"> 147 </span>bt.run()</pre></div>
+<div class="cell out"><div class="head">cell 10 · saved output</div><pre>CPU times: user 8.24 s, sys: 7.25 ms, total: 8.25 s
+Wall time: 8.25 s
+
+Start                     2017-04-25 12:00:00
+End                       2018-02-07 15:00:00
+Duration                    288 days 03:00:00
+Exposure Time [%]                       79.41
+Equity Final [$]                     14176.63
+Equity Peak [$]                      14979.13
+Return [%]                              41.77
+Buy &amp; Hold Return [%]                   12.87
+Max. Drawdown [%]                       -9.44
+Avg. Drawdown [%]                       -1.11
+Max. Drawdown Duration       41 days 23:00:00
+Avg. Drawdown Duration        2 days 15:00:00
+# Trades                                  353
+Win Rate [%]                            52.69
+Best Trade [%]                           0.58
+Worst Trade [%]                         -0.52
+Avg. Trade [%]                           0.02
+Max. Trade Duration           3 days 09:00:00
+Avg. Trade Duration           0 days 19:00:00
+Profit Factor                            1.22
+Expectancy [%]                           0.25
+SQN                                      1.85
+Sharpe Ratio                             0.08
+Sortino Ratio                            0.14
+Calmar Ratio                             0.00
+_strategy                 MLTrainOnceStrategy
+_equity_curve                             ...
+... (2 more lines)</pre></div>
+<div class="cell code"><div class="head">cell 11 · code · lines 148-148</div><pre><span class="ln"> 148 </span>bt.plot()</pre></div>
+<div class="cell md"><div class="head">cell 12 · text</div><pre>Despite our lousy win rate, the strategy seems profitable. Let&#x27;s see how it performs under
+[walk-forward optimization](https://en.wikipedia.org/wiki/Walk_forward_optimization),
+akin to k-fold or leave-one-out
+[cross-validation](https://en.wikipedia.org/wiki/Cross-validation_%28statistics%29):</pre></div>
+<div class="cell code"><div class="head">cell 13 · code · lines 149-174</div><pre><span class="ln"> 149 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 150 </span>
+<span class="ln"> 151 </span>class MLWalkForwardStrategy(MLTrainOnceStrategy):
+<span class="ln"> 152 </span>    def next(self):
+<span class="ln"> 153 </span>        # Skip the cold start period with too few values available
+<span class="ln"> 154 </span>        if len(self.data) &lt; N_TRAIN:
+<span class="ln"> 155 </span>            return
+<span class="ln"> 156 </span>
+<span class="ln"> 157 </span>        # Re-train the model only every 20 iterations.
+<span class="ln"> 158 </span>        # Since 20 &lt;&lt; N_TRAIN, we don&#x27;t lose much in terms of
+<span class="ln"> 159 </span>        # &quot;recent training examples&quot;, but the speed-up is significant!
+<span class="ln"> 160 </span>        if len(self.data) % 20:
+<span class="ln"> 161 </span>            return super().next()
+<span class="ln"> 162 </span>
+<span class="ln"> 163 </span>        # Retrain on last N_TRAIN values
+<span class="ln"> 164 </span>        df = self.data.df[-N_TRAIN:]
+<span class="ln"> 165 </span>        X, y = get_clean_Xy(df)
+<span class="ln"> 166 </span>        self.clf.fit(X, y)
+<span class="ln"> 167 </span>
+<span class="ln"> 168 </span>        # Now that the model is fitted, 
+<span class="ln"> 169 </span>        # proceed the same as in MLTrainOnceStrategy
+<span class="ln"> 170 </span>        super().next()
+<span class="ln"> 171 </span>
+<span class="ln"> 172 </span>
+<span class="ln"> 173 </span>bt = Backtest(data, MLWalkForwardStrategy, commission=.0002, margin=.05)
+<span class="ln"> 174 </span>bt.run()</pre></div>
+<div class="cell out"><div class="head">cell 13 · saved output</div><pre>CPU times: user 10.4 s, sys: 8.24 ms, total: 10.4 s
+Wall time: 10.4 s
+
+Start                     2017-04-25 12:00:00
+End                       2018-02-07 15:00:00
+Duration                    288 days 03:00:00
+Exposure Time [%]                       71.72
+Equity Final [$]                      5885.37
+Equity Peak [$]                      10052.84
+Return [%]                             -41.15
+Buy &amp; Hold Return [%]                   12.87
+Max. Drawdown [%]                      -41.47
+Avg. Drawdown [%]                      -14.36
+Max. Drawdown Duration      261 days 18:00:00
+Avg. Drawdown Duration       88 days 05:00:00
+# Trades                                  324
+Win Rate [%]                            41.67
+Best Trade [%]                           0.38
+Worst Trade [%]                         -0.51
+Avg. Trade [%]                          -0.05
+Max. Trade Duration           3 days 07:00:00
+Avg. Trade Duration           0 days 18:00:00
+Profit Factor                            0.67
+Expectancy [%]                           0.25
+SQN                                     -2.79
+Sharpe Ratio                            -0.17
+Sortino Ratio                           -0.29
+Calmar Ratio                            -0.00
+_strategy                 MLWalkForwardStr...
+_equity_curve                             ...
+... (2 more lines)</pre></div>
+<div class="cell code"><div class="head">cell 14 · code · lines 175-175</div><pre><span class="ln"> 175 </span>bt.plot()</pre></div>
+<div class="cell md"><div class="head">cell 15 · text</div><pre>Apparently, when repeatedly retrained on past `N_TRAIN` data points in a rolling manner, our basic model generalizes poorly and performs not quite as well.
+
+This was a simple and contrived, tongue-in-cheek example that shows one way to use machine learning forecast models with _backtesting.py_ framework.
+In reality, you will need a far better feature space, better models (cf.
+[deep learning](https://en.wikipedia.org/wiki/Deep_learning#Deep_neural_networks)),
+and better money management strategies to achieve
+[consistent profits](https://en.wikipedia.org/wiki/Day_trading#Profitability)
+in automated short-term forex trading. More proper data science is an exercise for the keen reader.
+
+Some instant optimization tips that come to mind are:
+* **Data is king.** Make sure your design matrix features as best as possible model and correlate with your chosen target variable(s) and not just represent random noise.
+* Instead of modelling a single target variable $y$, model a multitude of target/class variables, possibly better designed than our &quot;48-hour returns&quot; above.
+* **Model everything:** forecast price, volume, time before it &quot;takes off&quot;, SL/TP levels,
+  [optimal position size](https://en.wikipedia.org/wiki/Kelly_criterion#Application_to_the_stock_market)
+  ...
+* Reduce
+  [false positives](https://en.wikipedia.org/wiki/False_positive_rate)
+  by increasing the conviction needed and imposing extra domain expertise and discretionary limitations before entering trades.
+
+Also make sure to familiarize yourself with the full
+[Backtesting.py API reference](https://kernc.github.io/backtesting.py/doc/backtesting/index.html#header-submodules)</pre></div>

@@ -1,0 +1,314 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>119 12. Parameter Optimization</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>119 · 12. Parameter Optimization</h1><div class='meta'><b>edtechre_pybroker</b> · edtechre_pybroker/docs/source/notebooks/12. Parameter Optimization.ipynb<br>library <b>pybroker</b> · platform <b>none</b> · data <b>yfinance</b> · 9 code cells, 77 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># Parameter Optimization
+
+**PyBroker v2** supports parameterized strategies. This allows you to backtest strategies using different combinations of parameters and automatically select the best performers. This process is known as **parameter optimization** and is handled via the [Optuna framework](https://optuna.org/).
+
+These strategy parameters are created as hyperparameters, as shown in the next section.</pre></div>
+<div class="cell md"><div class="head">cell 2 · text</div><pre>## Declaring Hyperparameters
+
+A hyperparameter is a named, tunable value created with [hyperparam](https://www.pybroker.com/en/latest/reference/pybroker.optimize.html#pybroker.optimize.hyperparam). Each one has a [default](https://www.pybroker.com/en/latest/reference/pybroker.optimize.html#pybroker.optimize.Hyperparam.default) that regular backtests use, and a search range given by [low](https://www.pybroker.com/en/latest/reference/pybroker.optimize.html#pybroker.optimize.Hyperparam.low), [high](https://www.pybroker.com/en/latest/reference/pybroker.optimize.html#pybroker.optimize.Hyperparam.high), and [step](https://www.pybroker.com/en/latest/reference/pybroker.optimize.html#pybroker.optimize.Hyperparam.step). The candidate values start at `low` (inclusive), and then increase by `step` until `high` (inclusive).
+
+A hyperparameter can be used to parameterize:
+
+- **Indicators**: pass it as a keyword argument to [indicator](https://www.pybroker.com/en/latest/reference/pybroker.indicator.html#pybroker.indicator.indicator).
+- **Executions**: attach it with `hyperparams=` on [add_execution](https://www.pybroker.com/en/latest/reference/pybroker.strategy.html#pybroker.strategy.Strategy.add_execution) and read it with [ctx.hyperparam](https://www.pybroker.com/en/latest/reference/pybroker.context.html#pybroker.context.ExecContext.hyperparam) in the execution function.
+
+To demonstrate, we will build a moving average crossover strategy with two hyperparameters: the moving average&#x27;s `period` and a `stop_pct` stop loss.</pre></div>
+<div class="cell code"><div class="head">cell 3 · code · lines 1-42</div><pre><span class="ln">   1 </span>import numpy as np
+<span class="ln">   2 </span>import pybroker
+<span class="ln">   3 </span>from pybroker import Strategy, YFinance, sumv
+<span class="ln">   4 </span>
+<span class="ln">   5 </span>pybroker.enable_data_source_cache(&quot;parameter_optimization&quot;)
+<span class="ln">   6 </span>
+<span class="ln">   7 </span>period = pybroker.hyperparam(&quot;period&quot;, default=30, low=10, high=50, step=10)
+<span class="ln">   8 </span>stop_pct = pybroker.hyperparam(
+<span class="ln">   9 </span>    &quot;stop_pct&quot;, default=6.0, low=2.0, high=10.0, step=2.0
+<span class="ln">  10 </span>)
+<span class="ln">  11 </span>
+<span class="ln">  12 </span>
+<span class="ln">  13 </span>def sma(bar_data, period):
+<span class="ln">  14 </span>    return sumv(bar_data.close, period) / period
+<span class="ln">  15 </span>
+<span class="ln">  16 </span>
+<span class="ln">  17 </span># The hyperparam is passed in place of a concrete period.
+<span class="ln">  18 </span>sma_ind = pybroker.indicator(&quot;sma&quot;, sma, period=period)
+<span class="ln">  19 </span>
+<span class="ln">  20 </span>
+<span class="ln">  21 </span>def sma_cross_stop(ctx):
+<span class="ln">  22 </span>    sma = ctx.indicator(&quot;sma&quot;)
+<span class="ln">  23 </span>    if np.isnan(sma[-1]):
+<span class="ln">  24 </span>        return
+<span class="ln">  25 </span>    pos = ctx.long_pos()
+<span class="ln">  26 </span>    if not pos and ctx.close[-1] &gt; sma[-1]:
+<span class="ln">  27 </span>        ctx.buy_shares = 100
+<span class="ln">  28 </span>        ctx.stop_loss_pct = ctx.hyperparam(&quot;stop_pct&quot;)
+<span class="ln">  29 </span>    elif pos and ctx.close[-1] &lt; sma[-1]:
+<span class="ln">  30 </span>        ctx.sell_all_shares()
+<span class="ln">  31 </span>
+<span class="ln">  32 </span>
+<span class="ln">  33 </span>strategy = Strategy(YFinance(), start_date=&quot;1/1/2021&quot;, end_date=&quot;1/1/2026&quot;)
+<span class="ln">  34 </span>strategy.add_execution(
+<span class="ln">  35 </span>    sma_cross_stop,
+<span class="ln">  36 </span>    [&quot;MRK&quot;, &quot;TGT&quot;, &quot;ORCL&quot;],
+<span class="ln">  37 </span>    indicators=sma_ind,
+<span class="ln">  38 </span>    hyperparams=[stop_pct],
+<span class="ln">  39 </span>)
+<span class="ln">  40 </span>
+<span class="ln">  41 </span>result = strategy.backtest()
+<span class="ln">  42 </span>print(f&quot;Total return: {result.metrics.total_return_pct:.2f}%&quot;)</pre></div>
+<div class="cell out"><div class="head">cell 3 · saved output</div><pre>Backtesting: 2021-01-01 00:00:00 to 2026-01-01 00:00:00
+
+
+Loading bar data...
+
+
+[                       0%                       ]
+
+[**********************67%*******                ]  2 of 3 completed
+
+[*********************100%***********************]  3 of 3 completed
+
+
+Loaded bar data: 0:00:01 
+
+
+Computing indicators...
+
+
+[38;2;255;0;0m  0%[39m [38;2;255;0;0m(0 of 3)[39m |                          | Elapsed Time: 0:00:00 ETA:  --:--:--
+
+[38;2;0;255;0m100%[39m [38;2;0;255;0m(3 of 3)[39m |##########################| Elapsed Time: 0:00:00 Time:  0:00:00
+
+
+
+
+Test split: 2021-01-04 00:00:00 to 2025-12-31 00:00:00
+
+
+[38;2;255;0;0m  0%[39m [38;2;255;0;0m(0 of 1255)[39m |                       | Elapsed Time: 0:00:00 ETA:  --:--:--
+... (11 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 4 · text</div><pre>## Optimizing with Grid Search
+
+The [optimize](https://www.pybroker.com/en/latest/reference/pybroker.strategy.html#pybroker.strategy.Strategy.optimize) method splits the data into train and test windows as specified by `train_size` (`0.5` for 50/50 by default). As Optuna searches the parameter space, each selected combination is backtested on the train window and scored with `score_fn`. By default, this score is maximized (pass `direction=&quot;minimize&quot;` to minimize instead). To guard against overfitting, the backtests are run exclusively on the training window. Once finished, the best performing parameters on the in-sample train window are evaluated on the out-of-sample test window.
+
+In Optuna, a sampler is the algorithm that decides which parameter combinations to test during the optimization process. The default sampler is `grid`, which will evaluate every possible parameter combination. For our example, this results in 5 × 5 = 25 total trials. These trials are evaluated in parallel:</pre></div>
+<div class="cell code"><div class="head">cell 5 · code · lines 43-50</div><pre><span class="ln">  43 </span>def score_fn(result):
+<span class="ln">  44 </span>    return result.metrics.total_return_pct
+<span class="ln">  45 </span>
+<span class="ln">  46 </span>
+<span class="ln">  47 </span>opt_result = strategy.optimize(score_fn)
+<span class="ln">  48 </span>print(&quot;Best train params:&quot;, opt_result.best_params)
+<span class="ln">  49 </span>print(&quot;Best train score:&quot;, opt_result.best_score)
+<span class="ln">  50 </span>print(f&quot;Total return: {opt_result.result.metrics.total_return_pct:.2f}%&quot;)</pre></div>
+<div class="cell out"><div class="head">cell 5 · saved output</div><pre>Loaded cached bar data.
+
+
+Optimizing: 25 trials (grid)
+
+Computing indicators...
+
+
+[38;2;255;0;0m  0%[39m [38;2;255;0;0m(0 of 3)[39m |                          | Elapsed Time: 0:00:00 ETA:  --:--:--
+
+[38;2;0;255;0m100%[39m [38;2;0;255;0m(3 of 3)[39m |##########################| Elapsed Time: 0:00:00 Time:  0:00:00
+
+
+
+
+Test split: 2023-07-05 00:00:00 to 2025-12-31 00:00:00
+
+
+[38;2;255;0;0m  0%[39m [38;2;255;0;0m(0 of 627)[39m |                        | Elapsed Time: 0:00:00 ETA:  --:--:--
+
+[38;2;0;255;0m100%[39m [38;2;0;255;0m(627 of 627)[39m |######################| Elapsed Time: 0:00:00 Time:  0:00:00
+
+
+
+
+Best train params: {&#x27;period&#x27;: 10, &#x27;stop_pct&#x27;: 2.0}
+Best train score: 6.0325799999999985
+Total return: 5.70%</pre></div>
+<div class="cell md"><div class="head">cell 6 · text</div><pre>[best_params](https://www.pybroker.com/en/latest/reference/pybroker.optimize.html#pybroker.optimize.OptimizeResult.best_params) holds the best in-sample values, and [best_score](https://www.pybroker.com/en/latest/reference/pybroker.optimize.html#pybroker.optimize.OptimizeResult.best_score) is the score they earned on the train window.
+
+Using the optimized parameters, we&#x27;re able to see an improvment to the total return from before. The [result](https://www.pybroker.com/en/latest/reference/pybroker.optimize.html#pybroker.optimize.OptimizeResult.result) attribute contains the [TestResult](https://www.pybroker.com/en/latest/reference/pybroker.strategy.html#pybroker.strategy.TestResult) of using the best parameters on the test window:</pre></div>
+<div class="cell code"><div class="head">cell 7 · code · lines 51-51</div><pre><span class="ln">  51 </span>opt_result.result.metrics_df.head()</pre></div>
+<div class="cell out"><div class="head">cell 7 · saved output</div><pre>                   name      value
+0           trade_count        181
+1  initial_market_value   100000.0
+2      end_market_value  106232.42
+3             total_pnl    5696.42
+4        unrealized_pnl      536.0</pre></div>
+<div class="cell md"><div class="head">cell 8 · text</div><pre>## Optimizing with Tree-structured Parzen Estimator (TPE)
+
+Grid search grows multiplicatively with each added hyperparameter. An alternative approach is using `sampler=&quot;tpe&quot;`. Optuna&#x27;s [TPESampler](https://optuna.readthedocs.io/en/stable/reference/samplers/generated/optuna.samplers.TPESampler.html) (Tree-structured Parzen Estimator) uses [Bayesian Optimization](https://en.wikipedia.org/wiki/Bayesian_optimization) by fitting a probability model to completed trials to suggest promising values for the next run. Note that `n_trials` is required for every sampler except `&quot;grid&quot;`, and providing a seed makes the parameter search reproducible.
+
+Because TPE adapts based on earlier results, its trials always run sequentially:</pre></div>
+<div class="cell code"><div class="head">cell 9 · code · lines 52-55</div><pre><span class="ln">  52 </span>opt_result = strategy.optimize(score_fn, sampler=&quot;tpe&quot;, n_trials=15, seed=2)
+<span class="ln">  53 </span>print(&quot;Best params:&quot;, opt_result.best_params)
+<span class="ln">  54 </span>print(&quot;Best train score:&quot;, opt_result.best_score)
+<span class="ln">  55 </span>print(f&quot;Total return: {opt_result.result.metrics.total_return_pct:.2f}%&quot;)</pre></div>
+<div class="cell out"><div class="head">cell 9 · saved output</div><pre>Loaded cached bar data.
+
+
+Optimizing: 15 trials (tpe)
+
+Loaded cached indicator data.
+
+
+Test split: 2023-07-05 00:00:00 to 2025-12-31 00:00:00
+
+
+[38;2;255;0;0m  0%[39m [38;2;255;0;0m(0 of 627)[39m |                        | Elapsed Time: 0:00:00 ETA:  --:--:--
+
+[38;2;0;255;0m100%[39m [38;2;0;255;0m(627 of 627)[39m |######################| Elapsed Time: 0:00:00 Time:  0:00:00
+
+
+
+
+Best params: {&#x27;period&#x27;: 20, &#x27;stop_pct&#x27;: 8.0}
+Best train score: 5.119359999999995
+Total return: 5.48%</pre></div>
+<div class="cell md"><div class="head">cell 10 · text</div><pre>TPE recovered the same best values as the exhaustive grid search while evaluating only 15 of the 25 combinations.</pre></div>
+<div class="cell md"><div class="head">cell 11 · text</div><pre>## Other Samplers
+
+`sampler=&quot;random&quot;` chooses combinations uniformly at random with Optuna&#x27;s [RandomSampler](https://optuna.readthedocs.io/en/stable/reference/samplers/generated/optuna.samplers.RandomSampler.html). Like grid, random trials can be evaluated in parallel:</pre></div>
+<div class="cell code"><div class="head">cell 12 · code · lines 56-57</div><pre><span class="ln">  56 </span>opt_result = strategy.optimize(score_fn, sampler=&quot;random&quot;, n_trials=10, seed=1)
+<span class="ln">  57 </span>print(&quot;Best params:&quot;, opt_result.best_params)</pre></div>
+<div class="cell out"><div class="head">cell 12 · saved output</div><pre>Loaded cached bar data.
+
+
+Optimizing: 10 trials (random)
+
+Computing indicators...
+
+
+[38;2;255;0;0m  0%[39m [38;2;255;0;0m(0 of 3)[39m |                          | Elapsed Time: 0:00:00 ETA:  --:--:--
+
+[38;2;0;255;0m100%[39m [38;2;0;255;0m(3 of 3)[39m |##########################| Elapsed Time: 0:00:00 Time:  0:00:00
+
+
+
+
+Test split: 2023-07-05 00:00:00 to 2025-12-31 00:00:00
+
+
+[38;2;255;0;0m  0%[39m [38;2;255;0;0m(0 of 627)[39m |                        | Elapsed Time: 0:00:00 ETA:  --:--:--
+
+[38;2;222;255;0m 68%[39m [38;2;222;255;0m(431 of 627)[39m |###############       | Elapsed Time: 0:00:00 ETA:   0:00:00
+
+[38;2;0;255;0m100%[39m [38;2;0;255;0m(627 of 627)[39m |######################| Elapsed Time: 0:00:00 Time:  0:00:00
+
+
+
+
+Best params: {&#x27;period&#x27;: 10, &#x27;stop_pct&#x27;: 2.0}</pre></div>
+<div class="cell md"><div class="head">cell 13 · text</div><pre>Any [optuna.samplers.BaseSampler](https://optuna.readthedocs.io/en/stable/reference/samplers/index.html) instance can also be passed directly to [optimize](https://www.pybroker.com/en/latest/reference/pybroker.strategy.html#pybroker.strategy.Strategy.optimize) to customize the parameter search:</pre></div>
+<div class="cell code"><div class="head">cell 14 · code · lines 58-65</div><pre><span class="ln">  58 </span>from optuna.samplers import TPESampler
+<span class="ln">  59 </span>
+<span class="ln">  60 </span># Use fewer random startup trials before TPE&#x27;s model takes over.
+<span class="ln">  61 </span>opt_result = strategy.optimize(
+<span class="ln">  62 </span>    score_fn, sampler=TPESampler(n_startup_trials=5), n_trials=15, seed=2
+<span class="ln">  63 </span>)
+<span class="ln">  64 </span>print(&quot;Best params:&quot;, opt_result.best_params)
+<span class="ln">  65 </span>print(f&quot;Total return: {opt_result.result.metrics.total_return_pct:.2f}%&quot;)</pre></div>
+<div class="cell out"><div class="head">cell 14 · saved output</div><pre>Loaded cached bar data.
+
+
+Optimizing: 15 trials (tpe)
+
+Loaded cached indicator data.
+
+
+Test split: 2023-07-05 00:00:00 to 2025-12-31 00:00:00
+
+
+[38;2;255;0;0m  0%[39m [38;2;255;0;0m(0 of 627)[39m |                        | Elapsed Time: 0:00:00 ETA:  --:--:--
+
+[38;2;0;255;0m100%[39m [38;2;0;255;0m(627 of 627)[39m |######################| Elapsed Time: 0:00:00 Time:  0:00:00
+
+
+
+
+Best params: {&#x27;period&#x27;: 30, &#x27;stop_pct&#x27;: 8.0}
+Total return: -5.98%</pre></div>
+<div class="cell md"><div class="head">cell 15 · text</div><pre>Every optimization also returns the underlying [optuna.Study](https://optuna.readthedocs.io/en/stable/reference/generated/optuna.study.Study.html) for inspecting the trials:</pre></div>
+<div class="cell code"><div class="head">cell 16 · code · lines 66-66</div><pre><span class="ln">  66 </span>opt_result.study.trials_dataframe().head()</pre></div>
+<div class="cell out"><div class="head">cell 16 · saved output</div><pre>   number    value             datetime_start          datetime_complete  \
+0       0  5.04756 2026-08-11 13:30:51.214844 2026-08-11 13:30:51.270106   
+1       1  1.90168 2026-08-11 13:30:51.270139 2026-08-11 13:30:51.316517   
+2       2  1.90168 2026-08-11 13:30:51.316552 2026-08-11 13:30:51.362868   
+3       3  3.40112 2026-08-11 13:30:51.362915 2026-08-11 13:30:51.408936   
+4       4  0.42380 2026-08-11 13:30:51.408971 2026-08-11 13:30:51.456350   
+
+                duration  params_period  params_stop_pct     state  
+0 0 days 00:00:00.055262             20              4.0  COMPLETE  
+1 0 days 00:00:00.046378             50              2.0  COMPLETE  
+2 0 days 00:00:00.046316             50              2.0  COMPLETE  
+3 0 days 00:00:00.046021             40              6.0  COMPLETE  
+4 0 days 00:00:00.047379             50             10.0  COMPLETE  </pre></div>
+<div class="cell md"><div class="head">cell 17 · text</div><pre>## Walkforward Optimization</pre></div>
+<div class="cell md"><div class="head">cell 18 · text</div><pre>Finally, [optimize](https://www.pybroker.com/en/latest/reference/pybroker.strategy.html#pybroker.strategy.Strategy.optimize) supports walkforward optimization. If you pass `&gt; 1` to the `windows` parameter, PyBroker will independently tune the hyperparameters for each window&#x27;s in-sample split and then combine the out-of-sample results:</pre></div>
+<div class="cell code"><div class="head">cell 19 · code · lines 67-76</div><pre><span class="ln">  67 </span>opt_result = strategy.optimize(score_fn, windows=3)
+<span class="ln">  68 </span>
+<span class="ln">  69 </span>for i, window in enumerate(opt_result.windows):
+<span class="ln">  70 </span>    print(
+<span class="ln">  71 </span>        f&quot;Window {i + 1} train: {window.train_start_date:%Y-%m-%d} to &quot;
+<span class="ln">  72 </span>        f&quot;{window.train_end_date:%Y-%m-%d}, &quot;
+<span class="ln">  73 </span>        f&quot;test: {window.test_start_date:%Y-%m-%d} to &quot;
+<span class="ln">  74 </span>        f&quot;{window.test_end_date:%Y-%m-%d}&quot;
+<span class="ln">  75 </span>    )
+<span class="ln">  76 </span>    print(f&quot;Window {i + 1} best params:&quot;, window.params)</pre></div>
+<div class="cell out"><div class="head">cell 19 · saved output</div><pre>Loaded cached bar data.
+
+
+Optimizing: 3 windows, 25 trials per window (75 total, grid)
+
+Computing indicators...
+
+
+[38;2;255;0;0m  0%[39m [38;2;255;0;0m(0 of 3)[39m |                          | Elapsed Time: 0:00:00 ETA:  --:--:--
+
+[38;2;0;255;0m100%[39m [38;2;0;255;0m(3 of 3)[39m |##########################| Elapsed Time: 0:00:00 Time:  0:00:00
+
+
+
+
+Test split: 2022-04-05 00:00:00 to 2023-07-05 00:00:00
+
+
+[38;2;255;0;0m  0%[39m [38;2;255;0;0m(0 of 313)[39m |                        | Elapsed Time: 0:00:00 ETA:  --:--:--
+
+[38;2;0;255;0m100%[39m [38;2;0;255;0m(313 of 313)[39m |######################| Elapsed Time: 0:00:00 Time:  0:00:00
+
+
+
+
+Computing indicators...
+
+
+[38;2;255;0;0m  0%[39m [38;2;255;0;0m(0 of 3)[39m |                          | Elapsed Time: 0:00:00 ETA:  --:--:--
+
+... (34 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 20 · text</div><pre>Each window is tuned separately, so the best parameters can differ between windows. The combined result contains the [best_params](https://www.pybroker.com/en/latest/reference/pybroker.optimize.html#pybroker.optimize.OptimizeResult.best_params) of the **last** (most recent) window:
+</pre></div>
+<div class="cell code"><div class="head">cell 21 · code · lines 77-77</div><pre><span class="ln">  77 </span>print(&quot;Best params:&quot;, opt_result.best_params)</pre></div>
+<div class="cell out"><div class="head">cell 21 · saved output</div><pre>Best params: {&#x27;period&#x27;: 10, &#x27;stop_pct&#x27;: 10.0}</pre></div>

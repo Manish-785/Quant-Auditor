@@ -1,0 +1,177 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>16 10. Rotational Trading</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>16 · 10. Rotational Trading</h1><div class='meta'><b>edtechre/pybroker</b> · edtechre_pybroker/docs/source/notebooks/10. Rotational Trading.ipynb<br>library <b>?</b> · platform <b>none</b> · data <b>?</b> · 6 code cells, 47 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># Rotational Trading
+
+Rotational trading involves buying top-performing assets and selling underperforming ones. **PyBroker** can be used for backtesting these strategies.</pre></div>
+<div class="cell code"><div class="head">cell 2 · code · lines 1-2</div><pre><span class="ln">   1 </span>import pybroker
+<span class="ln">   2 </span>from pybroker import ExecContext, Strategy, YFinance</pre></div>
+<div class="cell md"><div class="head">cell 3 · text</div><pre>Our strategy will involve ranking and buying stocks with the highest [price rate-of-change (ROC)](https://www.investopedia.com/terms/p/pricerateofchange.asp). To start, we&#x27;ll define a 20-day ROC indicator using [TA-Lib](https://github.com/TA-Lib/ta-lib-python):</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 3-7</div><pre><span class="ln">   3 </span>import talib as ta
+<span class="ln">   4 </span>
+<span class="ln">   5 </span>roc_20 = pybroker.indicator(
+<span class="ln">   6 </span>    &quot;roc_20&quot;, lambda data: ta.ROC(data.adj_close, timeperiod=20)
+<span class="ln">   7 </span>)</pre></div>
+<div class="cell md"><div class="head">cell 5 · text</div><pre>Next, let&#x27;s define the rules of our strategy:
+
+- Buy the two stocks with the highest 20-day ROC.
+- Allocate 50% of our capital to each stock.
+- If either of the stocks is no longer ranked among the top five 20-day ROCs, then we will liquidate that stock.
+- Trade these rules daily.</pre></div>
+<div class="cell md"><div class="head">cell 6 · text</div><pre>To implement the strategy, we write a `rotate` function that sets each stock&#x27;s [long_score](https://www.pybroker.com/en/latest/reference/pybroker.context.html#pybroker.context.ExecContext.long_score) to its 20-day ROC. **PyBroker** then ranks the stocks by their `long_score` in descending order.</pre></div>
+<div class="cell code"><div class="head">cell 7 · code · lines 8-9</div><pre><span class="ln">   8 </span>def rotate(ctx: ExecContext):
+<span class="ln">   9 </span>    ctx.long_score = ctx.indicator(&quot;roc_20&quot;)[-1]</pre></div>
+<div class="cell md"><div class="head">cell 8 · text</div><pre>Now that we have a method for scoring stocks by their ROC, we can use the [enable_rotation](https://www.pybroker.com/en/latest/reference/pybroker.strategy.html#pybroker.strategy.Strategy.enable_rotation) method to turn on rotational trading.
+
+We cap long positions at `2` with [set_max_long_positions](https://www.pybroker.com/en/latest/reference/pybroker.strategy.html#pybroker.strategy.Strategy.set_max_long_positions). Setting `worst_rank_held` to `5` liquidates any currently held stock that falls outside the top five 20-day ROC rankings. Otherwise, **PyBroker** buys up to the top two ranked stocks, allocating 50% of the capital to each. This backtest uses a universe of 10 stocks:</pre></div>
+<div class="cell code"><div class="head">cell 9 · code · lines 10-29</div><pre><span class="ln">  10 </span>strategy = Strategy(YFinance(), start_date=&quot;1/1/2018&quot;, end_date=&quot;1/1/2023&quot;)
+<span class="ln">  11 </span>strategy.set_max_long_positions(2)
+<span class="ln">  12 </span>strategy.enable_rotation(worst_rank_held=5)
+<span class="ln">  13 </span>strategy.add_execution(
+<span class="ln">  14 </span>    rotate,
+<span class="ln">  15 </span>    [
+<span class="ln">  16 </span>        &quot;TSLA&quot;,
+<span class="ln">  17 </span>        &quot;NFLX&quot;,
+<span class="ln">  18 </span>        &quot;AAPL&quot;,
+<span class="ln">  19 </span>        &quot;NVDA&quot;,
+<span class="ln">  20 </span>        &quot;AMZN&quot;,
+<span class="ln">  21 </span>        &quot;MSFT&quot;,
+<span class="ln">  22 </span>        &quot;GOOG&quot;,
+<span class="ln">  23 </span>        &quot;AMD&quot;,
+<span class="ln">  24 </span>        &quot;INTC&quot;,
+<span class="ln">  25 </span>        &quot;META&quot;,
+<span class="ln">  26 </span>    ],
+<span class="ln">  27 </span>    indicators=roc_20,
+<span class="ln">  28 </span>)
+<span class="ln">  29 </span>result = strategy.backtest(warmup=20)</pre></div>
+<div class="cell out"><div class="head">cell 9 · saved output</div><pre>Backtesting: 2018-01-01 00:00:00 to 2023-01-01 00:00:00
+
+
+Loading bar data...
+
+
+[                       0%                       ]
+
+[**********            20%                       ]  2 of 10 completed
+
+[**************        30%                       ]  3 of 10 completed
+
+[*******************   40%                       ]  4 of 10 completed
+
+[**********************50%                       ]  5 of 10 completed
+
+[**********************60%****                   ]  6 of 10 completed
+
+[**********************70%*********              ]  7 of 10 completed
+
+[**********************80%*************          ]  8 of 10 completed
+
+[**********************90%******************     ]  9 of 10 completed
+
+[*********************100%***********************]  10 of 10 completed
+
+
+Loaded bar data: 0:00:01 
+
+
+... (25 more lines)</pre></div>
+<div class="cell code"><div class="head">cell 10 · code · lines 30-30</div><pre><span class="ln">  30 </span>result.orders</pre></div>
+<div class="cell out"><div class="head">cell 10 · saved output</div><pre>     type symbol       date    created order_type         intent  shares  \
+id                                                                         
+1     buy   NFLX 2018-02-01 2018-01-31     market    buy_to_open    1849   
+2     buy    AMD 2018-02-01 2018-01-31     market    buy_to_open    3639   
+3    sell    AMD 2018-02-05 2018-02-02     market  sell_to_close    3639   
+4     buy   AMZN 2018-02-05 2018-02-02     market    buy_to_open     623   
+5    sell   AMZN 2018-04-03 2018-04-02     market  sell_to_close     623   
+..    ...    ...        ...        ...        ...            ...     ...   
+256   buy    AMD 2022-11-21 2022-11-18     market    buy_to_open    3591   
+257  sell    AMD 2022-12-14 2022-12-13     market  sell_to_close    3591   
+258   buy   NFLX 2022-12-14 2022-12-13     market    buy_to_open    8822   
+259  sell   NVDA 2022-12-28 2022-12-27     market  sell_to_close   14918   
+260   buy   META 2022-12-28 2022-12-27     market    buy_to_open    1868   
+
+     limit_price  market_price  fill_price  fees  
+id                                                
+1            NaN         26.77       26.77   0.0  
+2            NaN         13.53       13.53   0.0  
+3            NaN         11.56       11.56   0.0  
+4            NaN         69.49       69.49   0.0  
+5            NaN         69.23       69.23   0.0  
+..           ...           ...         ...   ...  
+256          NaN         72.28       72.28   0.0  
+257          NaN         70.16       70.16   0.0  
+258          NaN         31.96       31.96   0.0  
+259          NaN         14.07       14.07   0.0  
+260          NaN        116.83      116.83   0.0  
+
+[260 rows x 11 columns]</pre></div>
+<div class="cell md"><div class="head">cell 11 · text</div><pre>## Custom Position Sizing
+
+**PyBroker** will allocate our capital equally between positions by default. To customize this, we can pass a ``sizer`` function to [enable_rotation](https://www.pybroker.com/en/latest/reference/pybroker.strategy.html#pybroker.strategy.Strategy.enable_rotation). The ``sizer`` is called with a [RotationContext](https://www.pybroker.com/en/latest/reference/pybroker.context.html#pybroker.context.RotationContext) after rotation has decided which stocks to buy, allowing us to override the size of each entry. The ``long_ranks`` attribute contains the rank of each stock, where ``1`` is the highest ranked.
+
+Let&#x27;s reuse our strategy, but this time allocate 70% of our capital to the top-ranked stock and 30% to the second:</pre></div>
+<div class="cell code"><div class="head">cell 12 · code · lines 31-47</div><pre><span class="ln">  31 </span>from pybroker import RotationContext
+<span class="ln">  32 </span>
+<span class="ln">  33 </span>
+<span class="ln">  34 </span>def size_by_rank(rotation: RotationContext):
+<span class="ln">  35 </span>    for symbol, ctx in rotation.ctxs.items():
+<span class="ln">  36 </span>        if ctx.buy_shares is not None:
+<span class="ln">  37 </span>            rank = rotation.long_ranks[symbol]
+<span class="ln">  38 </span>            match rank:
+<span class="ln">  39 </span>                case 1:
+<span class="ln">  40 </span>                    ctx.buy_shares = ctx.calc_target_shares(0.7)
+<span class="ln">  41 </span>                case 2:
+<span class="ln">  42 </span>                    ctx.buy_shares = ctx.calc_target_shares(0.3)
+<span class="ln">  43 </span>
+<span class="ln">  44 </span>
+<span class="ln">  45 </span>strategy.enable_rotation(worst_rank_held=5, sizer=size_by_rank)
+<span class="ln">  46 </span>result = strategy.backtest(warmup=20)
+<span class="ln">  47 </span>result.orders</pre></div>
+<div class="cell out"><div class="head">cell 12 · saved output</div><pre>Backtesting: 2018-01-01 00:00:00 to 2023-01-01 00:00:00
+
+
+Loading bar data...
+
+
+[                       0%                       ]
+[                       0%                       ]
+
+[**************        30%                       ]  3 of 10 completed
+
+[*******************   40%                       ]  4 of 10 completed
+
+[**********************50%                       ]  5 of 10 completed
+
+[**********************60%****                   ]  6 of 10 completed
+
+[**********************70%*********              ]  7 of 10 completed
+
+[**********************80%*************          ]  8 of 10 completed
+
+[**********************90%******************     ]  9 of 10 completed
+
+[*********************100%***********************]  10 of 10 completed
+
+
+Loaded bar data: 0:00:00 
+
+
+Computing indicators...
+... (54 more lines)</pre></div>

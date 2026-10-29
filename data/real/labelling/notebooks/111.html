@@ -1,0 +1,89 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>111 02 Random Forest Regression</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>111 · 02 Random Forest Regression</h1><div class='meta'><b>QuantConnect_Research</b> · QuantConnect_Research/Research2Production/Python/02 Random Forest Regression.ipynb<br>library <b>pandas</b> · platform <b>quantconnect</b> · data <b>library/none</b> · 3 code cells, 41 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre>![QuantConnect Logo](https://cdn.quantconnect.com/web/i/icon.png)
+&lt;hr&gt;</pre></div>
+<div class="cell md"><div class="head">cell 2 · text</div><pre>### Random Forest Regression
+
+For another installment of our &quot;mini-series&quot; of examples on how to move your work from the research environment and into production, we&#x27;ve shown how you can implement a basic random forest regression model using the sklearn RandomForestRegressor. Briefly, random forests is a supervised learning algorithm that we here use specifically for regression in order to identify important features of our dataset and create weights to build a tradeable portfolio. 
+
+To start, we continue to use the US Treasuries ETF basket and get the historical data we want. We&#x27;ll use the most recent 1000 hours of historical data to create our train / test data sets.</pre></div>
+<div class="cell code"><div class="head">cell 3 · code · lines 1-30</div><pre><span class="ln">   1 </span># QuantBook Analysis Tool 
+<span class="ln">   2 </span># For more information see [https://www.quantconnect.com/docs/research/overview]
+<span class="ln">   3 </span>from sklearn.ensemble import RandomForestRegressor
+<span class="ln">   4 </span>from sklearn.model_selection import train_test_split
+<span class="ln">   5 </span>qb = QuantBook()
+<span class="ln">   6 </span>qb
+<span class="ln">   7 </span>
+<span class="ln">   8 </span>symbols = {}
+<span class="ln">   9 </span>assets = [&quot;SHY&quot;, &quot;TLT&quot;, &quot;SHV&quot;, &quot;TLH&quot;, &quot;EDV&quot;, &quot;BIL&quot;,
+<span class="ln">  10 </span>                  &quot;SPTL&quot;, &quot;TBT&quot;, &quot;TMF&quot;, &quot;TMV&quot;, &quot;TBF&quot;, &quot;VGSH&quot;, &quot;VGIT&quot;,
+<span class="ln">  11 </span>                  &quot;VGLT&quot;, &quot;SCHO&quot;, &quot;SCHR&quot;, &quot;SPTS&quot;, &quot;GOVT&quot;]
+<span class="ln">  12 </span>
+<span class="ln">  13 </span>for i in range(len(assets)):
+<span class="ln">  14 </span>    symbols[assets[i]] = qb.AddEquity(assets[i],Resolution.Minute).Symbol
+<span class="ln">  15 </span>
+<span class="ln">  16 </span>#Copy Paste Region For Backtesting.
+<span class="ln">  17 </span>#==========================================
+<span class="ln">  18 </span># Set up classifier
+<span class="ln">  19 </span># Initialize instance of Random Forest Regressor
+<span class="ln">  20 </span>regressor = RandomForestRegressor(n_estimators=100, min_samples_split=5, random_state = 1990)
+<span class="ln">  21 </span>
+<span class="ln">  22 </span># Fetch history on our universe
+<span class="ln">  23 </span>df = qb.History(qb.Securities.Keys, 500, Resolution.Hour)
+<span class="ln">  24 </span>
+<span class="ln">  25 </span># Get train/test data
+<span class="ln">  26 </span>returns = df.unstack(level=1).close.transpose().pct_change().dropna()
+<span class="ln">  27 </span>X = returns
+<span class="ln">  28 </span># use real portfolio value in algo: y = [x for x in qb.portfolioValue][-X.shape[0]:]
+<span class="ln">  29 </span>y = np.random.normal(100000, 5, X.shape[0])
+<span class="ln">  30 </span>X_train, X_test, y_train, y_test = train_test_split(X, y, test_size = 0.2, random_state = 1990)</pre></div>
+<div class="cell md"><div class="head">cell 4 · text</div><pre>Once we have our data and have initialized our regressor, we fit the model and then can determine the importance of each feature, which in this case are the different symbols.
+
+Our final variable &lt;em&gt;selected&lt;/em&gt; is a zip of symbol-weight tuples to be used in building our portfolio.</pre></div>
+<div class="cell code"><div class="head">cell 5 · code · lines 31-40</div><pre><span class="ln">  31 </span>
+<span class="ln">  32 </span># Fit regressor
+<span class="ln">  33 </span>regressor.fit(X_train, y_train)
+<span class="ln">  34 </span>
+<span class="ln">  35 </span># Get long-only predictions
+<span class="ln">  36 </span>weights = regressor.feature_importances_
+<span class="ln">  37 </span>symbols = returns.columns[np.where(weights)]
+<span class="ln">  38 </span>selected = zip(symbols, weights)
+<span class="ln">  39 </span>for x, y in selected:
+<span class="ln">  40 </span>    print(f&#x27;Symbol: {x}, Weight: {y}&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 5 · saved output</div><pre>Symbol: BIL TT1EBZ21QWKL, Weight: 0.06860311608980395
+Symbol: EDV TYCF240SL9PH, Weight: 0.06236283531890688
+Symbol: GOVT V45XL2BVKU3P, Weight: 0.04368632766949955
+Symbol: SCHO UOVIOSUIT3DX, Weight: 0.061877890201449244
+Symbol: SCHR UOVIOSUIT3DX, Weight: 0.07772532787888427
+Symbol: SHV TP8J6Z7L419H, Weight: 0.06571655997142939
+Symbol: SHY SGNKIKYGE9NP, Weight: 0.0637328714858151
+Symbol: SST V2245V5VOQQT, Weight: 0.09435425484418379
+Symbol: TBF UF9WRZG9YA1X, Weight: 0.043968112419911415
+Symbol: TBT U297ZHBXJ5NP, Weight: 0.035527396871039806
+Symbol: TLH TP8J6Z7L419H, Weight: 0.07438852724550572
+Symbol: TLO TT1EBZ21QWKL, Weight: 0.04383431314645853
+Symbol: TLT SGNKIKYGE9NP, Weight: 0.02775756426489062
+Symbol: TMF UBTUG7D0B7TX, Weight: 0.029645002255879502
+Symbol: TMV UBTUG7D0B7TX, Weight: 0.03533909176068473
+Symbol: VGIT UHVG8V7B7YAT, Weight: 0.06269298525092254
+Symbol: VGLT UHVG8V7B7YAT, Weight: 0.03941532098553043
+Symbol: VGSH UHVG8V7B7YAT, Weight: 0.06937250233920446</pre></div>
+<div class="cell code"><div class="head">cell 6 · code · lines 41-41</div><pre><span class="ln">  41 </span></pre></div>

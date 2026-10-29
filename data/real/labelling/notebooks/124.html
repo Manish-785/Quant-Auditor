@@ -1,0 +1,134 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>124 4. Ranking Long and Short Signals</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>124 · 4. Ranking Long and Short Signals</h1><div class='meta'><b>edtechre_pybroker</b> · edtechre_pybroker/docs/source/notebooks/4. Ranking Long and Short Signals.ipynb<br>library <b>pybroker</b> · platform <b>none</b> · data <b>yfinance</b> · 5 code cells, 39 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># Ranking Long and Short Signals
+
+In this notebook, you will learn how to rank long and short signals across ticker symbols.</pre></div>
+<div class="cell code"><div class="head">cell 2 · code · lines 1-4</div><pre><span class="ln">   1 </span>import pybroker
+<span class="ln">   2 </span>from pybroker import Strategy, YFinance
+<span class="ln">   3 </span>
+<span class="ln">   4 </span>pybroker.enable_data_source_cache(&quot;ranking&quot;)</pre></div>
+<div class="cell out"><div class="head">cell 2 · saved output</div><pre>&lt;pybroker.cache._L1Cache at 0x7f5f881bb290&gt;</pre></div>
+<div class="cell md"><div class="head">cell 3 · text</div><pre>## Long Signals
+
+Let&#x27;s begin with an example of how to rank ticker symbols based on volume when placing buy orders:</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 5-10</div><pre><span class="ln">   5 </span>def buy_highest_volume(ctx):
+<span class="ln">   6 </span>    # If there are no long positions across all tickers being traded:
+<span class="ln">   7 </span>    if not ctx.has_long_positions():
+<span class="ln">   8 </span>        ctx.buy_shares = ctx.calc_target_shares(1)
+<span class="ln">   9 </span>        ctx.long_score = ctx.volume[-1]
+<span class="ln">  10 </span>        ctx.hold_bars = 2</pre></div>
+<div class="cell md"><div class="head">cell 5 · text</div><pre>The ```buy_highest_volume``` function allocates 100% of the portfolio and holds for 2 bars. It sets ```ctx.long_score``` to ```ctx.volume[-1]``` so **PyBroker** ranks the buy signals by volume.</pre></div>
+<div class="cell code"><div class="head">cell 6 · code · lines 11-13</div><pre><span class="ln">  11 </span>strategy = Strategy(YFinance(), &quot;6/1/2021&quot;, &quot;6/1/2022&quot;)
+<span class="ln">  12 </span>strategy.add_execution(buy_highest_volume, [&quot;T&quot;, &quot;F&quot;, &quot;GM&quot;, &quot;PFE&quot;])
+<span class="ln">  13 </span>strategy.set_max_long_positions(1)</pre></div>
+<div class="cell md"><div class="head">cell 7 · text</div><pre>To limit the number of long positions that can be held at any time to ```1```, we call [set_max_long_positions](https://www.pybroker.com/en/latest/reference/pybroker.strategy.html#pybroker.strategy.Strategy.set_max_long_positions). This effectively buys the symbol with the highest volume.</pre></div>
+<div class="cell code"><div class="head">cell 8 · code · lines 14-15</div><pre><span class="ln">  14 </span>result = strategy.backtest()
+<span class="ln">  15 </span>result.trades</pre></div>
+<div class="cell out"><div class="head">cell 8 · saved output</div><pre>Backtesting: 2021-06-01 00:00:00 to 2022-06-01 00:00:00
+
+
+Loading bar data...
+
+
+[                       0%                       ]
+
+[**********************50%                       ]  2 of 4 completed
+
+[**********************75%***********            ]  3 of 4 completed
+
+[*********************100%***********************]  4 of 4 completed
+
+
+Loaded bar data: 0:00:01 
+
+
+Test split: 2021-06-01 00:00:00 to 2022-05-31 00:00:00
+
+
+[38;2;255;0;0m  0%[39m [38;2;255;0;0m(0 of 253)[39m |                        | Elapsed Time: 0:00:00 ETA:  --:--:--
+
+[38;2;0;255;0m100%[39m [38;2;0;255;0m(253 of 253)[39m |######################| Elapsed Time: 0:00:00 Time:  0:00:00
+
+
+
+
+Finished backtest: 0:00:01
+
+... (29 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 9 · text</div><pre>## Short Signals
+
+**PyBroker** can also rank short signals using [short_score](https://www.pybroker.com/en/latest/reference/pybroker.context.html#pybroker.context.ExecContext.short_score), where short orders are placed for the ticker symbols with the highest `short_score` values. The following example buys the ticker symbol with the highest 5-day rate of change (ROC) while shorting the ticker symbol with the most negative 5-day ROC:</pre></div>
+<div class="cell code"><div class="head">cell 10 · code · lines 16-39</div><pre><span class="ln">  16 </span>def long_high_short_low(ctx):
+<span class="ln">  17 </span>    # Wait for 6 bars of data and skip symbols with an open position:
+<span class="ln">  18 </span>    if ctx.bars &lt; 6 or ctx.long_pos() or ctx.short_pos():
+<span class="ln">  19 </span>        return
+<span class="ln">  20 </span>    # Calculate the 5-day rate of change (ROC):
+<span class="ln">  21 </span>    roc = (ctx.close[-1] - ctx.close[-6]) / ctx.close[-6]
+<span class="ln">  22 </span>    if roc &gt; 0 and not ctx.has_long_positions():
+<span class="ln">  23 </span>        ctx.buy_shares = ctx.calc_target_shares(0.5)
+<span class="ln">  24 </span>        # Hold the long position for 2 bars
+<span class="ln">  25 </span>        ctx.hold_bars = 2
+<span class="ln">  26 </span>        ctx.long_score = roc
+<span class="ln">  27 </span>    elif roc &lt; 0 and not ctx.has_short_positions():
+<span class="ln">  28 </span>        ctx.sell_shares = ctx.calc_target_shares(0.5)
+<span class="ln">  29 </span>        # Hold the short position for 2 bars
+<span class="ln">  30 </span>        ctx.hold_bars = 2
+<span class="ln">  31 </span>        ctx.short_score = -roc
+<span class="ln">  32 </span>
+<span class="ln">  33 </span>
+<span class="ln">  34 </span>strategy = Strategy(YFinance(), &quot;1/1/2025&quot;, &quot;1/1/2026&quot;)
+<span class="ln">  35 </span>strategy.add_execution(long_high_short_low, [&quot;T&quot;, &quot;F&quot;, &quot;GM&quot;, &quot;PFE&quot;])
+<span class="ln">  36 </span>strategy.set_max_long_positions(1)
+<span class="ln">  37 </span>strategy.set_max_short_positions(1)
+<span class="ln">  38 </span>result = strategy.backtest()
+<span class="ln">  39 </span>result.trades</pre></div>
+<div class="cell out"><div class="head">cell 10 · saved output</div><pre>Backtesting: 2025-01-01 00:00:00 to 2026-01-01 00:00:00
+
+
+Loading bar data...
+
+
+[                       0%                       ]
+
+[**********************50%                       ]  2 of 4 completed
+
+[**********************75%***********            ]  3 of 4 completed
+
+[*********************100%***********************]  4 of 4 completed
+
+
+Loaded bar data: 0:00:00 
+
+
+Test split: 2025-01-02 00:00:00 to 2025-12-31 00:00:00
+
+
+[38;2;255;0;0m  0%[39m [38;2;255;0;0m(0 of 250)[39m |                        | Elapsed Time: 0:00:00 ETA:  --:--:--
+
+[38;2;0;255;0m100%[39m [38;2;0;255;0m(250 of 250)[39m |######################| Elapsed Time: 0:00:00 Time:  0:00:00
+
+
+
+
+Finished backtest: 0:00:00
+
+... (29 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 11 · text</div><pre>[In the next notebook, we will discuss how to implement custom indicators in PyBroker](https://www.pybroker.com/en/latest/notebooks/5.%20Writing%20Indicators.html).</pre></div>

@@ -1,0 +1,276 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>15 6. Training a Model</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>15 · 6. Training a Model</h1><div class='meta'><b>edtechre/pybroker</b> · edtechre_pybroker/docs/source/notebooks/6. Training a Model.ipynb<br>library <b>?</b> · platform <b>none</b> · data <b>?</b> · 13 code cells, 90 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># Training a Model
+
+In the [last notebook](https://www.pybroker.com/en/latest/notebooks/5.%20Writing%20Indicators.html), we learned how to write stock indicators in **PyBroker**. Indicators are a good starting point for developing a trading strategy. But to create a successful strategy, it is likely that a more sophisticated approach using predictive modeling will be needed.
+
+One of the main features of **PyBroker** is the ability to train and backtest machine learning models. These models can utilize indicators as features to make more accurate predictions about market movements. Once trained, these models can be backtested using a popular technique known as [Walkforward Analysis](https://www.youtube.com/watch?v=WBZ_Vv-iMv4), which simulates how a strategy would perform during actual trading.
+
+We&#x27;ll explain Walkforward Analysis more in depth later in this notebook. But first, let&#x27;s get started with some needed imports:</pre></div>
+<div class="cell code"><div class="head">cell 2 · code · lines 1-4</div><pre><span class="ln">   1 </span>import numpy as np
+<span class="ln">   2 </span>import pybroker
+<span class="ln">   3 </span>from numba import njit
+<span class="ln">   4 </span>from pybroker import Strategy, StrategyConfig, YFinance</pre></div>
+<div class="cell md"><div class="head">cell 3 · text</div><pre>As with [DataSource](https://www.pybroker.com/en/latest/reference/pybroker.data.html#pybroker.data.DataSource) and [Indicator](https://www.pybroker.com/en/latest/reference/pybroker.indicator.html#pybroker.indicator.Indicator) data, **PyBroker** can also cache trained models to disk. You can enable caching for all three by calling [pybroker.enable_caches](https://www.pybroker.com/en/latest/reference/pybroker.cache.html#pybroker.cache.enable_caches):</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 5-5</div><pre><span class="ln">   5 </span>pybroker.enable_caches(&quot;walkforward_strategy&quot;)</pre></div>
+<div class="cell md"><div class="head">cell 5 · text</div><pre>In [the last notebook](https://www.pybroker.com/en/latest/notebooks/5.%20Writing%20Indicators.html), we implemented an indicator that calculates the close-minus-moving-average (CMMA) using [NumPy](https://www.numpy.org) and [Numba](https://numba.pydata.org/). Here&#x27;s the code for the CMMA indicator again:</pre></div>
+<div class="cell code"><div class="head">cell 6 · code · lines 6-29</div><pre><span class="ln">   6 </span>def cmma(bar_data, lookback):
+<span class="ln">   7 </span>
+<span class="ln">   8 </span>    @njit  # Enable Numba JIT.
+<span class="ln">   9 </span>    def vec_cmma(values):
+<span class="ln">  10 </span>        # Initialize the result array.
+<span class="ln">  11 </span>        n = len(values)
+<span class="ln">  12 </span>        out = np.array([np.nan for _ in range(n)])
+<span class="ln">  13 </span>
+<span class="ln">  14 </span>        # For all bars starting at lookback:
+<span class="ln">  15 </span>        for i in range(lookback, n):
+<span class="ln">  16 </span>            # Calculate the moving average for the lookback.
+<span class="ln">  17 </span>            ma = 0
+<span class="ln">  18 </span>            for j in range(i - lookback, i):
+<span class="ln">  19 </span>                ma += values[j]
+<span class="ln">  20 </span>            ma /= lookback
+<span class="ln">  21 </span>            # Subtract the moving average from value.
+<span class="ln">  22 </span>            out[i] = values[i] - ma
+<span class="ln">  23 </span>        return out
+<span class="ln">  24 </span>
+<span class="ln">  25 </span>    # Calculate for close prices.
+<span class="ln">  26 </span>    return vec_cmma(bar_data.close)
+<span class="ln">  27 </span>
+<span class="ln">  28 </span>
+<span class="ln">  29 </span>cmma_20 = pybroker.indicator(&quot;cmma_20&quot;, cmma, lookback=20)</pre></div>
+<div class="cell md"><div class="head">cell 7 · text</div><pre>## Train and Backtest
+
+Next, we want to build a model that predicts the next day&#x27;s return using the 20-day CMMA. Using [simple linear regression](https://en.wikipedia.org/wiki/Simple_linear_regression) is a good approach to begin experimenting with as a baseline model. Please note that this is just a basic exercise. Standard linear regression is generally not ideal for forecasting financial returns, so I have skipped the usual assumption checks (like normality and [homoscedasticity](https://en.wikipedia.org/wiki/Homoscedasticity_and_heteroscedasticity)) for the sake of brevity. You should always verify these assumptions for your own strategies. 
+
+Below we import a [LinearRegression](https://scikit-learn.org/stable/modules/generated/sklearn.linear_model.LinearRegression.html) model from [scikit-learn](https://scikit-learn.org/stable/):</pre></div>
+<div class="cell code"><div class="head">cell 8 · code · lines 30-31</div><pre><span class="ln">  30 </span>from sklearn.linear_model import LinearRegression
+<span class="ln">  31 </span>from sklearn.metrics import r2_score</pre></div>
+<div class="cell md"><div class="head">cell 9 · text</div><pre>We create a ```train_slr``` function to train the ```LinearRegression``` model:</pre></div>
+<div class="cell code"><div class="head">cell 10 · code · lines 32-66</div><pre><span class="ln">  32 </span>def train_slr(symbol, train_data, test_data):
+<span class="ln">  33 </span>    # Train
+<span class="ln">  34 </span>    # Previous day close prices.
+<span class="ln">  35 </span>    train_prev_close = train_data[&quot;close&quot;].shift(1)
+<span class="ln">  36 </span>    # Calculate daily returns.
+<span class="ln">  37 </span>    train_daily_returns = (
+<span class="ln">  38 </span>        train_data[&quot;close&quot;] - train_prev_close
+<span class="ln">  39 </span>    ) / train_prev_close
+<span class="ln">  40 </span>    # Predict next day&#x27;s return.
+<span class="ln">  41 </span>    train_data[&quot;pred&quot;] = train_daily_returns.shift(-1)
+<span class="ln">  42 </span>    train_data = train_data.dropna()
+<span class="ln">  43 </span>    # Train the LinearRegession model to predict the next day&#x27;s return
+<span class="ln">  44 </span>    # given the 20-day CMMA.
+<span class="ln">  45 </span>    X_train = train_data[[&quot;cmma_20&quot;]]
+<span class="ln">  46 </span>    y_train = train_data[[&quot;pred&quot;]]
+<span class="ln">  47 </span>    model = LinearRegression()
+<span class="ln">  48 </span>    model.fit(X_train, y_train)
+<span class="ln">  49 </span>
+<span class="ln">  50 </span>    # Test
+<span class="ln">  51 </span>    test_prev_close = test_data[&quot;close&quot;].shift(1)
+<span class="ln">  52 </span>    test_daily_returns = (
+<span class="ln">  53 </span>        test_data[&quot;close&quot;] - test_prev_close
+<span class="ln">  54 </span>    ) / test_prev_close
+<span class="ln">  55 </span>    test_data[&quot;pred&quot;] = test_daily_returns.shift(-1)
+<span class="ln">  56 </span>    test_data = test_data.dropna()
+<span class="ln">  57 </span>    X_test = test_data[[&quot;cmma_20&quot;]]
+<span class="ln">  58 </span>    y_test = test_data[[&quot;pred&quot;]]
+<span class="ln">  59 </span>    # Make predictions from test data.
+<span class="ln">  60 </span>    y_pred = model.predict(X_test)
+<span class="ln">  61 </span>    # Print goodness of fit.
+<span class="ln">  62 </span>    r2 = r2_score(y_test, np.squeeze(y_pred))
+<span class="ln">  63 </span>    print(symbol, f&quot;R^2={r2}&quot;)
+<span class="ln">  64 </span>
+<span class="ln">  65 </span>    # Return the trained model and columns to use as input data.
+<span class="ln">  66 </span>    return model, [&quot;cmma_20&quot;]</pre></div>
+<div class="cell md"><div class="head">cell 11 · text</div><pre>The ```train_slr``` function uses the 20-day CMMA as the input feature, or predictor, for the ```LinearRegression``` model. The function then fits the ```LinearRegression``` model to the training data for that stock symbol.
+
+After fitting the model, the function uses the testing data to evaluate the model&#x27;s accuracy, specifically by computing the [R-squared](https://en.wikipedia.org/wiki/Coefficient_of_determination) score. The R-squared score provides a measure of how well the ```LinearRegression``` model fits the testing data.
+
+The final output of the ```train_slr``` function is the trained ```LinearRegression``` model specifically for that stock symbol, along with the ```cmma_20``` column, which is to be used as input data when making predictions. **PyBroker** will use this model to predict the next day&#x27;s return of the stock during the backtest. The ```train_slr``` function will be called for each stock symbol, and the trained models will be used to predict the next day&#x27;s return for each individual stock.
+
+Once the function to train the model has been defined, it needs to be registered with **PyBroker**. This is done by creating a new [ModelSource](https://www.pybroker.com/en/latest/reference/pybroker.model.html#pybroker.model.ModelSource)  instance using the [pybroker.model](https://www.pybroker.com/en/latest/reference/pybroker.model.html#pybroker.model.model) function. The arguments to this function are the name of the model (```&#x27;slr&#x27;``` in this case), the function that will train the model (```train_slr```), and a list of indicators to use as inputs for the model (in this case, ```cmma_20```).</pre></div>
+<div class="cell code"><div class="head">cell 12 · code · lines 67-67</div><pre><span class="ln">  67 </span>model_slr = pybroker.model(&quot;slr&quot;, train_slr, indicators=[cmma_20])</pre></div>
+<div class="cell md"><div class="head">cell 13 · text</div><pre>To create a trading strategy that uses the trained model, create a new [Strategy](https://www.pybroker.com/en/latest/reference/pybroker.strategy.html#pybroker.strategy.Strategy) object using the [YFinance](https://www.pybroker.com/en/latest/reference/pybroker.data.html#pybroker.data.YFinance) data source, and specify the start and end dates for the backtest period:</pre></div>
+<div class="cell code"><div class="head">cell 14 · code · lines 68-70</div><pre><span class="ln">  68 </span>config = StrategyConfig()
+<span class="ln">  69 </span>strategy = Strategy(YFinance(), &quot;3/1/2017&quot;, &quot;3/1/2022&quot;, config)
+<span class="ln">  70 </span>strategy.add_execution(None, [&quot;NVDA&quot;, &quot;AMD&quot;], models=model_slr)</pre></div>
+<div class="cell md"><div class="head">cell 15 · text</div><pre>The [add_execution](https://www.pybroker.com/en/latest/reference/pybroker.strategy.html#pybroker.strategy.Strategy.add_execution) method is then called on the [Strategy](https://www.pybroker.com/en/latest/reference/pybroker.strategy.html#pybroker.strategy.Strategy) object to specify the details of the trading execution. In this case, a ```None``` value is passed as the first argument, which means that no trading function will be used during the backtest.
+
+The last step is to run the backtest by calling the [backtest](https://www.pybroker.com/en/latest/reference/pybroker.strategy.html#pybroker.strategy.Strategy.backtest) method on the `Strategy` object. Set the `train_size` to `0.5` to specify that the model should be trained on the first half of the data and tested on the second half.</pre></div>
+<div class="cell code"><div class="head">cell 16 · code · lines 71-71</div><pre><span class="ln">  71 </span>strategy.backtest(train_size=0.5)</pre></div>
+<div class="cell out"><div class="head">cell 16 · saved output</div><pre>Backtesting: 2017-03-01 00:00:00 to 2022-03-01 00:00:00
+
+
+Loading bar data...
+
+
+[                       0%                       ]
+
+[*********************100%***********************]  2 of 2 completed
+
+
+Loaded bar data: 0:00:00 
+
+
+Computing indicators...
+
+
+[38;2;255;0;0m  0%[39m [38;2;255;0;0m(0 of 2)[39m |                          | Elapsed Time: 0:00:00 ETA:  --:--:--
+
+[38;2;255;215;0m 50%[39m [38;2;255;215;0m(1 of 2)[39m |#############             | Elapsed Time: 0:00:00 ETA:   0:00:00
+
+[38;2;0;255;0m100%[39m [38;2;0;255;0m(2 of 2)[39m |##########################| Elapsed Time: 0:00:00 Time:  0:00:00
+
+
+
+
+Train split: 2017-03-02 00:00:00 to 2019-08-29 00:00:00
+
+AMD R^2=-0.006951269993268561
+NVDA R^2=-0.004188579889899735
+... (16 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 17 · text</div><pre>## Walkforward Analysis
+
+
+**PyBroker** employs a powerful algorithm known as [Walkforward Analysis](https://www.youtube.com/watch?v=WBZ_Vv-iMv4) to perform backtesting. The algorithm partitions the backtest data into a fixed number of time windows, each containing a train-test split of data.
+
+The Walkforward Analysis then proceeds to &quot;walk forward&quot; in time, in the same manner that a trading strategy would be executed in the real world. The model is first trained on the earliest window and then evaluated on the test data in that window.
+
+As the algorithm moves forward to evaluate the next window in time, the test data from the previous window is added to the training data. This process continues until all of the time windows are evaluated.
+
+![Walkforward Diagram](https://github.com/edtechre/pybroker/blob/master/docs/_static/walkforward.gif?raw=true)
+
+By using this approach, the Walkforward Analysis is able to simulate the real-world performance of a trading strategy, and produce more reliable and accurate backtesting results.
+
+Let&#x27;s consider a trading strategy that generates buy and sell signals from the [LinearRegression](https://scikit-learn.org/stable/modules/generated/sklearn.linear_model.LinearRegression.html) model that we trained earlier. The strategy is implemented as the ```hold_long``` function:</pre></div>
+<div class="cell code"><div class="head">cell 18 · code · lines 72-84</div><pre><span class="ln">  72 </span>def hold_long(ctx):
+<span class="ln">  73 </span>    if not ctx.long_pos():
+<span class="ln">  74 </span>        # Buy if the next bar is predicted to have a positive return:
+<span class="ln">  75 </span>        if ctx.preds(&quot;slr&quot;)[-1] &gt; 0:
+<span class="ln">  76 </span>            ctx.buy_shares = 100
+<span class="ln">  77 </span>    else:
+<span class="ln">  78 </span>        # Sell if the next bar is predicted to have a negative return:
+<span class="ln">  79 </span>        if ctx.preds(&quot;slr&quot;)[-1] &lt; 0:
+<span class="ln">  80 </span>            ctx.sell_shares = 100
+<span class="ln">  81 </span>
+<span class="ln">  82 </span>
+<span class="ln">  83 </span>strategy.clear_executions()
+<span class="ln">  84 </span>strategy.add_execution(hold_long, [&quot;NVDA&quot;, &quot;AMD&quot;], models=model_slr)</pre></div>
+<div class="cell md"><div class="head">cell 19 · text</div><pre>The ```hold_long``` function opens a long position when the model predicts a positive return for the next bar, and then closes the position when the model predicts a negative return.
+
+The [ctx.preds(&#x27;slr&#x27;)](https://www.pybroker.com/en/latest/reference/pybroker.context.html#pybroker.context.ExecContext.preds) method is used to access the predictions made by the ```&#x27;slr&#x27;``` model for the current stock symbol being executed in the function (NVDA or AMD). The predictions are stored in a [NumPy array](https://numpy.org/doc/stable/reference/generated/numpy.array.html), and the most recent prediction for the current stock symbol is accessed using ```ctx.preds(&#x27;slr&#x27;)[-1]```, which is the model&#x27;s prediction of the next bar&#x27;s return.
+
+Now that we have defined a trading strategy and registered the ```&#x27;slr&#x27;``` model, we can run the backtest using the Walkforward Analysis algorithm.
+
+Run the backtest by calling the [walkforward](https://www.pybroker.com/en/latest/reference/pybroker.strategy.html#pybroker.strategy.Strategy.walkforward) method on the `Strategy` object, passing the desired number of time windows and the train/test split ratio. In this case, we use 3 time windows, each with a 50/50 train-test split. 
+
+Additionally, because our `&#x27;slr&#x27;` model predicts one bar into the future, we must set the `lookahead` parameter to `1`. This prevents training data from leaking across the test boundary. Always set the `lookahead` parameter to the number of future bars being predicted.</pre></div>
+<div class="cell code"><div class="head">cell 20 · code · lines 85-87</div><pre><span class="ln">  85 </span>result = strategy.walkforward(
+<span class="ln">  86 </span>    warmup=20, windows=3, train_size=0.5, lookahead=1, calc_bootstrap=True
+<span class="ln">  87 </span>)</pre></div>
+<div class="cell out"><div class="head">cell 20 · saved output</div><pre>Backtesting: 2017-03-01 00:00:00 to 2022-03-01 00:00:00
+
+
+Loaded cached bar data.
+
+
+Loaded cached indicator data.
+
+
+Train split: 2017-03-06 00:00:00 to 2018-06-01 00:00:00
+
+AMD R^2=-0.007950114729117885
+NVDA R^2=-0.04203365318219077
+Finished training models: 0:00:00 
+
+
+Test split: 2018-06-04 00:00:00 to 2019-08-30 00:00:00
+
+
+[38;2;255;0;0m  0%[39m [38;2;255;0;0m(0 of 314)[39m |                        | Elapsed Time: 0:00:00 ETA:  --:--:--
+
+[38;2;0;255;0m100%[39m [38;2;0;255;0m(314 of 314)[39m |######################| Elapsed Time: 0:00:00 Time:  0:00:00
+
+
+
+
+Train split: 2018-06-04 00:00:00 to 2019-08-30 00:00:00
+
+AMD R^2=0.0006422677593683757
+NVDA R^2=-0.0235917302991151
+... (36 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 21 · text</div><pre>During Walkforward Analysis, the `&#x27;slr&#x27;` model is trained on a given window&#x27;s training data, and the `hold_long` function runs on that same window&#x27;s test data.
+
+The model uses the training data to predict the next day&#x27;s price movements. The `hold_long` function then relies on these predictions to make buy or sell decisions for the current day&#x27;s trading session.
+
+This process repeats for each time window in the backtest. We can view the results to evaluate the strategy:</pre></div>
+<div class="cell code"><div class="head">cell 22 · code · lines 88-88</div><pre><span class="ln">  88 </span>result.metrics_df</pre></div>
+<div class="cell out"><div class="head">cell 22 · saved output</div><pre>                      name                value
+0              trade_count                   43
+1     initial_market_value             100000.0
+2         end_market_value             107287.5
+3                total_pnl              10409.0
+4           unrealized_pnl              -3121.5
+5         total_return_pct               10.409
+6             total_profit              12129.0
+7               total_loss              -1720.0
+8               total_fees                  0.0
+9             max_drawdown              -6129.6
+10        max_drawdown_pct            -5.537077
+11       max_drawdown_date  2022-01-27 00:00:00
+12                win_rate            76.744186
+13               loss_rate            23.255814
+14          winning_trades                   33
+15           losing_trades                   10
+16                 avg_pnl           242.069767
+17          avg_return_pct             5.268372
+18          avg_trade_bars            25.488372
+19              avg_profit           367.545455
+20          avg_profit_pct             9.236364
+21  avg_winning_trade_bars            19.151515
+22                avg_loss               -172.0
+23            avg_loss_pct               -7.826
+24   avg_losing_trade_bars                 46.4
+25             largest_win               2004.0
+26         largest_win_pct                23.82
+27        largest_win_bars                  201
+28            largest_loss               -754.0
+... (11 more lines)</pre></div>
+<div class="cell code"><div class="head">cell 23 · code · lines 89-89</div><pre><span class="ln">  89 </span>result.bootstrap.conf_intervals</pre></div>
+<div class="cell out"><div class="head">cell 23 · saved output</div><pre>                        lower     upper
+name          conf                     
+Profit Factor 97.5%  0.907461  1.415745
+              95%    0.941685  1.365034
+              90%    0.982327  1.310340
+Sharpe Ratio  97.5% -0.025962  0.102061
+              95%   -0.015605  0.091741
+              90%   -0.003145  0.080173</pre></div>
+<div class="cell code"><div class="head">cell 24 · code · lines 90-90</div><pre><span class="ln">  90 </span>result.bootstrap.drawdown_conf</pre></div>
+<div class="cell out"><div class="head">cell 24 · saved output</div><pre>         amount    percent
+conf                      
+99.9% -17114.10 -14.753068
+99%   -12992.42 -11.386747
+95%    -9880.41  -8.791603
+90%    -8543.49  -7.641047</pre></div>
+<div class="cell md"><div class="head">cell 25 · text</div><pre>We have now completed the process of training and backtesting a linear regression model using **PyBroker**, with the help of Walkforward Analysis.
+
+Beyond linear regression, **PyBroker** can train other model types such as gradient boosted machines, neural networks, or any other architecture that we choose. To help support these models, **PyBroker** offers extensive customization options. For example, you can specify an [input_data_fn](https://www.pybroker.com/en/latest/reference/pybroker.model.html#pybroker.model.model) to control how the input data is built, and provide your own [predict_fn](https://www.pybroker.com/en/latest/reference/pybroker.model.html#pybroker.model.model) to customize how predictions are generated (overriding the model&#x27;s default predict function).
+
+Additionally, **PyBroker v2** now supports training [time series models](https://www.pybroker.com/en/latest/notebooks/16.%20Time%20Series%20Models.html) and [multi-symbol models](https://www.pybroker.com/en/latest/notebooks/17.%20Multi-Symbol%20Models.html).</pre></div>

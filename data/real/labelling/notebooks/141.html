@@ -1,0 +1,131 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>141 TradingSessions</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>141 · TradingSessions</h1><div class='meta'><b>polakowo_vectorbt</b> · polakowo_vectorbt/examples/TradingSessions.ipynb<br>library <b>vectorbt</b> · platform <b>none</b> · data <b>library/none</b> · 7 code cells, 30 code lines</div><div class="cell code"><div class="head">cell 1 · code · lines 1-4</div><pre><span class="ln">   1 </span>import pandas as pd
+<span class="ln">   2 </span>import numpy as np
+<span class="ln">   3 </span>import vectorbt as vbt
+<span class="ln">   4 </span>from datetime import timedelta</pre></div>
+<div class="cell code"><div class="head">cell 2 · code · lines 5-9</div><pre><span class="ln">   5 </span># Generate sample price
+<span class="ln">   6 </span>price_idx = pd.date_range(&#x27;2018-01-01 12:00:00&#x27;, periods=48, freq=&#x27;H&#x27;)
+<span class="ln">   7 </span>np.random.seed(42)
+<span class="ln">   8 </span>price = pd.Series(np.random.uniform(size=price_idx.shape), index=price_idx)
+<span class="ln">   9 </span>print(price)</pre></div>
+<div class="cell out"><div class="head">cell 2 · saved output</div><pre>2018-01-01 12:00:00    0.374540
+2018-01-01 13:00:00    0.950714
+2018-01-01 14:00:00    0.731994
+2018-01-01 15:00:00    0.598658
+2018-01-01 16:00:00    0.156019
+2018-01-01 17:00:00    0.155995
+2018-01-01 18:00:00    0.058084
+2018-01-01 19:00:00    0.866176
+2018-01-01 20:00:00    0.601115
+2018-01-01 21:00:00    0.708073
+2018-01-01 22:00:00    0.020584
+2018-01-01 23:00:00    0.969910
+2018-01-02 00:00:00    0.832443
+2018-01-02 01:00:00    0.212339
+2018-01-02 02:00:00    0.181825
+2018-01-02 03:00:00    0.183405
+2018-01-02 04:00:00    0.304242
+2018-01-02 05:00:00    0.524756
+2018-01-02 06:00:00    0.431945
+2018-01-02 07:00:00    0.291229
+2018-01-02 08:00:00    0.611853
+2018-01-02 09:00:00    0.139494
+2018-01-02 10:00:00    0.292145
+2018-01-02 11:00:00    0.366362
+2018-01-02 12:00:00    0.456070
+2018-01-02 13:00:00    0.785176
+2018-01-02 14:00:00    0.199674
+2018-01-02 15:00:00    0.514234
+2018-01-02 16:00:00    0.592415
+2018-01-02 17:00:00    0.046450
+... (19 more lines)</pre></div>
+<div class="cell code"><div class="head">cell 3 · code · lines 10-16</div><pre><span class="ln">  10 </span># Sessions must be equal - fill missing dates
+<span class="ln">  11 </span># Fill on first date before 12:00 and on last date after 11:00
+<span class="ln">  12 </span>first_date = price.index[0].date()
+<span class="ln">  13 </span>last_date = price.index[-1].date()+timedelta(days=1)
+<span class="ln">  14 </span>filled_idx = pd.date_range(first_date, last_date, freq=&#x27;H&#x27;)
+<span class="ln">  15 </span>filled_price = price.reindex(filled_idx)
+<span class="ln">  16 </span>print(filled_price)</pre></div>
+<div class="cell out"><div class="head">cell 3 · saved output</div><pre>2018-01-01 00:00:00   NaN
+2018-01-01 01:00:00   NaN
+2018-01-01 02:00:00   NaN
+2018-01-01 03:00:00   NaN
+2018-01-01 04:00:00   NaN
+                       ..
+2018-01-03 20:00:00   NaN
+2018-01-03 21:00:00   NaN
+2018-01-03 22:00:00   NaN
+2018-01-03 23:00:00   NaN
+2018-01-04 00:00:00   NaN
+Freq: H, Length: 73, dtype: float64</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 17-20</div><pre><span class="ln">  17 </span># Remove dates that are outside of trading sessions
+<span class="ln">  18 </span>session_price_idx = filled_price.between_time(&#x27;9:00&#x27;, &#x27;17:00&#x27;, include_end=False).index
+<span class="ln">  19 </span>session_price = filled_price.loc[session_price_idx]
+<span class="ln">  20 </span>print(session_price)</pre></div>
+<div class="cell out"><div class="head">cell 4 · saved output</div><pre>2018-01-01 09:00:00         NaN
+2018-01-01 10:00:00         NaN
+2018-01-01 11:00:00         NaN
+2018-01-01 12:00:00    0.374540
+2018-01-01 13:00:00    0.950714
+2018-01-01 14:00:00    0.731994
+2018-01-01 15:00:00    0.598658
+2018-01-01 16:00:00    0.156019
+2018-01-02 09:00:00    0.139494
+2018-01-02 10:00:00    0.292145
+2018-01-02 11:00:00    0.366362
+2018-01-02 12:00:00    0.456070
+2018-01-02 13:00:00    0.785176
+2018-01-02 14:00:00    0.199674
+2018-01-02 15:00:00    0.514234
+2018-01-02 16:00:00    0.592415
+2018-01-03 09:00:00    0.662522
+2018-01-03 10:00:00    0.311711
+2018-01-03 11:00:00    0.520068
+2018-01-03 12:00:00         NaN
+2018-01-03 13:00:00         NaN
+2018-01-03 14:00:00         NaN
+2018-01-03 15:00:00         NaN
+2018-01-03 16:00:00         NaN
+dtype: float64</pre></div>
+<div class="cell code"><div class="head">cell 5 · code · lines 21-25</div><pre><span class="ln">  21 </span># Select first and last ticks of each trading session and split price into ranges between those ticks
+<span class="ln">  22 </span>start_idxs = session_price.index[session_price.index.hour == 9]
+<span class="ln">  23 </span>end_idxs = session_price.index[session_price.index.hour == 16]
+<span class="ln">  24 </span>price_per_session, _ = session_price.vbt(freq=&#x27;1H&#x27;).range_split(start_idxs=start_idxs, end_idxs=end_idxs)
+<span class="ln">  25 </span>print(price_per_session)</pre></div>
+<div class="cell out"><div class="head">cell 5 · saved output</div><pre>split_idx         0         1         2
+0               NaN  0.139494  0.662522
+1               NaN  0.292145  0.311711
+2               NaN  0.366362  0.520068
+3          0.374540  0.456070       NaN
+4          0.950714  0.785176       NaN
+5          0.731994  0.199674       NaN
+6          0.598658  0.514234       NaN
+7          0.156019  0.592415       NaN</pre></div>
+<div class="cell code"><div class="head">cell 6 · code · lines 26-29</div><pre><span class="ln">  26 </span># Run your strategy (here using random signals)
+<span class="ln">  27 </span>entries, exits = pd.DataFrame.vbt.signals.generate_random_both(price_per_session.shape, n=2, seed=42)
+<span class="ln">  28 </span>pf = vbt.Portfolio.from_signals(price_per_session, entries, exits, freq=&#x27;1H&#x27;)
+<span class="ln">  29 </span>print(pf.total_return())</pre></div>
+<div class="cell out"><div class="head">cell 6 · saved output</div><pre>0   -0.786858
+1    1.466807
+2   -0.529509
+Name: total_return, dtype: float64</pre></div>
+<div class="cell code"><div class="head">cell 7 · code · lines 30-30</div><pre><span class="ln">  30 </span></pre></div>

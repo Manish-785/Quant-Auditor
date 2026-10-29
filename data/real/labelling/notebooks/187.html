@@ -1,0 +1,739 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>187 inverse_option</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>187 · inverse_option</h1><div class='meta'><b>rolling-panda-san_notebooks</b> · rolling-panda-san_notebooks/inverse_option.ipynb<br>library <b>pandas</b> · platform <b>none</b> · data <b>library/none</b> · 33 code cells, 611 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># Inverse Options in a Black-Scholes World
+
+Options on cryptocurrencies are mainly traded on Deribit (over 90% market share based on https://www.theblockcrypto.com/data/crypto-markets/options). Unlike the ones on CME or LedgerX, they are what the authers call *inverse options* where the terminal payoff is written as follows: 
+
+$$
+C_T = {\rm max} \left(S_T - K, 0 \right) / S_T
+$$
+
+for a call option. This is because options are quoted and settled in BTC (or ETH). This creates an interesting characteris not only in the termianl payoff but also on the pricing formula and Greeks.</pre></div>
+<div class="cell md"><div class="head">cell 2 · text</div><pre># Present values and payoffs
+
+First, let&#x27;s recreate the figure 3 in [1]</pre></div>
+<div class="cell md"><div class="head">cell 3 · text</div><pre>## Some definition and calculations</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 1-15</div><pre><span class="ln">   1 </span>from datetime import datetime
+<span class="ln">   2 </span>from itertools import product
+<span class="ln">   3 </span>import warnings
+<span class="ln">   4 </span>warnings.simplefilter(action=&#x27;ignore&#x27;, category=FutureWarning)
+<span class="ln">   5 </span>
+<span class="ln">   6 </span>import numpy as np
+<span class="ln">   7 </span>import pandas as pd
+<span class="ln">   8 </span>from scipy.stats import norm
+<span class="ln">   9 </span>from scipy.optimize import brentq
+<span class="ln">  10 </span>import seaborn as sns
+<span class="ln">  11 </span>import matplotlib.ticker as mticker
+<span class="ln">  12 </span>import matplotlib.pyplot as plt
+<span class="ln">  13 </span>plt.style.use(&#x27;bmh&#x27;)
+<span class="ln">  14 </span>
+<span class="ln">  15 </span>from vivace.backtest.contract import get_deribit_option_snapshot, get_perpetual_futures</pre></div>
+<div class="cell code"><div class="head">cell 5 · code · lines 16-132</div><pre><span class="ln">  16 </span>class BaseOption:
+<span class="ln">  17 </span>    &quot;&quot;&quot; Base class for options &quot;&quot;&quot; 
+<span class="ln">  18 </span>    def __init__(self, strike: float, option_type: int):
+<span class="ln">  19 </span>        self.strike = strike
+<span class="ln">  20 </span>        self.option_type = option_type  # 1 for call, -1 for put
+<span class="ln">  21 </span>
+<span class="ln">  22 </span>    @property
+<span class="ln">  23 </span>    def call_or_put(self) -&gt; str:
+<span class="ln">  24 </span>        if self.option_type == 1:
+<span class="ln">  25 </span>            return &#x27;call&#x27;
+<span class="ln">  26 </span>        else:
+<span class="ln">  27 </span>            return &#x27;put&#x27;
+<span class="ln">  28 </span>
+<span class="ln">  29 </span>    def _d1(self, underlying: float, sigma: float, tau: float, r: float, div: float) -&gt; float:
+<span class="ln">  30 </span>        return (np.log(underlying / self.strike) + (r - div + 0.5 * sigma ** 2) * tau) / (sigma * tau ** 0.5)
+<span class="ln">  31 </span>    
+<span class="ln">  32 </span>    def _d2(self, underlying: float, sigma: float, tau: float, r: float, div: float) -&gt; float:
+<span class="ln">  33 </span>        return self._d1(underlying, sigma, tau, r, div) - sigma * tau ** 0.5
+<span class="ln">  34 </span>
+<span class="ln">  35 </span>    def implied_volatility(self, pv: float, underlying: float, tau: float, r: float, div: float) -&gt; float:
+<span class="ln">  36 </span>        &quot;&quot;&quot; Solve the implied volatility which matches the given PV &quot;&quot;&quot;
+<span class="ln">  37 </span>        # The upper bound is extended incrementally so that f(a) and f(b) can be the opposite sign.
+<span class="ln">  38 </span>        # Needed for inverse options as they can be both positive and negative vega depending on sigma
+<span class="ln">  39 </span>        max_sigma = [1, 3, 5, 10]
+<span class="ln">  40 </span>        result = None
+<span class="ln">  41 </span>        
+<span class="ln">  42 </span>        def obj(sigma):
+<span class="ln">  43 </span>            return pv - self.pv(underlying, sigma, tau, r, div)
+<span class="ln">  44 </span>        
+<span class="ln">  45 </span>        for i in max_sigma:
+<span class="ln">  46 </span>            try:
+<span class="ln">  47 </span>                result = brentq(obj, 1e-5, i)
+<span class="ln">  48 </span>                break
+<span class="ln">  49 </span>            except ValueError:
+<span class="ln">  50 </span>                # f(a) and f(b) must have different signs
+<span class="ln">  51 </span>                pass
+<span class="ln">  52 </span>        
+<span class="ln">  53 </span>        if result is None:
+<span class="ln">  54 </span>            return np.nan
+<span class="ln">  55 </span>        else:
+<span class="ln">  56 </span>            return result
+<span class="ln">  57 </span>    
+<span class="ln">  58 </span>    
+<span class="ln">  59 </span>class DirectOption(BaseOption):
+<span class="ln">  60 </span>    &quot;&quot;&quot; Direct options &quot;&quot;&quot;
+<span class="ln">  61 </span>        
+<span class="ln">  62 </span>    def pv(self, underlying: float, sigma: float, tau: float, r: float, div: float) -&gt; float:
+<span class="ln">  63 </span>        d1 = self._d1(underlying, sigma, tau, r, div)
+<span class="ln">  64 </span>        d2 = self._d2(underlying, sigma, tau, r, div)
+<span class="ln">  65 </span>        
+<span class="ln">  66 </span>        term1 = np.exp(-div * tau) * underlying * norm.cdf(self.option_type * d1)
+<span class="ln">  67 </span>        term2 = np.exp(-r * tau) * self.strike * norm.cdf(self.option_type * d2)
+<span class="ln">  68 </span>        return self.option_type * (term1 - term2)
+<span class="ln">  69 </span>    
+<span class="ln">  70 </span>    def delta(self, underlying: float, sigma: float, tau: float, r: float, div: float) -&gt; float:
+<span class="ln">  71 </span>        d1 = self._d1(underlying, sigma, tau, r, div)
+<span class="ln">  72 </span>        return self.option_type * np.exp(-div * tau) * norm.cdf(self.option_type * d1)
+<span class="ln">  73 </span>    
+<span class="ln">  74 </span>    def gamma(self, underlying: float, sigma: float, tau: float, r: float, div: float) -&gt; float:
+<span class="ln">  75 </span>        d1 = self._d1(underlying, sigma, tau, r, div)
+<span class="ln">  76 </span>        return np.exp(-div * tau) * norm.pdf(d1) / (underlying * sigma * tau ** 0.5)
+<span class="ln">  77 </span>    
+<span class="ln">  78 </span>    def vega(self, underlying: float, sigma: float, tau: float, r: float, div: float) -&gt; float:
+<span class="ln">  79 </span>        d1 = self._d1(underlying, sigma, tau, r, div)
+<span class="ln">  80 </span>        return np.exp(-div * tau) * underlying * norm.pdf(d1) * tau ** 0.5
+<span class="ln">  81 </span>    
+<span class="ln">  82 </span>    def theta(self, underlying: float, sigma: float, tau: float, r: float, div: float) -&gt; float:
+<span class="ln">  83 </span>        &quot;&quot;&quot; Theta per 1 year. 
+<span class="ln">  84 </span>        From wikipedia, and the direction of theta is the pnl as the expiry shrinks (-dP/dtau) &quot;&quot;&quot;
+<span class="ln">  85 </span>        d1 = self._d1(underlying, sigma, tau, r, div)
+<span class="ln">  86 </span>        d2 = self._d2(underlying, sigma, tau, r, div)
+<span class="ln">  87 </span>        
+<span class="ln">  88 </span>        term1 = -np.exp(-div * tau) * underlying * norm.pdf(d1) * sigma / (2 * tau ** 0.5)
+<span class="ln">  89 </span>        term2 = self.option_type * r * self.strike * np.exp(-r * tau) * norm.cdf(self.option_type * d2)
+<span class="ln">  90 </span>        term3 = self.option_type * div * underlying * np.exp(-div * tau) * norm.cdf(self.option_type * d1)
+<span class="ln">  91 </span>        return term1 - term2 + term3
+<span class="ln">  92 </span>    
+<span class="ln">  93 </span>    
+<span class="ln">  94 </span>class InverseOption(BaseOption):
+<span class="ln">  95 </span>    &quot;&quot;&quot; Inverse options &quot;&quot;&quot;
+<span class="ln">  96 </span>    
+<span class="ln">  97 </span>    def _d3(self, underlying: float, sigma: float, tau: float, r: float, div: float):
+<span class="ln">  98 </span>        return self._d2(underlying, sigma, tau, r, div) - sigma * tau ** 0.5
+<span class="ln">  99 </span>    
+<span class="ln"> 100 </span>    def pv(self, underlying: float, sigma: float, tau: float, r: float, div: float) -&gt; float:
+<span class="ln"> 101 </span>        d2 = self._d2(underlying, sigma, tau, r, div)
+<span class="ln"> 102 </span>        d3 = self._d3(underlying, sigma, tau, r, div)
+<span class="ln"> 103 </span>        
+<span class="ln"> 104 </span>        term1 = np.exp(-r * tau) * norm.cdf(self.option_type * d2)
+<span class="ln"> 105 </span>        term2 = np.exp((div - r + sigma ** 2) * tau) / underlying * self.strike * norm.cdf(self.option_type * d3)
+<span class="ln"> 106 </span>        return self.option_type * (term1 - term2)
+<span class="ln"> 107 </span>    
+<span class="ln"> 108 </span>    def delta(self, underlying: float, sigma: float, tau: float, r: float, div: float) -&gt; float:
+<span class="ln"> 109 </span>        d3 = self._d3(underlying, sigma, tau, r, div)
+<span class="ln"> 110 </span>        return self.option_type * np.exp(sigma ** 2 * tau) / (underlying ** 2) * self.strike * norm.cdf(self.option_type * d3)
+<span class="ln"> 111 </span>    
+<span class="ln"> 112 </span>    def gamma(self, underlying: float, sigma: float, tau: float, r: float, div: float) -&gt; float:
+<span class="ln"> 113 </span>        d3 = self._d3(underlying, sigma, tau, r, div)
+<span class="ln"> 114 </span>        term1 = norm.pdf(self.option_type * d3) / (sigma * tau ** 0.5)
+<span class="ln"> 115 </span>        term2 = 2 * self.option_type * norm.cdf(self.option_type * d3)
+<span class="ln"> 116 </span>        return np.exp(sigma ** 2 * tau) / (underlying ** 3) * self.strike * (term1 - term2)
+<span class="ln"> 117 </span>    
+<span class="ln"> 118 </span>    def vega(self, underlying: float, sigma: float, tau: float, r: float, div: float) -&gt; float:
+<span class="ln"> 119 </span>        d2 = self._d2(underlying, sigma, tau, r, div)
+<span class="ln"> 120 </span>        d3 = self._d3(underlying, sigma, tau, r, div)
+<span class="ln"> 121 </span>        term1 = norm.pdf(d2) * tau ** 0.5
+<span class="ln"> 122 </span>        term2 = 2 * self.option_type * np.exp(sigma ** 2 * tau) * sigma * tau / underlying * self.strike * norm.cdf(self.option_type * d3)
+<span class="ln"> 123 </span>        return term1 - term2
+<span class="ln"> 124 </span>    
+<span class="ln"> 125 </span>    def theta(self, underlying: float, sigma: float, tau: float, r: float, div: float) -&gt; float:
+<span class="ln"> 126 </span>        &quot;&quot;&quot; Theta per 1 year. 
+<span class="ln"> 127 </span>        The direction of theta is the pnl as the expiry shrinks (-dP/dtau) &quot;&quot;&quot;
+<span class="ln"> 128 </span>        d2 = self._d2(underlying, sigma, tau, r, div)
+<span class="ln"> 129 </span>        d3 = self._d3(underlying, sigma, tau, r, div)
+<span class="ln"> 130 </span>        term1 = 0.5 * norm.pdf(d2) * sigma / (tau ** 0.5)
+<span class="ln"> 131 </span>        term2 = self.option_type * self.strike / underlying * np.exp(sigma ** 2 * tau) * (sigma ** 2) * norm.cdf(self.option_type * d3)
+<span class="ln"> 132 </span>        return -1 * (term1 - term2)</pre></div>
+<div class="cell code"><div class="head">cell 6 · code · lines 133-149</div><pre><span class="ln"> 133 </span>sigma = 0.8
+<span class="ln"> 134 </span>strike = 65000
+<span class="ln"> 135 </span>r = 0
+<span class="ln"> 136 </span>div = 0
+<span class="ln"> 137 </span>tau_map = {
+<span class="ln"> 138 </span>    &#x27;0d&#x27;: 1e-10,
+<span class="ln"> 139 </span>    &#x27;10d&#x27;: 10 / 365,
+<span class="ln"> 140 </span>    &#x27;3m&#x27;: 3 / 12,
+<span class="ln"> 141 </span>    &#x27;6m&#x27;: 6 / 12,
+<span class="ln"> 142 </span>    &#x27;1y&#x27;: 1,
+<span class="ln"> 143 </span>}
+<span class="ln"> 144 </span>underlying_list = np.linspace(1e4, 1e5)
+<span class="ln"> 145 </span>
+<span class="ln"> 146 </span>direct_call = DirectOption(strike, 1)
+<span class="ln"> 147 </span>direct_put = DirectOption(strike, -1)
+<span class="ln"> 148 </span>inverse_call = InverseOption(strike, 1)
+<span class="ln"> 149 </span>inverse_put = InverseOption(strike, -1)</pre></div>
+<div class="cell code"><div class="head">cell 7 · code · lines 150-166</div><pre><span class="ln"> 150 </span>options = [direct_call, direct_put, inverse_call, inverse_put]
+<span class="ln"> 151 </span>terminal_payoff_data = []
+<span class="ln"> 152 </span>
+<span class="ln"> 153 </span>for tau, underlying, trade in product(tau_map.keys(), underlying_list, options):
+<span class="ln"> 154 </span>    tau_float = tau_map[tau]
+<span class="ln"> 155 </span>    terminal_payoff_data.append([
+<span class="ln"> 156 </span>        tau, underlying, trade.__class__.__name__, trade.call_or_put, 
+<span class="ln"> 157 </span>        trade.pv(underlying, sigma, tau_float, r, div),
+<span class="ln"> 158 </span>        trade.delta(underlying, sigma, tau_float, r, div),
+<span class="ln"> 159 </span>        trade.gamma(underlying, sigma, tau_float, r, div),
+<span class="ln"> 160 </span>        trade.vega(underlying, sigma, tau_float, r, div),
+<span class="ln"> 161 </span>        trade.theta(underlying, sigma, tau_float, r, div),
+<span class="ln"> 162 </span>    ])
+<span class="ln"> 163 </span>    
+<span class="ln"> 164 </span>terminal_payoff_data = pd.DataFrame(terminal_payoff_data, 
+<span class="ln"> 165 </span>                                    columns=[&#x27;tau&#x27;, &#x27;underlying&#x27;, &#x27;class_name&#x27;, &#x27;call_or_put&#x27;, 
+<span class="ln"> 166 </span>                                             &#x27;pv&#x27;, &#x27;delta&#x27;, &#x27;gamma&#x27;, &#x27;vega&#x27;, &#x27;theta&#x27;])</pre></div>
+<div class="cell md"><div class="head">cell 8 · text</div><pre>## PV in premium currency</pre></div>
+<div class="cell md"><div class="head">cell 9 · text</div><pre>The charts below show the present values expressed in USD and BTC for direct options and inverse options respectively. 
+As noted in [1], because of the $\frac{1}{S_T}$ in the terminal payoff, the inverse option payoff, for instance, exhibits convexity even at maturity. The inverse call option becomes concave as it becomes deep ITM and approaches the upper bound at 1 BTC. This is in some sense analogous to swaptions whose terminal payoff is dependent on the annuity factor (PV01), thus the terminal payoff for payer swaptions (which corresponds to the inverse call option) becomes concave as it becomes ITM due to smaller PV01.</pre></div>
+<div class="cell code"><div class="head">cell 10 · code · lines 167-204</div><pre><span class="ln"> 167 </span>fig, ax = plt.subplots(2, 2, figsize=(12, 6))
+<span class="ln"> 168 </span>(terminal_payoff_data
+<span class="ln"> 169 </span> .query(&#x27;class_name == &quot;DirectOption&quot; and call_or_put == &quot;call&quot;&#x27;)
+<span class="ln"> 170 </span> .pivot_table(&#x27;pv&#x27;, index=&#x27;underlying&#x27;, columns=&#x27;tau&#x27;)
+<span class="ln"> 171 </span> .reindex(columns=tau_map)
+<span class="ln"> 172 </span> .plot(cmap=&#x27;cool&#x27;, ax=ax[0][0]))
+<span class="ln"> 173 </span>(terminal_payoff_data
+<span class="ln"> 174 </span> .query(&#x27;class_name == &quot;DirectOption&quot; and call_or_put == &quot;put&quot;&#x27;)
+<span class="ln"> 175 </span> .pivot_table(&#x27;pv&#x27;, index=&#x27;underlying&#x27;, columns=&#x27;tau&#x27;)
+<span class="ln"> 176 </span> .reindex(columns=tau_map)
+<span class="ln"> 177 </span> .plot(cmap=&#x27;cool&#x27;, ax=ax[1][0]))
+<span class="ln"> 178 </span>
+<span class="ln"> 179 </span>(terminal_payoff_data
+<span class="ln"> 180 </span> .query(&#x27;class_name == &quot;InverseOption&quot; and call_or_put == &quot;call&quot;&#x27;)
+<span class="ln"> 181 </span> .pivot_table(&#x27;pv&#x27;, index=&#x27;underlying&#x27;, columns=&#x27;tau&#x27;)
+<span class="ln"> 182 </span> .reindex(columns=tau_map)
+<span class="ln"> 183 </span> .plot(cmap=&#x27;cool&#x27;, ax=ax[0][1]))
+<span class="ln"> 184 </span>(terminal_payoff_data
+<span class="ln"> 185 </span> .query(&#x27;class_name == &quot;InverseOption&quot; and call_or_put == &quot;put&quot;&#x27;)
+<span class="ln"> 186 </span> .pivot_table(&#x27;pv&#x27;, index=&#x27;underlying&#x27;, columns=&#x27;tau&#x27;)
+<span class="ln"> 187 </span> .reindex(columns=tau_map)
+<span class="ln"> 188 </span> .plot(cmap=&#x27;cool&#x27;, ax=ax[1][1]));
+<span class="ln"> 189 </span>
+<span class="ln"> 190 </span>axes = ax.flatten()
+<span class="ln"> 191 </span>for i in axes:
+<span class="ln"> 192 </span>    i.axhline(0, color=&#x27;black&#x27;, lw=1, ls=&#x27;--&#x27;)
+<span class="ln"> 193 </span>    i.axvline(strike, color=&#x27;black&#x27;, lw=1, ls=&#x27;--&#x27;)
+<span class="ln"> 194 </span>
+<span class="ln"> 195 </span>ax[0][0].set_title(&#x27;Direct option call&#x27;)
+<span class="ln"> 196 </span>ax[1][0].set_title(&#x27;Direct option put&#x27;)
+<span class="ln"> 197 </span>ax[0][0].set_ylabel(&#x27;PV in USD&#x27;)
+<span class="ln"> 198 </span>ax[1][0].set_ylabel(&#x27;PV in USD&#x27;)
+<span class="ln"> 199 </span>
+<span class="ln"> 200 </span>ax[0][1].set_title(&#x27;Inverse option call&#x27;)
+<span class="ln"> 201 </span>ax[1][1].set_title(&#x27;Inverse option put&#x27;)
+<span class="ln"> 202 </span>ax[0][1].set_ylabel(&#x27;PV in BTC&#x27;)
+<span class="ln"> 203 </span>ax[1][1].set_ylabel(&#x27;PV in BTC&#x27;)
+<span class="ln"> 204 </span>fig.tight_layout()</pre></div>
+<div class="cell out"><div class="head">cell 10 · saved output</div><pre>&lt;Figure size 864x432 with 4 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 11 · text</div><pre>## PV in USD</pre></div>
+<div class="cell md"><div class="head">cell 12 · text</div><pre>The charts below show the same PV evolution but all expressed in USD. Once they are expressed in the same currency, both options eventually show the same terminal payoff as the inverse call option&#x27;s payoff becomes just $\left( S_T - K \right)^+ / S_T \cdot S_T$. However prior to expiry, they return different PVs as the one is the expected present value of $\left( S_T - K \right)^+$ while the other is $\left( S_T - K \right)^+ / S_T$.</pre></div>
+<div class="cell code"><div class="head">cell 13 · code · lines 205-249</div><pre><span class="ln"> 205 </span>fig, ax = plt.subplots(2, 2, figsize=(12, 6))
+<span class="ln"> 206 </span>(terminal_payoff_data
+<span class="ln"> 207 </span> .query(&#x27;class_name == &quot;DirectOption&quot; and call_or_put == &quot;call&quot;&#x27;)
+<span class="ln"> 208 </span> .pivot_table(&#x27;pv&#x27;, index=&#x27;underlying&#x27;, columns=&#x27;tau&#x27;)
+<span class="ln"> 209 </span> .reindex(columns=tau_map)
+<span class="ln"> 210 </span> .plot(cmap=&#x27;cool&#x27;, ax=ax[0][0]))
+<span class="ln"> 211 </span>(terminal_payoff_data
+<span class="ln"> 212 </span> .query(&#x27;class_name == &quot;DirectOption&quot; and call_or_put == &quot;put&quot;&#x27;)
+<span class="ln"> 213 </span> .pivot_table(&#x27;pv&#x27;, index=&#x27;underlying&#x27;, columns=&#x27;tau&#x27;)
+<span class="ln"> 214 </span> .reindex(columns=tau_map)
+<span class="ln"> 215 </span> .plot(cmap=&#x27;cool&#x27;, ax=ax[1][0]))
+<span class="ln"> 216 </span>
+<span class="ln"> 217 </span>(terminal_payoff_data
+<span class="ln"> 218 </span> .query(&#x27;class_name == &quot;InverseOption&quot; and call_or_put == &quot;call&quot;&#x27;)
+<span class="ln"> 219 </span> .assign(
+<span class="ln"> 220 </span>     pv_in_usd=lambda df: df[&#x27;pv&#x27;] * df[&#x27;underlying&#x27;]
+<span class="ln"> 221 </span> )
+<span class="ln"> 222 </span> .pivot_table(&#x27;pv_in_usd&#x27;, index=&#x27;underlying&#x27;, columns=&#x27;tau&#x27;)
+<span class="ln"> 223 </span> .reindex(columns=tau_map)
+<span class="ln"> 224 </span> .plot(cmap=&#x27;cool&#x27;, ax=ax[0][1]))
+<span class="ln"> 225 </span>(terminal_payoff_data
+<span class="ln"> 226 </span> .query(&#x27;class_name == &quot;InverseOption&quot; and call_or_put == &quot;put&quot;&#x27;)
+<span class="ln"> 227 </span> .assign(
+<span class="ln"> 228 </span>     pv_in_usd=lambda df: df[&#x27;pv&#x27;] * df[&#x27;underlying&#x27;]
+<span class="ln"> 229 </span> )
+<span class="ln"> 230 </span> .pivot_table(&#x27;pv_in_usd&#x27;, index=&#x27;underlying&#x27;, columns=&#x27;tau&#x27;)
+<span class="ln"> 231 </span> .reindex(columns=tau_map)
+<span class="ln"> 232 </span> .plot(cmap=&#x27;cool&#x27;, ax=ax[1][1]));
+<span class="ln"> 233 </span>
+<span class="ln"> 234 </span>axes = ax.flatten()
+<span class="ln"> 235 </span>for i in axes:
+<span class="ln"> 236 </span>    i.axhline(0, color=&#x27;black&#x27;, lw=1, ls=&#x27;--&#x27;)
+<span class="ln"> 237 </span>    i.axvline(strike, color=&#x27;black&#x27;, lw=1, ls=&#x27;--&#x27;)
+<span class="ln"> 238 </span>    i.set_ylabel(&#x27;PV in USD&#x27;)
+<span class="ln"> 239 </span>
+<span class="ln"> 240 </span>ax[0][0].set_title(&#x27;Direct option call&#x27;)
+<span class="ln"> 241 </span>ax[1][0].set_title(&#x27;Direct option put&#x27;)
+<span class="ln"> 242 </span>ax[0][0].set_ylim(-1000, 50000)
+<span class="ln"> 243 </span>ax[0][1].set_ylim(-1000, 50000)
+<span class="ln"> 244 </span>
+<span class="ln"> 245 </span>ax[0][1].set_title(&#x27;Inverse option call&#x27;)
+<span class="ln"> 246 </span>ax[1][1].set_title(&#x27;Inverse option put&#x27;)
+<span class="ln"> 247 </span>ax[1][0].set_ylim(-1000, 125_000)
+<span class="ln"> 248 </span>ax[1][1].set_ylim(-1000, 125_000)
+<span class="ln"> 249 </span>fig.tight_layout()</pre></div>
+<div class="cell out"><div class="head">cell 13 · saved output</div><pre>&lt;Figure size 864x432 with 4 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 14 · text</div><pre># Greeks</pre></div>
+<div class="cell md"><div class="head">cell 15 · text</div><pre>## Delta
+
+In direct options, its delta is bound between 0 and 1 for call options as it&#x27;s essentially the cumulative distribution function of Gaussian.
+On the other hand, for inverse options, although delta remains positive for all underlying values, there is a point where the delta starts to decline once it becomes deep ITM (i.e., *negative* gamma). For the avoidance of doubt, the delta of a direct option is $\frac{\partial P_{USD}}{\partial S}$ while the inverse option is $\frac{\partial P_{BTC}}{\partial S}$ where $P_X$ is the present value expressed in a currency $X$.
+
+One thing to note is the delta for inverse options appears to be 
+$$
+\omega e^{\sigma^2\tau}F^{-2}KN(wd_3)
+$$
+
+with $d_3$, not $d_2$ as reported in [1].</pre></div>
+<div class="cell code"><div class="head">cell 16 · code · lines 250-284</div><pre><span class="ln"> 250 </span>fig, ax = plt.subplots(2, 2, figsize=(12, 6))
+<span class="ln"> 251 </span>(terminal_payoff_data
+<span class="ln"> 252 </span> .query(&#x27;class_name == &quot;DirectOption&quot; and call_or_put == &quot;call&quot;&#x27;)
+<span class="ln"> 253 </span> .pivot_table(&#x27;delta&#x27;, index=&#x27;underlying&#x27;, columns=&#x27;tau&#x27;)
+<span class="ln"> 254 </span> .reindex(columns=tau_map)
+<span class="ln"> 255 </span> .plot(cmap=&#x27;cool&#x27;, ax=ax[0][0]))
+<span class="ln"> 256 </span>(terminal_payoff_data
+<span class="ln"> 257 </span> .query(&#x27;class_name == &quot;DirectOption&quot; and call_or_put == &quot;put&quot;&#x27;)
+<span class="ln"> 258 </span> .pivot_table(&#x27;delta&#x27;, index=&#x27;underlying&#x27;, columns=&#x27;tau&#x27;)
+<span class="ln"> 259 </span> .reindex(columns=tau_map)
+<span class="ln"> 260 </span> .plot(cmap=&#x27;cool&#x27;, ax=ax[1][0]))
+<span class="ln"> 261 </span>
+<span class="ln"> 262 </span>(terminal_payoff_data
+<span class="ln"> 263 </span> .query(&#x27;class_name == &quot;InverseOption&quot; and call_or_put == &quot;call&quot;&#x27;)
+<span class="ln"> 264 </span> .pivot_table(&#x27;delta&#x27;, index=&#x27;underlying&#x27;, columns=&#x27;tau&#x27;)
+<span class="ln"> 265 </span> .reindex(columns=tau_map)
+<span class="ln"> 266 </span> .plot(cmap=&#x27;cool&#x27;, ax=ax[0][1]))
+<span class="ln"> 267 </span>(terminal_payoff_data
+<span class="ln"> 268 </span> .query(&#x27;class_name == &quot;InverseOption&quot; and call_or_put == &quot;put&quot;&#x27;)
+<span class="ln"> 269 </span> .pivot_table(&#x27;delta&#x27;, index=&#x27;underlying&#x27;, columns=&#x27;tau&#x27;)
+<span class="ln"> 270 </span> .reindex(columns=tau_map)
+<span class="ln"> 271 </span> .plot(cmap=&#x27;cool&#x27;, ax=ax[1][1]));
+<span class="ln"> 272 </span>
+<span class="ln"> 273 </span>axes = ax.flatten()
+<span class="ln"> 274 </span>for i in axes:
+<span class="ln"> 275 </span>    i.axhline(0, color=&#x27;black&#x27;, lw=1, ls=&#x27;--&#x27;)
+<span class="ln"> 276 </span>    i.axvline(strike, color=&#x27;black&#x27;, lw=1, ls=&#x27;--&#x27;)
+<span class="ln"> 277 </span>    i.set_ylabel(&#x27;Delta&#x27;)
+<span class="ln"> 278 </span>
+<span class="ln"> 279 </span>ax[0][0].set_title(&#x27;Direct option call&#x27;)
+<span class="ln"> 280 </span>ax[1][0].set_title(&#x27;Direct option put&#x27;)
+<span class="ln"> 281 </span>
+<span class="ln"> 282 </span>ax[0][1].set_title(&#x27;Inverse option call&#x27;)
+<span class="ln"> 283 </span>ax[1][1].set_title(&#x27;Inverse option put&#x27;)
+<span class="ln"> 284 </span>fig.tight_layout()</pre></div>
+<div class="cell out"><div class="head">cell 16 · saved output</div><pre>&lt;Figure size 864x432 with 4 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 17 · text</div><pre>## Gamma
+
+For direct options, gamma is the same for calls and puts. As noted above, for inverse call options, gamma can be negative.</pre></div>
+<div class="cell code"><div class="head">cell 18 · code · lines 285-319</div><pre><span class="ln"> 285 </span>fig, ax = plt.subplots(2, 2, figsize=(12, 6))
+<span class="ln"> 286 </span>(terminal_payoff_data
+<span class="ln"> 287 </span> .query(&#x27;class_name == &quot;DirectOption&quot; and call_or_put == &quot;call&quot;&#x27;)
+<span class="ln"> 288 </span> .pivot_table(&#x27;gamma&#x27;, index=&#x27;underlying&#x27;, columns=&#x27;tau&#x27;)
+<span class="ln"> 289 </span> .reindex(columns=tau_map)
+<span class="ln"> 290 </span> .plot(cmap=&#x27;cool&#x27;, ax=ax[0][0]))
+<span class="ln"> 291 </span>(terminal_payoff_data
+<span class="ln"> 292 </span> .query(&#x27;class_name == &quot;DirectOption&quot; and call_or_put == &quot;put&quot;&#x27;)
+<span class="ln"> 293 </span> .pivot_table(&#x27;gamma&#x27;, index=&#x27;underlying&#x27;, columns=&#x27;tau&#x27;)
+<span class="ln"> 294 </span> .reindex(columns=tau_map)
+<span class="ln"> 295 </span> .plot(cmap=&#x27;cool&#x27;, ax=ax[1][0]))
+<span class="ln"> 296 </span>
+<span class="ln"> 297 </span>(terminal_payoff_data
+<span class="ln"> 298 </span> .query(&#x27;class_name == &quot;InverseOption&quot; and call_or_put == &quot;call&quot;&#x27;)
+<span class="ln"> 299 </span> .pivot_table(&#x27;gamma&#x27;, index=&#x27;underlying&#x27;, columns=&#x27;tau&#x27;)
+<span class="ln"> 300 </span> .reindex(columns=tau_map)
+<span class="ln"> 301 </span> .plot(cmap=&#x27;cool&#x27;, ax=ax[0][1]))
+<span class="ln"> 302 </span>(terminal_payoff_data
+<span class="ln"> 303 </span> .query(&#x27;class_name == &quot;InverseOption&quot; and call_or_put == &quot;put&quot;&#x27;)
+<span class="ln"> 304 </span> .pivot_table(&#x27;gamma&#x27;, index=&#x27;underlying&#x27;, columns=&#x27;tau&#x27;)
+<span class="ln"> 305 </span> .reindex(columns=tau_map)
+<span class="ln"> 306 </span> .plot(cmap=&#x27;cool&#x27;, ax=ax[1][1]));
+<span class="ln"> 307 </span>
+<span class="ln"> 308 </span>axes = ax.flatten()
+<span class="ln"> 309 </span>for i in axes:
+<span class="ln"> 310 </span>    i.axhline(0, color=&#x27;black&#x27;, lw=1, ls=&#x27;--&#x27;)
+<span class="ln"> 311 </span>    i.axvline(strike, color=&#x27;black&#x27;, lw=1, ls=&#x27;--&#x27;)
+<span class="ln"> 312 </span>    i.set_ylabel(&#x27;Gamma&#x27;)
+<span class="ln"> 313 </span>
+<span class="ln"> 314 </span>ax[0][0].set_title(&#x27;Direct option call&#x27;)
+<span class="ln"> 315 </span>ax[1][0].set_title(&#x27;Direct option put&#x27;)
+<span class="ln"> 316 </span>
+<span class="ln"> 317 </span>ax[0][1].set_title(&#x27;Inverse option call&#x27;)
+<span class="ln"> 318 </span>ax[1][1].set_title(&#x27;Inverse option put&#x27;)
+<span class="ln"> 319 </span>fig.tight_layout()</pre></div>
+<div class="cell out"><div class="head">cell 18 · saved output</div><pre>&lt;Figure size 864x432 with 4 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 19 · text</div><pre>## Theta
+
+The authors somehow did not derive the theta for inverse options, but it can be computed just like other Greeks. The theta can be written as below:
+$$
+\frac{\partial P}{\partial \tau} = 
+\frac{1}{2} n \left( d_2 \right) \frac{\sigma}{\sqrt{\tau}} - 
+\omega \frac{K}{F} e^{\sigma^2 \tau} \sigma^2 N \left( \omega d_3 \right)
+$$.
+
+Note that the charts for theta below are expressed as tiem decay -- i.e., $-\frac{\partial P}{\partial \tau}$, the decrese in PV as the expiry *shrinks* by 1 year.</pre></div>
+<div class="cell md"><div class="head">cell 20 · text</div><pre>Because theta is basically a shadow of gamma, the theta for deep ITM call inverse options can be positive.</pre></div>
+<div class="cell code"><div class="head">cell 21 · code · lines 320-357</div><pre><span class="ln"> 320 </span>fig, ax = plt.subplots(2, 2, figsize=(12, 6))
+<span class="ln"> 321 </span>(terminal_payoff_data
+<span class="ln"> 322 </span> .query(&#x27;class_name == &quot;DirectOption&quot; and call_or_put == &quot;call&quot;&#x27;)
+<span class="ln"> 323 </span> .pivot_table(&#x27;theta&#x27;, index=&#x27;underlying&#x27;, columns=&#x27;tau&#x27;)
+<span class="ln"> 324 </span> .reindex(columns=tau_map)
+<span class="ln"> 325 </span> .plot(cmap=&#x27;cool&#x27;, ax=ax[0][0]))
+<span class="ln"> 326 </span>(terminal_payoff_data
+<span class="ln"> 327 </span> .query(&#x27;class_name == &quot;DirectOption&quot; and call_or_put == &quot;put&quot;&#x27;)
+<span class="ln"> 328 </span> .pivot_table(&#x27;theta&#x27;, index=&#x27;underlying&#x27;, columns=&#x27;tau&#x27;)
+<span class="ln"> 329 </span> .reindex(columns=tau_map)
+<span class="ln"> 330 </span> .plot(cmap=&#x27;cool&#x27;, ax=ax[1][0]))
+<span class="ln"> 331 </span>
+<span class="ln"> 332 </span>(terminal_payoff_data
+<span class="ln"> 333 </span> .query(&#x27;class_name == &quot;InverseOption&quot; and call_or_put == &quot;call&quot;&#x27;)
+<span class="ln"> 334 </span> .pivot_table(&#x27;theta&#x27;, index=&#x27;underlying&#x27;, columns=&#x27;tau&#x27;)
+<span class="ln"> 335 </span> .reindex(columns=tau_map)
+<span class="ln"> 336 </span> .plot(cmap=&#x27;cool&#x27;, ax=ax[0][1]))
+<span class="ln"> 337 </span>(terminal_payoff_data
+<span class="ln"> 338 </span> .query(&#x27;class_name == &quot;InverseOption&quot; and call_or_put == &quot;put&quot;&#x27;)
+<span class="ln"> 339 </span> .pivot_table(&#x27;theta&#x27;, index=&#x27;underlying&#x27;, columns=&#x27;tau&#x27;)
+<span class="ln"> 340 </span> .reindex(columns=tau_map)
+<span class="ln"> 341 </span> .plot(cmap=&#x27;cool&#x27;, ax=ax[1][1]));
+<span class="ln"> 342 </span>
+<span class="ln"> 343 </span>axes = ax.flatten()
+<span class="ln"> 344 </span>for i in axes:
+<span class="ln"> 345 </span>    i.axhline(0, color=&#x27;black&#x27;, lw=1, ls=&#x27;--&#x27;)
+<span class="ln"> 346 </span>    i.axvline(strike, color=&#x27;black&#x27;, lw=1, ls=&#x27;--&#x27;)
+<span class="ln"> 347 </span>
+<span class="ln"> 348 </span>ax[0][0].set_title(&#x27;Direct option call&#x27;)
+<span class="ln"> 349 </span>ax[1][0].set_title(&#x27;Direct option put&#x27;)
+<span class="ln"> 350 </span>ax[0][0].set_ylabel(&#x27;Theta in USD&#x27;)
+<span class="ln"> 351 </span>ax[1][0].set_ylabel(&#x27;Theta in USD&#x27;)
+<span class="ln"> 352 </span>
+<span class="ln"> 353 </span>ax[0][1].set_title(&#x27;Inverse option call&#x27;)
+<span class="ln"> 354 </span>ax[1][1].set_title(&#x27;Inverse option put&#x27;)
+<span class="ln"> 355 </span>ax[0][1].set_ylabel(&#x27;Theta in BTC&#x27;)
+<span class="ln"> 356 </span>ax[1][1].set_ylabel(&#x27;Theta in BTC&#x27;)
+<span class="ln"> 357 </span>fig.tight_layout()</pre></div>
+<div class="cell out"><div class="head">cell 21 · saved output</div><pre>&lt;Figure size 864x432 with 4 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 22 · code · lines 358-398</div><pre><span class="ln"> 358 </span>fig, ax = plt.subplots(2, 2, figsize=(12, 6))
+<span class="ln"> 359 </span>(terminal_payoff_data
+<span class="ln"> 360 </span> .query(&#x27;class_name == &quot;DirectOption&quot; and call_or_put == &quot;call&quot;&#x27;)
+<span class="ln"> 361 </span> .pivot_table(&#x27;theta&#x27;, index=&#x27;underlying&#x27;, columns=&#x27;tau&#x27;)
+<span class="ln"> 362 </span> .reindex(columns=tau_map)
+<span class="ln"> 363 </span> .plot(cmap=&#x27;cool&#x27;, ax=ax[0][0]))
+<span class="ln"> 364 </span>(terminal_payoff_data
+<span class="ln"> 365 </span> .query(&#x27;class_name == &quot;DirectOption&quot; and call_or_put == &quot;put&quot;&#x27;)
+<span class="ln"> 366 </span> .pivot_table(&#x27;theta&#x27;, index=&#x27;underlying&#x27;, columns=&#x27;tau&#x27;)
+<span class="ln"> 367 </span> .reindex(columns=tau_map)
+<span class="ln"> 368 </span> .plot(cmap=&#x27;cool&#x27;, ax=ax[1][0]))
+<span class="ln"> 369 </span>
+<span class="ln"> 370 </span>(terminal_payoff_data
+<span class="ln"> 371 </span> .query(&#x27;class_name == &quot;InverseOption&quot; and call_or_put == &quot;call&quot;&#x27;)
+<span class="ln"> 372 </span> .assign(
+<span class="ln"> 373 </span>     theta_in_usd=lambda df: df[&#x27;theta&#x27;] * df[&#x27;underlying&#x27;]
+<span class="ln"> 374 </span> )
+<span class="ln"> 375 </span> .pivot_table(&#x27;theta_in_usd&#x27;, index=&#x27;underlying&#x27;, columns=&#x27;tau&#x27;)
+<span class="ln"> 376 </span> .reindex(columns=tau_map)
+<span class="ln"> 377 </span> .plot(cmap=&#x27;cool&#x27;, ax=ax[0][1]))
+<span class="ln"> 378 </span>(terminal_payoff_data
+<span class="ln"> 379 </span> .query(&#x27;class_name == &quot;InverseOption&quot; and call_or_put == &quot;put&quot;&#x27;)
+<span class="ln"> 380 </span> .assign(
+<span class="ln"> 381 </span>     theta_in_usd=lambda df: df[&#x27;theta&#x27;] * df[&#x27;underlying&#x27;]
+<span class="ln"> 382 </span> )
+<span class="ln"> 383 </span> .pivot_table(&#x27;theta_in_usd&#x27;, index=&#x27;underlying&#x27;, columns=&#x27;tau&#x27;)
+<span class="ln"> 384 </span> .reindex(columns=tau_map)
+<span class="ln"> 385 </span> .plot(cmap=&#x27;cool&#x27;, ax=ax[1][1]));
+<span class="ln"> 386 </span>
+<span class="ln"> 387 </span>axes = ax.flatten()
+<span class="ln"> 388 </span>for i in axes:
+<span class="ln"> 389 </span>    i.axhline(0, color=&#x27;black&#x27;, lw=1, ls=&#x27;--&#x27;)
+<span class="ln"> 390 </span>    i.axvline(strike, color=&#x27;black&#x27;, lw=1, ls=&#x27;--&#x27;)
+<span class="ln"> 391 </span>    i.set_ylabel(&#x27;Theta in USD&#x27;)
+<span class="ln"> 392 </span>
+<span class="ln"> 393 </span>ax[0][0].set_title(&#x27;Direct option call&#x27;)
+<span class="ln"> 394 </span>ax[1][0].set_title(&#x27;Direct option put&#x27;)
+<span class="ln"> 395 </span>
+<span class="ln"> 396 </span>ax[0][1].set_title(&#x27;Inverse option call&#x27;)
+<span class="ln"> 397 </span>ax[1][1].set_title(&#x27;Inverse option put&#x27;)
+<span class="ln"> 398 </span>fig.tight_layout()</pre></div>
+<div class="cell out"><div class="head">cell 22 · saved output</div><pre>&lt;Figure size 864x432 with 4 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 23 · text</div><pre>## Vega
+
+Similar to gamma, the vega of a inverse call option once it becomes deep ITM. This is because a change in implied volatility now increases the probability of getting OTM again while the upside is limited.</pre></div>
+<div class="cell code"><div class="head">cell 24 · code · lines 399-433</div><pre><span class="ln"> 399 </span>fig, ax = plt.subplots(2, 2, figsize=(12, 6))
+<span class="ln"> 400 </span>(terminal_payoff_data
+<span class="ln"> 401 </span> .query(&#x27;class_name == &quot;DirectOption&quot; and call_or_put == &quot;call&quot;&#x27;)
+<span class="ln"> 402 </span> .pivot_table(&#x27;vega&#x27;, index=&#x27;underlying&#x27;, columns=&#x27;tau&#x27;)
+<span class="ln"> 403 </span> .reindex(columns=tau_map)
+<span class="ln"> 404 </span> .plot(cmap=&#x27;cool&#x27;, ax=ax[0][0]))
+<span class="ln"> 405 </span>(terminal_payoff_data
+<span class="ln"> 406 </span> .query(&#x27;class_name == &quot;DirectOption&quot; and call_or_put == &quot;put&quot;&#x27;)
+<span class="ln"> 407 </span> .pivot_table(&#x27;vega&#x27;, index=&#x27;underlying&#x27;, columns=&#x27;tau&#x27;)
+<span class="ln"> 408 </span> .reindex(columns=tau_map)
+<span class="ln"> 409 </span> .plot(cmap=&#x27;cool&#x27;, ax=ax[1][0]))
+<span class="ln"> 410 </span>
+<span class="ln"> 411 </span>(terminal_payoff_data
+<span class="ln"> 412 </span> .query(&#x27;class_name == &quot;InverseOption&quot; and call_or_put == &quot;call&quot;&#x27;)
+<span class="ln"> 413 </span> .pivot_table(&#x27;vega&#x27;, index=&#x27;underlying&#x27;, columns=&#x27;tau&#x27;)
+<span class="ln"> 414 </span> .reindex(columns=tau_map)
+<span class="ln"> 415 </span> .plot(cmap=&#x27;cool&#x27;, ax=ax[0][1]))
+<span class="ln"> 416 </span>(terminal_payoff_data
+<span class="ln"> 417 </span> .query(&#x27;class_name == &quot;InverseOption&quot; and call_or_put == &quot;put&quot;&#x27;)
+<span class="ln"> 418 </span> .pivot_table(&#x27;vega&#x27;, index=&#x27;underlying&#x27;, columns=&#x27;tau&#x27;)
+<span class="ln"> 419 </span> .reindex(columns=tau_map)
+<span class="ln"> 420 </span> .plot(cmap=&#x27;cool&#x27;, ax=ax[1][1]));
+<span class="ln"> 421 </span>
+<span class="ln"> 422 </span>axes = ax.flatten()
+<span class="ln"> 423 </span>for i in axes:
+<span class="ln"> 424 </span>    i.axhline(0, color=&#x27;black&#x27;, lw=1, ls=&#x27;--&#x27;)
+<span class="ln"> 425 </span>    i.axvline(strike, color=&#x27;black&#x27;, lw=1, ls=&#x27;--&#x27;)
+<span class="ln"> 426 </span>    i.set_ylabel(&#x27;Vega&#x27;)
+<span class="ln"> 427 </span>
+<span class="ln"> 428 </span>ax[0][0].set_title(&#x27;Direct option call&#x27;)
+<span class="ln"> 429 </span>ax[1][0].set_title(&#x27;Direct option put&#x27;)
+<span class="ln"> 430 </span>
+<span class="ln"> 431 </span>ax[0][1].set_title(&#x27;Inverse option call&#x27;)
+<span class="ln"> 432 </span>ax[1][1].set_title(&#x27;Inverse option put&#x27;)
+<span class="ln"> 433 </span>fig.tight_layout()</pre></div>
+<div class="cell out"><div class="head">cell 24 · saved output</div><pre>&lt;Figure size 864x432 with 4 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 25 · text</div><pre># Implication for volatility
+
+As can be seen in the charts above as well as [1], the relationship with respest to $\sigma$ is somewhat counterintuitive compared to the usual direct option.</pre></div>
+<div class="cell code"><div class="head">cell 26 · code · lines 434-434</div><pre><span class="ln"> 434 </span>sigma_list = np.linspace(0.01, 10)</pre></div>
+<div class="cell code"><div class="head">cell 27 · code · lines 435-447</div><pre><span class="ln"> 435 </span>underlying = 60000
+<span class="ln"> 436 </span>options = [direct_call, direct_put, inverse_call, inverse_put]
+<span class="ln"> 437 </span>sigma_data = []
+<span class="ln"> 438 </span>
+<span class="ln"> 439 </span>for tau, sigma, trade in product(tau_map.keys(), sigma_list, options):
+<span class="ln"> 440 </span>    tau_float = tau_map[tau]
+<span class="ln"> 441 </span>    sigma_data.append([
+<span class="ln"> 442 </span>        tau, sigma, trade.__class__.__name__, trade.call_or_put, 
+<span class="ln"> 443 </span>        trade.pv(underlying, sigma, tau_float, r, div),
+<span class="ln"> 444 </span>    ])
+<span class="ln"> 445 </span>    
+<span class="ln"> 446 </span>sigma_data = pd.DataFrame(sigma_data, 
+<span class="ln"> 447 </span>                          columns=[&#x27;tau&#x27;, &#x27;sigma&#x27;, &#x27;class_name&#x27;, &#x27;call_or_put&#x27;, &#x27;pv&#x27;])</pre></div>
+<div class="cell md"><div class="head">cell 28 · text</div><pre>For direct options, vega is always positive no matter how big sigma becomes although it diminishes as sigma increases. On the other hand, the vega for inverse options can turn negative as sigma increases. </pre></div>
+<div class="cell code"><div class="head">cell 29 · code · lines 448-485</div><pre><span class="ln"> 448 </span>fig, ax = plt.subplots(2, 2, figsize=(12, 6))
+<span class="ln"> 449 </span>(sigma_data
+<span class="ln"> 450 </span> .query(&#x27;class_name == &quot;DirectOption&quot; and call_or_put == &quot;call&quot;&#x27;)
+<span class="ln"> 451 </span> .pivot_table(&#x27;pv&#x27;, index=&#x27;sigma&#x27;, columns=&#x27;tau&#x27;)
+<span class="ln"> 452 </span> .reindex(columns=tau_map)
+<span class="ln"> 453 </span> .plot(cmap=&#x27;cool&#x27;, ax=ax[0][0]))
+<span class="ln"> 454 </span>(sigma_data
+<span class="ln"> 455 </span> .query(&#x27;class_name == &quot;DirectOption&quot; and call_or_put == &quot;put&quot;&#x27;)
+<span class="ln"> 456 </span> .pivot_table(&#x27;pv&#x27;, index=&#x27;sigma&#x27;, columns=&#x27;tau&#x27;)
+<span class="ln"> 457 </span> .reindex(columns=tau_map)
+<span class="ln"> 458 </span> .plot(cmap=&#x27;cool&#x27;, ax=ax[1][0]))
+<span class="ln"> 459 </span>
+<span class="ln"> 460 </span>(sigma_data
+<span class="ln"> 461 </span> .query(&#x27;class_name == &quot;InverseOption&quot; and call_or_put == &quot;call&quot;&#x27;)
+<span class="ln"> 462 </span> .pivot_table(&#x27;pv&#x27;, index=&#x27;sigma&#x27;, columns=&#x27;tau&#x27;)
+<span class="ln"> 463 </span> .reindex(columns=tau_map)
+<span class="ln"> 464 </span> .plot(cmap=&#x27;cool&#x27;, ax=ax[0][1]))
+<span class="ln"> 465 </span>(sigma_data
+<span class="ln"> 466 </span> .query(&#x27;class_name == &quot;InverseOption&quot; and call_or_put == &quot;put&quot;&#x27;)
+<span class="ln"> 467 </span> .pivot_table(&#x27;pv&#x27;, index=&#x27;sigma&#x27;, columns=&#x27;tau&#x27;)
+<span class="ln"> 468 </span> .reindex(columns=tau_map)
+<span class="ln"> 469 </span> .plot(cmap=&#x27;cool&#x27;, ax=ax[1][1]));
+<span class="ln"> 470 </span>
+<span class="ln"> 471 </span>axes = ax.flatten()
+<span class="ln"> 472 </span>for i in axes:
+<span class="ln"> 473 </span>    i.axhline(0, color=&#x27;black&#x27;, lw=1, ls=&#x27;--&#x27;)
+<span class="ln"> 474 </span>    i.xaxis.set_major_formatter(mticker.PercentFormatter(1))
+<span class="ln"> 475 </span>    
+<span class="ln"> 476 </span>ax[0][0].set_title(&#x27;Direct option call&#x27;)
+<span class="ln"> 477 </span>ax[1][0].set_title(&#x27;Direct option put&#x27;)
+<span class="ln"> 478 </span>ax[0][0].set_ylabel(&#x27;PV in USD&#x27;)
+<span class="ln"> 479 </span>ax[1][0].set_ylabel(&#x27;PV in USD&#x27;)
+<span class="ln"> 480 </span>
+<span class="ln"> 481 </span>ax[0][1].set_title(&#x27;Inverse option call&#x27;)
+<span class="ln"> 482 </span>ax[1][1].set_title(&#x27;Inverse option put&#x27;)
+<span class="ln"> 483 </span>ax[0][1].set_ylabel(&#x27;PV in BTC&#x27;)
+<span class="ln"> 484 </span>ax[1][1].set_ylabel(&#x27;PV in BTC&#x27;)
+<span class="ln"> 485 </span>fig.tight_layout()</pre></div>
+<div class="cell out"><div class="head">cell 29 · saved output</div><pre>&lt;Figure size 864x432 with 4 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 30 · text</div><pre>This observation holds even if inverse options are converted in USD.</pre></div>
+<div class="cell code"><div class="head">cell 31 · code · lines 486-525</div><pre><span class="ln"> 486 </span>fig, ax = plt.subplots(2, 2, figsize=(12, 6))
+<span class="ln"> 487 </span>(sigma_data
+<span class="ln"> 488 </span> .query(&#x27;class_name == &quot;DirectOption&quot; and call_or_put == &quot;call&quot;&#x27;)
+<span class="ln"> 489 </span> .pivot_table(&#x27;pv&#x27;, index=&#x27;sigma&#x27;, columns=&#x27;tau&#x27;)
+<span class="ln"> 490 </span> .reindex(columns=tau_map)
+<span class="ln"> 491 </span> .plot(cmap=&#x27;cool&#x27;, ax=ax[0][0]))
+<span class="ln"> 492 </span>(sigma_data
+<span class="ln"> 493 </span> .query(&#x27;class_name == &quot;DirectOption&quot; and call_or_put == &quot;put&quot;&#x27;)
+<span class="ln"> 494 </span> .pivot_table(&#x27;pv&#x27;, index=&#x27;sigma&#x27;, columns=&#x27;tau&#x27;)
+<span class="ln"> 495 </span> .reindex(columns=tau_map)
+<span class="ln"> 496 </span> .plot(cmap=&#x27;cool&#x27;, ax=ax[1][0]))
+<span class="ln"> 497 </span>
+<span class="ln"> 498 </span>(sigma_data
+<span class="ln"> 499 </span> .query(&#x27;class_name == &quot;InverseOption&quot; and call_or_put == &quot;call&quot;&#x27;)
+<span class="ln"> 500 </span> .assign(
+<span class="ln"> 501 </span>     pv_in_usd=lambda df: df[&#x27;pv&#x27;] * underlying
+<span class="ln"> 502 </span> )
+<span class="ln"> 503 </span> .pivot_table(&#x27;pv_in_usd&#x27;, index=&#x27;sigma&#x27;, columns=&#x27;tau&#x27;)
+<span class="ln"> 504 </span> .reindex(columns=tau_map)
+<span class="ln"> 505 </span> .plot(cmap=&#x27;cool&#x27;, ax=ax[0][1]))
+<span class="ln"> 506 </span>(sigma_data
+<span class="ln"> 507 </span> .query(&#x27;class_name == &quot;InverseOption&quot; and call_or_put == &quot;put&quot;&#x27;)
+<span class="ln"> 508 </span> .assign(
+<span class="ln"> 509 </span>     pv_in_usd=lambda df: df[&#x27;pv&#x27;] * underlying
+<span class="ln"> 510 </span> )
+<span class="ln"> 511 </span> .pivot_table(&#x27;pv_in_usd&#x27;, index=&#x27;sigma&#x27;, columns=&#x27;tau&#x27;)
+<span class="ln"> 512 </span> .reindex(columns=tau_map)
+<span class="ln"> 513 </span> .plot(cmap=&#x27;cool&#x27;, ax=ax[1][1]));
+<span class="ln"> 514 </span>
+<span class="ln"> 515 </span>axes = ax.flatten()
+<span class="ln"> 516 </span>for i in axes:
+<span class="ln"> 517 </span>    i.axhline(0, color=&#x27;black&#x27;, lw=1, ls=&#x27;--&#x27;)
+<span class="ln"> 518 </span>    i.set_ylabel(&#x27;PV in USD&#x27;)
+<span class="ln"> 519 </span>
+<span class="ln"> 520 </span>ax[0][0].set_title(&#x27;Direct option call&#x27;)
+<span class="ln"> 521 </span>ax[1][0].set_title(&#x27;Direct option put&#x27;)
+<span class="ln"> 522 </span>
+<span class="ln"> 523 </span>ax[0][1].set_title(&#x27;Inverse option call&#x27;)
+<span class="ln"> 524 </span>ax[1][1].set_title(&#x27;Inverse option put&#x27;)
+<span class="ln"> 525 </span>fig.tight_layout()</pre></div>
+<div class="cell out"><div class="head">cell 31 · saved output</div><pre>&lt;Figure size 864x432 with 4 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 32 · text</div><pre># Put call parity
+
+With the option price formula, the put call parity is written as follows:
+$$
+F \left(C - P\right) = F e^{-r \tau} - e^{\left(y-r+\sigma^2\right) \tau}K
+$$
+
+Note that the formula in [1] appears incorrect.
+The put call parity can be used to compute the implied perpetual futures prices $F$ from observed option prices.
+
+One notable difference from the direct option is that there is $\sigma$ in the put call parity formula. This means in order to solve the implied futures price, one needs to  simultaneously solve the implied volatility $\sigma$ such that $\sigma_{imp, call, K} = \sigma_{imp, put, K}$. In practice, this numerical calculation appears to be rather unstable and often there is no solution to satisfy all the conditions, maybe because ITM options are not updated as often as OTM. It&#x27;s not entirely clear how this issue is addressed in [1].</pre></div>
+<div class="cell md"><div class="head">cell 33 · text</div><pre># Implied volatility surface</pre></div>
+<div class="cell md"><div class="head">cell 34 · text</div><pre>## BTC</pre></div>
+<div class="cell md"><div class="head">cell 35 · text</div><pre>First load the snapshot of options prices as of `value_date`.</pre></div>
+<div class="cell code"><div class="head">cell 36 · code · lines 526-528</div><pre><span class="ln"> 526 </span>value_date = datetime(2022, 5, 5, 16)
+<span class="ln"> 527 </span>option_snapshot = get_deribit_option_snapshot(&#x27;BTC&#x27;, value_date)
+<span class="ln"> 528 </span>option_snapshot.shape</pre></div>
+<div class="cell out"><div class="head">cell 36 · saved output</div><pre>(215, 4)</pre></div>
+<div class="cell code"><div class="head">cell 37 · code · lines 529-529</div><pre><span class="ln"> 529 </span>option_snapshot.head()</pre></div>
+<div class="cell out"><div class="head">cell 37 · saved output</div><pre>   strike option_type              expiry   close
+0   36000        Call 2022-05-06 08:00:00  0.0270
+1   37000        Call 2022-05-06 08:00:00  0.0110
+2   38000        Call 2022-05-06 08:00:00  0.0030
+3   39000        Call 2022-05-06 08:00:00  0.0010
+4   40000        Call 2022-05-06 08:00:00  0.0005</pre></div>
+<div class="cell md"><div class="head">cell 38 · text</div><pre>Also get the underlying perpetual futures price as of `value_date`. Only OTM option prices are used to calculate the volatility surface.</pre></div>
+<div class="cell code"><div class="head">cell 39 · code · lines 530-530</div><pre><span class="ln"> 530 </span>perp_ts = get_perpetual_futures(&#x27;BTCUSD&#x27;, &#x27;deribit&#x27;)</pre></div>
+<div class="cell code"><div class="head">cell 40 · code · lines 531-545</div><pre><span class="ln"> 531 </span>def post_process_option_data(option_snapshot, perp_ts):
+<span class="ln"> 532 </span>    option_snapshot = (
+<span class="ln"> 533 </span>        option_snapshot
+<span class="ln"> 534 </span>        .assign(
+<span class="ln"> 535 </span>            underlying=perp_ts.loc[value_date, &#x27;close&#x27;],
+<span class="ln"> 536 </span>            expiry_cl=option_snapshot[&#x27;expiry&#x27;].apply(lambda x: int(x.strftime(&#x27;%Y%m%d&#x27;)))
+<span class="ln"> 537 </span>        )
+<span class="ln"> 538 </span>        .assign(
+<span class="ln"> 539 </span>            is_otm=lambda df: np.where(df[&#x27;option_type&#x27;] == &#x27;Call&#x27;, 
+<span class="ln"> 540 </span>                                       df[&#x27;strike&#x27;] &gt;= df[&#x27;underlying&#x27;], 
+<span class="ln"> 541 </span>                                       df[&#x27;strike&#x27;] &lt; df[&#x27;underlying&#x27;])
+<span class="ln"> 542 </span>        )
+<span class="ln"> 543 </span>        .query(&#x27;is_otm == True&#x27;)
+<span class="ln"> 544 </span>    )
+<span class="ln"> 545 </span>    return option_snapshot</pre></div>
+<div class="cell code"><div class="head">cell 41 · code · lines 546-546</div><pre><span class="ln"> 546 </span>option_snapshot = post_process_option_data(option_snapshot, perp_ts)</pre></div>
+<div class="cell code"><div class="head">cell 42 · code · lines 547-547</div><pre><span class="ln"> 547 </span>option_snapshot.head()</pre></div>
+<div class="cell out"><div class="head">cell 42 · saved output</div><pre>   strike option_type              expiry   close  underlying  expiry_cl  \
+1   37000        Call 2022-05-06 08:00:00  0.0110     36832.0   20220506   
+2   38000        Call 2022-05-06 08:00:00  0.0030     36832.0   20220506   
+3   39000        Call 2022-05-06 08:00:00  0.0010     36832.0   20220506   
+4   40000        Call 2022-05-06 08:00:00  0.0005     36832.0   20220506   
+5   41000        Call 2022-05-06 08:00:00  0.0005     36832.0   20220506   
+
+   is_otm  
+1    True  
+2    True  
+3    True  
+4    True  
+5    True  </pre></div>
+<div class="cell md"><div class="head">cell 43 · text</div><pre>For a comparison, both direct and inverse options are used to back out implied volatility (`implied_vol_direct` and `implied_vol_inverse`). Note the root finding for inverse options tends to fail more than direct options. As a result, the volatility surface for inverse options is a bit scarse compared to that of direct options.</pre></div>
+<div class="cell code"><div class="head">cell 44 · code · lines 548-566</div><pre><span class="ln"> 548 </span>def calc_implied_volatility(option_snapshot):
+<span class="ln"> 549 </span>    for idx, row in option_snapshot.iterrows():
+<span class="ln"> 550 </span>        call_or_put = row[&#x27;option_type&#x27;]
+<span class="ln"> 551 </span>
+<span class="ln"> 552 </span>        if call_or_put == &#x27;Call&#x27;:
+<span class="ln"> 553 </span>            trade_inverse = InverseOption(row[&#x27;strike&#x27;], 1)
+<span class="ln"> 554 </span>            trade_direct = DirectOption(row[&#x27;strike&#x27;], 1)
+<span class="ln"> 555 </span>        else:
+<span class="ln"> 556 </span>            trade_inverse = InverseOption(row[&#x27;strike&#x27;], -1)
+<span class="ln"> 557 </span>            trade_direct = DirectOption(row[&#x27;strike&#x27;], -1)
+<span class="ln"> 558 </span>
+<span class="ln"> 559 </span>        tau = (row[&#x27;expiry&#x27;] - value_date).total_seconds() / (60 * 60 * 24 * 365.25)
+<span class="ln"> 560 </span>
+<span class="ln"> 561 </span>        implied_vol_inverse = trade_inverse.implied_volatility(row[&#x27;close&#x27;], row[&#x27;underlying&#x27;], tau, 0, 0)
+<span class="ln"> 562 </span>        implied_vol_direct = trade_direct.implied_volatility(row[&#x27;close&#x27;] * row[&#x27;underlying&#x27;], row[&#x27;underlying&#x27;], tau, 0, 0)
+<span class="ln"> 563 </span>
+<span class="ln"> 564 </span>        option_snapshot.at[idx, &#x27;implied_vol_inverse&#x27;] = implied_vol_inverse
+<span class="ln"> 565 </span>        option_snapshot.at[idx, &#x27;implied_vol_direct&#x27;] = implied_vol_direct
+<span class="ln"> 566 </span>    return option_snapshot</pre></div>
+<div class="cell code"><div class="head">cell 45 · code · lines 567-567</div><pre><span class="ln"> 567 </span>option_snapshot = calc_implied_volatility(option_snapshot)</pre></div>
+<div class="cell code"><div class="head">cell 46 · code · lines 568-573</div><pre><span class="ln"> 568 </span>fig, ax = plt.subplots(figsize=(14, 4))
+<span class="ln"> 569 </span>(option_snapshot.pivot_table(&#x27;implied_vol_inverse&#x27;, index=&#x27;expiry_cl&#x27;, columns=&#x27;strike&#x27;)
+<span class="ln"> 570 </span> .pipe(sns.heatmap, ax=ax, cmap=&#x27;RdBu&#x27;, center=0, annot=True, fmt=&#x27;.0%&#x27;, cbar=False))
+<span class="ln"> 571 </span>ax.set_title(f&#x27;Volatility surface (inverse options) as of {value_date}&#x27;)
+<span class="ln"> 572 </span>ax.set_ylabel(&#x27;Expiry&#x27;)
+<span class="ln"> 573 </span>ax.set_xlabel(&#x27;Strike&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 46 · saved output</div><pre>&lt;Figure size 1008x288 with 1 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 47 · code · lines 574-579</div><pre><span class="ln"> 574 </span>fig, ax = plt.subplots(figsize=(14, 4))
+<span class="ln"> 575 </span>(option_snapshot.pivot_table(&#x27;implied_vol_direct&#x27;, index=&#x27;expiry_cl&#x27;, columns=&#x27;strike&#x27;)
+<span class="ln"> 576 </span> .pipe(sns.heatmap, ax=ax, cmap=&#x27;RdBu&#x27;, center=0, annot=True, fmt=&#x27;.0%&#x27;, cbar=False))
+<span class="ln"> 577 </span>ax.set_title(f&#x27;Volatility surface (direct options) as of {value_date}&#x27;)
+<span class="ln"> 578 </span>ax.set_ylabel(&#x27;Expiry&#x27;)
+<span class="ln"> 579 </span>ax.set_xlabel(&#x27;Strike&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 47 · saved output</div><pre>&lt;Figure size 1008x288 with 1 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 48 · text</div><pre>As reported in [1], the implied volatility for OTM call options tends to be higher than the direct option counterpart. Interestingly, the opposite is true for OTM put options -- i.e., the implied vol based on the inverse option is lower than the direct option. Another interesting observation is the implied vol and Greeks shown on the Deribit web site appear to be based on the direct option formula.</pre></div>
+<div class="cell code"><div class="head">cell 49 · code · lines 580-587</div><pre><span class="ln"> 580 </span>fig, ax = plt.subplots(figsize=(14, 4))
+<span class="ln"> 581 </span>(option_snapshot.assign(
+<span class="ln"> 582 </span>    inverse_less_direct=lambda df: df[&#x27;implied_vol_inverse&#x27;] - df[&#x27;implied_vol_direct&#x27;]
+<span class="ln"> 583 </span>).pivot_table(&#x27;inverse_less_direct&#x27;, index=&#x27;expiry_cl&#x27;, columns=&#x27;strike&#x27;)
+<span class="ln"> 584 </span> .pipe(sns.heatmap, ax=ax, cmap=&#x27;RdBu&#x27;, center=0, annot=True, fmt=&#x27;.0%&#x27;, cbar=False))
+<span class="ln"> 585 </span>ax.set_title(f&#x27;Implied volatility difference (inverse - direct) as of {value_date}&#x27;)
+<span class="ln"> 586 </span>ax.set_ylabel(&#x27;Expiry&#x27;)
+<span class="ln"> 587 </span>ax.set_xlabel(&#x27;Strike&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 49 · saved output</div><pre>&lt;Figure size 1008x288 with 1 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 50 · text</div><pre>## ETH</pre></div>
+<div class="cell code"><div class="head">cell 51 · code · lines 588-588</div><pre><span class="ln"> 588 </span>option_snapshot = get_deribit_option_snapshot(&#x27;ETH&#x27;, value_date)</pre></div>
+<div class="cell code"><div class="head">cell 52 · code · lines 589-589</div><pre><span class="ln"> 589 </span>perp_ts = get_perpetual_futures(&#x27;ETHUSD&#x27;, &#x27;deribit&#x27;)</pre></div>
+<div class="cell code"><div class="head">cell 53 · code · lines 590-590</div><pre><span class="ln"> 590 </span>option_snapshot = post_process_option_data(option_snapshot, perp_ts)</pre></div>
+<div class="cell code"><div class="head">cell 54 · code · lines 591-591</div><pre><span class="ln"> 591 </span>option_snapshot = calc_implied_volatility(option_snapshot)</pre></div>
+<div class="cell code"><div class="head">cell 55 · code · lines 592-597</div><pre><span class="ln"> 592 </span>fig, ax = plt.subplots(figsize=(14, 4))
+<span class="ln"> 593 </span>(option_snapshot.pivot_table(&#x27;implied_vol_inverse&#x27;, index=&#x27;expiry_cl&#x27;, columns=&#x27;strike&#x27;)
+<span class="ln"> 594 </span> .pipe(sns.heatmap, ax=ax, cmap=&#x27;RdBu&#x27;, center=0, annot=True, fmt=&#x27;.0%&#x27;, cbar=False))
+<span class="ln"> 595 </span>ax.set_title(f&#x27;Volatility surface (inverse options) as of {value_date}&#x27;)
+<span class="ln"> 596 </span>ax.set_ylabel(&#x27;Expiry&#x27;)
+<span class="ln"> 597 </span>ax.set_xlabel(&#x27;Strike&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 55 · saved output</div><pre>&lt;Figure size 1008x288 with 1 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 56 · code · lines 598-603</div><pre><span class="ln"> 598 </span>fig, ax = plt.subplots(figsize=(14, 4))
+<span class="ln"> 599 </span>(option_snapshot.pivot_table(&#x27;implied_vol_direct&#x27;, index=&#x27;expiry_cl&#x27;, columns=&#x27;strike&#x27;)
+<span class="ln"> 600 </span> .pipe(sns.heatmap, ax=ax, cmap=&#x27;RdBu&#x27;, center=0, annot=True, fmt=&#x27;.0%&#x27;, cbar=False))
+<span class="ln"> 601 </span>ax.set_title(f&#x27;Volatility surface (direct options) as of {value_date}&#x27;)
+<span class="ln"> 602 </span>ax.set_ylabel(&#x27;Expiry&#x27;)
+<span class="ln"> 603 </span>ax.set_xlabel(&#x27;Strike&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 56 · saved output</div><pre>&lt;Figure size 1008x288 with 1 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 57 · text</div><pre>The same pattern can be observed in the ETH option market.</pre></div>
+<div class="cell code"><div class="head">cell 58 · code · lines 604-611</div><pre><span class="ln"> 604 </span>fig, ax = plt.subplots(figsize=(14, 4))
+<span class="ln"> 605 </span>(option_snapshot.assign(
+<span class="ln"> 606 </span>    inverse_less_direct=lambda df: df[&#x27;implied_vol_inverse&#x27;] - df[&#x27;implied_vol_direct&#x27;]
+<span class="ln"> 607 </span>).pivot_table(&#x27;inverse_less_direct&#x27;, index=&#x27;expiry_cl&#x27;, columns=&#x27;strike&#x27;)
+<span class="ln"> 608 </span> .pipe(sns.heatmap, ax=ax, cmap=&#x27;RdBu&#x27;, center=0, annot=True, fmt=&#x27;.0%&#x27;, cbar=False))
+<span class="ln"> 609 </span>ax.set_title(f&#x27;Implied volatility difference (inverse - direct) as of {value_date}&#x27;)
+<span class="ln"> 610 </span>ax.set_ylabel(&#x27;Expiry&#x27;)
+<span class="ln"> 611 </span>ax.set_xlabel(&#x27;Strike&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 58 · saved output</div><pre>&lt;Figure size 1008x288 with 1 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 59 · text</div><pre># Reference
+- Alexander, C. and Imeraj, A., 2021. Inverse Options in a Black-Scholes World. arXiv preprint arXiv:2107.12041.</pre></div>

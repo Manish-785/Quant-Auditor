@@ -1,0 +1,125 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>185 futures_long_only</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>185 · futures_long_only</h1><div class='meta'><b>rolling-panda-san_notebooks</b> · rolling-panda-san_notebooks/futures_long_only.ipynb<br>library <b>pandas</b> · platform <b>none</b> · data <b>library/none</b> · 8 code cells, 69 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># Futures long-only performance summary
+
+This notebook summarises long-only performance statistics for major futures contracts provided by various data sources. Daily returns are computed by rolling the front contract before either the first notice day or the last trade day to avoid deliveries. Concretely, a daily return on a given day is written as follows:
+
+$$
+r_{t, i} = \frac{F_{t, i} - F_{t-1, t}}{F_{rolldate, i}}
+$$
+
+where $F_{t, i}$ is the futures price at time $t$ for an instrument $i$, $F_{rolldate, i}$ is the futures price when we roll into the contract. All functionalities as well as underlying data are provided by a private library `vivace`.</pre></div>
+<div class="cell code"><div class="head">cell 2 · code · lines 1-14</div><pre><span class="ln">   1 </span>from datetime import datetime
+<span class="ln">   2 </span>import logging
+<span class="ln">   3 </span>import warnings
+<span class="ln">   4 </span>warnings.simplefilter(action=&#x27;ignore&#x27;, category=FutureWarning)
+<span class="ln">   5 </span>
+<span class="ln">   6 </span>import pandas as pd
+<span class="ln">   7 </span>import pytz
+<span class="ln">   8 </span>import matplotlib.pyplot as plt
+<span class="ln">   9 </span>plt.style.use(&#x27;bmh&#x27;)
+<span class="ln">  10 </span>
+<span class="ln">  11 </span>from vivace.backtest.contract import all_futures_lo_map
+<span class="ln">  12 </span>from vivace.backtest.engine import BacktestEngine
+<span class="ln">  13 </span>from vivace.backtest.stats import Performance, PerfStats
+<span class="ln">  14 </span>from vivace.enums import Strategy</pre></div>
+<div class="cell md"><div class="head">cell 3 · text</div><pre>`all_futures_lo_map` contains the list of all available futures contracts for long-only calculation.</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 15-15</div><pre><span class="ln">  15 </span>all_futures_lo_map</pre></div>
+<div class="cell out"><div class="head">cell 4 · saved output</div><pre>ticker
+AC            MSCI World
+AD     Australian Dollar
+AE                   AEX
+AP               SPI 200
+B8     CZCE Ferrosilicon
+             ...        
+YQ       DCE Coking Coal
+YY          DCE Iron Ore
+Z               FTSE 100
+ZB    New Zealand Dollar
+ZO                  Oats
+Name: name, Length: 168, dtype: str</pre></div>
+<div class="cell md"><div class="head">cell 5 · text</div><pre>Without any signals, `BacktestEngine` calculates simple long-only strategies by default. `Performance` computes typical performance metrics such as Sharpe ratio.</pre></div>
+<div class="cell code"><div class="head">cell 6 · code · lines 16-44</div><pre><span class="ln">  16 </span>results = []
+<span class="ln">  17 </span>
+<span class="ln">  18 </span>for ticker, name in all_futures_lo_map.items():
+<span class="ln">  19 </span>    engine = BacktestEngine(
+<span class="ln">  20 </span>        instrument=ticker,
+<span class="ln">  21 </span>        strategy=Strategy.DELTA_ONE.value,
+<span class="ln">  22 </span>        log_level=logging.WARNING,
+<span class="ln">  23 </span>    )
+<span class="ln">  24 </span>    engine.run()
+<span class="ln">  25 </span>    equity_curve = engine.calculate_equity_curve(calculate_net=False)
+<span class="ln">  26 </span>    stats = Performance(equity_curve).summary().squeeze()
+<span class="ln">  27 </span>    
+<span class="ln">  28 </span>    results.append([
+<span class="ln">  29 </span>        name,
+<span class="ln">  30 </span>        equity_curve.index[0].strftime(&#x27;%d-%b-%Y&#x27;),
+<span class="ln">  31 </span>        equity_curve.index[-1].strftime(&#x27;%d-%b-%Y&#x27;),
+<span class="ln">  32 </span>        stats[PerfStats.CAGR.value],
+<span class="ln">  33 </span>        stats[PerfStats.ANN_VOL.value],
+<span class="ln">  34 </span>        stats[PerfStats.SHARPE.value],
+<span class="ln">  35 </span>        stats[PerfStats.SKEWNESS.value],
+<span class="ln">  36 </span>    ])
+<span class="ln">  37 </span>    
+<span class="ln">  38 </span>result = pd.DataFrame(results, columns=[
+<span class="ln">  39 </span>    &#x27;contract&#x27;, &#x27;start_end&#x27;, &#x27;end_date&#x27;,
+<span class="ln">  40 </span>    PerfStats.CAGR.value, 
+<span class="ln">  41 </span>    PerfStats.ANN_VOL.value,
+<span class="ln">  42 </span>    PerfStats.SHARPE.value,
+<span class="ln">  43 </span>    PerfStats.SKEWNESS.value,
+<span class="ln">  44 </span>]).set_index(&#x27;contract&#x27;)</pre></div>
+<div class="cell code"><div class="head">cell 7 · code · lines 45-45</div><pre><span class="ln">  45 </span>result.shape</pre></div>
+<div class="cell out"><div class="head">cell 7 · saved output</div><pre>(168, 6)</pre></div>
+<div class="cell md"><div class="head">cell 8 · text</div><pre># Performance summary
+
+This table displays contract information such as the contract name as well as performance statistics. Bar charts are superimposed for annualised returns and Sharpe ratios based on its value.   Statistics are in contracts&#x27; local currencies.
+Note that some start dates do not match the exact inception of the futures contract because of limited data availability.</pre></div>
+<div class="cell code"><div class="head">cell 9 · code · lines 46-54</div><pre><span class="ln">  46 </span>(result
+<span class="ln">  47 </span> .style.format({
+<span class="ln">  48 </span>        PerfStats.CAGR.value: &quot;{:.1%}&quot;,
+<span class="ln">  49 </span>        PerfStats.ANN_VOL.value: &quot;{:.1%}&quot;,
+<span class="ln">  50 </span>        PerfStats.SHARPE.value: &quot;{:.2f}&quot;,
+<span class="ln">  51 </span>        PerfStats.SKEWNESS.value: &quot;{:.2f}&quot;,
+<span class="ln">  52 </span>    })
+<span class="ln">  53 </span> .bar(subset=PerfStats.CAGR.value)
+<span class="ln">  54 </span> .bar(subset=PerfStats.SHARPE.value))</pre></div>
+<div class="cell out"><div class="head">cell 9 · saved output</div><pre>&lt;pandas.io.formats.style.Styler at 0x778aa08db620&gt;</pre></div>
+<div class="cell code"><div class="head">cell 10 · code · lines 55-59</div><pre><span class="ln">  55 </span>fig, ax = plt.subplots(figsize=(8, 20))
+<span class="ln">  56 </span>ax.set_title(&quot;Long-only Sharpe ratio&quot;)
+<span class="ln">  57 </span>ax.set_ylabel(&quot;Sharpe ratio&quot;)
+<span class="ln">  58 </span>result[PerfStats.SHARPE.value].loc[::-1].plot(kind=&quot;barh&quot;, ax=ax, grid=True);  # reverse the plot order
+<span class="ln">  59 </span>ax.axvline(0, lw=1);</pre></div>
+<div class="cell out"><div class="head">cell 10 · saved output</div><pre>&lt;Figure size 800x2000 with 1 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 11 · text</div><pre># Plot cumulative return series
+
+Here only the E-mini S&amp;P 500 futures is shown as an example.</pre></div>
+<div class="cell code"><div class="head">cell 12 · code · lines 60-68</div><pre><span class="ln">  60 </span>fig, ax = plt.subplots(figsize=(8, 5))
+<span class="ln">  61 </span>engine = BacktestEngine(
+<span class="ln">  62 </span>    instrument=&#x27;ES&#x27;,
+<span class="ln">  63 </span>    strategy=Strategy.DELTA_ONE.value,
+<span class="ln">  64 </span>    log_level=logging.WARNING,
+<span class="ln">  65 </span>)
+<span class="ln">  66 </span>engine.run()
+<span class="ln">  67 </span>engine.calculate_equity_curve(calculate_net=False).plot(ax=ax, logy=True)
+<span class="ln">  68 </span>ax.set_ylabel(&#x27;Cumulative returns&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 12 · saved output</div><pre>&lt;Figure size 800x500 with 1 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 13 · code · lines 69-69</div><pre><span class="ln">  69 </span>print(f&#x27;Updated: {datetime.now(pytz.utc).strftime(&quot;%d-%b-%Y %H:%M&quot;)}&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 13 · saved output</div><pre>Updated: 08-Oct-2026 23:14</pre></div>

@@ -1,0 +1,643 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>149 TS MOM</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>149 · TS MOM</h1><div class='meta'><b>quantopian_research_public</b> · quantopian_research_public/advanced_sample_analyses/TSMOM/TS MOM.ipynb<br>library <b>pandas</b> · platform <b>quantopian</b> · data <b>library/none</b> · 39 code cells, 318 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre>## &lt;h1&gt;&lt;center&gt;Momentum&lt;/center&gt;&lt;/h1&gt;
+&lt;h2&gt;&lt;center&gt;Still Relevant Today?&lt;/center&gt;&lt;/h2&gt;
+
+&lt;h4&gt;
+QuantCon Singapore 2016&lt;br&gt;
+Anthony Ng&lt;br&gt;
+anthony@gmail.com&lt;br&gt;
+11 Nov 2016&lt;br&gt;
+&lt;/h4&gt;
+</pre></div>
+<div class="cell md"><div class="head">cell 2 · text</div><pre>&lt;h1&gt;Disclaimer&lt;/h1&gt;
+
+* None of the contents constitute an offer to sell, a solicitation to buy, or a recommendation or endorsement for any security or strategy, nor does it constitute an offer to provide investment advisory services&lt;br&gt;
+* Past performance is no indicator of future performance&lt;br&gt;
+* Provided for informational purposes only&lt;br&gt; 
+* All investments involve risk, including loss of principal&lt;br&gt;
+</pre></div>
+<div class="cell md"><div class="head">cell 3 · text</div><pre>&lt;h1&gt;&lt;center&gt;Momentum&lt;/center&gt;&lt;/h1&gt;
+* **[Cross-Sectional Momentum. Jegadeesh and Titman (1993)](http://www.bauer.uh.edu/rsusmel/phd/jegadeesh-titman93.pdf)**&lt;br&gt;
+  Rank the cross-section of stocks each month based on their return over the past 6 mths
+Form decile portfolios each month
+
+
+
+* **[Time Series Momentum. Moskowitz, Ooi and Pedersen (2012)](http://quantpedia.com/screener/Details/118)**&lt;br&gt;
+  Takes long or short position on an asset by only looking back at its own performance during the formation period, and not based on its relative rank across a cross-section
+</pre></div>
+<div class="cell md"><div class="head">cell 4 · text</div><pre>&lt;h1&gt;Approach and Data&lt;/h1&gt;
+
+In this notebook, we aim to replicate the **Time Series Momentum(TSMOM) Moskowitz, Ooi and Pedersen (MOP)** paper. We examined the TSMOM performance by using the same futures contracts and time period (1984 - 2009). After which, we extended the testing period to include Oct 2016. As a form of benchmark, we also examined the buy-and-hold with and without volatility scaling strategy as advocated by **Kim, Tse and Wald** in their **Time Series Momentum and Volatility Scaling** (2016) paper. Data were sourced from Bloomberg.
+
+* 9 developed countries index futures
+* 24 commodities futures
+* 13 bond futures
+* 9 currencies futures
+* Jul 1959 - Oct 2016</pre></div>
+<div class="cell md"><div class="head">cell 5 · text</div><pre># Volatility Scaling
+
+In MOP paper, under section 2.4, they discussed using ex ante volatility estimate to scale capital allocation to different futures contract based on each future contracts volatility. The basic idea is very similar to risk bedgeting or risk parity. The following is their explanation:
+
+  *...Since volatility varies dramatically across our assets, we scale the returns by their volatilities in order to make meaningful comparisons across assets. We estimate each instrument&#x27;s ex ante volatility $\sigma_t$ at each point in time using an extremely simple model: the exponential weighted lagged squared daily returns (i.e., similar to a simple univatiate GARCH model). Specifically, the ex ante annualized variance $\sigma^2_t$ for each instrument is calculated as follows*:
+$$\sigma^2_t=261\sum^\infty_{i=0}(1-\delta)\delta^i(r_{t-1-i}-\bar{r}_t)^2$$
+
+  *where the scalar 261 scales the variance to be annual, the weights $(1-\delta)\delta^i$ add up to one, and $\bar{r}_t$ is the exponentially weighted average return computed similarly. The parameter $\delta$ is chosen so that the center of mass of the weights is $\sum^{\infty}_{i=0}(1-\delta)\delta^ii=\delta/(1-\delta)=60$ days. The volatility model is the same for all assets at all times... *</pre></div>
+<div class="cell code"><div class="head">cell 6 · code · lines 1-8</div><pre><span class="ln">   1 </span>import numpy as np
+<span class="ln">   2 </span>import pandas as pd
+<span class="ln">   3 </span>import datetime
+<span class="ln">   4 </span>import pyfolio as pf
+<span class="ln">   5 </span>import matplotlib.pyplot as plt
+<span class="ln">   6 </span>import matplotlib
+<span class="ln">   7 </span>import seaborn as sns
+<span class="ln">   8 </span>import pytz</pre></div>
+<div class="cell code"><div class="head">cell 7 · code · lines 9-17</div><pre><span class="ln">   9 </span>tolerance = 0.
+<span class="ln">  10 </span>look_back = 12
+<span class="ln">  11 </span>
+<span class="ln">  12 </span># Vol scaling
+<span class="ln">  13 </span>vol_flag = 1                  # Set flag to 1 for vol targeting
+<span class="ln">  14 </span>if vol_flag == 1:
+<span class="ln">  15 </span>    target_vol = 0.4
+<span class="ln">  16 </span>else:
+<span class="ln">  17 </span>    target_vol = &#x27;no target vol&#x27;</pre></div>
+<div class="cell md"><div class="head">cell 8 · text</div><pre># 1. Trading Strategy - TSMOM with Volatility Scaling (1984 - 2009)
+As per MOP paper covering 1984 - 2009</pre></div>
+<div class="cell md"><div class="head">cell 9 · text</div><pre># 1a. Individual Futures Performance</pre></div>
+<div class="cell code"><div class="head">cell 10 · code · lines 18-21</div><pre><span class="ln">  18 </span>res = local_csv(&quot;futures.csv&quot;)
+<span class="ln">  19 </span># res = local_csv(&quot;futures_incl_2016.csv&quot;) # Uncomment this line to include 2016
+<span class="ln">  20 </span>res[&#x27;Date&#x27;] = pd.to_datetime(res[&#x27;Date&#x27;], format=&#x27;%Y-%m-%d&#x27;)
+<span class="ln">  21 </span>res.set_index(&#x27;Date&#x27;, inplace=True)</pre></div>
+<div class="cell code"><div class="head">cell 11 · code · lines 22-26</div><pre><span class="ln">  22 </span>std_index = res.resample(&#x27;BM&#x27;).last().index
+<span class="ln">  23 </span>mth_index = pd.DataFrame(index=std_index)
+<span class="ln">  24 </span>mth_index_vol = pd.DataFrame(index=std_index)
+<span class="ln">  25 </span>summary_stats = pd.DataFrame(index=[&#x27;Asset&#x27;, &#x27;Start&#x27;, &#x27;Mean&#x27;, &#x27;Std&#x27;, \
+<span class="ln">  26 </span>                                    &#x27;Skew&#x27;, &#x27;Kurt&#x27;, &#x27;Sharpe Ratio&#x27;])</pre></div>
+<div class="cell code"><div class="head">cell 12 · code · lines 27-69</div><pre><span class="ln">  27 </span>for oo in res.columns:
+<span class="ln">  28 </span>    returns = res[oo]
+<span class="ln">  29 </span>    returns.dropna(inplace=True)
+<span class="ln">  30 </span>    
+<span class="ln">  31 </span>    first_date = returns.index[0].strftime(&quot;%Y-%m-%d&quot;)   # store this to show when data series starts
+<span class="ln">  32 </span>    
+<span class="ln">  33 </span>    ret_index = (1 + returns).cumprod()
+<span class="ln">  34 </span>    ret_index[0] = 1
+<span class="ln">  35 </span>    
+<span class="ln">  36 </span>    # equation (1) ex ante vol estimate
+<span class="ln">  37 </span>    day_vol = returns.ewm(ignore_na=False,
+<span class="ln">  38 </span>                          adjust=True,
+<span class="ln">  39 </span>                          com=60,   
+<span class="ln">  40 </span>                          min_periods=0).std(bias=False)
+<span class="ln">  41 </span>    vol = day_vol * np.sqrt(261) # annualise
+<span class="ln">  42 </span>    
+<span class="ln">  43 </span>    ret_index = pd.concat([ret_index, vol], axis=1)
+<span class="ln">  44 </span>    ret_index.columns = [oo, &#x27;vol&#x27;]
+<span class="ln">  45 </span>    
+<span class="ln">  46 </span>    # convert to monthly
+<span class="ln">  47 </span>    ret_m_index = ret_index.resample(&#x27;BM&#x27;).last().ffill()
+<span class="ln">  48 </span>    ret_m_index.ix[0][oo] = 1
+<span class="ln">  49 </span>
+<span class="ln">  50 </span>    mth_index = pd.concat([mth_index, ret_m_index[oo]], axis=1)
+<span class="ln">  51 </span>    tmp = ret_m_index[&#x27;vol&#x27;]
+<span class="ln">  52 </span>    tmp.name = oo + &quot;_Vol&quot;
+<span class="ln">  53 </span>    mth_index_vol = pd.concat([mth_index_vol, tmp], axis=1)
+<span class="ln">  54 </span>
+<span class="ln">  55 </span>    tmp_mean = ret_index[oo].pct_change().mean()*252
+<span class="ln">  56 </span>    tmp_std = ret_index[oo].pct_change().std()*np.sqrt(252)
+<span class="ln">  57 </span>    tmp_skew = ret_index[oo].pct_change().skew()
+<span class="ln">  58 </span>    tmp_kurt = ret_index[oo].pct_change().kurt()
+<span class="ln">  59 </span>    sr = tmp_mean / tmp_std
+<span class="ln">  60 </span>
+<span class="ln">  61 </span>    dict = {&#x27;Asset&#x27;: oo,
+<span class="ln">  62 </span>            &#x27;Start&#x27;: first_date,
+<span class="ln">  63 </span>            &#x27;Mean&#x27;: np.round(tmp_mean,4),
+<span class="ln">  64 </span>            &#x27;Std&#x27;:  np.round(tmp_std,4),
+<span class="ln">  65 </span>            &#x27;Skew&#x27;: np.round(tmp_skew,4),
+<span class="ln">  66 </span>            &#x27;Kurt&#x27;: np.round(tmp_kurt,4),
+<span class="ln">  67 </span>            &#x27;Sharpe Ratio&#x27;: np.round(sr,4),
+<span class="ln">  68 </span>            }
+<span class="ln">  69 </span>    summary_stats[oo] = pd.Series(dict)    </pre></div>
+<div class="cell code"><div class="head">cell 13 · code · lines 70-74</div><pre><span class="ln">  70 </span>summary_stats = summary_stats.transpose()
+<span class="ln">  71 </span>futures_list = local_csv(&quot;futures_list.csv&quot;)
+<span class="ln">  72 </span>all = summary_stats.reset_index().merge(futures_list)
+<span class="ln">  73 </span>all.sort_values(by=[&quot;ASSET_CLASS&quot;, &quot;FUTURES&quot;], inplace=True)
+<span class="ln">  74 </span>del all[&#x27;Asset&#x27;], all[&#x27;index&#x27;]</pre></div>
+<div class="cell md"><div class="head">cell 14 · text</div><pre>### Individual Futures Contracts Performance
+These are annualized performance.</pre></div>
+<div class="cell code"><div class="head">cell 15 · code · lines 75-75</div><pre><span class="ln">  75 </span>all.set_index([&#x27;ASSET_CLASS&#x27;, &#x27;FUTURES&#x27;]).style.set_properties(**{&#x27;text-align&#x27;: &#x27;right&#x27;})</pre></div>
+<div class="cell out"><div class="head">cell 15 · saved output</div><pre>&lt;pandas.formats.style.Styler at 0x7f426df8dfd0&gt;</pre></div>
+<div class="cell md"><div class="head">cell 16 · text</div><pre># 1b. Trading Strategy - TSMOM with Volatility Scaling (1984 - 2009)
+
+
+Perform a Time Series Momentum strategy on each price series.
+* Long those with positive momentum
+* Short those with negative momentum</pre></div>
+<div class="cell code"><div class="head">cell 17 · code · lines 76-78</div><pre><span class="ln">  76 </span>pnl = pd.DataFrame(index=std_index)
+<span class="ln">  77 </span>leverage = pd.DataFrame(index=std_index)
+<span class="ln">  78 </span>strategy_cumm_rtns = pd.DataFrame(index=std_index)</pre></div>
+<div class="cell code"><div class="head">cell 18 · code · lines 79-115</div><pre><span class="ln">  79 </span>for oo in mth_index:
+<span class="ln">  80 </span>    df = pd.concat([mth_index[oo], mth_index_vol[oo+&quot;_Vol&quot;]], axis=1)
+<span class="ln">  81 </span>    df[&#x27;returns&#x27;] = df[oo].pct_change(look_back)
+<span class="ln">  82 </span>    
+<span class="ln">  83 </span>    df[&#x27;pnl&#x27;] = 0.
+<span class="ln">  84 </span>    df[&#x27;leverage&#x27;] = 0.
+<span class="ln">  85 </span>    try:
+<span class="ln">  86 </span>        for k, v in enumerate(df[&#x27;returns&#x27;]):
+<span class="ln">  87 </span>            if k &lt;= look_back:
+<span class="ln">  88 </span>                # skip the first 12 observations
+<span class="ln">  89 </span>                continue
+<span class="ln">  90 </span>            if df[&#x27;returns&#x27;].iloc[k-1] &lt; tolerance:
+<span class="ln">  91 </span>                # negative returns, sell and hold for 1 mth, then close position
+<span class="ln">  92 </span>                if vol_flag == 1:
+<span class="ln">  93 </span>                    df[&#x27;pnl&#x27;].iloc[k] = (df[oo].iloc[k - 1] / df[oo].iloc[k] - 1) * \
+<span class="ln">  94 </span>                                        target_vol / df[oo+&quot;_Vol&quot;].iloc[k - 1]
+<span class="ln">  95 </span>                    df[&#x27;leverage&#x27;].iloc[k] = target_vol / df[oo+&quot;_Vol&quot;].iloc[k - 1]
+<span class="ln">  96 </span>                else:
+<span class="ln">  97 </span>                    df[&#x27;pnl&#x27;].iloc[k] = (df[oo].iloc[k - 1] / df[oo].iloc[k] - 1)                   
+<span class="ln">  98 </span>                    df[&#x27;leverage&#x27;].iloc[k] = 1.
+<span class="ln">  99 </span>            elif df[&#x27;returns&#x27;].iloc[k-1] &gt; tolerance:
+<span class="ln"> 100 </span>                # positive returns, buy and hold for 1 mth, then close position
+<span class="ln"> 101 </span>                if vol_flag == 1:
+<span class="ln"> 102 </span>                    df[&#x27;pnl&#x27;].iloc[k] = (df[oo].iloc[k] / df[oo].iloc[k - 1] - 1) * \
+<span class="ln"> 103 </span>                                        target_vol / df[oo+&quot;_Vol&quot;].iloc[k - 1]
+<span class="ln"> 104 </span>                    df[&#x27;leverage&#x27;].iloc[k] = target_vol / df[oo+&quot;_Vol&quot;].iloc[k - 1]
+<span class="ln"> 105 </span>                else:
+<span class="ln"> 106 </span>                    df[&#x27;pnl&#x27;].iloc[k] = (df[oo].iloc[k] / df[oo].iloc[k - 1] - 1) 
+<span class="ln"> 107 </span>                    df[&#x27;leverage&#x27;].iloc[k] = 1.
+<span class="ln"> 108 </span>    except: pass    
+<span class="ln"> 109 </span>    # convert to cummulative index
+<span class="ln"> 110 </span>    pnl = pd.concat([pnl, df[&#x27;pnl&#x27;]], axis=1)
+<span class="ln"> 111 </span>    leverage = pd.concat([leverage, df[&#x27;leverage&#x27;]], axis=1)
+<span class="ln"> 112 </span>    
+<span class="ln"> 113 </span>    ret_index = (1 + df[&#x27;pnl&#x27;][13:]).cumprod()
+<span class="ln"> 114 </span>    ret_index[0] = 1
+<span class="ln"> 115 </span>    strategy_cumm_rtns = pd.concat([strategy_cumm_rtns, ret_index], axis=1) </pre></div>
+<div class="cell code"><div class="head">cell 19 · code · lines 116-123</div><pre><span class="ln"> 116 </span>pnl.columns = res.columns
+<span class="ln"> 117 </span>leverage.columns = leverage.columns
+<span class="ln"> 118 </span>strategy_cumm_rtns.columns = res.columns
+<span class="ln"> 119 </span>df = pnl
+<span class="ln"> 120 </span>df[&#x27;port_avg&#x27;] = df.mean(skipna = 1, axis=1)
+<span class="ln"> 121 </span>Strategy = df[&#x27;port_avg&#x27;].copy()
+<span class="ln"> 122 </span>Strategy.name = &quot;TSMOM with Vol&quot;
+<span class="ln"> 123 </span>dataport_index = (1 + df[&#x27;port_avg&#x27;]).cumprod()</pre></div>
+<div class="cell code"><div class="head">cell 20 · code · lines 124-126</div><pre><span class="ln"> 124 </span>print &quot;Annualized Sharpe Ratio = &quot;, pf.empyrical.sharpe_ratio(df[&#x27;port_avg&#x27;], period=&#x27;monthly&#x27;)
+<span class="ln"> 125 </span>print &quot;Annualized Mean Returns = &quot;, pf.empyrical.annual_return(df[&#x27;port_avg&#x27;], period=&#x27;monthly&#x27;)
+<span class="ln"> 126 </span>print &quot;Annualized Standard Deviations = &quot;, pf.empyrical.annual_volatility(df[&#x27;port_avg&#x27;], period=&#x27;monthly&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 20 · saved output</div><pre>Annualized Sharpe Ratio =  1.55942862102
+Annualized Mean Returns =  0.158205253154
+Annualized Standard Deviations =  0.0977748556597</pre></div>
+<div class="cell code"><div class="head">cell 21 · code · lines 127-128</div><pre><span class="ln"> 127 </span>print &quot;Max Drawdown = &quot;, pf.empyrical.max_drawdown(df[&#x27;port_avg&#x27;])
+<span class="ln"> 128 </span>print &quot;Calmar ratio = &quot;, pf.empyrical.calmar_ratio(df[&#x27;port_avg&#x27;], period=&#x27;monthly&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 21 · saved output</div><pre>Max Drawdown =  -0.140726202907
+Calmar ratio =  1.12420608164</pre></div>
+<div class="cell md"><div class="head">cell 22 · text</div><pre># Other Strategies
+
+The performance of Time Series Momentum with volatility scaling (MOP strategy) up to and including Sep 2016 (not shown) is:
+
+* Annualized Sharpe Ratio =  1.32240147363
+* Annualized Mean Returns =  0.144648073277
+* Annualized Standard Deviations =  0.107003671777
+* Max Drawdown =  -0.140726203354
+* Calmar ratio =  1.02786879649
+
+The performance of Time Series Momentum without volatility scaling is:
+
+* Annualized Sharpe Ratio =  1.18250924383
+* Annualized Mean Returns =  0.0593476792819
+* Annualized Standard Deviations =  0.0499137056686
+* Max Drawdown =  -0.125187506104
+* Calmar ratio =  0.474070305648</pre></div>
+<div class="cell code"><div class="head">cell 23 · code · lines 129-131</div><pre><span class="ln"> 129 </span>eastern = pytz.timezone(&#x27;US/Eastern&#x27;)
+<span class="ln"> 130 </span>df[&#x27;port_avg&#x27;].index = df[&#x27;port_avg&#x27;].index.tz_localize(pytz.utc).tz_convert(eastern)
+<span class="ln"> 131 </span>pf.create_full_tear_sheet(df[&#x27;port_avg&#x27;])</pre></div>
+<div class="cell out"><div class="head">cell 23 · saved output</div><pre>Entire data start date: 1984-01-30
+Entire data end date: 2009-12-30
+
+
+Backtest Months: 14
+
+Performance statistics   Backtest
+annual_return               20.85
+annual_volatility            0.45
+sharpe_ratio                 7.15
+calmar_ratio               148.18
+stability_of_timeseries      0.96
+max_drawdown                -0.14
+omega_ratio                  3.37
+sortino_ratio               15.12
+skew                         0.14
+kurtosis                     0.77
+tail_ratio                   1.75
+common_sense_ratio          38.30
+information_ratio            0.44
+alpha                        4.32
+beta                        -0.09
+Worst Drawdown Periods net drawdown in %  peak date valley date recovery date  \
+0                                  14.07 2003-05-29  2003-08-28    2003-12-30   
+1                                  13.54 2009-02-26  2009-07-30           NaT   
+2                                   9.17 2008-06-29  2008-09-29    2008-10-30   
+3                                   7.82 2004-03-30  2004-07-29    2004-10-28   
+4                                   7.33 2007-06-28  2007-08-30    2007-10-30   
+
+Worst Drawdown Periods duration  
+... (28 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 24 · text</div><pre>*****</pre></div>
+<div class="cell md"><div class="head">cell 25 · text</div><pre># Further Analysis</pre></div>
+<div class="cell code"><div class="head">cell 26 · code · lines 132-132</div><pre><span class="ln"> 132 </span>pf.plot_drawdown_underwater(df[&#x27;port_avg&#x27;]);</pre></div>
+<div class="cell out"><div class="head">cell 26 · saved output</div><pre>&lt;matplotlib.figure.Figure at 0x7f424e7c0e50&gt;</pre></div>
+<div class="cell code"><div class="head">cell 27 · code · lines 133-136</div><pre><span class="ln"> 133 </span>ax = (1 + df[&#x27;port_avg&#x27;]).cumprod().plot(logy=True);
+<span class="ln"> 134 </span>ax.set_title(&quot;Cummulative Excess Return, &quot; + \
+<span class="ln"> 135 </span>            &quot;\ntarget vol = &quot; + str(target_vol) + &quot;, look back = &quot; + \
+<span class="ln"> 136 </span>             str(look_back) + &quot; months&quot;);</pre></div>
+<div class="cell out"><div class="head">cell 27 · saved output</div><pre>&lt;matplotlib.figure.Figure at 0x7f424fad0990&gt;</pre></div>
+<div class="cell code"><div class="head">cell 28 · code · lines 137-144</div><pre><span class="ln"> 137 </span>tmp = df[&#x27;port_avg&#x27;].reset_index()
+<span class="ln"> 138 </span>tmp[&#x27;Date&#x27;] = pd.to_datetime(tmp[&#x27;Date&#x27;], format=&#x27;%Y-%m-%d&#x27;)
+<span class="ln"> 139 </span>tmp = tmp.set_index(&#x27;Date&#x27;)
+<span class="ln"> 140 </span>tmp[&#x27;month&#x27;] = tmp.index.month
+<span class="ln"> 141 </span>tmp[&#x27;year&#x27;] = tmp.index.year
+<span class="ln"> 142 </span>tmp = np.round(tmp, 3)
+<span class="ln"> 143 </span>res = tmp.pivot(&#x27;year&#x27;, &#x27;month&#x27;, &#x27;port_avg&#x27;)
+<span class="ln"> 144 </span>res[&#x27;total&#x27;] = np.sum(res, axis=1)</pre></div>
+<div class="cell code"><div class="head">cell 29 · code · lines 145-161</div><pre><span class="ln"> 145 </span>fig, ax = plt.subplots(figsize=(20,20));
+<span class="ln"> 146 </span>sns.heatmap(res.fillna(0) * 100,
+<span class="ln"> 147 </span>            annot=True,
+<span class="ln"> 148 </span>            annot_kws={
+<span class="ln"> 149 </span>                &quot;size&quot;: 13},
+<span class="ln"> 150 </span>            alpha=1.0,
+<span class="ln"> 151 </span>            center=0.0,
+<span class="ln"> 152 </span>            cbar=True,
+<span class="ln"> 153 </span>            cmap=matplotlib.cm.PiYG,
+<span class="ln"> 154 </span>            linewidths=.5,
+<span class="ln"> 155 </span>            ax = ax); 
+<span class="ln"> 156 </span>ax.set_ylabel(&#x27;Year&#x27;);
+<span class="ln"> 157 </span>ax.set_xlabel(&#x27;Month&#x27;);
+<span class="ln"> 158 </span>ax.set_title(&quot;Monthly Returns (%), &quot; + \
+<span class="ln"> 159 </span>            &quot;\ntarget vol = &quot; + str(target_vol) + &quot;, look back = &quot; + \
+<span class="ln"> 160 </span>             str(look_back) + &quot; months&quot;);
+<span class="ln"> 161 </span>plt.show()</pre></div>
+<div class="cell out"><div class="head">cell 29 · saved output</div><pre>&lt;matplotlib.figure.Figure at 0x7f426b023050&gt;</pre></div>
+<div class="cell md"><div class="head">cell 30 · text</div><pre># 2. Buy-and-Hold Without Volatility Scaling Strategy (1984 - 2009)
+Buy-and-hold with and without volatility scaling strategy as advocated by **Kim, Tse and Wald** in their **Time Series Momentum and Volatility Scaling** (2016) paper.
+
+The performance with volatility scaling is not shown in this notebook. It can be easily accomodated by adding this two addition line:
+* vol_flag = 1
+* target_vol = 0.4
+
+With volatility scaling, the result is:
+* Annualized Sharpe Ratio =  -0.0882482424146
+* Annualized Mean Returns =  -0.022460936792
+* Annualized Standard Deviations =  0.142189626101
+* Max Drawdown =  -0.793868253586
+* Calmar ratio =  -0.0282930280818
+
+
+</pre></div>
+<div class="cell code"><div class="head">cell 31 · code · lines 162-168</div><pre><span class="ln"> 162 </span>res = local_csv(&quot;futures.csv&quot;)
+<span class="ln"> 163 </span>res[&#x27;Date&#x27;] = pd.to_datetime(res[&#x27;Date&#x27;], format=&#x27;%Y-%m-%d&#x27;)
+<span class="ln"> 164 </span>res.set_index(&#x27;Date&#x27;, inplace=True)
+<span class="ln"> 165 </span>std_index = res.resample(&#x27;BM&#x27;).last().index
+<span class="ln"> 166 </span>mth_index = pd.DataFrame(index=std_index)
+<span class="ln"> 167 </span>mth_index_vol = pd.DataFrame(index=std_index)
+<span class="ln"> 168 </span>summary_stats = pd.DataFrame(index=[&#x27;Asset&#x27;, &#x27;Start&#x27;, &#x27;Mean&#x27;, &#x27;Std&#x27;, &#x27;Skew&#x27;, &#x27;Kurt&#x27;, &#x27;Sharpe Ratio&#x27;])</pre></div>
+<div class="cell code"><div class="head">cell 32 · code · lines 169-211</div><pre><span class="ln"> 169 </span>for oo in res.columns:
+<span class="ln"> 170 </span>    returns = res[oo]
+<span class="ln"> 171 </span>    returns.dropna(inplace=True)
+<span class="ln"> 172 </span>    
+<span class="ln"> 173 </span>    first_date = returns.index[0].strftime(&quot;%Y-%m-%d&quot;)   # store this to show when data series starts
+<span class="ln"> 174 </span>    
+<span class="ln"> 175 </span>    ret_index = (1 + returns).cumprod()
+<span class="ln"> 176 </span>    ret_index[0] = 1
+<span class="ln"> 177 </span>    
+<span class="ln"> 178 </span>    # equation (1) ex ante vol estimate
+<span class="ln"> 179 </span>    day_vol = returns.ewm(ignore_na=False,
+<span class="ln"> 180 </span>                          adjust=True,
+<span class="ln"> 181 </span>                          com=60,   
+<span class="ln"> 182 </span>                          min_periods=0).std(bias=False)
+<span class="ln"> 183 </span>    vol = day_vol * np.sqrt(261) # annualise
+<span class="ln"> 184 </span>    
+<span class="ln"> 185 </span>    ret_index = pd.concat([ret_index, vol], axis=1)
+<span class="ln"> 186 </span>    ret_index.columns = [oo, &#x27;vol&#x27;]
+<span class="ln"> 187 </span>    
+<span class="ln"> 188 </span>    # convert to monthly
+<span class="ln"> 189 </span>    ret_m_index = ret_index.resample(&#x27;BM&#x27;).last().ffill()
+<span class="ln"> 190 </span>    ret_m_index.ix[0][oo] = 1
+<span class="ln"> 191 </span>
+<span class="ln"> 192 </span>    mth_index = pd.concat([mth_index, ret_m_index[oo]], axis=1)
+<span class="ln"> 193 </span>    tmp = ret_m_index[&#x27;vol&#x27;]
+<span class="ln"> 194 </span>    tmp.name = oo + &quot;_Vol&quot;
+<span class="ln"> 195 </span>    mth_index_vol = pd.concat([mth_index_vol, tmp], axis=1)
+<span class="ln"> 196 </span>
+<span class="ln"> 197 </span>    tmp_mean = ret_index[oo].pct_change().mean()*252
+<span class="ln"> 198 </span>    tmp_std = ret_index[oo].pct_change().std()*np.sqrt(252)
+<span class="ln"> 199 </span>    tmp_skew = ret_index[oo].pct_change().skew()
+<span class="ln"> 200 </span>    tmp_kurt = ret_index[oo].pct_change().kurt()
+<span class="ln"> 201 </span>    sr = tmp_mean / tmp_std
+<span class="ln"> 202 </span>
+<span class="ln"> 203 </span>    dict = {&#x27;Asset&#x27;: oo,
+<span class="ln"> 204 </span>            &#x27;Start&#x27;: first_date,
+<span class="ln"> 205 </span>            &#x27;Mean&#x27;: np.round(tmp_mean,4),
+<span class="ln"> 206 </span>            &#x27;Std&#x27;:  np.round(tmp_std,4),
+<span class="ln"> 207 </span>            &#x27;Skew&#x27;: np.round(tmp_skew,4),
+<span class="ln"> 208 </span>            &#x27;Kurt&#x27;: np.round(tmp_kurt,4),
+<span class="ln"> 209 </span>            &#x27;Sharpe Ratio&#x27;: np.round(sr,4),
+<span class="ln"> 210 </span>            }
+<span class="ln"> 211 </span>    summary_stats[oo] = pd.Series(dict)    </pre></div>
+<div class="cell code"><div class="head">cell 33 · code · lines 212-219</div><pre><span class="ln"> 212 </span>summary_stats = summary_stats.transpose()
+<span class="ln"> 213 </span>futures_list = local_csv(&quot;futures_list.csv&quot;)
+<span class="ln"> 214 </span>all = summary_stats.reset_index().merge(futures_list)
+<span class="ln"> 215 </span>all.sort_values(by=[&quot;ASSET_CLASS&quot;, &quot;FUTURES&quot;], inplace=True)
+<span class="ln"> 216 </span>del all[&#x27;Asset&#x27;], all[&#x27;index&#x27;]
+<span class="ln"> 217 </span>pnl = pd.DataFrame(index=std_index)
+<span class="ln"> 218 </span>leverage = pd.DataFrame(index=std_index)
+<span class="ln"> 219 </span>strategy_cumm_rtns = pd.DataFrame(index=std_index)</pre></div>
+<div class="cell code"><div class="head">cell 34 · code · lines 220-221</div><pre><span class="ln"> 220 </span>vol_flag = 0  # change to flag to 1 to volatility scale the strategy
+<span class="ln"> 221 </span>#target_vol = 0.4</pre></div>
+<div class="cell code"><div class="head">cell 35 · code · lines 222-248</div><pre><span class="ln"> 222 </span>for oo in mth_index:
+<span class="ln"> 223 </span>    df = pd.concat([mth_index[oo], mth_index_vol[oo+&quot;_Vol&quot;]], axis=1)
+<span class="ln"> 224 </span>    df[&#x27;returns&#x27;] = df[oo].pct_change(look_back)
+<span class="ln"> 225 </span>    
+<span class="ln"> 226 </span>    df[&#x27;pnl&#x27;] = 0.
+<span class="ln"> 227 </span>    df[&#x27;leverage&#x27;] = 0.
+<span class="ln"> 228 </span>    try:
+<span class="ln"> 229 </span>        for k, v in enumerate(df[&#x27;returns&#x27;]):
+<span class="ln"> 230 </span>            if k &lt;= look_back:
+<span class="ln"> 231 </span>                # skip the first 12 observations
+<span class="ln"> 232 </span>                continue
+<span class="ln"> 233 </span>            if vol_flag == 1:
+<span class="ln"> 234 </span>                df[&#x27;pnl&#x27;].iloc[k] = (df[oo].iloc[k] / df[oo].iloc[k - 1] - 1) * \
+<span class="ln"> 235 </span>                                    target_vol / df[oo+&#x27;_Vol&#x27;].iloc[k - 1]
+<span class="ln"> 236 </span>                df[&#x27;leverage&#x27;].iloc[k] = target_vol / df[oo+&#x27;_Vol&#x27;].iloc[k - 1]
+<span class="ln"> 237 </span>            else:
+<span class="ln"> 238 </span>                df[&#x27;pnl&#x27;].iloc[k] = (df[oo].iloc[k] / df[oo].iloc[k - 1] - 1)                   
+<span class="ln"> 239 </span>                df[&#x27;leverage&#x27;].iloc[k] = 1.
+<span class="ln"> 240 </span>    except:
+<span class="ln"> 241 </span>        pass  
+<span class="ln"> 242 </span>    # convert to cummulative index
+<span class="ln"> 243 </span>    pnl = pd.concat([pnl, df[&#x27;pnl&#x27;]], axis=1)
+<span class="ln"> 244 </span>    leverage = pd.concat([leverage, df[&#x27;leverage&#x27;]], axis=1)
+<span class="ln"> 245 </span>    
+<span class="ln"> 246 </span>    ret_index = (1 + df[&#x27;pnl&#x27;][13:]).cumprod()
+<span class="ln"> 247 </span>    ret_index[0] = 1
+<span class="ln"> 248 </span>    strategy_cumm_rtns = pd.concat([strategy_cumm_rtns, ret_index], axis=1) </pre></div>
+<div class="cell code"><div class="head">cell 36 · code · lines 249-261</div><pre><span class="ln"> 249 </span>pnl.columns = res.columns
+<span class="ln"> 250 </span>leverage.columns = leverage.columns
+<span class="ln"> 251 </span>strategy_cumm_rtns.columns = res.columns
+<span class="ln"> 252 </span>df = pnl
+<span class="ln"> 253 </span>df[&#x27;port_avg&#x27;] = df.mean(skipna = 1, axis=1)
+<span class="ln"> 254 </span>
+<span class="ln"> 255 </span>temp = df[&#x27;port_avg&#x27;].copy()
+<span class="ln"> 256 </span>temp.name = &quot;Buy_Hold No Vol&quot;
+<span class="ln"> 257 </span>temp.index = temp.index.tz_localize(pytz.utc).tz_convert(eastern)
+<span class="ln"> 258 </span>Strategy.index = Strategy.index.tz_localize(pytz.utc).tz_convert(eastern)
+<span class="ln"> 259 </span>Strategy = pd.concat([Strategy, temp], axis=1)
+<span class="ln"> 260 </span>
+<span class="ln"> 261 </span>dataport_index = (1 + df[&#x27;port_avg&#x27;]).cumprod()</pre></div>
+<div class="cell code"><div class="head">cell 37 · code · lines 262-264</div><pre><span class="ln"> 262 </span>print &quot;Annualized Sharpe Ratio = &quot;, pf.empyrical.sharpe_ratio(df[&#x27;port_avg&#x27;], period=&#x27;monthly&#x27;)
+<span class="ln"> 263 </span>print &quot;Annualized Mean Returns = &quot;, pf.empyrical.annual_return(df[&#x27;port_avg&#x27;], period=&#x27;monthly&#x27;)
+<span class="ln"> 264 </span>print &quot;Annualized Standard Deviations = &quot;, pf.empyrical.annual_volatility(df[&#x27;port_avg&#x27;], period=&#x27;monthly&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 37 · saved output</div><pre>Annualized Sharpe Ratio =  0.196406771186
+Annualized Mean Returns =  0.0115582210137
+Annualized Standard Deviations =  0.0718082068149</pre></div>
+<div class="cell code"><div class="head">cell 38 · code · lines 265-266</div><pre><span class="ln"> 265 </span>print &quot;Max Drawdown = &quot;, pf.empyrical.max_drawdown(df[&#x27;port_avg&#x27;])
+<span class="ln"> 266 </span>print &quot;Calmar ratio = &quot;, pf.empyrical.calmar_ratio(df[&#x27;port_avg&#x27;], period=&#x27;monthly&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 38 · saved output</div><pre>Max Drawdown =  -0.320576124342
+Calmar ratio =  0.0360545285069</pre></div>
+<div class="cell code"><div class="head">cell 39 · code · lines 267-269</div><pre><span class="ln"> 267 </span>eastern = pytz.timezone(&#x27;US/Eastern&#x27;)
+<span class="ln"> 268 </span>df[&#x27;port_avg&#x27;].index = df[&#x27;port_avg&#x27;].index.tz_localize(pytz.utc).tz_convert(eastern)
+<span class="ln"> 269 </span>pf.create_full_tear_sheet(df[&#x27;port_avg&#x27;])</pre></div>
+<div class="cell out"><div class="head">cell 39 · saved output</div><pre>Entire data start date: 1984-01-30
+Entire data end date: 2009-12-30
+
+
+Backtest Months: 14
+
+Performance statistics   Backtest
+annual_return                0.27
+annual_volatility            0.33
+sharpe_ratio                 0.90
+calmar_ratio                 0.85
+stability_of_timeseries      0.40
+max_drawdown                -0.32
+omega_ratio                  1.17
+sortino_ratio                1.25
+skew                        -0.96
+kurtosis                     6.51
+tail_ratio                   1.09
+common_sense_ratio           1.39
+information_ratio            0.16
+alpha                        1.04
+beta                        -0.36
+Worst Drawdown Periods net drawdown in %  peak date valley date recovery date  \
+0                                  32.06 2008-06-29  2009-02-26           NaT   
+1                                   3.94 2006-04-27  2006-09-28    2006-11-29   
+2                                   3.93 2003-02-27  2003-03-30    2003-05-29   
+3                                   3.83 2008-02-28  2008-03-30    2008-06-29   
+4                                   2.63 2006-11-29  2007-01-30    2007-04-29   
+
+Worst Drawdown Periods duration  
+... (25 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 40 · text</div><pre># Factor Analysis</pre></div>
+<div class="cell code"><div class="head">cell 41 · code · lines 270-270</div><pre><span class="ln"> 270 </span>import statsmodels.api as sm</pre></div>
+<div class="cell md"><div class="head">cell 42 · text</div><pre>## TSMOM Volatility Scaled (1984 - 2009) [Same as MOP paper]</pre></div>
+<div class="cell code"><div class="head">cell 43 · code · lines 271-273</div><pre><span class="ln"> 271 </span>TSMOM = Strategy.reset_index()[[&quot;Date&quot;, &quot;TSMOM with Vol&quot;]]
+<span class="ln"> 272 </span>TSMOM = TSMOM.set_index(&quot;Date&quot;).tz_convert(None)
+<span class="ln"> 273 </span>TSMOM = TSMOM.reset_index()</pre></div>
+<div class="cell code"><div class="head">cell 44 · code · lines 274-276</div><pre><span class="ln"> 274 </span>df = local_csv(&quot;factors.csv&quot;)
+<span class="ln"> 275 </span>df[&quot;Date&quot;] = pd.to_datetime(df[&#x27;Date&#x27;], format=&#x27;%Y-%m-%d&#x27;)
+<span class="ln"> 276 </span>data = df.merge(TSMOM)</pre></div>
+<div class="cell code"><div class="head">cell 45 · code · lines 277-282</div><pre><span class="ln"> 277 </span>data = data[[&#x27;Date&#x27;, &#x27;SMB&#x27;, &#x27;HML&#x27;, &#x27;Mom&#x27;, &#x27;bond_index&#x27;, &#x27;equity_index&#x27;, \
+<span class="ln"> 278 </span>             &#x27;commodity_index&#x27;, &#x27;TSMOM with Vol&#x27;]].copy()
+<span class="ln"> 279 </span>data.columns = [&#x27;Date&#x27;, &#x27;SMB&#x27;, &#x27;HML&#x27;, &#x27;MOM&#x27;, &#x27;BOND&#x27;, &#x27;EQUITY&#x27;, &#x27;COMMODITY&#x27;, &#x27;PORTFOLIO&#x27;]
+<span class="ln"> 280 </span>data = data.dropna()
+<span class="ln"> 281 </span>data = data.set_index(&quot;Date&quot;)
+<span class="ln"> 282 </span>data = data.reset_index()</pre></div>
+<div class="cell code"><div class="head">cell 46 · code · lines 283-286</div><pre><span class="ln"> 283 </span>X = data[[&#x27;SMB&#x27;, &#x27;HML&#x27;, &#x27;MOM&#x27;, &#x27;BOND&#x27;, &#x27;EQUITY&#x27;, &#x27;COMMODITY&#x27;]].copy()
+<span class="ln"> 284 </span>X = sm.add_constant(X)
+<span class="ln"> 285 </span>model = sm.OLS(data[&#x27;PORTFOLIO&#x27;].astype(float), X).fit()
+<span class="ln"> 286 </span>print(model.summary())  </pre></div>
+<div class="cell out"><div class="head">cell 46 · saved output</div><pre>                            OLS Regression Results                            
+==============================================================================
+Dep. Variable:              PORTFOLIO   R-squared:                       0.040
+Model:                            OLS   Adj. R-squared:                  0.022
+Method:                 Least Squares   F-statistic:                     2.140
+Date:                Tue, 22 Nov 2016   Prob (F-statistic):             0.0487
+Time:                        10:50:11   Log-Likelihood:                 677.30
+No. Observations:                 312   AIC:                            -1341.
+Df Residuals:                     305   BIC:                            -1314.
+Df Model:                           6                                         
+Covariance Type:            nonrobust                                         
+==============================================================================
+                 coef    std err          t      P&gt;|t|      [95.0% Conf. Int.]
+------------------------------------------------------------------------------
+const          0.0120      0.002      6.797      0.000         0.009     0.016
+SMB            0.0016      0.002      0.714      0.476        -0.003     0.006
+HML            0.0031      0.003      0.968      0.334        -0.003     0.009
+MOM            0.0045      0.003      1.571      0.117        -0.001     0.010
+BOND           0.0806      0.125      0.646      0.519        -0.165     0.326
+EQUITY        -0.1030      0.037     -2.755      0.006        -0.177    -0.029
+COMMODITY      0.0220      0.029      0.756      0.450        -0.035     0.079
+==============================================================================
+Omnibus:                        3.675   Durbin-Watson:                   1.698
+Prob(Omnibus):                  0.159   Jarque-Bera (JB):                4.230
+Skew:                           0.073   Prob(JB):                        0.121
+Kurtosis:                       3.551   Cond. No.                         82.5
+==============================================================================
+
+Warnings:
+[1] Standard Errors assume that the covariance matrix of the errors is correctly specified.</pre></div>
+<div class="cell md"><div class="head">cell 47 · text</div><pre>## Buy-and-Hold without Vol (1984 - 2009)</pre></div>
+<div class="cell code"><div class="head">cell 48 · code · lines 287-289</div><pre><span class="ln"> 287 </span>BH_no_V = Strategy.reset_index()[[&quot;Date&quot;, &quot;Buy_Hold No Vol&quot;]]
+<span class="ln"> 288 </span>BH_no_V = BH_no_V.set_index(&quot;Date&quot;).tz_convert(None)
+<span class="ln"> 289 </span>BH_no_V = BH_no_V.reset_index()</pre></div>
+<div class="cell code"><div class="head">cell 49 · code · lines 290-296</div><pre><span class="ln"> 290 </span>data = df.merge(BH_no_V)
+<span class="ln"> 291 </span>data = data[[&#x27;Date&#x27;, &#x27;SMB&#x27;, &#x27;HML&#x27;, &#x27;Mom&#x27;, &#x27;bond_index&#x27;, &#x27;equity_index&#x27;, \
+<span class="ln"> 292 </span>             &#x27;commodity_index&#x27;, &#x27;Buy_Hold No Vol&#x27;]].copy()
+<span class="ln"> 293 </span>data.columns = [&#x27;Date&#x27;, &#x27;SMB&#x27;, &#x27;HML&#x27;, &#x27;MOM&#x27;, &#x27;BOND&#x27;, &#x27;EQUITY&#x27;, &#x27;COMMODITY&#x27;, &#x27;PORTFOLIO&#x27;]
+<span class="ln"> 294 </span>data = data.dropna()
+<span class="ln"> 295 </span>data = data.set_index(&quot;Date&quot;)
+<span class="ln"> 296 </span>data = data.reset_index()</pre></div>
+<div class="cell code"><div class="head">cell 50 · code · lines 297-300</div><pre><span class="ln"> 297 </span>X = data[[&#x27;SMB&#x27;, &#x27;HML&#x27;, &#x27;MOM&#x27;, &#x27;BOND&#x27;, &#x27;EQUITY&#x27;, &#x27;COMMODITY&#x27;]].copy()
+<span class="ln"> 298 </span>X = sm.add_constant(X)
+<span class="ln"> 299 </span>model = sm.OLS(data[&#x27;PORTFOLIO&#x27;].astype(float), X).fit()
+<span class="ln"> 300 </span>print(model.summary())  </pre></div>
+<div class="cell out"><div class="head">cell 50 · saved output</div><pre>                            OLS Regression Results                            
+==============================================================================
+Dep. Variable:              PORTFOLIO   R-squared:                       0.670
+Model:                            OLS   Adj. R-squared:                  0.663
+Method:                 Least Squares   F-statistic:                     103.1
+Date:                Tue, 22 Nov 2016   Prob (F-statistic):           2.14e-70
+Time:                        10:50:11   Log-Likelihood:                 940.05
+No. Observations:                 312   AIC:                            -1866.
+Df Residuals:                     305   BIC:                            -1840.
+Df Model:                           6                                         
+Covariance Type:            nonrobust                                         
+==============================================================================
+                 coef    std err          t      P&gt;|t|      [95.0% Conf. Int.]
+------------------------------------------------------------------------------
+const         -0.0006      0.001     -0.763      0.446        -0.002     0.001
+SMB        -4.451e-05      0.001     -0.046      0.963        -0.002     0.002
+HML           -0.0008      0.001     -0.579      0.563        -0.004     0.002
+MOM           -0.0003      0.001     -0.277      0.782        -0.003     0.002
+BOND           0.1423      0.054      2.648      0.009         0.037     0.248
+EQUITY         0.1713      0.016     10.630      0.000         0.140     0.203
+COMMODITY      0.2440      0.013     19.437      0.000         0.219     0.269
+==============================================================================
+Omnibus:                        8.177   Durbin-Watson:                   1.862
+Prob(Omnibus):                  0.017   Jarque-Bera (JB):               12.672
+Skew:                           0.132   Prob(JB):                      0.00177
+Kurtosis:                       3.951   Cond. No.                         82.5
+==============================================================================
+
+Warnings:
+[1] Standard Errors assume that the covariance matrix of the errors is correctly specified.</pre></div>
+<div class="cell md"><div class="head">cell 51 · text</div><pre># Summary
+Buy and Hold without volatility scaling strategy showed that it is postively correlated to bond, equity and commodity. The p-value also showed that these are significant.</pre></div>
+<div class="cell md"><div class="head">cell 52 · text</div><pre>*****</pre></div>
+<div class="cell md"><div class="head">cell 53 · text</div><pre># Comparing TSMOM with S&amp;P 500</pre></div>
+<div class="cell code"><div class="head">cell 54 · code · lines 301-302</div><pre><span class="ln"> 301 </span>SPX = df[[&quot;Date&quot;, &quot;spx&quot;]].copy()
+<span class="ln"> 302 </span>SPX[&quot;Date&quot;] = pd.to_datetime(SPX[&#x27;Date&#x27;], format=&#x27;%Y-%m-%d&#x27;)</pre></div>
+<div class="cell code"><div class="head">cell 55 · code · lines 303-306</div><pre><span class="ln"> 303 </span>TSMOM = Strategy.reset_index()[[&quot;Date&quot;, &quot;TSMOM with Vol&quot;]].dropna()
+<span class="ln"> 304 </span>TSMOM = TSMOM.set_index(&quot;Date&quot;).tz_convert(None)
+<span class="ln"> 305 </span>TSMOM = TSMOM.reset_index()
+<span class="ln"> 306 </span>#TSMOM[&quot;Date&quot;] = pd.to_datetime(TSMOM[&#x27;Date&#x27;], format=&#x27;%Y-%m-%d&#x27;)</pre></div>
+<div class="cell code"><div class="head">cell 56 · code · lines 307-308</div><pre><span class="ln"> 307 </span>comb = TSMOM.merge(SPX)
+<span class="ln"> 308 </span>sns.regplot(x=&quot;spx&quot;, y=&quot;TSMOM with Vol&quot;, data=comb, order=2);</pre></div>
+<div class="cell out"><div class="head">cell 56 · saved output</div><pre>&lt;matplotlib.figure.Figure at 0x7f424f0a3350&gt;</pre></div>
+<div class="cell code"><div class="head">cell 57 · code · lines 309-312</div><pre><span class="ln"> 309 </span>X = comb[&#x27;spx&#x27;].copy()
+<span class="ln"> 310 </span>X = sm.add_constant(X)
+<span class="ln"> 311 </span>model = sm.OLS(comb[&#x27;TSMOM with Vol&#x27;].astype(float), X).fit()
+<span class="ln"> 312 </span>print(model.summary()) </pre></div>
+<div class="cell out"><div class="head">cell 57 · saved output</div><pre>                            OLS Regression Results                            
+==============================================================================
+Dep. Variable:         TSMOM with Vol   R-squared:                       0.030
+Model:                            OLS   Adj. R-squared:                  0.027
+Method:                 Least Squares   F-statistic:                     9.535
+Date:                Tue, 22 Nov 2016   Prob (F-statistic):            0.00220
+Time:                        10:51:01   Log-Likelihood:                 675.59
+No. Observations:                 312   AIC:                            -1347.
+Df Residuals:                     310   BIC:                            -1340.
+Df Model:                           1                                         
+Covariance Type:            nonrobust                                         
+==============================================================================
+                 coef    std err          t      P&gt;|t|      [95.0% Conf. Int.]
+------------------------------------------------------------------------------
+const          0.0132      0.002      8.319      0.000         0.010     0.016
+spx           -0.1103      0.036     -3.088      0.002        -0.181    -0.040
+==============================================================================
+Omnibus:                        3.401   Durbin-Watson:                   1.718
+Prob(Omnibus):                  0.183   Jarque-Bera (JB):                3.959
+Skew:                           0.024   Prob(JB):                        0.138
+Kurtosis:                       3.550   Cond. No.                         22.7
+==============================================================================
+
+Warnings:
+[1] Standard Errors assume that the covariance matrix of the errors is correctly specified.</pre></div>
+<div class="cell md"><div class="head">cell 58 · text</div><pre>**Note** the positive alpha and significant coefficient relating to S&amp;P 500.</pre></div>
+<div class="cell code"><div class="head">cell 59 · code · lines 313-318</div><pre><span class="ln"> 313 </span>X = comb[&#x27;spx&#x27;].copy()
+<span class="ln"> 314 </span>X = X ** 2
+<span class="ln"> 315 </span>Y = comb[&#x27;TSMOM with Vol&#x27;]
+<span class="ln"> 316 </span>Y = Y ** 2
+<span class="ln"> 317 </span>model = sm.OLS(Y, X).fit()
+<span class="ln"> 318 </span>print(model.summary()) </pre></div>
+<div class="cell out"><div class="head">cell 59 · saved output</div><pre>                            OLS Regression Results                            
+==============================================================================
+Dep. Variable:         TSMOM with Vol   R-squared:                       0.165
+Model:                            OLS   Adj. R-squared:                  0.163
+Method:                 Least Squares   F-statistic:                     61.66
+Date:                Tue, 22 Nov 2016   Prob (F-statistic):           6.67e-14
+Time:                        10:51:02   Log-Likelihood:                 1553.1
+No. Observations:                 312   AIC:                            -3104.
+Df Residuals:                     311   BIC:                            -3101.
+Df Model:                           1                                         
+Covariance Type:            nonrobust                                         
+==============================================================================
+                 coef    std err          t      P&gt;|t|      [95.0% Conf. Int.]
+------------------------------------------------------------------------------
+spx            0.1667      0.021      7.852      0.000         0.125     0.208
+==============================================================================
+Omnibus:                      151.806   Durbin-Watson:                   1.512
+Prob(Omnibus):                  0.000   Jarque-Bera (JB):             1359.979
+Skew:                           1.784   Prob(JB):                    4.83e-296
+Kurtosis:                      12.586   Cond. No.                         1.00
+==============================================================================
+
+Warnings:
+[1] Standard Errors assume that the covariance matrix of the errors is correctly specified.</pre></div>
+<div class="cell md"><div class="head">cell 60 · text</div><pre># Straddle like payoff
+
+In MOP paper, they states the returns to TSMOM are largest during the biggest up and down market movements. In addition, the coefficient on the market return squared is significantly positive, indicating that TSMOM delivers its highest profits during the most extreme market movements. The result above also concur with their findings.
+
+The take away from this is that TSMOM has payoffs similar to an option straddle on the market. </pre></div>
+<div class="cell md"><div class="head">cell 61 · text</div><pre># Conclusion
+
+The benchmarks used for the factor analysis are:
+* EQUITY - MSCI World equity index
+* BOND - Barclay&#x27;s Aggregate Bond Index
+* COMMODITY - S&amp;P GSCI Index
+* SMB - Size
+* HML - Value vs growth
+* MOM - Cross sectional Momentum
+
+The SMB, HML, MOM data are from Kenneth French&#x27;s [data library](http://mba.tuck.dartmouth.edu/pages/faculty/ken.french/data_library.html). Rest of the data are from Bloomberg after adjusting for risk free rate.
+
+The performance of TSMOM has been quite impressive with the Sharpe ratio at 1.56 for 1984-2009 and 1.32 if we cover the 1984-2016 period. Without volatility scaling, the Sharpe ratio drop down to 1.18. Compare this to buy and hold strategy with and without volatility scaling which generated Sharpe Ratio of 0.196 and -0.088 respectively. Against other metrics such as maximum draw down, the TSMOM with and without volatility scaling also outperformed.
+
+When one take a look at the factor analyis, TSMOM with volatility scaling is negatively correlated to the MSCI World Index and uncorrelated to the rest of the factors. The alpha is 1.2% per month. However, one must take this with a grain of salt as the adjusted R-squared is only 0.02.</pre></div>
+<div class="cell md"><div class="head">cell 62 · text</div><pre>*This presentation is for informational purposes only and does not constitute an offer to sell, a solicitation to buy, or a recommendation for any security; nor does it constitute an offer to provide investment advisory or other services by Quantopian, Inc. (&quot;Quantopian&quot;). Nothing contained herein constitutes investment advice or offers any opinion with respect to the suitability of any security, and any views expressed herein should not be taken as advice to buy, sell, or hold any security or as an endorsement of any security or company.  In preparing the information contained herein, Quantopian, Inc. has not taken into account the investment needs, objectives, and financial circumstances of any particular investor. Any views expressed and data illustrated herein were prepared based upon information, believed to be reliable, available to Quantopian, Inc. at the time of publication. Quantopian makes no guarantees as to their accuracy or completeness. All information is subject to change and may quickly become unreliable for various reasons, including changes in market conditions or economic circumstances.*</pre></div>

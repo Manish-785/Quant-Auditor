@@ -1,0 +1,1041 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>11 PairsTrading</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>11 · PairsTrading</h1><div class='meta'><b>polakowo/vectorbt</b> · polakowo_vectorbt/examples/PairsTrading.ipynb<br>library <b>?</b> · platform <b>none</b> · data <b>?</b> · 46 code cells, 804 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre>In this example, we will compare development of a pairs trading strategy using backtrader and vectorbt.</pre></div>
+<div class="cell code"><div class="head">cell 2 · code · lines 1-6</div><pre><span class="ln">   1 </span>import numpy as np
+<span class="ln">   2 </span>import pandas as pd
+<span class="ln">   3 </span>import datetime
+<span class="ln">   4 </span>import collections
+<span class="ln">   5 </span>import math
+<span class="ln">   6 </span>import pytz</pre></div>
+<div class="cell code"><div class="head">cell 3 · code · lines 7-20</div><pre><span class="ln">   7 </span>import scipy.stats as st
+<span class="ln">   8 </span>
+<span class="ln">   9 </span>SYMBOL1 = &#x27;PEP&#x27;
+<span class="ln">  10 </span>SYMBOL2 = &#x27;KO&#x27;
+<span class="ln">  11 </span>FROMDATE = datetime.datetime(2017, 1, 1, tzinfo=pytz.utc)
+<span class="ln">  12 </span>TODATE = datetime.datetime(2019, 1, 1, tzinfo=pytz.utc)
+<span class="ln">  13 </span>PERIOD = 100
+<span class="ln">  14 </span>CASH = 100000
+<span class="ln">  15 </span>COMMPERC = 0.005  # 0.5%
+<span class="ln">  16 </span>ORDER_PCT1 = 0.1
+<span class="ln">  17 </span>ORDER_PCT2 = 0.1
+<span class="ln">  18 </span>UPPER = st.norm.ppf(1 - 0.05 / 2)
+<span class="ln">  19 </span>LOWER = -st.norm.ppf(1 - 0.05 / 2)
+<span class="ln">  20 </span>MODE = &#x27;OLS&#x27;  # OLS, log_return</pre></div>
+<div class="cell md"><div class="head">cell 4 · text</div><pre>## Data</pre></div>
+<div class="cell code"><div class="head">cell 5 · code · lines 21-26</div><pre><span class="ln">  21 </span>import vectorbt as vbt
+<span class="ln">  22 </span>
+<span class="ln">  23 </span>start_date = FROMDATE.replace(tzinfo=pytz.utc)
+<span class="ln">  24 </span>end_date = TODATE.replace(tzinfo=pytz.utc)
+<span class="ln">  25 </span>data = vbt.YFData.download([SYMBOL1, SYMBOL2], start=start_date, end=end_date)
+<span class="ln">  26 </span>data = data.loc[(data.wrapper.index &gt;= start_date) &amp; (data.wrapper.index &lt; end_date)]</pre></div>
+<div class="cell code"><div class="head">cell 6 · code · lines 27-28</div><pre><span class="ln">  27 </span>print(data.data[SYMBOL1].iloc[[0, -1]])
+<span class="ln">  28 </span>print(data.data[SYMBOL2].iloc[[0, -1]])</pre></div>
+<div class="cell out"><div class="head">cell 6 · saved output</div><pre>                                 Open        High         Low       Close  \
+Date                                                                        
+2017-01-03 00:00:00+00:00   91.831129   91.962386   91.192316   91.577354   
+2018-12-31 00:00:00+00:00  102.775161  103.249160  101.604091  102.682220   
+
+                            Volume  Dividends  Stock Splits  
+Date                                                         
+2017-01-03 00:00:00+00:00  3741200        0.0             0  
+2018-12-31 00:00:00+00:00  5019100        0.0             0  
+                                Open       High        Low      Close  \
+Date                                                                    
+2017-01-03 00:00:00+00:00  35.801111  36.068542  35.611321  36.059914   
+2018-12-31 00:00:00+00:00  43.810820  43.856946  43.321878  43.681664   
+
+                             Volume  Dividends  Stock Splits  
+Date                                                          
+2017-01-03 00:00:00+00:00  14711000        0.0             0  
+2018-12-31 00:00:00+00:00  10576300        0.0             0  </pre></div>
+<div class="cell md"><div class="head">cell 7 · text</div><pre>## backtrader</pre></div>
+<div class="cell md"><div class="head">cell 8 · text</div><pre>Adapted version of https://github.com/mementum/backtrader/blob/master/contrib/samples/pair-trading/pair-trading.py</pre></div>
+<div class="cell code"><div class="head">cell 9 · code · lines 29-227</div><pre><span class="ln">  29 </span>import backtrader as bt
+<span class="ln">  30 </span>import backtrader.feeds as btfeeds
+<span class="ln">  31 </span>import backtrader.indicators as btind
+<span class="ln">  32 </span>
+<span class="ln">  33 </span>class CommInfoFloat(bt.CommInfoBase):
+<span class="ln">  34 </span>    &quot;&quot;&quot;Commission schema that keeps size as float.&quot;&quot;&quot;
+<span class="ln">  35 </span>    params = (
+<span class="ln">  36 </span>        (&#x27;stocklike&#x27;, True),
+<span class="ln">  37 </span>        (&#x27;commtype&#x27;, bt.CommInfoBase.COMM_PERC),
+<span class="ln">  38 </span>        (&#x27;percabs&#x27;, True),
+<span class="ln">  39 </span>      )
+<span class="ln">  40 </span>    
+<span class="ln">  41 </span>    def getsize(self, price, cash):
+<span class="ln">  42 </span>        if not self._stocklike:
+<span class="ln">  43 </span>            return self.p.leverage * (cash / self.get_margin(price))
+<span class="ln">  44 </span>
+<span class="ln">  45 </span>        return self.p.leverage * (cash / price)
+<span class="ln">  46 </span>    
+<span class="ln">  47 </span>class OLSSlopeIntercept(btind.PeriodN):
+<span class="ln">  48 </span>    &quot;&quot;&quot;Calculates a linear regression using OLS.&quot;&quot;&quot;
+<span class="ln">  49 </span>    _mindatas = 2  # ensure at least 2 data feeds are passed
+<span class="ln">  50 </span>
+<span class="ln">  51 </span>    packages = (
+<span class="ln">  52 </span>        (&#x27;pandas&#x27;, &#x27;pd&#x27;),
+<span class="ln">  53 </span>        (&#x27;statsmodels.api&#x27;, &#x27;sm&#x27;),
+<span class="ln">  54 </span>    )
+<span class="ln">  55 </span>    lines = (&#x27;slope&#x27;, &#x27;intercept&#x27;,)
+<span class="ln">  56 </span>    params = (
+<span class="ln">  57 </span>        (&#x27;period&#x27;, 10),
+<span class="ln">  58 </span>    )
+<span class="ln">  59 </span>
+<span class="ln">  60 </span>    def next(self):
+<span class="ln">  61 </span>        p0 = pd.Series(self.data0.get(size=self.p.period))
+<span class="ln">  62 </span>        p1 = pd.Series(self.data1.get(size=self.p.period))
+<span class="ln">  63 </span>        p1 = sm.add_constant(p1)
+<span class="ln">  64 </span>        intercept, slope = sm.OLS(p0, p1).fit().params
+<span class="ln">  65 </span>
+<span class="ln">  66 </span>        self.lines.slope[0] = slope
+<span class="ln">  67 </span>        self.lines.intercept[0] = intercept
+<span class="ln">  68 </span>        
+<span class="ln">  69 </span>        
+<span class="ln">  70 </span>class Log(btind.Indicator):
+<span class="ln">  71 </span>    &quot;&quot;&quot;Calculates log.&quot;&quot;&quot;
+<span class="ln">  72 </span>    lines = (&#x27;log&#x27;,)
+<span class="ln">  73 </span>    
+<span class="ln">  74 </span>    def next(self):
+<span class="ln">  75 </span>        self.l.log[0] = math.log(self.data[0])
+<span class="ln">  76 </span>
+<span class="ln">  77 </span>
+<span class="ln">  78 </span>class OLSSpread(btind.PeriodN):
+<span class="ln">  79 </span>    &quot;&quot;&quot;Calculates the z-score of the OLS spread.&quot;&quot;&quot;
+<span class="ln">  80 </span>    _mindatas = 2  # ensure at least 2 data feeds are passed
+<span class="ln">  81 </span>    lines = (&#x27;spread&#x27;, &#x27;spread_mean&#x27;, &#x27;spread_std&#x27;, &#x27;zscore&#x27;,)
+<span class="ln">  82 </span>    params = ((&#x27;period&#x27;, 10),)
+<span class="ln">  83 </span>
+<span class="ln">  84 </span>    def __init__(self):
+<span class="ln">  85 </span>        data0_log = Log(self.data0)
+<span class="ln">  86 </span>        data1_log = Log(self.data1)
+<span class="ln">  87 </span>        slint = OLSSlopeIntercept(data0_log, data1_log, period=self.p.period)
+<span class="ln">  88 </span>
+<span class="ln">  89 </span>        spread = data0_log - (slint.slope * data1_log + slint.intercept)
+<span class="ln">  90 </span>        self.l.spread = spread
+<span class="ln">  91 </span>
+<span class="ln">  92 </span>        self.l.spread_mean = bt.ind.SMA(spread, period=self.p.period)
+<span class="ln">  93 </span>        self.l.spread_std = bt.ind.StdDev(spread, period=self.p.period)
+<span class="ln">  94 </span>        self.l.zscore = (spread - self.l.spread_mean) / self.l.spread_std
+<span class="ln">  95 </span>    
+<span class="ln">  96 </span>class LogReturns(btind.PeriodN):
+<span class="ln">  97 </span>    &quot;&quot;&quot;Calculates the log returns.&quot;&quot;&quot;
+<span class="ln">  98 </span>    lines = (&#x27;logret&#x27;,)
+<span class="ln">  99 </span>    params = ((&#x27;period&#x27;, 1),)
+<span class="ln"> 100 </span>    
+<span class="ln"> 101 </span>    def __init__(self):
+<span class="ln"> 102 </span>        self.addminperiod(self.p.period + 1)
+<span class="ln"> 103 </span>    
+<span class="ln"> 104 </span>    def next(self):
+<span class="ln"> 105 </span>        self.l.logret[0] = math.log(self.data[0] / self.data[-self.p.period])
+<span class="ln"> 106 </span>    
+<span class="ln"> 107 </span>class LogReturnSpread(btind.PeriodN):
+<span class="ln"> 108 </span>    &quot;&quot;&quot;Calculates the spread of the log returns.&quot;&quot;&quot;
+<span class="ln"> 109 </span>    _mindatas = 2  # ensure at least 2 data feeds are passed
+<span class="ln"> 110 </span>    lines = (&#x27;logret0&#x27;, &#x27;logret1&#x27;, &#x27;spread&#x27;, &#x27;spread_mean&#x27;, &#x27;spread_std&#x27;, &#x27;zscore&#x27;,)
+<span class="ln"> 111 </span>    params = ((&#x27;period&#x27;, 10),)
+<span class="ln"> 112 </span>
+<span class="ln"> 113 </span>    def __init__(self):
+<span class="ln"> 114 </span>        self.l.logret0 = LogReturns(self.data0, period=1)
+<span class="ln"> 115 </span>        self.l.logret1 = LogReturns(self.data1, period=1)
+<span class="ln"> 116 </span>        self.l.spread = self.l.logret0 - self.l.logret1
+<span class="ln"> 117 </span>        self.l.spread_mean = bt.ind.SMA(self.l.spread, period=self.p.period)
+<span class="ln"> 118 </span>        self.l.spread_std = bt.ind.StdDev(self.l.spread, period=self.p.period)
+<span class="ln"> 119 </span>        self.l.zscore = (self.l.spread - self.l.spread_mean) / self.l.spread_std
+<span class="ln"> 120 </span>
+<span class="ln"> 121 </span>class PairTradingStrategy(bt.Strategy):
+<span class="ln"> 122 </span>    &quot;&quot;&quot;Basic pair trading strategy.&quot;&quot;&quot;
+<span class="ln"> 123 </span>    params = dict(
+<span class="ln"> 124 </span>        period=PERIOD,
+<span class="ln"> 125 </span>        order_pct1=ORDER_PCT1,
+<span class="ln"> 126 </span>        order_pct2=ORDER_PCT2,
+<span class="ln"> 127 </span>        printout=True,
+<span class="ln"> 128 </span>        upper=UPPER,
+<span class="ln"> 129 </span>        lower=LOWER,
+<span class="ln"> 130 </span>        mode=MODE
+<span class="ln"> 131 </span>    )
+<span class="ln"> 132 </span>
+<span class="ln"> 133 </span>    def log(self, txt, dt=None):
+<span class="ln"> 134 </span>        if self.p.printout:
+<span class="ln"> 135 </span>            dt = dt or self.data.datetime[0]
+<span class="ln"> 136 </span>            dt = bt.num2date(dt)
+<span class="ln"> 137 </span>            print(&#x27;%s, %s&#x27; % (dt.isoformat(), txt))
+<span class="ln"> 138 </span>
+<span class="ln"> 139 </span>    def notify_order(self, order):
+<span class="ln"> 140 </span>        if order.status in [bt.Order.Submitted, bt.Order.Accepted]:
+<span class="ln"> 141 </span>            return  # Await further notifications
+<span class="ln"> 142 </span>
+<span class="ln"> 143 </span>        if order.status == order.Completed:
+<span class="ln"> 144 </span>            if order.isbuy():
+<span class="ln"> 145 </span>                buytxt = &#x27;BUY COMPLETE {}, size = {:.2f}, price = {:.2f}&#x27;.format(
+<span class="ln"> 146 </span>                    order.data._name, order.executed.size, order.executed.price)
+<span class="ln"> 147 </span>                self.log(buytxt, order.executed.dt)
+<span class="ln"> 148 </span>            else:
+<span class="ln"> 149 </span>                selltxt = &#x27;SELL COMPLETE {}, size = {:.2f}, price = {:.2f}&#x27;.format(
+<span class="ln"> 150 </span>                    order.data._name, order.executed.size, order.executed.price)
+<span class="ln"> 151 </span>                self.log(selltxt, order.executed.dt)
+<span class="ln"> 152 </span>
+<span class="ln"> 153 </span>        elif order.status in [order.Expired, order.Canceled, order.Margin]:
+<span class="ln"> 154 </span>            self.log(&#x27;%s ,&#x27; % order.Status[order.status])
+<span class="ln"> 155 </span>            pass  # Simply log
+<span class="ln"> 156 </span>
+<span class="ln"> 157 </span>        # Allow new orders
+<span class="ln"> 158 </span>        self.orderid = None
+<span class="ln"> 159 </span>
+<span class="ln"> 160 </span>    def __init__(self):
+<span class="ln"> 161 </span>        # To control operation entries
+<span class="ln"> 162 </span>        self.orderid = None
+<span class="ln"> 163 </span>        self.order_pct1 = self.p.order_pct1
+<span class="ln"> 164 </span>        self.order_pct2 = self.p.order_pct2
+<span class="ln"> 165 </span>        self.upper = self.p.upper
+<span class="ln"> 166 </span>        self.lower = self.p.lower
+<span class="ln"> 167 </span>        self.status = 0
+<span class="ln"> 168 </span>        
+<span class="ln"> 169 </span>        # Signals performed with PD.OLS :
+<span class="ln"> 170 </span>        if self.p.mode == &#x27;log_return&#x27;:
+<span class="ln"> 171 </span>            self.transform = LogReturnSpread(self.data0, self.data1, period=self.p.period)
+<span class="ln"> 172 </span>        elif self.p.mode == &#x27;OLS&#x27;:
+<span class="ln"> 173 </span>            self.transform = OLSSpread(self.data0, self.data1, period=self.p.period)
+<span class="ln"> 174 </span>        else:
+<span class="ln"> 175 </span>            raise ValueError(&quot;Unknown mode&quot;)
+<span class="ln"> 176 </span>        self.spread = self.transform.spread
+<span class="ln"> 177 </span>        self.zscore = self.transform.zscore
+<span class="ln"> 178 </span>        
+<span class="ln"> 179 </span>        # For tracking
+<span class="ln"> 180 </span>        self.spread_sr = pd.Series(dtype=float, name=&#x27;spread&#x27;)
+<span class="ln"> 181 </span>        self.zscore_sr = pd.Series(dtype=float, name=&#x27;zscore&#x27;)
+<span class="ln"> 182 </span>        self.short_signal_sr = pd.Series(dtype=bool, name=&#x27;short_signals&#x27;)
+<span class="ln"> 183 </span>        self.long_signal_sr = pd.Series(dtype=bool, name=&#x27;long_signals&#x27;)
+<span class="ln"> 184 </span>
+<span class="ln"> 185 </span>    def next(self):
+<span class="ln"> 186 </span>        if self.orderid:
+<span class="ln"> 187 </span>            return  # if an order is active, no new orders are allowed
+<span class="ln"> 188 </span>        
+<span class="ln"> 189 </span>        self.spread_sr[self.data0.datetime.datetime()] = self.spread[0]
+<span class="ln"> 190 </span>        self.zscore_sr[self.data0.datetime.datetime()] = self.zscore[0]
+<span class="ln"> 191 </span>        self.short_signal_sr[self.data0.datetime.datetime()] = False
+<span class="ln"> 192 </span>        self.long_signal_sr[self.data0.datetime.datetime()] = False
+<span class="ln"> 193 </span>
+<span class="ln"> 194 </span>        if self.zscore[0] &gt; self.upper and self.status != 1:
+<span class="ln"> 195 </span>            # Check conditions for shorting the spread &amp; place the order
+<span class="ln"> 196 </span>            self.short_signal_sr[self.data0.datetime.datetime()] = True
+<span class="ln"> 197 </span>
+<span class="ln"> 198 </span>            # Placing the order
+<span class="ln"> 199 </span>            self.log(&#x27;SELL CREATE {}, price = {:.2f}, target pct = {:.2%}&#x27;.format(
+<span class="ln"> 200 </span>                self.data0._name, self.data0.close[0], -self.order_pct1))
+<span class="ln"> 201 </span>            self.order_target_percent(data=self.data0, target=-self.order_pct1)
+<span class="ln"> 202 </span>            self.log(&#x27;BUY CREATE {}, price = {:.2f}, target pct = {:.2%}&#x27;.format(
+<span class="ln"> 203 </span>                self.data1._name, self.data1.close[0], self.order_pct2))
+<span class="ln"> 204 </span>            self.order_target_percent(data=self.data1, target=self.order_pct2)
+<span class="ln"> 205 </span>
+<span class="ln"> 206 </span>            self.status = 1
+<span class="ln"> 207 </span>
+<span class="ln"> 208 </span>        elif self.zscore[0] &lt; self.lower and self.status != 2:
+<span class="ln"> 209 </span>            # Check conditions for longing the spread &amp; place the order
+<span class="ln"> 210 </span>            self.long_signal_sr[self.data0.datetime.datetime()] = True
+<span class="ln"> 211 </span>
+<span class="ln"> 212 </span>            # Place the order
+<span class="ln"> 213 </span>            self.log(&#x27;SELL CREATE {}, price = {:.2f}, target pct = {:.2%}&#x27;.format(
+<span class="ln"> 214 </span>                self.data1._name, self.data1.close[0], -self.order_pct2))
+<span class="ln"> 215 </span>            self.order_target_percent(data=self.data1, target=-self.order_pct2)
+<span class="ln"> 216 </span>            self.log(&#x27;BUY CREATE {}, price = {:.2f}, target pct = {:.2%}&#x27;.format(
+<span class="ln"> 217 </span>                self.data0._name, self.data0.close[0], self.order_pct1))
+<span class="ln"> 218 </span>            self.order_target_percent(data=self.data0, target=self.order_pct1)
+<span class="ln"> 219 </span>                     
+<span class="ln"> 220 </span>            self.status = 2
+<span class="ln"> 221 </span>
+<span class="ln"> 222 </span>    def stop(self):
+<span class="ln"> 223 </span>        if self.p.printout:
+<span class="ln"> 224 </span>            print(&#x27;==================================================&#x27;)
+<span class="ln"> 225 </span>            print(&#x27;Starting Value - %.2f&#x27; % self.broker.startingcash)
+<span class="ln"> 226 </span>            print(&#x27;Ending   Value - %.2f&#x27; % self.broker.getvalue())
+<span class="ln"> 227 </span>            print(&#x27;==================================================&#x27;)</pre></div>
+<div class="cell code"><div class="head">cell 10 · code · lines 228-284</div><pre><span class="ln"> 228 </span>class DataAnalyzer(bt.analyzers.Analyzer):
+<span class="ln"> 229 </span>    &quot;&quot;&quot;Analyzer to extract OHLCV.&quot;&quot;&quot;
+<span class="ln"> 230 </span>    def create_analysis(self):
+<span class="ln"> 231 </span>        self.rets0 = {}
+<span class="ln"> 232 </span>        self.rets1 = {}
+<span class="ln"> 233 </span>
+<span class="ln"> 234 </span>    def next(self):
+<span class="ln"> 235 </span>        self.rets0[self.strategy.datetime.datetime()] = [
+<span class="ln"> 236 </span>            self.data0.open[0],
+<span class="ln"> 237 </span>            self.data0.high[0],
+<span class="ln"> 238 </span>            self.data0.low[0],
+<span class="ln"> 239 </span>            self.data0.close[0],
+<span class="ln"> 240 </span>            self.data0.volume[0]
+<span class="ln"> 241 </span>        ]
+<span class="ln"> 242 </span>        self.rets1[self.strategy.datetime.datetime()] = [
+<span class="ln"> 243 </span>            self.data1.open[0],
+<span class="ln"> 244 </span>            self.data1.high[0],
+<span class="ln"> 245 </span>            self.data1.low[0],
+<span class="ln"> 246 </span>            self.data1.close[0],
+<span class="ln"> 247 </span>            self.data1.volume[0]
+<span class="ln"> 248 </span>        ]
+<span class="ln"> 249 </span>
+<span class="ln"> 250 </span>    def get_analysis(self):
+<span class="ln"> 251 </span>        return self.rets0, self.rets1
+<span class="ln"> 252 </span>
+<span class="ln"> 253 </span>class CashValueAnalyzer(bt.analyzers.Analyzer):
+<span class="ln"> 254 </span>    &quot;&quot;&quot;Analyzer to extract cash and value.&quot;&quot;&quot;
+<span class="ln"> 255 </span>    def create_analysis(self):
+<span class="ln"> 256 </span>        self.rets = {}
+<span class="ln"> 257 </span>
+<span class="ln"> 258 </span>    def notify_cashvalue(self, cash, value):
+<span class="ln"> 259 </span>        self.rets[self.strategy.datetime.datetime()] = (cash, value)
+<span class="ln"> 260 </span>
+<span class="ln"> 261 </span>    def get_analysis(self):
+<span class="ln"> 262 </span>        return self.rets
+<span class="ln"> 263 </span>    
+<span class="ln"> 264 </span>class OrderAnalyzer(bt.analyzers.Analyzer):
+<span class="ln"> 265 </span>    &quot;&quot;&quot;Analyzer to extract order price, size, value, and paid commission.&quot;&quot;&quot;
+<span class="ln"> 266 </span>    def create_analysis(self):
+<span class="ln"> 267 </span>        self.rets0 = {}
+<span class="ln"> 268 </span>        self.rets1 = {}
+<span class="ln"> 269 </span>
+<span class="ln"> 270 </span>    def notify_order(self, order):
+<span class="ln"> 271 </span>        if order.status == order.Completed:
+<span class="ln"> 272 </span>            if order.data._name == SYMBOL1:
+<span class="ln"> 273 </span>                rets = self.rets0
+<span class="ln"> 274 </span>            else:
+<span class="ln"> 275 </span>                rets = self.rets1
+<span class="ln"> 276 </span>            rets[self.strategy.datetime.datetime()] = (
+<span class="ln"> 277 </span>                order.executed.price,
+<span class="ln"> 278 </span>                order.executed.size,
+<span class="ln"> 279 </span>                -order.executed.size * order.executed.price,
+<span class="ln"> 280 </span>                order.executed.comm
+<span class="ln"> 281 </span>            )
+<span class="ln"> 282 </span>
+<span class="ln"> 283 </span>    def get_analysis(self):
+<span class="ln"> 284 </span>        return self.rets0, self.rets1</pre></div>
+<div class="cell code"><div class="head">cell 11 · code · lines 285-311</div><pre><span class="ln"> 285 </span>def prepare_cerebro(data0, data1, use_analyzers=True, **params):
+<span class="ln"> 286 </span>    # Create a cerebro
+<span class="ln"> 287 </span>    cerebro = bt.Cerebro()
+<span class="ln"> 288 </span>
+<span class="ln"> 289 </span>    # Add the 1st data to cerebro
+<span class="ln"> 290 </span>    cerebro.adddata(data0)
+<span class="ln"> 291 </span>
+<span class="ln"> 292 </span>    # Add the 2nd data to cerebro
+<span class="ln"> 293 </span>    cerebro.adddata(data1)
+<span class="ln"> 294 </span>
+<span class="ln"> 295 </span>    # Add the strategy
+<span class="ln"> 296 </span>    cerebro.addstrategy(PairTradingStrategy, **params)
+<span class="ln"> 297 </span>
+<span class="ln"> 298 </span>    # Add the commission - only stocks like a for each operation
+<span class="ln"> 299 </span>    cerebro.broker.setcash(CASH)
+<span class="ln"> 300 </span>
+<span class="ln"> 301 </span>    # Add the commission - only stocks like a for each operation
+<span class="ln"> 302 </span>    comminfo = CommInfoFloat(commission=COMMPERC)
+<span class="ln"> 303 </span>    cerebro.broker.addcommissioninfo(comminfo)
+<span class="ln"> 304 </span>
+<span class="ln"> 305 </span>    if use_analyzers:
+<span class="ln"> 306 </span>        # Add analyzers    
+<span class="ln"> 307 </span>        cerebro.addanalyzer(DataAnalyzer)
+<span class="ln"> 308 </span>        cerebro.addanalyzer(CashValueAnalyzer)
+<span class="ln"> 309 </span>        cerebro.addanalyzer(OrderAnalyzer)
+<span class="ln"> 310 </span>    
+<span class="ln"> 311 </span>    return cerebro</pre></div>
+<div class="cell code"><div class="head">cell 12 · code · lines 312-327</div><pre><span class="ln"> 312 </span>class PandasData(btfeeds.PandasData):
+<span class="ln"> 313 </span>    params = (
+<span class="ln"> 314 </span>        # Possible values for datetime (must always be present)
+<span class="ln"> 315 </span>        #  None : datetime is the &quot;index&quot; in the Pandas Dataframe
+<span class="ln"> 316 </span>        #  -1 : autodetect position or case-wise equal name
+<span class="ln"> 317 </span>        #  &gt;= 0 : numeric index to the colum in the pandas dataframe
+<span class="ln"> 318 </span>        #  string : column name (as index) in the pandas dataframe
+<span class="ln"> 319 </span>        (&#x27;datetime&#x27;, None),
+<span class="ln"> 320 </span>
+<span class="ln"> 321 </span>        (&#x27;open&#x27;, &#x27;Open&#x27;),
+<span class="ln"> 322 </span>        (&#x27;high&#x27;, &#x27;High&#x27;),
+<span class="ln"> 323 </span>        (&#x27;low&#x27;, &#x27;Low&#x27;),
+<span class="ln"> 324 </span>        (&#x27;close&#x27;, &#x27;Close&#x27;),
+<span class="ln"> 325 </span>        (&#x27;volume&#x27;, &#x27;Volume&#x27;),
+<span class="ln"> 326 </span>        (&#x27;openinterest&#x27;, None),
+<span class="ln"> 327 </span>    )</pre></div>
+<div class="cell code"><div class="head">cell 13 · code · lines 328-338</div><pre><span class="ln"> 328 </span># Create the 1st data
+<span class="ln"> 329 </span>data0 = PandasData(dataname=data.data[SYMBOL1], name=SYMBOL1)
+<span class="ln"> 330 </span>
+<span class="ln"> 331 </span># Create the 2nd data
+<span class="ln"> 332 </span>data1 = PandasData(dataname=data.data[SYMBOL2], name=SYMBOL2)
+<span class="ln"> 333 </span>
+<span class="ln"> 334 </span># Prepare a cerebro
+<span class="ln"> 335 </span>cerebro = prepare_cerebro(data0, data1)
+<span class="ln"> 336 </span>
+<span class="ln"> 337 </span># And run it
+<span class="ln"> 338 </span>bt_strategy = cerebro.run()[0]</pre></div>
+<div class="cell out"><div class="head">cell 13 · saved output</div><pre>/Users/olegpolakow/miniconda3/lib/python3.7/site-packages/statsmodels/tsa/tsatools.py:142: FutureWarning: In a future version of pandas all arguments of concat except for the argument &#x27;objs&#x27; will be keyword-only
+  x = pd.concat(x[::order], 1)
+
+2017-11-14T00:00:00, SELL CREATE PEP, price = 103.41, target pct = -10.00%
+2017-11-14T00:00:00, BUY CREATE KO, price = 41.95, target pct = 10.00%
+2017-11-15T00:00:00, SELL COMPLETE PEP, size = -96.70, price = 103.32
+2017-11-15T00:00:00, BUY COMPLETE KO, size = 238.39, price = 41.85
+2018-04-11T00:00:00, SELL CREATE KO, price = 39.57, target pct = -10.00%
+2018-04-11T00:00:00, BUY CREATE PEP, price = 98.49, target pct = 10.00%
+2018-04-12T00:00:00, SELL COMPLETE KO, size = -490.65, price = 39.65
+2018-04-12T00:00:00, BUY COMPLETE PEP, size = 198.06, price = 98.74
+2018-08-31T00:00:00, SELL CREATE PEP, price = 102.44, target pct = -10.00%
+2018-08-31T00:00:00, BUY CREATE KO, price = 40.45, target pct = 10.00%
+2018-09-04T00:00:00, SELL COMPLETE PEP, size = -198.78, price = 102.26
+2018-09-04T00:00:00, BUY COMPLETE KO, size = 498.98, price = 40.48
+2018-10-02T00:00:00, SELL CREATE KO, price = 42.57, target pct = -10.00%
+2018-10-02T00:00:00, BUY CREATE PEP, price = 100.25, target pct = 10.00%
+2018-10-03T00:00:00, SELL COMPLETE KO, size = -482.28, price = 42.52
+2018-10-03T00:00:00, BUY COMPLETE PEP, size = 197.45, price = 100.70
+2018-11-30T00:00:00, SELL CREATE PEP, price = 112.44, target pct = -10.00%
+2018-11-30T00:00:00, BUY CREATE KO, price = 46.50, target pct = 10.00%
+2018-12-03T00:00:00, SELL COMPLETE PEP, size = -189.20, price = 111.09
+2018-12-03T00:00:00, BUY COMPLETE KO, size = 451.21, price = 46.01
+==================================================
+Starting Value - 100000.00
+Ending   Value - 100284.08
+==================================================</pre></div>
+<div class="cell code"><div class="head">cell 14 · code · lines 339-343</div><pre><span class="ln"> 339 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 340 </span>import matplotlib.pyplot as plt
+<span class="ln"> 341 </span>
+<span class="ln"> 342 </span>plt.rcParams[&quot;figure.figsize&quot;] = (13, 8)
+<span class="ln"> 343 </span>cerebro.plot(iplot=False)</pre></div>
+<div class="cell out"><div class="head">cell 14 · saved output</div><pre>&lt;Figure size 1300x800 with 7 Axes&gt;
+[[&lt;Figure size 1300x800 with 7 Axes&gt;]]</pre></div>
+<div class="cell code"><div class="head">cell 15 · code · lines 344-354</div><pre><span class="ln"> 344 </span># Extract OHLCV
+<span class="ln"> 345 </span>bt_s1_rets, bt_s2_rets = bt_strategy.analyzers.dataanalyzer.get_analysis()
+<span class="ln"> 346 </span>data_cols = [&#x27;open&#x27;, &#x27;high&#x27;, &#x27;low&#x27;, &#x27;close&#x27;, &#x27;volume&#x27;]
+<span class="ln"> 347 </span>bt_s1_ohlcv = pd.DataFrame.from_dict(bt_s1_rets, orient=&#x27;index&#x27;, columns=data_cols)
+<span class="ln"> 348 </span>bt_s2_ohlcv = pd.DataFrame.from_dict(bt_s2_rets, orient=&#x27;index&#x27;, columns=data_cols)
+<span class="ln"> 349 </span>
+<span class="ln"> 350 </span>print(bt_s1_ohlcv.shape)
+<span class="ln"> 351 </span>print(bt_s2_ohlcv.shape)
+<span class="ln"> 352 </span>
+<span class="ln"> 353 </span>print(bt_s1_ohlcv.iloc[[0, -1]])
+<span class="ln"> 354 </span>print(bt_s2_ohlcv.iloc[[0, -1]])</pre></div>
+<div class="cell out"><div class="head">cell 15 · saved output</div><pre>(502, 5)
+(502, 5)
+                  open        high         low       close     volume
+2017-01-03   91.831129   91.962386   91.192316   91.577354  3741200.0
+2018-12-31  102.775161  103.249160  101.604091  102.682220  5019100.0
+                 open       high        low      close      volume
+2017-01-03  35.801111  36.068542  35.611321  36.059914  14711000.0
+2018-12-31  43.810820  43.856946  43.321878  43.681664  10576300.0</pre></div>
+<div class="cell code"><div class="head">cell 16 · code · lines 355-359</div><pre><span class="ln"> 355 </span>try:
+<span class="ln"> 356 </span>    np.testing.assert_allclose(bt_s1_ohlcv.values, data.data[SYMBOL1].iloc[:, :5].values)
+<span class="ln"> 357 </span>    np.testing.assert_allclose(bt_s2_ohlcv.values, data.data[SYMBOL2].iloc[:, :5].values)
+<span class="ln"> 358 </span>except AssertionError as e:
+<span class="ln"> 359 </span>    print(e)</pre></div>
+<div class="cell code"><div class="head">cell 17 · code · lines 360-367</div><pre><span class="ln"> 360 </span># Extract cash and value series
+<span class="ln"> 361 </span>bt_cashvalue_rets = bt_strategy.analyzers.cashvalueanalyzer.get_analysis()
+<span class="ln"> 362 </span>bt_cashvalue_df = pd.DataFrame.from_dict(bt_cashvalue_rets, orient=&#x27;index&#x27;, columns=[&#x27;cash&#x27;, &#x27;value&#x27;])
+<span class="ln"> 363 </span>bt_cash = bt_cashvalue_df[&#x27;cash&#x27;]
+<span class="ln"> 364 </span>bt_value = bt_cashvalue_df[&#x27;value&#x27;]
+<span class="ln"> 365 </span>
+<span class="ln"> 366 </span>print(bt_cash.iloc[[0, -1]])
+<span class="ln"> 367 </span>print(bt_value.iloc[[0, -1]])</pre></div>
+<div class="cell out"><div class="head">cell 17 · saved output</div><pre>2017-01-03    100000.000000
+2018-12-31    100020.682139
+Name: cash, dtype: float64
+2017-01-03    100000.000000
+2018-12-31    100284.081822
+Name: value, dtype: float64</pre></div>
+<div class="cell code"><div class="head">cell 18 · code · lines 368-375</div><pre><span class="ln"> 368 </span># Extract order info
+<span class="ln"> 369 </span>bt_s1_order_rets, bt_s2_order_rets = bt_strategy.analyzers.orderanalyzer.get_analysis()
+<span class="ln"> 370 </span>order_cols = [&#x27;order_price&#x27;, &#x27;order_size&#x27;, &#x27;order_value&#x27;, &#x27;order_comm&#x27;]
+<span class="ln"> 371 </span>bt_s1_orders = pd.DataFrame.from_dict(bt_s1_order_rets, orient=&#x27;index&#x27;, columns=order_cols)
+<span class="ln"> 372 </span>bt_s2_orders = pd.DataFrame.from_dict(bt_s2_order_rets, orient=&#x27;index&#x27;, columns=order_cols)
+<span class="ln"> 373 </span>
+<span class="ln"> 374 </span>print(bt_s1_orders.iloc[[0, -1]])
+<span class="ln"> 375 </span>print(bt_s2_orders.iloc[[0, -1]])</pre></div>
+<div class="cell out"><div class="head">cell 18 · saved output</div><pre>            order_price  order_size   order_value  order_comm
+2017-11-15   103.316229  -96.698241   9990.497637   49.952488
+2018-12-03   111.094282 -189.202087  21019.269920  105.096350
+            order_price  order_size   order_value  order_comm
+2017-11-15    41.851497  238.385955  -9976.809115   49.884046
+2018-12-03    46.006429  451.211817 -20758.644494  103.793222</pre></div>
+<div class="cell code"><div class="head">cell 19 · code · lines 376-381</div><pre><span class="ln"> 376 </span># Extract spread and z-score
+<span class="ln"> 377 </span>bt_spread = bt_strategy.spread_sr
+<span class="ln"> 378 </span>bt_zscore = bt_strategy.zscore_sr
+<span class="ln"> 379 </span>
+<span class="ln"> 380 </span>print(bt_spread.iloc[[0, -1]])
+<span class="ln"> 381 </span>print(bt_zscore.iloc[[0, -1]])</pre></div>
+<div class="cell out"><div class="head">cell 19 · saved output</div><pre>2017-10-16   -0.009388
+2018-12-31   -0.021157
+Name: spread, dtype: float64
+2017-10-16    0.242706
+2018-12-31   -0.307914
+Name: zscore, dtype: float64</pre></div>
+<div class="cell code"><div class="head">cell 20 · code · lines 382-387</div><pre><span class="ln"> 382 </span># Extract signals
+<span class="ln"> 383 </span>bt_short_signals = bt_strategy.short_signal_sr
+<span class="ln"> 384 </span>bt_long_signals = bt_strategy.long_signal_sr
+<span class="ln"> 385 </span>
+<span class="ln"> 386 </span>print(bt_short_signals[bt_short_signals])
+<span class="ln"> 387 </span>print(bt_long_signals[bt_long_signals])</pre></div>
+<div class="cell out"><div class="head">cell 20 · saved output</div><pre>2017-11-14    True
+2018-08-31    True
+2018-11-30    True
+Name: short_signals, dtype: bool
+2018-04-11    True
+2018-10-02    True
+Name: long_signals, dtype: bool</pre></div>
+<div class="cell code"><div class="head">cell 21 · code · lines 388-391</div><pre><span class="ln"> 388 </span># How fast is bt?
+<span class="ln"> 389 </span>cerebro = prepare_cerebro(data0, data1, use_analyzers=False, printout=False)
+<span class="ln"> 390 </span>
+<span class="ln"> 391 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 21 · saved output</div><pre>1.07 s ± 16.3 ms per loop (mean ± std. dev. of 7 runs, 1 loop each)</pre></div>
+<div class="cell md"><div class="head">cell 22 · text</div><pre>## vectorbt</pre></div>
+<div class="cell md"><div class="head">cell 23 · text</div><pre>### Using Portfolio.from_orders</pre></div>
+<div class="cell code"><div class="head">cell 24 · code · lines 392-434</div><pre><span class="ln"> 392 </span>from numba import njit
+<span class="ln"> 393 </span>
+<span class="ln"> 394 </span>@njit
+<span class="ln"> 395 </span>def rolling_logret_zscore_nb(a, b, period):
+<span class="ln"> 396 </span>    &quot;&quot;&quot;Calculate the log return spread.&quot;&quot;&quot;
+<span class="ln"> 397 </span>    spread = np.full_like(a, np.nan, dtype=np.float64)
+<span class="ln"> 398 </span>    spread[1:] = np.log(a[1:] / a[:-1]) - np.log(b[1:] / b[:-1])
+<span class="ln"> 399 </span>    zscore = np.full_like(a, np.nan, dtype=np.float64)
+<span class="ln"> 400 </span>    for i in range(a.shape[0]):
+<span class="ln"> 401 </span>        from_i = max(0, i + 1 - period)
+<span class="ln"> 402 </span>        to_i = i + 1
+<span class="ln"> 403 </span>        if i &lt; period - 1:
+<span class="ln"> 404 </span>            continue
+<span class="ln"> 405 </span>        spread_mean = np.mean(spread[from_i:to_i])
+<span class="ln"> 406 </span>        spread_std = np.std(spread[from_i:to_i])
+<span class="ln"> 407 </span>        zscore[i] = (spread[i] - spread_mean) / spread_std
+<span class="ln"> 408 </span>    return spread, zscore
+<span class="ln"> 409 </span>
+<span class="ln"> 410 </span>@njit
+<span class="ln"> 411 </span>def ols_spread_nb(a, b):
+<span class="ln"> 412 </span>    &quot;&quot;&quot;Calculate the OLS spread.&quot;&quot;&quot;
+<span class="ln"> 413 </span>    a = np.log(a)
+<span class="ln"> 414 </span>    b = np.log(b)
+<span class="ln"> 415 </span>    _b = np.vstack((b, np.ones(len(b)))).T
+<span class="ln"> 416 </span>    slope, intercept = np.dot(np.linalg.inv(np.dot(_b.T, _b)), np.dot(_b.T, a))
+<span class="ln"> 417 </span>    spread = a - (slope * b + intercept)
+<span class="ln"> 418 </span>    return spread[-1]
+<span class="ln"> 419 </span>    
+<span class="ln"> 420 </span>@njit
+<span class="ln"> 421 </span>def rolling_ols_zscore_nb(a, b, period):
+<span class="ln"> 422 </span>    &quot;&quot;&quot;Calculate the z-score of the rolling OLS spread.&quot;&quot;&quot;
+<span class="ln"> 423 </span>    spread = np.full_like(a, np.nan, dtype=np.float64)
+<span class="ln"> 424 </span>    zscore = np.full_like(a, np.nan, dtype=np.float64)
+<span class="ln"> 425 </span>    for i in range(a.shape[0]):
+<span class="ln"> 426 </span>        from_i = max(0, i + 1 - period)
+<span class="ln"> 427 </span>        to_i = i + 1
+<span class="ln"> 428 </span>        if i &lt; period - 1:
+<span class="ln"> 429 </span>            continue
+<span class="ln"> 430 </span>        spread[i] = ols_spread_nb(a[from_i:to_i], b[from_i:to_i])
+<span class="ln"> 431 </span>        spread_mean = np.mean(spread[from_i:to_i])
+<span class="ln"> 432 </span>        spread_std = np.std(spread[from_i:to_i])
+<span class="ln"> 433 </span>        zscore[i] = (spread[i] - spread_mean) / spread_std
+<span class="ln"> 434 </span>    return spread, zscore</pre></div>
+<div class="cell code"><div class="head">cell 25 · code · lines 435-451</div><pre><span class="ln"> 435 </span># Calculate OLS z-score using Numba for a nice speedup
+<span class="ln"> 436 </span>if MODE == &#x27;OLS&#x27;:
+<span class="ln"> 437 </span>    vbt_spread, vbt_zscore = rolling_ols_zscore_nb(
+<span class="ln"> 438 </span>        bt_s1_ohlcv[&#x27;close&#x27;].values, 
+<span class="ln"> 439 </span>        bt_s2_ohlcv[&#x27;close&#x27;].values, 
+<span class="ln"> 440 </span>        PERIOD
+<span class="ln"> 441 </span>    )
+<span class="ln"> 442 </span>elif MODE == &#x27;log_return&#x27;:
+<span class="ln"> 443 </span>    vbt_spread, vbt_zscore = rolling_logret_zscore_nb(
+<span class="ln"> 444 </span>        bt_s1_ohlcv[&#x27;close&#x27;].values, 
+<span class="ln"> 445 </span>        bt_s2_ohlcv[&#x27;close&#x27;].values, 
+<span class="ln"> 446 </span>        PERIOD
+<span class="ln"> 447 </span>    )
+<span class="ln"> 448 </span>else:
+<span class="ln"> 449 </span>    raise ValueError(&quot;Unknown mode&quot;)
+<span class="ln"> 450 </span>vbt_spread = pd.Series(vbt_spread, index=bt_s1_ohlcv.index, name=&#x27;spread&#x27;)
+<span class="ln"> 451 </span>vbt_zscore = pd.Series(vbt_zscore, index=bt_s1_ohlcv.index, name=&#x27;zscore&#x27;)</pre></div>
+<div class="cell code"><div class="head">cell 26 · code · lines 452-454</div><pre><span class="ln"> 452 </span># Assert equality of bt and vbt z-score arrays
+<span class="ln"> 453 </span>pd.testing.assert_series_equal(bt_spread, vbt_spread[bt_spread.index])
+<span class="ln"> 454 </span>pd.testing.assert_series_equal(bt_zscore, vbt_zscore[bt_zscore.index])</pre></div>
+<div class="cell code"><div class="head">cell 27 · code · lines 455-457</div><pre><span class="ln"> 455 </span># Generate short and long spread signals
+<span class="ln"> 456 </span>vbt_short_signals = (vbt_zscore &gt; UPPER).rename(&#x27;short_signals&#x27;)
+<span class="ln"> 457 </span>vbt_long_signals = (vbt_zscore &lt; LOWER).rename(&#x27;long_signals&#x27;)</pre></div>
+<div class="cell code"><div class="head">cell 28 · code · lines 458-483</div><pre><span class="ln"> 458 </span>vbt_short_signals, vbt_long_signals = pd.Series.vbt.signals.clean(
+<span class="ln"> 459 </span>    vbt_short_signals, vbt_long_signals, entry_first=False, broadcast_kwargs=dict(columns_from=&#x27;keep&#x27;))
+<span class="ln"> 460 </span>
+<span class="ln"> 461 </span>def plot_spread_and_zscore(spread, zscore):
+<span class="ln"> 462 </span>    fig = vbt.make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.05)
+<span class="ln"> 463 </span>    spread.vbt.plot(add_trace_kwargs=dict(row=1, col=1), fig=fig)
+<span class="ln"> 464 </span>    zscore.vbt.plot(add_trace_kwargs=dict(row=2, col=1), fig=fig)
+<span class="ln"> 465 </span>    vbt_short_signals.vbt.signals.plot_as_exit_markers(zscore, add_trace_kwargs=dict(row=2, col=1), fig=fig)
+<span class="ln"> 466 </span>    vbt_long_signals.vbt.signals.plot_as_entry_markers(zscore, add_trace_kwargs=dict(row=2, col=1), fig=fig)
+<span class="ln"> 467 </span>    fig.update_layout(height=500)
+<span class="ln"> 468 </span>    fig.add_shape(
+<span class="ln"> 469 </span>        type=&quot;rect&quot;,
+<span class="ln"> 470 </span>        xref=&#x27;paper&#x27;,
+<span class="ln"> 471 </span>        yref=&#x27;y2&#x27;,
+<span class="ln"> 472 </span>        x0=0,
+<span class="ln"> 473 </span>        y0=UPPER,
+<span class="ln"> 474 </span>        x1=1,
+<span class="ln"> 475 </span>        y1=LOWER,
+<span class="ln"> 476 </span>        fillcolor=&quot;gray&quot;,
+<span class="ln"> 477 </span>        opacity=0.2,
+<span class="ln"> 478 </span>        layer=&quot;below&quot;,
+<span class="ln"> 479 </span>        line_width=0,
+<span class="ln"> 480 </span>    )
+<span class="ln"> 481 </span>    return fig
+<span class="ln"> 482 </span>    
+<span class="ln"> 483 </span>plot_spread_and_zscore(vbt_spread, vbt_zscore).show_svg()</pre></div>
+<div class="cell out"><div class="head">cell 28 · saved output</div><pre>[figure]</pre></div>
+<div class="cell code"><div class="head">cell 29 · code · lines 484-492</div><pre><span class="ln"> 484 </span># Assert equality of bt and vbt signal arrays
+<span class="ln"> 485 </span>pd.testing.assert_series_equal(
+<span class="ln"> 486 </span>    bt_short_signals[bt_short_signals], 
+<span class="ln"> 487 </span>    vbt_short_signals[vbt_short_signals]
+<span class="ln"> 488 </span>)
+<span class="ln"> 489 </span>pd.testing.assert_series_equal(
+<span class="ln"> 490 </span>    bt_long_signals[bt_long_signals], 
+<span class="ln"> 491 </span>    vbt_long_signals[vbt_long_signals]
+<span class="ln"> 492 </span>)</pre></div>
+<div class="cell code"><div class="head">cell 30 · code · lines 493-506</div><pre><span class="ln"> 493 </span># Build percentage order size
+<span class="ln"> 494 </span>symbol_cols = pd.Index([SYMBOL1, SYMBOL2], name=&#x27;symbol&#x27;)
+<span class="ln"> 495 </span>vbt_order_size = pd.DataFrame(index=bt_s1_ohlcv.index, columns=symbol_cols)
+<span class="ln"> 496 </span>vbt_order_size[SYMBOL1] = np.nan
+<span class="ln"> 497 </span>vbt_order_size[SYMBOL2] = np.nan
+<span class="ln"> 498 </span>vbt_order_size.loc[vbt_short_signals, SYMBOL1] = -ORDER_PCT1
+<span class="ln"> 499 </span>vbt_order_size.loc[vbt_long_signals, SYMBOL1] = ORDER_PCT1
+<span class="ln"> 500 </span>vbt_order_size.loc[vbt_short_signals, SYMBOL2] = ORDER_PCT2
+<span class="ln"> 501 </span>vbt_order_size.loc[vbt_long_signals, SYMBOL2] = -ORDER_PCT2
+<span class="ln"> 502 </span>
+<span class="ln"> 503 </span># Execute at the next bar
+<span class="ln"> 504 </span>vbt_order_size = vbt_order_size.vbt.fshift(1)
+<span class="ln"> 505 </span>
+<span class="ln"> 506 </span>print(vbt_order_size[~vbt_order_size.isnull().any(axis=1)])</pre></div>
+<div class="cell out"><div class="head">cell 30 · saved output</div><pre>symbol      PEP   KO
+2017-11-15 -0.1  0.1
+2018-04-12  0.1 -0.1
+2018-09-04 -0.1  0.1
+2018-10-03  0.1 -0.1
+2018-12-03 -0.1  0.1</pre></div>
+<div class="cell code"><div class="head">cell 31 · code · lines 507-527</div><pre><span class="ln"> 507 </span># Simulate the portfolio
+<span class="ln"> 508 </span>vbt_close_price = pd.concat((bt_s1_ohlcv[&#x27;close&#x27;], bt_s2_ohlcv[&#x27;close&#x27;]), axis=1, keys=symbol_cols)
+<span class="ln"> 509 </span>vbt_open_price = pd.concat((bt_s1_ohlcv[&#x27;open&#x27;], bt_s2_ohlcv[&#x27;open&#x27;]), axis=1, keys=symbol_cols)
+<span class="ln"> 510 </span>
+<span class="ln"> 511 </span>def simulate_from_orders():
+<span class="ln"> 512 </span>    &quot;&quot;&quot;Simulate using `Portfolio.from_orders`.&quot;&quot;&quot;
+<span class="ln"> 513 </span>    return vbt.Portfolio.from_orders(
+<span class="ln"> 514 </span>        vbt_close_price,  # current close as reference price
+<span class="ln"> 515 </span>        size=vbt_order_size,  
+<span class="ln"> 516 </span>        price=vbt_open_price,  # current open as execution price
+<span class="ln"> 517 </span>        size_type=&#x27;targetpercent&#x27;, 
+<span class="ln"> 518 </span>        val_price=vbt_close_price.vbt.fshift(1),  # previous close as group valuation price
+<span class="ln"> 519 </span>        init_cash=CASH,
+<span class="ln"> 520 </span>        fees=COMMPERC,
+<span class="ln"> 521 </span>        cash_sharing=True,  # share capital between assets in the same group
+<span class="ln"> 522 </span>        group_by=True,  # all columns belong to the same group
+<span class="ln"> 523 </span>        call_seq=&#x27;auto&#x27;,  # sell before buying
+<span class="ln"> 524 </span>        freq=&#x27;d&#x27;  # index frequency for annualization
+<span class="ln"> 525 </span>    )
+<span class="ln"> 526 </span>
+<span class="ln"> 527 </span>vbt_pf = simulate_from_orders()</pre></div>
+<div class="cell code"><div class="head">cell 32 · code · lines 528-528</div><pre><span class="ln"> 528 </span>print(vbt_pf.orders.records_readable)</pre></div>
+<div class="cell out"><div class="head">cell 32 · saved output</div><pre>   Order Id Column  Timestamp        Size       Price        Fees  Side
+0         0    PEP 2017-11-15   96.698241  103.316229   49.952488  Sell
+1         1     KO 2017-11-15  238.385955   41.851497   49.884046   Buy
+2         2     KO 2018-04-12  490.647327   39.652521   97.277017  Sell
+3         3    PEP 2018-04-12  198.056953   98.739352   97.780076   Buy
+4         4    PEP 2018-09-04  198.781680  102.263047  101.640101  Sell
+5         5     KO 2018-09-04  498.975917   40.477607  100.986755   Buy
+6         6     KO 2018-10-03  482.284086   42.524342  102.544068  Sell
+7         7    PEP 2018-10-03  197.454665  100.702245   99.420640   Buy
+8         8    PEP 2018-12-03  189.202087  111.094282  105.096350  Sell
+9         9     KO 2018-12-03  451.211817   46.006429  103.793222   Buy</pre></div>
+<div class="cell code"><div class="head">cell 33 · code · lines 529-531</div><pre><span class="ln"> 529 </span># Proof that both bt and vbt produce the same result
+<span class="ln"> 530 </span>pd.testing.assert_series_equal(bt_cash, vbt_pf.cash().rename(&#x27;cash&#x27;))
+<span class="ln"> 531 </span>pd.testing.assert_series_equal(bt_value, vbt_pf.value().rename(&#x27;value&#x27;))</pre></div>
+<div class="cell code"><div class="head">cell 34 · code · lines 532-532</div><pre><span class="ln"> 532 </span>print(vbt_pf.stats())</pre></div>
+<div class="cell out"><div class="head">cell 34 · saved output</div><pre>Start                         2017-01-03 00:00:00
+End                           2018-12-31 00:00:00
+Period                          502 days 00:00:00
+Start Value                              100000.0
+End Value                           100284.081822
+Total Return [%]                         0.284082
+Benchmark Return [%]                    16.631282
+Max Gross Exposure [%]                   0.915879
+Total Fees Paid                        908.374763
+Max Drawdown [%]                         1.030291
+Max Drawdown Duration           168 days 00:00:00
+Total Trades                                   10
+Total Closed Trades                             8
+Total Open Trades                               2
+Open Trade PnL                         149.652774
+Win Rate [%]                                 62.5
+Best Trade [%]                           9.267971
+Worst Trade [%]                         -9.229397
+Avg Winning Trade [%]                    3.967201
+Avg Losing Trade [%]                    -6.182852
+Avg Winning Trade Duration       56 days 19:12:00
+Avg Losing Trade Duration        80 days 16:00:00
+Profit Factor                            1.072464
+Expectancy                              16.803631
+Sharpe Ratio                             0.185035
+Calmar Ratio                             0.200403
+Omega Ratio                              1.036058
+Sortino Ratio                            0.266979
+Name: group, dtype: object</pre></div>
+<div class="cell code"><div class="head">cell 35 · code · lines 533-554</div><pre><span class="ln"> 533 </span># Plot portfolio
+<span class="ln"> 534 </span>from functools import partial
+<span class="ln"> 535 </span>
+<span class="ln"> 536 </span>def plot_orders(portfolio, column=None, add_trace_kwargs=None, fig=None):
+<span class="ln"> 537 </span>    portfolio.orders.plot(column=column, add_trace_kwargs=add_trace_kwargs, fig=fig)
+<span class="ln"> 538 </span>
+<span class="ln"> 539 </span>vbt_pf.plot(subplots=[
+<span class="ln"> 540 </span>    (&#x27;symbol1_orders&#x27;, dict(
+<span class="ln"> 541 </span>        title=f&quot;Orders ({SYMBOL1})&quot;,
+<span class="ln"> 542 </span>        yaxis_title=&quot;Price&quot;,
+<span class="ln"> 543 </span>        check_is_not_grouped=False,
+<span class="ln"> 544 </span>        plot_func=partial(plot_orders, column=SYMBOL1),
+<span class="ln"> 545 </span>        pass_column=False
+<span class="ln"> 546 </span>    )),
+<span class="ln"> 547 </span>    (&#x27;symbol2_orders&#x27;, dict(
+<span class="ln"> 548 </span>        title=f&quot;Orders ({SYMBOL2})&quot;,
+<span class="ln"> 549 </span>        yaxis_title=&quot;Price&quot;,
+<span class="ln"> 550 </span>        check_is_not_grouped=False,
+<span class="ln"> 551 </span>        plot_func=partial(plot_orders, column=SYMBOL2),
+<span class="ln"> 552 </span>        pass_column=False
+<span class="ln"> 553 </span>    ))
+<span class="ln"> 554 </span>]).show_svg()</pre></div>
+<div class="cell out"><div class="head">cell 35 · saved output</div><pre>[figure]</pre></div>
+<div class="cell code"><div class="head">cell 36 · code · lines 555-556</div><pre><span class="ln"> 555 </span># How fast is vbt?
+<span class="ln"> 556 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 36 · saved output</div><pre>3.72 ms ± 15.9 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)</pre></div>
+<div class="cell md"><div class="head">cell 37 · text</div><pre>While Portfolio.from_orders is a very convenient and optimized function for simulating portfolios, it requires some prior steps to produce the size array. In the example above, we needed to manually run the calculation of the spread z-score, generate the signals from the z-score, build the size array from the signals, and make sure that all arrays are perfectly aligned. All these steps must be repeated and adapted accordingly once there is more than one hyperparameter combination to test.
+
+Nevertheless, dividing the pipeline into clearly separated backtesting steps helps us to analyze each step thoroughly and actually does wonders for strategy development and debugging.</pre></div>
+<div class="cell md"><div class="head">cell 38 · text</div><pre>### Using Portfolio.from_order_func</pre></div>
+<div class="cell md"><div class="head">cell 39 · text</div><pre>Portfolio.from_order_func follows a different (self-contained) approach where as much steps as possible should be defined in the simulation function itself. It sequentially processes timestamps one by one and executes orders based on the logic the user defined rather than parses this logic from some arrays. While this makes order execution less transparent as you cannot analyze each piece of data on the fly anymore (sadly, no pandas and plotting within Numba), it has one big advantage over other vectorized methods: event-driven order processing. This gives best flexibility (you can write any logic), security (less probability of exposing yourself to a look-ahead bias among other biases), and performance (you&#x27;re traversing the data only once). This method is the most similar one compared to backtrader.</pre></div>
+<div class="cell code"><div class="head">cell 40 · code · lines 557-670</div><pre><span class="ln"> 557 </span>from vectorbt.portfolio import nb as portfolio_nb
+<span class="ln"> 558 </span>from vectorbt.base.reshape_fns import flex_select_auto_nb
+<span class="ln"> 559 </span>from vectorbt.portfolio.enums import SizeType, Direction
+<span class="ln"> 560 </span>from collections import namedtuple
+<span class="ln"> 561 </span>
+<span class="ln"> 562 </span>Memory = namedtuple(&quot;Memory&quot;, (&#x27;spread&#x27;, &#x27;zscore&#x27;, &#x27;status&#x27;))
+<span class="ln"> 563 </span>Params = namedtuple(&quot;Params&quot;, (&#x27;period&#x27;, &#x27;upper&#x27;, &#x27;lower&#x27;, &#x27;order_pct1&#x27;, &#x27;order_pct2&#x27;))
+<span class="ln"> 564 </span>
+<span class="ln"> 565 </span>@njit
+<span class="ln"> 566 </span>def pre_group_func_nb(c, _period, _upper, _lower, _order_pct1, _order_pct2):
+<span class="ln"> 567 </span>    &quot;&quot;&quot;Prepare the current group (= pair of columns).&quot;&quot;&quot;
+<span class="ln"> 568 </span>    assert c.group_len == 2
+<span class="ln"> 569 </span>    
+<span class="ln"> 570 </span>    # In contrast to bt, we don&#x27;t have a class instance that we could use to store arrays,
+<span class="ln"> 571 </span>    # so let&#x27;s create a namedtuple acting as a container for our arrays
+<span class="ln"> 572 </span>    # ( you could also pass each array as a standalone object, but a single object is more convenient)
+<span class="ln"> 573 </span>    spread = np.full(c.target_shape[0], np.nan, dtype=np.float64)
+<span class="ln"> 574 </span>    zscore = np.full(c.target_shape[0], np.nan, dtype=np.float64)
+<span class="ln"> 575 </span>    
+<span class="ln"> 576 </span>    # Note that namedtuples aren&#x27;t mutable, you can&#x27;t simply assign a value,
+<span class="ln"> 577 </span>    # thus make status variable an array of one element for an easy assignment
+<span class="ln"> 578 </span>    status = np.full(1, 0, dtype=np.int64)
+<span class="ln"> 579 </span>    memory = Memory(spread, zscore, status)
+<span class="ln"> 580 </span>    
+<span class="ln"> 581 </span>    # Treat each param as an array with value per group, and select the combination of params for this group
+<span class="ln"> 582 </span>    period = flex_select_auto_nb(np.asarray(_period), 0, c.group, True)
+<span class="ln"> 583 </span>    upper = flex_select_auto_nb(np.asarray(_upper), 0, c.group, True)
+<span class="ln"> 584 </span>    lower = flex_select_auto_nb(np.asarray(_lower), 0, c.group, True)
+<span class="ln"> 585 </span>    order_pct1 = flex_select_auto_nb(np.asarray(_order_pct1), 0, c.group, True)
+<span class="ln"> 586 </span>    order_pct2 = flex_select_auto_nb(np.asarray(_order_pct2), 0, c.group, True)
+<span class="ln"> 587 </span>    
+<span class="ln"> 588 </span>    # Put all params into a container (again, this is optional)
+<span class="ln"> 589 </span>    params = Params(period, upper, lower, order_pct1, order_pct2)
+<span class="ln"> 590 </span>    
+<span class="ln"> 591 </span>    # Create an array that will store our two target percentages used by order_func_nb
+<span class="ln"> 592 </span>    # we do it here instead of in pre_segment_func_nb to initialize the array once, instead of in each row
+<span class="ln"> 593 </span>    size = np.empty(c.group_len, dtype=np.float64)
+<span class="ln"> 594 </span>    
+<span class="ln"> 595 </span>    # The returned tuple is passed as arguments to the function below
+<span class="ln"> 596 </span>    return (memory, params, size)
+<span class="ln"> 597 </span>    
+<span class="ln"> 598 </span>
+<span class="ln"> 599 </span>@njit
+<span class="ln"> 600 </span>def pre_segment_func_nb(c, memory, params, size, mode):
+<span class="ln"> 601 </span>    &quot;&quot;&quot;Prepare the current segment (= row within group).&quot;&quot;&quot;
+<span class="ln"> 602 </span>    
+<span class="ln"> 603 </span>    # We want to perform calculations once we reach full window size
+<span class="ln"> 604 </span>    if c.i &lt; params.period - 1:
+<span class="ln"> 605 </span>        size[0] = np.nan  # size of nan means no order
+<span class="ln"> 606 </span>        size[1] = np.nan
+<span class="ln"> 607 </span>        return (size,)
+<span class="ln"> 608 </span>    
+<span class="ln"> 609 </span>    # z-core is calculated using a window (=period) of spread values
+<span class="ln"> 610 </span>    # This window can be specified as a slice
+<span class="ln"> 611 </span>    window_slice = slice(max(0, c.i + 1 - params.period), c.i + 1)
+<span class="ln"> 612 </span>    
+<span class="ln"> 613 </span>    # Here comes the same as in rolling_ols_zscore_nb
+<span class="ln"> 614 </span>    if mode == &#x27;OLS&#x27;:
+<span class="ln"> 615 </span>        a = c.close[window_slice, c.from_col]
+<span class="ln"> 616 </span>        b = c.close[window_slice, c.from_col + 1]
+<span class="ln"> 617 </span>        memory.spread[c.i] = ols_spread_nb(a, b)
+<span class="ln"> 618 </span>    elif mode == &#x27;log_return&#x27;:
+<span class="ln"> 619 </span>        logret_a = np.log(c.close[c.i, c.from_col] / c.close[c.i - 1, c.from_col])
+<span class="ln"> 620 </span>        logret_b = np.log(c.close[c.i, c.from_col + 1] / c.close[c.i - 1, c.from_col + 1])
+<span class="ln"> 621 </span>        memory.spread[c.i] = logret_a - logret_b
+<span class="ln"> 622 </span>    else:
+<span class="ln"> 623 </span>        raise ValueError(&quot;Unknown mode&quot;)
+<span class="ln"> 624 </span>    spread_mean = np.mean(memory.spread[window_slice])
+<span class="ln"> 625 </span>    spread_std = np.std(memory.spread[window_slice])
+<span class="ln"> 626 </span>    memory.zscore[c.i] = (memory.spread[c.i] - spread_mean) / spread_std
+<span class="ln"> 627 </span>    
+<span class="ln"> 628 </span>    # Check if any bound is crossed
+<span class="ln"> 629 </span>    # Since zscore is calculated using close, use zscore of the previous step
+<span class="ln"> 630 </span>    # This way we are executing signals defined at the previous bar
+<span class="ln"> 631 </span>    # Same logic as in PairTradingStrategy
+<span class="ln"> 632 </span>    if memory.zscore[c.i - 1] &gt; params.upper and memory.status[0] != 1:
+<span class="ln"> 633 </span>        size[0] = -params.order_pct1
+<span class="ln"> 634 </span>        size[1] = params.order_pct2
+<span class="ln"> 635 </span>        
+<span class="ln"> 636 </span>        # Here we specify the order of execution
+<span class="ln"> 637 </span>        # call_seq_now defines order for the current group (2 elements)
+<span class="ln"> 638 </span>        c.call_seq_now[0] = 0
+<span class="ln"> 639 </span>        c.call_seq_now[1] = 1
+<span class="ln"> 640 </span>        memory.status[0] = 1
+<span class="ln"> 641 </span>    elif memory.zscore[c.i - 1] &lt; params.lower and memory.status[0] != 2:
+<span class="ln"> 642 </span>        size[0] = params.order_pct1
+<span class="ln"> 643 </span>        size[1] = -params.order_pct2
+<span class="ln"> 644 </span>        c.call_seq_now[0] = 1  # execute the second order first to release funds early
+<span class="ln"> 645 </span>        c.call_seq_now[1] = 0
+<span class="ln"> 646 </span>        memory.status[0] = 2
+<span class="ln"> 647 </span>    else:
+<span class="ln"> 648 </span>        size[0] = np.nan
+<span class="ln"> 649 </span>        size[1] = np.nan
+<span class="ln"> 650 </span>        
+<span class="ln"> 651 </span>    # Group value is converted to shares using previous close, just like in bt
+<span class="ln"> 652 </span>    # Note that last_val_price contains valuation price of all columns, not just the current pair
+<span class="ln"> 653 </span>    c.last_val_price[c.from_col] = c.close[c.i - 1, c.from_col]
+<span class="ln"> 654 </span>    c.last_val_price[c.from_col + 1] = c.close[c.i - 1, c.from_col + 1]
+<span class="ln"> 655 </span>        
+<span class="ln"> 656 </span>    return (size,)
+<span class="ln"> 657 </span>
+<span class="ln"> 658 </span>@njit
+<span class="ln"> 659 </span>def order_func_nb(c, size, price, commperc):
+<span class="ln"> 660 </span>    &quot;&quot;&quot;Place an order (= element within group and row).&quot;&quot;&quot;
+<span class="ln"> 661 </span>    
+<span class="ln"> 662 </span>    # Get column index within group (if group starts at column 58 and current column is 59, 
+<span class="ln"> 663 </span>    # the column within group is 1, which can be used to get size)
+<span class="ln"> 664 </span>    group_col = c.col - c.from_col
+<span class="ln"> 665 </span>    return portfolio_nb.order_nb(
+<span class="ln"> 666 </span>        size=size[group_col], 
+<span class="ln"> 667 </span>        price=price[c.i, c.col],
+<span class="ln"> 668 </span>        size_type=SizeType.TargetPercent,
+<span class="ln"> 669 </span>        fees=commperc
+<span class="ln"> 670 </span>    )</pre></div>
+<div class="cell code"><div class="head">cell 41 · code · lines 671-688</div><pre><span class="ln"> 671 </span>def simulate_from_order_func():
+<span class="ln"> 672 </span>    &quot;&quot;&quot;Simulate using `Portfolio.from_order_func`.&quot;&quot;&quot;
+<span class="ln"> 673 </span>    return vbt.Portfolio.from_order_func(
+<span class="ln"> 674 </span>        vbt_close_price,
+<span class="ln"> 675 </span>        order_func_nb, 
+<span class="ln"> 676 </span>        vbt_open_price.values, COMMPERC,  # *args for order_func_nb
+<span class="ln"> 677 </span>        pre_group_func_nb=pre_group_func_nb, 
+<span class="ln"> 678 </span>        pre_group_args=(PERIOD, UPPER, LOWER, ORDER_PCT1, ORDER_PCT2),
+<span class="ln"> 679 </span>        pre_segment_func_nb=pre_segment_func_nb, 
+<span class="ln"> 680 </span>        pre_segment_args=(MODE,),
+<span class="ln"> 681 </span>        fill_pos_record=False,  # a bit faster
+<span class="ln"> 682 </span>        init_cash=CASH,
+<span class="ln"> 683 </span>        cash_sharing=True, 
+<span class="ln"> 684 </span>        group_by=True,
+<span class="ln"> 685 </span>        freq=&#x27;d&#x27;
+<span class="ln"> 686 </span>    )
+<span class="ln"> 687 </span>
+<span class="ln"> 688 </span>vbt_pf2 = simulate_from_order_func()</pre></div>
+<div class="cell code"><div class="head">cell 42 · code · lines 689-689</div><pre><span class="ln"> 689 </span>print(vbt_pf2.orders.records_readable)</pre></div>
+<div class="cell out"><div class="head">cell 42 · saved output</div><pre>   Order Id Column  Timestamp        Size       Price        Fees  Side
+0         0    PEP 2017-11-15   96.698241  103.316229   49.952488  Sell
+1         1     KO 2017-11-15  238.385955   41.851497   49.884046   Buy
+2         2     KO 2018-04-12  490.647327   39.652521   97.277017  Sell
+3         3    PEP 2018-04-12  198.056953   98.739352   97.780076   Buy
+4         4    PEP 2018-09-04  198.781680  102.263047  101.640101  Sell
+5         5     KO 2018-09-04  498.975917   40.477607  100.986755   Buy
+6         6     KO 2018-10-03  482.284086   42.524342  102.544068  Sell
+7         7    PEP 2018-10-03  197.454665  100.702245   99.420640   Buy
+8         8    PEP 2018-12-03  189.202087  111.094282  105.096350  Sell
+9         9     KO 2018-12-03  451.211817   46.006429  103.793222   Buy</pre></div>
+<div class="cell code"><div class="head">cell 43 · code · lines 690-692</div><pre><span class="ln"> 690 </span># Proof that both bt and vbt produce the same result
+<span class="ln"> 691 </span>pd.testing.assert_series_equal(bt_cash, vbt_pf2.cash().rename(&#x27;cash&#x27;))
+<span class="ln"> 692 </span>pd.testing.assert_series_equal(bt_value, vbt_pf2.value().rename(&#x27;value&#x27;))</pre></div>
+<div class="cell code"><div class="head">cell 44 · code · lines 693-694</div><pre><span class="ln"> 693 </span># How fast is vbt?
+<span class="ln"> 694 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 44 · saved output</div><pre>4.4 ms ± 17.3 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)</pre></div>
+<div class="cell md"><div class="head">cell 45 · text</div><pre>### Numba paradise (or hell?) - fastest</pre></div>
+<div class="cell code"><div class="head">cell 46 · code · lines 695-728</div><pre><span class="ln"> 695 </span>def simulate_nb_from_order_func():
+<span class="ln"> 696 </span>    &quot;&quot;&quot;Simulate using `simulate_nb`.&quot;&quot;&quot;
+<span class="ln"> 697 </span>    # iterate over 502 rows and 2 columns, each element is a potential order
+<span class="ln"> 698 </span>    target_shape = vbt_close_price.shape
+<span class="ln"> 699 </span>    
+<span class="ln"> 700 </span>    # number of columns in the group - exactly two
+<span class="ln"> 701 </span>    group_lens = np.array([2])
+<span class="ln"> 702 </span>    
+<span class="ln"> 703 </span>    # build default call sequence (orders are executed from the left to the right column)
+<span class="ln"> 704 </span>    call_seq = portfolio_nb.build_call_seq(target_shape, group_lens)
+<span class="ln"> 705 </span>    
+<span class="ln"> 706 </span>    # initial cash per group
+<span class="ln"> 707 </span>    init_cash = np.array([CASH], dtype=np.float64)
+<span class="ln"> 708 </span>    
+<span class="ln"> 709 </span>    order_records, log_records = portfolio_nb.simulate_nb(
+<span class="ln"> 710 </span>        target_shape=target_shape, 
+<span class="ln"> 711 </span>        group_lens=group_lens,
+<span class="ln"> 712 </span>        init_cash=init_cash,
+<span class="ln"> 713 </span>        cash_sharing=True,
+<span class="ln"> 714 </span>        call_seq=call_seq,  
+<span class="ln"> 715 </span>        segment_mask=np.full(target_shape, True),  # used for disabling some segments
+<span class="ln"> 716 </span>        pre_group_func_nb=pre_group_func_nb, 
+<span class="ln"> 717 </span>        pre_group_args=(PERIOD, UPPER, LOWER, ORDER_PCT1, ORDER_PCT2),
+<span class="ln"> 718 </span>        pre_segment_func_nb=pre_segment_func_nb, 
+<span class="ln"> 719 </span>        pre_segment_args=(MODE,),
+<span class="ln"> 720 </span>        order_func_nb=order_func_nb, 
+<span class="ln"> 721 </span>        order_args=(vbt_open_price.values, COMMPERC),
+<span class="ln"> 722 </span>        close=vbt_close_price.values,  # used for target percentage, but we override the valuation price
+<span class="ln"> 723 </span>        fill_pos_record=False
+<span class="ln"> 724 </span>    )
+<span class="ln"> 725 </span>    
+<span class="ln"> 726 </span>    return target_shape, group_lens, call_seq, init_cash, order_records, log_records
+<span class="ln"> 727 </span>
+<span class="ln"> 728 </span>target_shape, group_lens, call_seq, init_cash, order_records, log_records = simulate_nb_from_order_func()</pre></div>
+<div class="cell code"><div class="head">cell 47 · code · lines 729-730</div><pre><span class="ln"> 729 </span># Print order records in a readable format
+<span class="ln"> 730 </span>print(vbt.Orders(vbt_close_price.vbt.wrapper, order_records, vbt_close_price).records_readable)</pre></div>
+<div class="cell out"><div class="head">cell 47 · saved output</div><pre>   Order Id Column  Timestamp        Size       Price        Fees  Side
+0         0    PEP 2017-11-15   96.698241  103.316229   49.952488  Sell
+1         1     KO 2017-11-15  238.385955   41.851497   49.884046   Buy
+2         2     KO 2018-04-12  490.647327   39.652521   97.277017  Sell
+3         3    PEP 2018-04-12  198.056953   98.739352   97.780076   Buy
+4         4    PEP 2018-09-04  198.781680  102.263047  101.640101  Sell
+5         5     KO 2018-09-04  498.975917   40.477607  100.986755   Buy
+6         6     KO 2018-10-03  482.284086   42.524342  102.544068  Sell
+7         7    PEP 2018-10-03  197.454665  100.702245   99.420640   Buy
+8         8    PEP 2018-12-03  189.202087  111.094282  105.096350  Sell
+9         9     KO 2018-12-03  451.211817   46.006429  103.793222   Buy</pre></div>
+<div class="cell code"><div class="head">cell 48 · code · lines 731-739</div><pre><span class="ln"> 731 </span># Proof that both bt and vbt produce the same cash
+<span class="ln"> 732 </span>from vectorbt.records import nb as records_nb
+<span class="ln"> 733 </span>
+<span class="ln"> 734 </span>col_map = records_nb.col_map_nb(order_records[&#x27;col&#x27;], target_shape[1])
+<span class="ln"> 735 </span>cash_flow = portfolio_nb.cash_flow_nb(target_shape, order_records, col_map, False)
+<span class="ln"> 736 </span>cash_flow_grouped = portfolio_nb.cash_flow_grouped_nb(cash_flow, group_lens)
+<span class="ln"> 737 </span>cash_grouped = portfolio_nb.cash_grouped_nb(target_shape, cash_flow_grouped, group_lens, init_cash)
+<span class="ln"> 738 </span>
+<span class="ln"> 739 </span>pd.testing.assert_series_equal(bt_cash, bt_cash.vbt.wrapper.wrap(cash_grouped))</pre></div>
+<div class="cell code"><div class="head">cell 49 · code · lines 740-747</div><pre><span class="ln"> 740 </span># Proof that both bt and vbt produce the same value
+<span class="ln"> 741 </span>asset_flow = portfolio_nb.asset_flow_nb(target_shape, order_records, col_map, Direction.Both)
+<span class="ln"> 742 </span>assets = portfolio_nb.assets_nb(asset_flow)
+<span class="ln"> 743 </span>asset_value = portfolio_nb.asset_value_nb(vbt_close_price.values, assets)
+<span class="ln"> 744 </span>asset_value_grouped = portfolio_nb.asset_value_grouped_nb(asset_value, group_lens)
+<span class="ln"> 745 </span>value = portfolio_nb.value_nb(cash_grouped, asset_value_grouped)
+<span class="ln"> 746 </span>
+<span class="ln"> 747 </span>pd.testing.assert_series_equal(bt_value, bt_value.vbt.wrapper.wrap(value))</pre></div>
+<div class="cell code"><div class="head">cell 50 · code · lines 748-760</div><pre><span class="ln"> 748 </span># To produce more complex metrics such as stats, it&#x27;s advisable to use Portfolio,
+<span class="ln"> 749 </span># which can be easily constructed from the arguments and outputs of simulate_nb
+<span class="ln"> 750 </span>vbt_pf3 = vbt.Portfolio(
+<span class="ln"> 751 </span>    wrapper=vbt_close_price.vbt(freq=&#x27;d&#x27;, group_by=True).wrapper, 
+<span class="ln"> 752 </span>    close=vbt_close_price, 
+<span class="ln"> 753 </span>    order_records=order_records, 
+<span class="ln"> 754 </span>    log_records=log_records, 
+<span class="ln"> 755 </span>    init_cash=init_cash,
+<span class="ln"> 756 </span>    cash_sharing=True, 
+<span class="ln"> 757 </span>    call_seq=call_seq
+<span class="ln"> 758 </span>)
+<span class="ln"> 759 </span>
+<span class="ln"> 760 </span>print(vbt_pf3.stats())</pre></div>
+<div class="cell out"><div class="head">cell 50 · saved output</div><pre>Start                         2017-01-03 00:00:00
+End                           2018-12-31 00:00:00
+Period                          502 days 00:00:00
+Start Value                              100000.0
+End Value                           100284.081822
+Total Return [%]                         0.284082
+Benchmark Return [%]                    16.631282
+Max Gross Exposure [%]                   0.915879
+Total Fees Paid                        908.374763
+Max Drawdown [%]                         1.030291
+Max Drawdown Duration           168 days 00:00:00
+Total Trades                                   10
+Total Closed Trades                             8
+Total Open Trades                               2
+Open Trade PnL                         149.652774
+Win Rate [%]                                 62.5
+Best Trade [%]                           9.267971
+Worst Trade [%]                         -9.229397
+Avg Winning Trade [%]                    3.967201
+Avg Losing Trade [%]                    -6.182852
+Avg Winning Trade Duration       56 days 19:12:00
+Avg Losing Trade Duration        80 days 16:00:00
+Profit Factor                            1.072464
+Expectancy                              16.803631
+Sharpe Ratio                             0.185035
+Calmar Ratio                             0.200403
+Omega Ratio                              1.036058
+Sortino Ratio                            0.266979
+Name: group, dtype: object</pre></div>
+<div class="cell code"><div class="head">cell 51 · code · lines 761-762</div><pre><span class="ln"> 761 </span># How fast is vbt?
+<span class="ln"> 762 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 51 · saved output</div><pre>2.3 ms ± 9.23 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)</pre></div>
+<div class="cell md"><div class="head">cell 52 · text</div><pre>As you can see, writing Numba isn&#x27;t straightforward and requires at least intermediate knowledge of NumPy. That&#x27;s why Portfolio.from_orders and other class methods based on arrays are usually a good starting point.</pre></div>
+<div class="cell md"><div class="head">cell 53 · text</div><pre>### Multiple parameters</pre></div>
+<div class="cell md"><div class="head">cell 54 · text</div><pre>Now, why waste all energy to port a strategy to vectorbt? Right, for hyperparameter optimization.
+
+*The example below is just for demo purposes, usually brute-forcing many combinations on a single data sample easily leads to overfitting.*</pre></div>
+<div class="cell code"><div class="head">cell 55 · code · lines 763-765</div><pre><span class="ln"> 763 </span>periods = np.arange(10, 105, 5)
+<span class="ln"> 764 </span>uppers = np.arange(1.5, 2.2, 0.1)
+<span class="ln"> 765 </span>lowers = -1 * np.arange(1.5, 2.2, 0.1)</pre></div>
+<div class="cell code"><div class="head">cell 56 · code · lines 766-798</div><pre><span class="ln"> 766 </span>def simulate_mult_from_order_func(periods, uppers, lowers):
+<span class="ln"> 767 </span>    &quot;&quot;&quot;Simulate multiple parameter combinations using `Portfolio.from_order_func`.&quot;&quot;&quot;
+<span class="ln"> 768 </span>    # Build param grid
+<span class="ln"> 769 </span>    param_product = vbt.utils.params.create_param_product([periods, uppers, lowers])
+<span class="ln"> 770 </span>    param_tuples = list(zip(*param_product))
+<span class="ln"> 771 </span>    param_columns = pd.MultiIndex.from_tuples(param_tuples, names=[&#x27;period&#x27;, &#x27;upper&#x27;, &#x27;lower&#x27;])
+<span class="ln"> 772 </span>    
+<span class="ln"> 773 </span>    # We need two price columns per param combination
+<span class="ln"> 774 </span>    vbt_close_price_mult = vbt_close_price.vbt.tile(len(param_columns), keys=param_columns)
+<span class="ln"> 775 </span>    vbt_open_price_mult = vbt_open_price.vbt.tile(len(param_columns), keys=param_columns)
+<span class="ln"> 776 </span>    
+<span class="ln"> 777 </span>    return vbt.Portfolio.from_order_func(
+<span class="ln"> 778 </span>        vbt_close_price_mult,
+<span class="ln"> 779 </span>        order_func_nb, 
+<span class="ln"> 780 </span>        vbt_open_price_mult.values, COMMPERC,  # *args for order_func_nb
+<span class="ln"> 781 </span>        pre_group_func_nb=pre_group_func_nb, 
+<span class="ln"> 782 </span>        pre_group_args=(
+<span class="ln"> 783 </span>            np.array(param_product[0]), 
+<span class="ln"> 784 </span>            np.array(param_product[1]), 
+<span class="ln"> 785 </span>            np.array(param_product[2]), 
+<span class="ln"> 786 </span>            ORDER_PCT1, 
+<span class="ln"> 787 </span>            ORDER_PCT2
+<span class="ln"> 788 </span>        ),
+<span class="ln"> 789 </span>        pre_segment_func_nb=pre_segment_func_nb, 
+<span class="ln"> 790 </span>        pre_segment_args=(MODE,),
+<span class="ln"> 791 </span>        fill_pos_record=False,
+<span class="ln"> 792 </span>        init_cash=CASH,
+<span class="ln"> 793 </span>        cash_sharing=True, 
+<span class="ln"> 794 </span>        group_by=param_columns.names,
+<span class="ln"> 795 </span>        freq=&#x27;d&#x27;
+<span class="ln"> 796 </span>    )
+<span class="ln"> 797 </span>
+<span class="ln"> 798 </span>vbt_pf_mult = simulate_mult_from_order_func(periods, uppers, lowers)</pre></div>
+<div class="cell code"><div class="head">cell 57 · code · lines 799-801</div><pre><span class="ln"> 799 </span>print(vbt_pf_mult.total_return().sort_values())
+<span class="ln"> 800 </span>
+<span class="ln"> 801 </span>vbt_pf_mult.total_return().vbt.histplot().show_svg()</pre></div>
+<div class="cell out"><div class="head">cell 57 · saved output</div><pre>period  upper  lower
+10      1.6    -1.5    -0.068466
+        1.5    -1.5    -0.067897
+        1.8    -1.5    -0.066885
+        1.5    -1.6    -0.065260
+        1.7    -1.5    -0.065036
+                          ...   
+100     2.0    -2.2     0.003538
+        1.9    -2.2     0.003538
+        2.1    -2.2     0.003538
+        1.8    -2.2     0.003538
+        2.2    -2.2     0.003538
+Name: total_return, Length: 1216, dtype: float64
+
+[figure]</pre></div>
+<div class="cell code"><div class="head">cell 58 · code · lines 802-803</div><pre><span class="ln"> 802 </span># How fast is vbt?
+<span class="ln"> 803 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 58 · saved output</div><pre>2.15 s ± 15.5 ms per loop (mean ± std. dev. of 7 runs, 1 loop each)</pre></div>
+<div class="cell md"><div class="head">cell 59 · text</div><pre>Even though the strategy is profitable on paper, the majority of hyperparameter combinations yield a loss, so finding a proper &quot;slice&quot; of hyperparameters is just a question of luck when relying on a single backtest. Thanks to vectorbt, we can do thousands of tests in seconds to validate our strategy - the same would last hours using conventional libraries.</pre></div>
+<div class="cell code"><div class="head">cell 60 · code · lines 804-804</div><pre><span class="ln"> 804 </span></pre></div>

@@ -1,0 +1,341 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>157 notebook</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>157 · notebook</h1><div class='meta'><b>quantopian_research_public</b> · quantopian_research_public/notebooks/data/eventvestor.earnings_calendar/notebook.ipynb<br>library <b>pandas</b> · platform <b>quantopian</b> · data <b>library/none</b> · 14 code cells, 120 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># EventVestor: Earnings Calendar
+
+In this notebook, we&#x27;ll take a look at EventVestor&#x27;s *Earnings Calendar* dataset, available on the [Quantopian Store](https://www.quantopian.com/store). This dataset spans January 01, 2007 through the current day, and documents the quarterly earnings releases calendar indicating date and time of reporting.
+
+## Notebook Contents
+
+There are two ways to access the data and you&#x27;ll find both of them listed below. Just click on the section you&#x27;d like to read through.
+
+- &lt;a href=&#x27;#interactive&#x27;&gt;&lt;strong&gt;Interactive overview&lt;/strong&gt;&lt;/a&gt;: This is only available on Research and uses blaze to give you access to large amounts of data. Recommended for exploration and plotting.
+- &lt;a href=&#x27;#pipeline&#x27;&gt;&lt;strong&gt;Pipeline overview&lt;/strong&gt;&lt;/a&gt;: Data is made available through pipeline which is available on both the Research &amp; Backtesting environment. Recommended for custom factor development and moving back &amp; forth between research/backtesting.
+
+### Free samples and limits
+One key caveat: we limit the number of results returned from any given expression to 10,000 to protect against runaway memory usage. To be clear, you have access to all the data server side. We are limiting the size of the responses back from Blaze.
+
+There is a *free* version of this dataset as well as a paid one. The free sample includes data until 2 months prior to the current date.
+
+To access the most up-to-date values for this data set for trading a live algorithm (as with other partner sets), you need to purchase acess to the full set.
+
+With preamble in place, let&#x27;s get started:
+
+&lt;a id=&#x27;interactive&#x27;&gt;&lt;/a&gt;
+#Interactive Overview
+### Accessing the data with Blaze and Interactive on Research
+Partner datasets are available on Quantopian Research through an API service known as [Blaze](http://blaze.pydata.org). Blaze provides the Quantopian user with a convenient interface to access very large datasets, in an interactive, generic manner.
+
+Blaze provides an important function for accessing these datasets. Some of these sets are many millions of records. Bringing that data directly into Quantopian Research directly just is not viable. So Blaze allows us to provide a simple querying interface and shift the burden over to the server side.
+
+It is common to use Blaze to reduce your dataset in size, convert it over to Pandas and then to use Pandas for further computation, manipulation and visualization.
+
+Helpful links:
+* [Query building for Blaze](http://blaze.readthedocs.io/en/latest/queries.html)
+* [Pandas-to-Blaze dictionary](http://blaze.readthedocs.io/en/latest/rosetta-pandas.html)
+* [SQL-to-Blaze dictionary](http://blaze.readthedocs.io/en/latest/rosetta-sql.html).
+
+Once you&#x27;ve limited the size of your Blaze object, you can convert it to a Pandas DataFrames using:
+&gt; `from odo import odo`  
+&gt; `odo(expr, pandas.DataFrame)`
+
+
+###To see how this data can be used in your algorithm, search for the `Pipeline Overview` section of this notebook or head straight to &lt;a href=&#x27;#pipeline&#x27;&gt;Pipeline Overview&lt;/a&gt;</pre></div>
+<div class="cell code"><div class="head">cell 2 · code · lines 1-11</div><pre><span class="ln">   1 </span># import the dataset
+<span class="ln">   2 </span>from quantopian.interactive.data.eventvestor import earnings_calendar as dataset
+<span class="ln">   3 </span>
+<span class="ln">   4 </span># or if you want to import the free dataset, use:
+<span class="ln">   5 </span># from quantopian.data.eventvestor import earnings_calendar_free
+<span class="ln">   6 </span>
+<span class="ln">   7 </span># import data operations
+<span class="ln">   8 </span>from odo import odo
+<span class="ln">   9 </span># import other libraries we will use
+<span class="ln">  10 </span>import pandas as pd
+<span class="ln">  11 </span>import matplotlib.pyplot as plt</pre></div>
+<div class="cell code"><div class="head">cell 3 · code · lines 12-13</div><pre><span class="ln">  12 </span># Let&#x27;s use blaze to understand the data a bit using Blaze dshape()
+<span class="ln">  13 </span>dataset.dshape</pre></div>
+<div class="cell out"><div class="head">cell 3 · saved output</div><pre>dshape(&quot;&quot;&quot;var * {
+  event_id: float64,
+  trade_date: ?datetime,
+  symbol: string,
+  event_type: ?string,
+  event_headline: ?string,
+  event_phase: float64,
+  calendar_date: ?datetime,
+  calendar_time: ?string,
+  event_rating: float64,
+  sid: int64,
+  asof_date: datetime,
+  timestamp: datetime
+  }&quot;&quot;&quot;)</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 14-16</div><pre><span class="ln">  14 </span># And how many rows are there?
+<span class="ln">  15 </span># N.B. we&#x27;re using a Blaze function to do this, not len()
+<span class="ln">  16 </span>dataset.count()</pre></div>
+<div class="cell out"><div class="head">cell 4 · saved output</div><pre>136400</pre></div>
+<div class="cell code"><div class="head">cell 5 · code · lines 17-18</div><pre><span class="ln">  17 </span># Let&#x27;s see what the data looks like. We&#x27;ll grab the first three rows.
+<span class="ln">  18 </span>dataset[:3]</pre></div>
+<div class="cell out"><div class="head">cell 5 · saved output</div><pre>   event_id trade_date symbol         event_type  \
+0   1969337 2007-01-03     AA  Earnings Calendar   
+1   1969338 2007-01-03    ABT  Earnings Calendar   
+2   1969341 2007-01-03   AEPI  Earnings Calendar   
+
+                                      event_headline  event_phase  \
+0  Alcoa to Report Quarterly Financial Results on...          NaN   
+1  Abbott Laboratories to Report Quarterly Financ...          NaN   
+2  AEP Industries to Report Quarterly Financial R...          NaN   
+
+  calendar_date       calendar_time  event_rating  sid  asof_date  timestamp  
+0    2007-01-10  Before Market Open             1    2 2007-01-03 2007-01-04  
+1    2007-01-24  Before Market Open             1   62 2007-01-03 2007-01-04  
+2    2007-01-10  After Market Close             1  162 2007-01-03 2007-01-04  </pre></div>
+<div class="cell md"><div class="head">cell 6 · text</div><pre>Let&#x27;s go over the columns:
+- **event_id**: the unique identifier for this event.
+- **asof_date**: EventVestor&#x27;s timestamp of event capture.
+- **trade_date**: for event announcements made before trading ends, trade_date is the same as event_date. For announcements issued after market close, trade_date is next market open day.
+- **symbol**: stock ticker symbol of the affected company.
+- **event_type**: this should always be *Earnings Calendar*.
+- **event_headline**: a brief description of the event
+- **event_phase**: the inclusion of this field is likely an error on the part of the data vendor. We&#x27;re currently attempting to resolve this.
+- **calendar_date**: proposed earnings reporting date
+- **calendar_time**: earnings release time: *before/after market hours*, or *other*.
+- **event_rating**: this is always 1. The meaning of this is uncertain.
+- **timestamp**: this is our timestamp on when we registered the data.
+- **sid**: the equity&#x27;s unique identifier. Use this instead of the symbol.
+
+We&#x27;ve done much of the data processing for you. Fields like `timestamp` and `sid` are standardized across all our Store Datasets, so the datasets are easy to combine. We have standardized the `sid` across all our equity databases.
+
+We can select columns and rows with ease. Below, we&#x27;ll fetch all of Apple&#x27;s entries from 2012.</pre></div>
+<div class="cell code"><div class="head">cell 7 · code · lines 19-23</div><pre><span class="ln">  19 </span># get apple&#x27;s sid first
+<span class="ln">  20 </span>aapl_sid = symbols(&#x27;AAPL&#x27;).sid
+<span class="ln">  21 </span>aapl_earnings = earnings_calendar[(&#x27;2011-12-31&#x27; &lt; earnings_calendar[&#x27;asof_date&#x27;]) &amp; (earnings_calendar[&#x27;asof_date&#x27;] &lt;&#x27;2013-01-01&#x27;) &amp; (earnings_calendar.sid==aapl_sid)]
+<span class="ln">  22 </span># When displaying a Blaze Data Object, the printout is automatically truncated to ten rows.
+<span class="ln">  23 </span>aapl_earnings.sort(&#x27;asof_date&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 7 · saved output</div><pre>   event_id trade_date symbol         event_type  \
+0   1963040 2012-01-20   AAPL  Earnings Calendar   
+1   1963035 2012-04-20   AAPL  Earnings Calendar   
+2   1963033 2012-07-20   AAPL  Earnings Calendar   
+3   1963031 2012-10-24   AAPL  Earnings Calendar   
+
+                                      event_headline  event_phase  \
+0  Apple Inc. FY 12 First Quarter Results Confere...          NaN   
+1  Apple Inc. FY 12 Second Quarter Results Confer...          NaN   
+2  Apple Inc. FY 12 Third Quarter Results Confere...          NaN   
+3  Apple Inc. FY 12 Fourth Quarter Results Confer...          NaN   
+
+  calendar_date       calendar_time  event_rating  sid  asof_date  timestamp  
+0    2012-01-24  After Market Close             1   24 2012-01-20 2012-01-21  
+1    2012-04-24  After Market Close             1   24 2012-04-20 2012-04-21  
+2    2012-07-24  After Market Close             1   24 2012-07-20 2012-07-21  
+3    2012-10-25  After Market Close             1   24 2012-10-24 2012-10-25  </pre></div>
+<div class="cell md"><div class="head">cell 8 · text</div><pre>Finally, suppose we want a DataFrame of all earnings calendar releases in February 2012, but we only want the event_headline and the calendar_time.</pre></div>
+<div class="cell code"><div class="head">cell 9 · code · lines 24-30</div><pre><span class="ln">  24 </span># manipulate with Blaze first:
+<span class="ln">  25 </span>feb_2012 = earnings_calendar[(earnings_calendar[&#x27;asof_date&#x27;] &lt; &#x27;2012-03-01&#x27;)&amp;(&#x27;2012-02-01&#x27; &lt;= earnings_calendar[&#x27;asof_date&#x27;])]
+<span class="ln">  26 </span># now that we&#x27;ve got a much smaller object, we can convert it to a pandas DataFrame
+<span class="ln">  27 </span>feb_df = odo(feb_2012, pd.DataFrame)
+<span class="ln">  28 </span>reduced = feb_df[[&#x27;event_headline&#x27;,&#x27;calendar_time&#x27;]]
+<span class="ln">  29 </span># When printed: pandas DataFrames display the head(30) and tail(30) rows, and truncate the middle.
+<span class="ln">  30 </span>reduced</pre></div>
+<div class="cell out"><div class="head">cell 9 · saved output</div><pre>                                         event_headline       calendar_time
+0     BMC Software to Report Quarterly Financial Res...  After Market Close
+1     Devon Energy Corp. to Report Quarterly Financi...  Before Market Open
+2     Ecolab to Report Quarterly Financial Results o...  Before Market Open
+3     Farmer Bros to Report Quarterly Financial Resu...  After Market Close
+4     CGI Group, Inc. to Report Quarterly Financial ...  Before Market Open
+5     Genuine Parts Co to Report Quarterly Financial...  Before Market Open
+6     US Global Inv to Report Quarterly Financial Re...  After Market Close
+7     Hawkins to Report Quarterly Financial Results ...  After Market Close
+8     Multi-Color to Report Quarterly Financial Resu...  Before Market Open
+9     Medical Action Inds to Report Quarterly Financ...  Before Market Open
+10    Mission West to Report Quarterly Financial Res...  After Market Close
+11    Nordson Cp to Report Quarterly Financial Resul...  After Market Close
+12    Network Equipment Tech, Inc. to Report Quarter...  After Market Close
+13    PMFG to Report Quarterly Financial Results on ...  Before Market Open
+14    PS Business Parks to Report Quarterly Financia...  After Market Close
+15    Penn Virginia to Report Quarterly Financial Re...  After Market Close
+16    Savannah Bancorp to Report Quarterly Financial...  After Market Close
+17    Transatlantic Hldgs to Report Quarterly Financ...  After Market Close
+18    UIL Holdings to Report Quarterly Financial Res...  After Market Close
+19    VF to Report Quarterly Financial Results on Fe...  Before Market Open
+20    Watsco to Report Quarterly Financial Results o...  Before Market Open
+21    Microchip Technlgy to Report Quarterly Financi...  After Market Close
+22    Vical to Report Quarterly Financial Results on...  Before Market Open
+23    Measurement Specialties to Report Quarterly Fi...  After Market Close
+24    Innodata Isogen to Report Quarterly Financial ...  Before Market Open
+25    Ameristar Casino to Report Quarterly Financial...  Before Market Open
+26    U.S. Lime &amp; Minerals, Inc. to Report Quarterly...  After Market Close
+27    Biocryst Pharmaceuticals to Report Quarterly F...  Before Market Open
+28    ACI Worldwide to Report Quarterly Financial Re...  Before Market Open
+... (34 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 10 · text</div><pre>&lt;a id=&#x27;pipeline&#x27;&gt;&lt;/a&gt;
+
+#Pipeline Overview
+
+### Accessing the data in your algorithms &amp; research
+The only method for accessing partner data within algorithms running on Quantopian is via the pipeline API. Different data sets work differently but in the case of this data, you can add this data to your pipeline as follows:
+
+Import the data set here
+&gt; `from quantopian.pipeline.data.eventvestor import EarningsCalendar`
+
+Then in intialize() you could do something simple like adding the raw value of one of the fields to your pipeline:
+&gt; `pipe.add(EarningsCalendar.previous_announcement.latest, &#x27;previous_announcement&#x27;)`</pre></div>
+<div class="cell code"><div class="head">cell 11 · code · lines 31-34</div><pre><span class="ln">  31 </span># Import necessary Pipeline modules
+<span class="ln">  32 </span>from quantopian.pipeline import Pipeline
+<span class="ln">  33 </span>from quantopian.research import run_pipeline
+<span class="ln">  34 </span>from quantopian.pipeline.factors import AverageDollarVolume</pre></div>
+<div class="cell code"><div class="head">cell 12 · code · lines 35-43</div><pre><span class="ln">  35 </span># For use in your algorithms
+<span class="ln">  36 </span># Using the full dataset in your pipeline algo
+<span class="ln">  37 </span>from quantopian.pipeline.data.eventvestor import EarningsCalendar
+<span class="ln">  38 </span>
+<span class="ln">  39 </span># To use built-in Pipeline factors for this dataset
+<span class="ln">  40 </span>from quantopian.pipeline.factors.eventvestor import (
+<span class="ln">  41 </span>BusinessDaysUntilNextEarnings,
+<span class="ln">  42 </span>BusinessDaysSincePreviousEarnings
+<span class="ln">  43 </span>)</pre></div>
+<div class="cell md"><div class="head">cell 13 · text</div><pre>Now that we&#x27;ve imported the data, let&#x27;s take a look at which fields are available for each dataset.
+
+You&#x27;ll find the dataset, the available fields, and the datatypes for each of those fields.</pre></div>
+<div class="cell code"><div class="head">cell 14 · code · lines 44-58</div><pre><span class="ln">  44 </span>print &quot;Here are the list of available fields per dataset:&quot;
+<span class="ln">  45 </span>print &quot;---------------------------------------------------\n&quot;
+<span class="ln">  46 </span>
+<span class="ln">  47 </span>def _print_fields(dataset):
+<span class="ln">  48 </span>    print &quot;Dataset: %s\n&quot; % dataset.__name__
+<span class="ln">  49 </span>    print &quot;Fields:&quot;
+<span class="ln">  50 </span>    for field in list(dataset.columns):
+<span class="ln">  51 </span>        print &quot;%s - %s&quot; % (field.name, field.dtype)
+<span class="ln">  52 </span>    print &quot;\n&quot;
+<span class="ln">  53 </span>
+<span class="ln">  54 </span>for data in (EarningsCalendar,):
+<span class="ln">  55 </span>    _print_fields(data)
+<span class="ln">  56 </span>
+<span class="ln">  57 </span>
+<span class="ln">  58 </span>print &quot;---------------------------------------------------\n&quot;</pre></div>
+<div class="cell out"><div class="head">cell 14 · saved output</div><pre>Here are the list of available fields per dataset:
+---------------------------------------------------
+
+Dataset: EarningsCalendar
+
+Fields:
+previous_announcement - datetime64[ns]
+next_announcement - datetime64[ns]
+
+
+---------------------------------------------------
+</pre></div>
+<div class="cell md"><div class="head">cell 15 · text</div><pre>Now that we know what fields we have access to, let&#x27;s see what this data looks like when we run it through Pipeline.
+
+
+This is constructed the same way as you would in the backtester. For more information on using Pipeline in Research view this thread:
+https://www.quantopian.com/posts/pipeline-in-research-build-test-and-visualize-your-factors-and-filters</pre></div>
+<div class="cell code"><div class="head">cell 16 · code · lines 59-67</div><pre><span class="ln">  59 </span># Let&#x27;s see what this data looks like when we run it through Pipeline
+<span class="ln">  60 </span># This is constructed the same way as you would in the backtester. For more information
+<span class="ln">  61 </span># on using Pipeline in Research view this thread:
+<span class="ln">  62 </span># https://www.quantopian.com/posts/pipeline-in-research-build-test-and-visualize-your-factors-and-filters
+<span class="ln">  63 </span>pipe = Pipeline()
+<span class="ln">  64 </span>       
+<span class="ln">  65 </span>pipe.add(EarningsCalendar.previous_announcement.latest, &#x27;previous_announcement&#x27;)
+<span class="ln">  66 </span>pipe.add(EarningsCalendar.next_announcement.latest, &#x27;next_announcement&#x27;)
+<span class="ln">  67 </span>pipe.add(BusinessDaysSincePreviousEarnings(), &quot;business_days_since&quot;)</pre></div>
+<div class="cell code"><div class="head">cell 17 · code · lines 68-72</div><pre><span class="ln">  68 </span># Setting some basic liquidity strings (just for good habit)
+<span class="ln">  69 </span>dollar_volume = AverageDollarVolume(window_length=20)
+<span class="ln">  70 </span>top_1000_most_liquid = dollar_volume.rank(ascending=False) &lt; 1000
+<span class="ln">  71 </span>
+<span class="ln">  72 </span>pipe.set_screen(top_1000_most_liquid &amp; EarningsCalendar.previous_announcement.latest.notnull())</pre></div>
+<div class="cell code"><div class="head">cell 18 · code · lines 73-74</div><pre><span class="ln">  73 </span># The show_graph() method of pipeline objects produces a graph to show how it is being calculated.
+<span class="ln">  74 </span>pipe.show_graph(format=&#x27;png&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 18 · saved output</div><pre>&lt;IPython.core.display.Image object&gt;</pre></div>
+<div class="cell code"><div class="head">cell 19 · code · lines 75-77</div><pre><span class="ln">  75 </span># run_pipeline will show the output of your pipeline
+<span class="ln">  76 </span>pipe_output = run_pipeline(pipe, start_date=&#x27;2013-11-01&#x27;, end_date=&#x27;2013-11-25&#x27;)
+<span class="ln">  77 </span>pipe_output</pre></div>
+<div class="cell out"><div class="head">cell 19 · saved output</div><pre>                                               next_announcement  \
+2013-11-01 00:00:00+00:00 Equity(2 [AA])                     NaT   
+                          Equity(24 [AAPL])                  NaT   
+                          Equity(62 [ABT])                   NaT   
+                          Equity(64 [ABX])                   NaT   
+                          Equity(67 [ADSK])                  NaT   
+                          Equity(76 [TAP])            2013-11-06   
+                          Equity(88 [ACI])                   NaT   
+                          Equity(114 [ADBE])                 NaT   
+                          Equity(122 [ADI])           2013-11-26   
+                          Equity(128 [ADM])                  NaT   
+                          Equity(154 [AEM])                  NaT   
+                          Equity(161 [AEP])                  NaT   
+                          Equity(166 [AES])           2013-11-07   
+                          Equity(168 [AET])                  NaT   
+                          Equity(185 [AFL])                  NaT   
+                          Equity(197 [AGCO])                 NaT   
+                          Equity(216 [HES])                  NaT   
+                          Equity(239 [AIG])                  NaT   
+                          Equity(273 [ALU])                  NaT   
+                          Equity(300 [ALK])                  NaT   
+                          Equity(328 [ALTR])                 NaT   
+                          Equity(337 [AMAT])                 NaT   
+                          Equity(338 [BEAM])                 NaT   
+                          Equity(351 [AMD])                  NaT   
+                          Equity(353 [AME])                  NaT   
+                          Equity(357 [TWX])           2013-11-06   
+                          Equity(368 [AMGN])                 NaT   
+                          Equity(410 [AN])                   NaT   
+                          Equity(438 [AON])                  NaT   
+... (97 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 20 · text</div><pre>Taking what we&#x27;ve seen from above, let&#x27;s see how we&#x27;d move that into the backtester.</pre></div>
+<div class="cell code"><div class="head">cell 21 · code · lines 78-120</div><pre><span class="ln">  78 </span># This section is only importable in the backtester
+<span class="ln">  79 </span>from quantopian.algorithm import attach_pipeline, pipeline_output
+<span class="ln">  80 </span>
+<span class="ln">  81 </span># General pipeline imports
+<span class="ln">  82 </span>from quantopian.pipeline import Pipeline
+<span class="ln">  83 </span>from quantopian.pipeline.factors import AverageDollarVolume
+<span class="ln">  84 </span>
+<span class="ln">  85 </span># Import the datasets available
+<span class="ln">  86 </span># For use in your algorithms
+<span class="ln">  87 </span># Using the full dataset in your pipeline algo
+<span class="ln">  88 </span>from quantopian.pipeline.data.eventvestor import EarningsCalendar
+<span class="ln">  89 </span>
+<span class="ln">  90 </span># To use built-in Pipeline factors for this dataset
+<span class="ln">  91 </span>from quantopian.pipeline.factors.eventvestor import (
+<span class="ln">  92 </span>BusinessDaysUntilNextEarnings,
+<span class="ln">  93 </span>BusinessDaysSincePreviousEarnings
+<span class="ln">  94 </span>)
+<span class="ln">  95 </span>
+<span class="ln">  96 </span>def make_pipeline():
+<span class="ln">  97 </span>    # Create our pipeline
+<span class="ln">  98 </span>    pipe = Pipeline()
+<span class="ln">  99 </span>    
+<span class="ln"> 100 </span>    # Screen out penny stocks and low liquidity securities.
+<span class="ln"> 101 </span>    dollar_volume = AverageDollarVolume(window_length=20)
+<span class="ln"> 102 </span>    is_liquid = dollar_volume.rank(ascending=False) &lt; 1000
+<span class="ln"> 103 </span>    
+<span class="ln"> 104 </span>    # Create the mask that we will use for our percentile methods.
+<span class="ln"> 105 </span>    base_universe = (is_liquid)
+<span class="ln"> 106 </span>
+<span class="ln"> 107 </span>    # Add pipeline factors
+<span class="ln"> 108 </span>    pipe.add(EarningsCalendar.previous_announcement.latest, &#x27;previous_announcement&#x27;)
+<span class="ln"> 109 </span>    pipe.add(EarningsCalendar.next_announcement.latest, &#x27;next_announcement&#x27;)
+<span class="ln"> 110 </span>    pipe.add(BusinessDaysSincePreviousEarnings(), &quot;business_days_since&quot;)
+<span class="ln"> 111 </span>
+<span class="ln"> 112 </span>    # Set our pipeline screens
+<span class="ln"> 113 </span>    pipe.set_screen(is_liquid)
+<span class="ln"> 114 </span>    return pipe
+<span class="ln"> 115 </span>
+<span class="ln"> 116 </span>def initialize(context):
+<span class="ln"> 117 </span>    attach_pipeline(make_pipeline(), &quot;pipeline&quot;)
+<span class="ln"> 118 </span>    
+<span class="ln"> 119 </span>def before_trading_start(context, data):
+<span class="ln"> 120 </span>    results = pipeline_output(&#x27;pipeline&#x27;)</pre></div>
+<div class="cell md"><div class="head">cell 22 · text</div><pre>Now you can take that and begin to use it as a building block for your algorithms, for more examples on how to do that you can visit our &lt;a href=&#x27;https://www.quantopian.com/posts/pipeline-factor-library-for-data&#x27;&gt;data pipeline factor library&lt;/a&gt;</pre></div>

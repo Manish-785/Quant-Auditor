@@ -1,0 +1,265 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>103 03_pyfolio_demo</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>103 · 03_pyfolio_demo</h1><div class='meta'><b>PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition</b> · PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition/05_strategy_evaluation/03_pyfolio_demo.ipynb<br>library <b>pandas</b> · platform <b>none</b> · data <b>local_file</b> · 22 code cells, 89 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># From `zipline` to `pyfolio`</pre></div>
+<div class="cell md"><div class="head">cell 2 · text</div><pre>[Pyfolio](http://quantopian.github.io/pyfolio/) facilitates the analysis of portfolio performance and risk in-sample and out-of-sample using many standard metrics. It produces tear sheets covering the analysis of returns, positions, and transactions, as well as event risk during periods of market stress using several built-in scenarios, and also includes Bayesian out-of-sample performance analysis.
+
+* Open-source backtester by Quantopian Inc.
+* Powers Quantopian.com
+* State-of-the-art portfolio and risk analytics
+* Various models for transaction costs and slippage.
+* Open source and free: Apache v2 license
+* Can be used:
+   - stand alone
+   - with Zipline
+   - on Quantopian</pre></div>
+<div class="cell md"><div class="head">cell 3 · text</div><pre>## Imports &amp; Settings</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 1-2</div><pre><span class="ln">   1 </span>import warnings
+<span class="ln">   2 </span>warnings.filterwarnings(&#x27;ignore&#x27;)</pre></div>
+<div class="cell code"><div class="head">cell 5 · code · lines 3-19</div><pre><span class="ln">   3 </span>pass  # sandbox: removed IPython-only line
+<span class="ln">   4 </span>from pathlib import Path
+<span class="ln">   5 </span>
+<span class="ln">   6 </span>import pandas as pd
+<span class="ln">   7 </span>import seaborn as sns
+<span class="ln">   8 </span>import matplotlib.pyplot as plt
+<span class="ln">   9 </span>
+<span class="ln">  10 </span>from pyfolio.utils import extract_rets_pos_txn_from_zipline
+<span class="ln">  11 </span>from pyfolio.plotting import (plot_perf_stats,
+<span class="ln">  12 </span>                              show_perf_stats,
+<span class="ln">  13 </span>                              plot_rolling_beta,
+<span class="ln">  14 </span>                              plot_rolling_returns,
+<span class="ln">  15 </span>                              plot_rolling_sharpe,
+<span class="ln">  16 </span>                              plot_drawdown_periods,
+<span class="ln">  17 </span>                              plot_drawdown_underwater)
+<span class="ln">  18 </span>
+<span class="ln">  19 </span>from pyfolio.timeseries import perf_stats, extract_interesting_date_ranges</pre></div>
+<div class="cell code"><div class="head">cell 6 · code · lines 20-20</div><pre><span class="ln">  20 </span>sns.set_style(&#x27;whitegrid&#x27;)</pre></div>
+<div class="cell md"><div class="head">cell 7 · text</div><pre>## Converting data from zipline to pyfolio</pre></div>
+<div class="cell code"><div class="head">cell 8 · code · lines 21-23</div><pre><span class="ln">  21 </span>with pd.HDFStore(&#x27;backtests.h5&#x27;) as store:
+<span class="ln">  22 </span>    backtest = store[&#x27;backtest/equal_weight&#x27;]
+<span class="ln">  23 </span>backtest.info()</pre></div>
+<div class="cell out"><div class="head">cell 8 · saved output</div><pre>&lt;class &#x27;pandas.core.frame.DataFrame&#x27;&gt;
+DatetimeIndex: 1008 entries, 2013-01-02 00:00:00+00:00 to 2016-12-30 00:00:00+00:00
+Data columns (total 39 columns):
+ #   Column                   Non-Null Count  Dtype              
+---  ------                   --------------  -----              
+ 0   period_open              1008 non-null   datetime64[ns, UTC]
+ 1   period_close             1008 non-null   datetime64[ns, UTC]
+ 2   starting_cash            1008 non-null   float64            
+ 3   ending_cash              1008 non-null   float64            
+ 4   portfolio_value          1008 non-null   float64            
+ 5   returns                  1008 non-null   float64            
+ 6   longs_count              1008 non-null   int64              
+ 7   shorts_count             1008 non-null   int64              
+ 8   long_value               1008 non-null   float64            
+ 9   short_value              1008 non-null   float64            
+ 10  long_exposure            1008 non-null   float64            
+ 11  pnl                      1008 non-null   float64            
+ 12  short_exposure           1008 non-null   float64            
+ 13  capital_used             1008 non-null   float64            
+ 14  orders                   1008 non-null   object             
+ 15  transactions             1008 non-null   object             
+ 16  gross_leverage           1008 non-null   float64            
+ 17  positions                1008 non-null   object             
+ 18  net_leverage             1008 non-null   float64            
+ 19  starting_exposure        1008 non-null   float64            
+ 20  ending_exposure          1008 non-null   float64            
+ 21  starting_value           1008 non-null   float64            
+ 22  ending_value             1008 non-null   float64            
+ 23  factor_data              1008 non-null   object             
+ 24  prices                   1008 non-null   object             
+... (16 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 9 · text</div><pre>`pyfolio` relies on portfolio returns and position data, and can also take into account the transaction costs and slippage losses of trading activity. The metrics are computed using the empyrical library that can also be used on a standalone basis. The performance DataFrame produced by the zipline backtesting engine can be translated into the requisite pyfolio input.</pre></div>
+<div class="cell code"><div class="head">cell 10 · code · lines 24-24</div><pre><span class="ln">  24 </span>returns, positions, transactions = extract_rets_pos_txn_from_zipline(backtest)</pre></div>
+<div class="cell code"><div class="head">cell 11 · code · lines 25-25</div><pre><span class="ln">  25 </span>returns.head().append(returns.tail())</pre></div>
+<div class="cell out"><div class="head">cell 11 · saved output</div><pre>2013-01-02 00:00:00+00:00    0.000000
+2013-01-03 00:00:00+00:00    0.000000
+2013-01-04 00:00:00+00:00    0.000000
+2013-01-07 00:00:00+00:00    0.000000
+2013-01-08 00:00:00+00:00   -0.000005
+2016-12-23 00:00:00+00:00   -0.000233
+2016-12-27 00:00:00+00:00    0.000160
+2016-12-28 00:00:00+00:00   -0.000847
+2016-12-29 00:00:00+00:00    0.000735
+2016-12-30 00:00:00+00:00   -0.000606
+Name: returns, dtype: float64</pre></div>
+<div class="cell code"><div class="head">cell 12 · code · lines 26-26</div><pre><span class="ln">  26 </span>positions.info()</pre></div>
+<div class="cell out"><div class="head">cell 12 · saved output</div><pre>&lt;class &#x27;pandas.core.frame.DataFrame&#x27;&gt;
+DatetimeIndex: 1004 entries, 2013-01-08 00:00:00+00:00 to 2016-12-30 00:00:00+00:00
+Columns: 750 entries, Equity(0 [A]) to cash
+dtypes: float64(750)
+memory usage: 5.8 MB</pre></div>
+<div class="cell code"><div class="head">cell 13 · code · lines 27-29</div><pre><span class="ln">  27 </span>positions.columns = [c for c in positions.columns[:-1]] + [&#x27;cash&#x27;]
+<span class="ln">  28 </span>positions.index = positions.index.normalize()
+<span class="ln">  29 </span>positions.info()</pre></div>
+<div class="cell out"><div class="head">cell 13 · saved output</div><pre>&lt;class &#x27;pandas.core.frame.DataFrame&#x27;&gt;
+DatetimeIndex: 1004 entries, 2013-01-08 00:00:00+00:00 to 2016-12-30 00:00:00+00:00
+Columns: 750 entries, Equity(0 [A]) to cash
+dtypes: float64(750)
+memory usage: 5.8 MB</pre></div>
+<div class="cell code"><div class="head">cell 14 · code · lines 30-30</div><pre><span class="ln">  30 </span>transactions.symbol = transactions.symbol.apply(lambda x: x.symbol)</pre></div>
+<div class="cell code"><div class="head">cell 15 · code · lines 31-31</div><pre><span class="ln">  31 </span>transactions.head().append(transactions.tail())</pre></div>
+<div class="cell out"><div class="head">cell 15 · saved output</div><pre>                                           sid symbol       price  \
+2013-01-08 21:00:00+00:00     Equity(85 [AGN])    AGN   86.680005   
+2013-01-08 21:00:00+00:00   Equity(213 [ARIA])   ARIA   19.651001   
+2013-01-08 21:00:00+00:00   Equity(367 [BIIB])   BIIB  144.390001   
+2013-01-08 21:00:00+00:00    Equity(811 [DFS])    DFS   40.090001   
+2013-01-08 21:00:00+00:00   Equity(1059 [FDO])    FDO   57.320002   
+2016-12-29 21:00:00+00:00     Equity(66 [AEO])    AEO   15.270000   
+2016-12-29 21:00:00+00:00    Equity(833 [DKS])    DKS   52.380000   
+2016-12-29 21:00:00+00:00   Equity(1757 [MAT])    MAT   27.630000   
+2016-12-30 21:00:00+00:00  Equity(2181 [PDCO])   PDCO   41.030000   
+2016-12-30 21:00:00+00:00  Equity(2953 [URBN])   URBN   28.480000   
+
+                                                   order_id  amount  \
+2013-01-08 21:00:00+00:00  eb7dbd283656403ca8c9d6c1188dc727    2334   
+2013-01-08 21:00:00+00:00  682c967689d540748db436fd51d5163a    7590   
+2013-01-08 21:00:00+00:00  a428261b64d4412db94a4573faa1cc04    1365   
+2013-01-08 21:00:00+00:00  956824d7a6064717b7aef1594daa65dc    5073   
+2013-01-08 21:00:00+00:00  863bd8a8917b476390c04d8924fa923d    3496   
+2016-12-29 21:00:00+00:00  ba96247cd5ee435da2c104312b81c7f7    3461   
+2016-12-29 21:00:00+00:00  027a5f84d39549e5ad05470eb14ed268    1063   
+2016-12-29 21:00:00+00:00  638e5a7fee514e4091b637db8da6903c    1183   
+2016-12-30 21:00:00+00:00  5fdc0d539a0f4ccd8554dc6db26f36b2    -119   
+2016-12-30 21:00:00+00:00  d49b7ce165dd4daaa515da54b6f2c497   -1006   
+
+                          commission                        dt    txn_dollars  
+2013-01-08 21:00:00+00:00       None 2013-01-08 21:00:00+00:00 -202311.131306  
+2013-01-08 21:00:00+00:00       None 2013-01-08 21:00:00+00:00 -149151.099321  
+2013-01-08 21:00:00+00:00       None 2013-01-08 21:00:00+00:00 -197092.351185  
+2013-01-08 21:00:00+00:00       None 2013-01-08 21:00:00+00:00 -203376.572741  
+2013-01-08 21:00:00+00:00       None 2013-01-08 21:00:00+00:00 -200390.728571  
+... (5 more lines)</pre></div>
+<div class="cell code"><div class="head">cell 16 · code · lines 32-32</div><pre><span class="ln">  32 </span>HDF_PATH = Path(&#x27;..&#x27;, &#x27;data&#x27;, &#x27;assets.h5&#x27;)</pre></div>
+<div class="cell md"><div class="head">cell 17 · text</div><pre>### Sector Map</pre></div>
+<div class="cell code"><div class="head">cell 18 · code · lines 33-37</div><pre><span class="ln">  33 </span>assets = positions.columns[:-1]
+<span class="ln">  34 </span>with pd.HDFStore(HDF_PATH) as store:
+<span class="ln">  35 </span>    df = store.get(&#x27;us_equities/stocks&#x27;)[&#x27;sector&#x27;].dropna()
+<span class="ln">  36 </span>    df = df[~df.index.duplicated()]
+<span class="ln">  37 </span>sector_map = df.reindex(assets).fillna(&#x27;Unknown&#x27;).to_dict()</pre></div>
+<div class="cell md"><div class="head">cell 19 · text</div><pre>### Benchmark</pre></div>
+<div class="cell code"><div class="head">cell 20 · code · lines 38-42</div><pre><span class="ln">  38 </span>with pd.HDFStore(HDF_PATH) as store:
+<span class="ln">  39 </span>    benchmark_rets = store[&#x27;sp500/fred&#x27;].close.pct_change()
+<span class="ln">  40 </span>benchmark_rets.name = &#x27;S&amp;P500&#x27;
+<span class="ln">  41 </span>benchmark_rets = benchmark_rets.tz_localize(&#x27;UTC&#x27;).filter(returns.index)
+<span class="ln">  42 </span>benchmark_rets.tail()</pre></div>
+<div class="cell out"><div class="head">cell 20 · saved output</div><pre>DATE
+2016-12-23 00:00:00+00:00    0.001252
+2016-12-27 00:00:00+00:00    0.002248
+2016-12-28 00:00:00+00:00   -0.008357
+2016-12-29 00:00:00+00:00   -0.000293
+2016-12-30 00:00:00+00:00   -0.004637
+Name: S&amp;P500, dtype: float64</pre></div>
+<div class="cell code"><div class="head">cell 21 · code · lines 43-46</div><pre><span class="ln">  43 </span>perf_stats(returns=returns,
+<span class="ln">  44 </span>           factor_returns=benchmark_rets)
+<span class="ln">  45 </span>#            positions=positions, 
+<span class="ln">  46 </span>#            transactions=transactions)</pre></div>
+<div class="cell out"><div class="head">cell 21 · saved output</div><pre>Annual return          0.019619
+Cumulative returns     0.080817
+Annual volatility      0.047487
+Sharpe ratio           0.432879
+Calmar ratio           0.336024
+Stability              0.555919
+Max drawdown          -0.058387
+Omega ratio            1.085094
+Sortino ratio          0.630497
+Skew                   0.223701
+Kurtosis               6.125539
+Tail ratio             0.988875
+Daily value at risk   -0.005901
+Alpha                  0.005922
+Beta                   0.121033
+dtype: float64</pre></div>
+<div class="cell code"><div class="head">cell 22 · code · lines 47-52</div><pre><span class="ln">  47 </span>fig, ax = plt.subplots(figsize=(14, 5))
+<span class="ln">  48 </span>plot_perf_stats(returns=returns, 
+<span class="ln">  49 </span>                factor_returns=benchmark_rets,     
+<span class="ln">  50 </span>                ax=ax)
+<span class="ln">  51 </span>sns.despine()
+<span class="ln">  52 </span>fig.tight_layout();</pre></div>
+<div class="cell out"><div class="head">cell 22 · saved output</div><pre>&lt;Figure size 1008x360 with 1 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 23 · text</div><pre>## Returns Analysis</pre></div>
+<div class="cell md"><div class="head">cell 24 · text</div><pre>Testing a trading strategy involves backtesting against historical data to fine-tune alpha factor parameters, as well as forward-testing against new market data to validate that the strategy performs well out of sample or if the parameters are too closely tailored to specific historical circumstances.
+
+Pyfolio allows for the designation of an out-of-sample period to simulate walk-forward testing. There are numerous aspects to take into account when testing a strategy to obtain statistically reliable results, which we will address here. </pre></div>
+<div class="cell code"><div class="head">cell 25 · code · lines 53-53</div><pre><span class="ln">  53 </span>oos_date = &#x27;2016-01-01&#x27;</pre></div>
+<div class="cell code"><div class="head">cell 26 · code · lines 54-58</div><pre><span class="ln">  54 </span>show_perf_stats(returns=returns, 
+<span class="ln">  55 </span>                factor_returns=benchmark_rets, 
+<span class="ln">  56 </span>                positions=positions, 
+<span class="ln">  57 </span>                transactions=transactions, 
+<span class="ln">  58 </span>                live_start_date=oos_date)</pre></div>
+<div class="cell out"><div class="head">cell 26 · saved output</div><pre>&lt;IPython.core.display.HTML object&gt;</pre></div>
+<div class="cell md"><div class="head">cell 27 · text</div><pre>### Rolling Returns OOS</pre></div>
+<div class="cell md"><div class="head">cell 28 · text</div><pre>The `plot_rolling_returns` function displays cumulative in and out-of-sample returns against a user-defined benchmark (we are using the S&amp;P 500):
+</pre></div>
+<div class="cell code"><div class="head">cell 29 · code · lines 59-65</div><pre><span class="ln">  59 </span>plot_rolling_returns(returns=returns, 
+<span class="ln">  60 </span>                     factor_returns=benchmark_rets, 
+<span class="ln">  61 </span>                     live_start_date=oos_date, 
+<span class="ln">  62 </span>                     cone_std=(1.0, 1.5, 2.0))
+<span class="ln">  63 </span>plt.gcf().set_size_inches(14, 8)
+<span class="ln">  64 </span>sns.despine()
+<span class="ln">  65 </span>plt.tight_layout();</pre></div>
+<div class="cell out"><div class="head">cell 29 · saved output</div><pre>&lt;Figure size 1008x576 with 1 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 30 · text</div><pre>The plot includes a cone that shows expanding confidence intervals to indicate when out-of-sample returns appear unlikely given random-walk assumptions. Here, our strategy did not perform well against the benchmark during the simulated 2017 out-of-sample period</pre></div>
+<div class="cell md"><div class="head">cell 31 · text</div><pre>## Summary Performance Statistics</pre></div>
+<div class="cell md"><div class="head">cell 32 · text</div><pre>pyfolio offers several analytic functions and plots. The perf_stats summary displays the annual and cumulative returns, volatility, skew, and kurtosis of returns and the SR. The following additional metrics (which can also be calculated individually) are most important:
+- Max drawdown: Highest percentage loss from the previous peak
+- Calmar ratio: Annual portfolio return relative to maximal drawdown
+- Omega ratio: The probability-weighted ratio of gains versus losses for a return target, zero per default
+- Sortino ratio: Excess return relative to downside standard deviation
+- Tail ratio: Size of the right tail (gains, the absolute value of the 95th percentile) relative to the size of the left tail (losses, abs. value of the 5th percentile) 
+- Daily value at risk (VaR): Loss corresponding to a return two standard deviations below the daily mean
+- Alpha: Portfolio return unexplained by the benchmark return
+- Beta: Exposure to the benchmark
+</pre></div>
+<div class="cell md"><div class="head">cell 33 · text</div><pre>### Rolling Sharpe</pre></div>
+<div class="cell code"><div class="head">cell 34 · code · lines 66-69</div><pre><span class="ln">  66 </span>plot_rolling_sharpe(returns=returns)
+<span class="ln">  67 </span>plt.gcf().set_size_inches(14, 8)
+<span class="ln">  68 </span>sns.despine()
+<span class="ln">  69 </span>plt.tight_layout();</pre></div>
+<div class="cell out"><div class="head">cell 34 · saved output</div><pre>&lt;Figure size 1008x576 with 1 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 35 · text</div><pre>### Rolling Beta</pre></div>
+<div class="cell code"><div class="head">cell 36 · code · lines 70-73</div><pre><span class="ln">  70 </span>plot_rolling_beta(returns=returns, factor_returns=benchmark_rets)
+<span class="ln">  71 </span>plt.gcf().set_size_inches(14, 6)
+<span class="ln">  72 </span>sns.despine()
+<span class="ln">  73 </span>plt.tight_layout();</pre></div>
+<div class="cell out"><div class="head">cell 36 · saved output</div><pre>&lt;Figure size 1008x432 with 1 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 37 · text</div><pre>## Drawdown Periods</pre></div>
+<div class="cell md"><div class="head">cell 38 · text</div><pre>The plot_drawdown_periods(returns) function plots the principal drawdown periods for the portfolio, and several other plotting functions show the rolling SR and rolling factor exposures to the market beta or the Fama French size, growth, and momentum factors:</pre></div>
+<div class="cell code"><div class="head">cell 39 · code · lines 74-82</div><pre><span class="ln">  74 </span>fig, ax = plt.subplots(nrows=2, ncols=2, figsize=(16, 10))
+<span class="ln">  75 </span>axes = ax.flatten()
+<span class="ln">  76 </span>
+<span class="ln">  77 </span>plot_drawdown_periods(returns=returns, ax=axes[0])
+<span class="ln">  78 </span>plot_rolling_beta(returns=returns, factor_returns=benchmark_rets, ax=axes[1])
+<span class="ln">  79 </span>plot_drawdown_underwater(returns=returns, ax=axes[2])
+<span class="ln">  80 </span>plot_rolling_sharpe(returns=returns)
+<span class="ln">  81 </span>sns.despine()
+<span class="ln">  82 </span>plt.tight_layout();</pre></div>
+<div class="cell out"><div class="head">cell 39 · saved output</div><pre>&lt;Figure size 1152x720 with 4 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 40 · text</div><pre>This plot, which highlights a subset of the visualization contained in the various tear sheets, illustrates how pyfolio allows us to drill down into the performance characteristics and exposure to fundamental drivers of risk and returns.</pre></div>
+<div class="cell md"><div class="head">cell 41 · text</div><pre>## Modeling Event Risk</pre></div>
+<div class="cell md"><div class="head">cell 42 · text</div><pre>Pyfolio also includes timelines for various events that you can use to compare the performance of a portfolio to a benchmark during this period, for example, during the fall 2015 selloff following the Brexit vote.</pre></div>
+<div class="cell code"><div class="head">cell 43 · code · lines 83-89</div><pre><span class="ln">  83 </span>interesting_times = extract_interesting_date_ranges(returns=returns)
+<span class="ln">  84 </span>(interesting_times[&#x27;Fall2015&#x27;]
+<span class="ln">  85 </span> .to_frame(&#x27;momentum_equal_weights&#x27;).join(benchmark_rets)
+<span class="ln">  86 </span> .add(1).cumprod().sub(1)
+<span class="ln">  87 </span> .plot(lw=2, figsize=(14, 6), title=&#x27;Post-Brexit Turmoil&#x27;))
+<span class="ln">  88 </span>sns.despine()
+<span class="ln">  89 </span>plt.tight_layout();</pre></div>
+<div class="cell out"><div class="head">cell 43 · saved output</div><pre>&lt;Figure size 1008x432 with 1 Axes&gt;</pre></div>

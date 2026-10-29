@@ -1,0 +1,344 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>147 Macro-ETFs-and-Fed-Sentiment</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>147 · Macro-ETFs-and-Fed-Sentiment</h1><div class='meta'><b>quantopian_research_public</b> · quantopian_research_public/advanced_sample_analyses/Macro-ETFs-and-Fed-Sentiment.ipynb<br>library <b>pandas</b> · platform <b>quantopian</b> · data <b>library/none</b> · 21 code cells, 213 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre>## Federal Reserve Sentiment and Macro-Tracking ETFs
+By John Loeber
+
+Notebook released under the Creative Commons Attribution 4.0 License.
+
+---
+
+### Abstract
+
+We try to find relationships between macro-tracking ETFs and the sentiment of the Federal Reserve Bank. We conclude that while these relationships seem to exist for certain ETFs, we need to incorporate higher-level macroeconomic variables to use these relationships as signals in practice.
+
+### Introduction
+
+[Prattle](http://prattle.co/) provides sentiment data from central bank communications. We explore their  Central Bank Sentiment Dataset: this dataset contains weekly *sentiment data* from many central banks around the globe (though we focus on the Federal Reserve Bank). The sentiment data wraps up all publications of the Fed from every week (between about 1998 and 2015) into a single real number representing the general sentiment of the Fed that week.
+
+We try to find a relationship between sentiment at the Federal Reserve and various macro-tracking ETFs. We quickly find that the data itself is quite noisy. To mitigate the noise, we use [Kalman-Filtered Moving Averages](https://www.quantopian.com/posts/quantopian-lecture-series-kalman-filters) in our investigation. In this context, a Kalman Filter is a mathematical tool that allows us to construct moving averages that don&#x27;t have the drawbacks of traditionally calculated moving averages.
+
+We look at the following ETFs (relationship with the Fed Sentiment data included parenthetically):
+- SHY (no signal)
+- IEI (no signal)
+- IEF (possible signal)
+- TLT (probably a signal)
+- CWB (probably no signal)
+- DIA (probably a signal)
+- SPY (probably a signal)
+- GLD (probably no signal)
+
+### Conclusion
+
+We conclude that finding relationships between Fed Sentiment Data and certain macro-tracking ETFs is possible, and in the cases of DIA and SPY looks quite promising, but can be problematic because of macroeconomic [confounders](https://en.wikipedia.org/wiki/Confounding). It seems that for the ETFs that have a reasonably close correspondence to Fed Sentiment, both Fed Sentiment and those ETFs really respond to the same general macroeconomic variables. However, they respond at different speeds -- so sometimes the Fed Sentiment responds first, at other times the ETF price responds first. Thus, when taking Fed Sentiment data as a signal, it is not easy to know whether you are moving to capture a future trend, or whether you are moving to capture a past trend. This makes it harder to trade on Fed Sentiment, though not at all impossible.
+
+## Investigation</pre></div>
+<div class="cell code"><div class="head">cell 2 · code · lines 1-8</div><pre><span class="ln">   1 </span># Import libraries we will use
+<span class="ln">   2 </span>from matplotlib import pyplot
+<span class="ln">   3 </span>import datetime
+<span class="ln">   4 </span>import time
+<span class="ln">   5 </span>from pykalman import KalmanFilter
+<span class="ln">   6 </span>import numpy
+<span class="ln">   7 </span>import scipy
+<span class="ln">   8 </span>import pandas</pre></div>
+<div class="cell code"><div class="head">cell 3 · code · lines 9-12</div><pre><span class="ln">   9 </span># grab the prattle dataset
+<span class="ln">  10 </span>prattle_data = local_csv(&#x27;prattle.csv&#x27;)
+<span class="ln">  11 </span># filter to data from the fed only
+<span class="ln">  12 </span>fed_data = prattle_data[prattle_data.bank==&#x27;frc&#x27;]</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 13-45</div><pre><span class="ln">  13 </span># helper functions
+<span class="ln">  14 </span>
+<span class="ln">  15 </span>def convert_date(mydate):
+<span class="ln">  16 </span>    return datetime.datetime.strptime(mydate, &quot;%Y-%m-%d&quot;)
+<span class="ln">  17 </span>
+<span class="ln">  18 </span># for grabbing dates and prices for a relevant equity
+<span class="ln">  19 </span>def get_data(etf_name,trading_start,trading_end=&#x27;2015-07-20&#x27;):
+<span class="ln">  20 </span>    # using today as a default arg: assuming most of the ETFs I want to inspect
+<span class="ln">  21 </span>    # are still trading.
+<span class="ln">  22 </span>    stock_data = get_pricing(etf_name,
+<span class="ln">  23 </span>                        start_date = trading_start,
+<span class="ln">  24 </span>                        end_date = trading_end,
+<span class="ln">  25 </span>                        fields = [&#x27;close_price&#x27;],
+<span class="ln">  26 </span>                        frequency = &#x27;daily&#x27;)
+<span class="ln">  27 </span>    stock_data[&#x27;date&#x27;] = stock_data.index
+<span class="ln">  28 </span>
+<span class="ln">  29 </span>    # drop nans. For whatever reason, nans were causing the kf to return a nan array.
+<span class="ln">  30 </span>    stock_data = stock_data.dropna()
+<span class="ln">  31 </span>    # the dates are just those on which the prices were recorded
+<span class="ln">  32 </span>    dates = stock_data[&#x27;date&#x27;]
+<span class="ln">  33 </span>    dates = [convert_date(str(x)[:10]) for x in dates]
+<span class="ln">  34 </span>    prices = stock_data[&#x27;close_price&#x27;]
+<span class="ln">  35 </span>    return dates, prices
+<span class="ln">  36 </span>
+<span class="ln">  37 </span># for grabbing the prattle data on which the etf has been trading.
+<span class="ln">  38 </span>def get_prattle(trading_start,trading_end=&#x27;2015-07-20&#x27;):
+<span class="ln">  39 </span>    # filter down to the relevant time period
+<span class="ln">  40 </span>    data_prattle = fed_data[fed_data.date &gt; trading_start]
+<span class="ln">  41 </span>    data_prattle = data_prattle[trading_end &gt; data_prattle.date]
+<span class="ln">  42 </span>    dates_prattle = data_prattle[&#x27;date&#x27;]
+<span class="ln">  43 </span>    dates_prattle = [convert_date(str(x)[:10]) for x in dates_prattle]
+<span class="ln">  44 </span>    scores_prattle = data_prattle[&#x27;score&#x27;]
+<span class="ln">  45 </span>    return dates_prattle, scores_prattle</pre></div>
+<div class="cell md"><div class="head">cell 5 · text</div><pre>## SHY
+
+The first ETF we will test against the Prattle data is **SHY**. It&#x27;s a [1-3 Year Treasury Bond ETF](http://etfdb.com/type/bond/treasuries/) that has been trading since `2002-06-24`. It&#x27;s the most popular Treasury Bond ETF, storing nearly $11bn in assets.</pre></div>
+<div class="cell code"><div class="head">cell 6 · code · lines 46-49</div><pre><span class="ln">  46 </span># grab the SHY dataset.
+<span class="ln">  47 </span>dates_shy, prices_shy = get_data(&#x27;SHY&#x27;, &#x27;06-24-2002&#x27;)
+<span class="ln">  48 </span># grab the relevant prattle data.
+<span class="ln">  49 </span>dates_shy_prattle, scores_shy_prattle = get_prattle(&#x27;2002-06-24&#x27;)</pre></div>
+<div class="cell code"><div class="head">cell 7 · code · lines 50-63</div><pre><span class="ln">  50 </span># Lay a sentiment plot over a plot of SHY price
+<span class="ln">  51 </span>
+<span class="ln">  52 </span>fig, ax1 = pyplot.subplots()
+<span class="ln">  53 </span>ax1.plot(dates_shy,prices_shy,c=&#x27;green&#x27;,label=&#x27;SHY Price&#x27;)
+<span class="ln">  54 </span>pyplot.xlabel(&#x27;Date&#x27;)
+<span class="ln">  55 </span>pyplot.ylabel(&#x27;SHY Price&#x27;)
+<span class="ln">  56 </span>pyplot.legend(loc=2)
+<span class="ln">  57 </span># twinx to plot on the same graph
+<span class="ln">  58 </span>ax2 = ax1.twinx()
+<span class="ln">  59 </span>ax2.plot(dates_shy_prattle,scores_shy_prattle, label=&#x27;Fed Sentiment&#x27;)
+<span class="ln">  60 </span>pyplot.ylabel(&#x27;Fed Sentiment Score&#x27;)
+<span class="ln">  61 </span>pyplot.legend(loc=1)
+<span class="ln">  62 </span>
+<span class="ln">  63 </span>pyplot.show()</pre></div>
+<div class="cell out"><div class="head">cell 7 · saved output</div><pre>&lt;matplotlib.figure.Figure at 0x7fe4c80bae90&gt;</pre></div>
+<div class="cell md"><div class="head">cell 8 · text</div><pre>The above graph is not particularly clear. There&#x27;s a lot of noise. We&#x27;ll construct some Kalman-filtered moving averages for both Fed Sentiment Score and SHY Price and overlay them to see if there are any patterns.
+
+We&#x27;ll also take this opportunity to explain the Fed Sentiment Score: Prattle collects all textual publications from a central bank, and uses natural language processing techniques to assign a sentiment score to each publication -- a positive score means a bullish market outlook, a negative score a bearish one. The further from zero, the more extreme the outlook: the sentiment scores are normally distributed about zero. The weekly sentiment score is effectively the average of all sentiment scores for publications that week.</pre></div>
+<div class="cell code"><div class="head">cell 9 · code · lines 64-71</div><pre><span class="ln">  64 </span># Initialize a Kalman Filter.
+<span class="ln">  65 </span># Using kf to filter does not change the values of kf, so we don&#x27;t need to ever reinitialize it.
+<span class="ln">  66 </span>kf = KalmanFilter(transition_matrices = [1],
+<span class="ln">  67 </span>                  observation_matrices = [1],
+<span class="ln">  68 </span>                  initial_state_mean = 0,
+<span class="ln">  69 </span>                  initial_state_covariance = 1,
+<span class="ln">  70 </span>                  observation_covariance=1,
+<span class="ln">  71 </span>                  transition_covariance=.01)</pre></div>
+<div class="cell code"><div class="head">cell 10 · code · lines 72-88</div><pre><span class="ln">  72 </span># Filter Rolling Means
+<span class="ln">  73 </span>prices_shy_means, _ = kf.filter(prices_shy.values)
+<span class="ln">  74 </span>scores_shy_prattle_means, _ = kf.filter(scores_shy_prattle.values)
+<span class="ln">  75 </span>
+<span class="ln">  76 </span># Overlay Plots
+<span class="ln">  77 </span>fig, ax1 = pyplot.subplots()
+<span class="ln">  78 </span>ax1.plot(dates_shy,prices_shy_means,c=&#x27;green&#x27;,label=&#x27;SHY Price MA&#x27;)
+<span class="ln">  79 </span>pyplot.ylim([77.5,87.5])
+<span class="ln">  80 </span>pyplot.xlabel(&#x27;Date&#x27;)
+<span class="ln">  81 </span>pyplot.ylabel(&#x27;SHY Price MA&#x27;)
+<span class="ln">  82 </span>pyplot.legend(loc=2)
+<span class="ln">  83 </span>ax2 = ax1.twinx()
+<span class="ln">  84 </span>ax2.plot(dates_shy_prattle,scores_shy_prattle_means, label=&#x27;Fed Sentiment MA&#x27;)
+<span class="ln">  85 </span>pyplot.ylabel(&#x27;Fed Sentiment Score MA&#x27;)
+<span class="ln">  86 </span>pyplot.legend(loc=1)
+<span class="ln">  87 </span>
+<span class="ln">  88 </span>pyplot.show()</pre></div>
+<div class="cell out"><div class="head">cell 10 · saved output</div><pre>&lt;matplotlib.figure.Figure at 0x7fe4c83d8dd0&gt;</pre></div>
+<div class="cell md"><div class="head">cell 11 · text</div><pre>At first glance, there appears to be a lagged relationship between the two moving averages. If we look at the rise, fall, and rise of the SHY price MA approximately between mid-2004 and mid-2009, we can see a correspondence to the rise, fall, and rise of the Fed Sentiment MA approximately between 2007 and 2012. However, there are two serious caveats to this observation:
+1. SHY is what we would potentially be investing in. The fact that this signal precedes the change in Fed Sentiment is not useful -- we would want it to be the other way around, i.e. for the change in Fed Sentiment to precede change in SHY.
+2. This may be a spurious correlation: looking at SHY from mid-2011 onwards, there&#x27;s very little change in the MA. On the other hand, there are massive shifts in Fed Sentiment Score. This suggests that the two variables are not related.
+
+We conclude that the Fed Sentiment Score MA does not provide an effective signal for trading SHY.</pre></div>
+<div class="cell md"><div class="head">cell 12 · text</div><pre>## IEI, IEF
+
+Next, we use the same procedure to test the **IEI** ETF against the Prattle data. Similar to SHY, IEI tracks 3-7 year Treasury Bonds. It&#x27;s also quite popular, storing about $5bn in assets. IEI started trading on 11 Jan 2007.</pre></div>
+<div class="cell code"><div class="head">cell 13 · code · lines 89-91</div><pre><span class="ln">  89 </span># grab the IEI dataset and relevant prattle data.
+<span class="ln">  90 </span>dates_iei, prices_iei = get_data(&#x27;IEI&#x27;, &#x27;2007-01-11&#x27;)
+<span class="ln">  91 </span>dates_iei_prattle, scores_iei_prattle = get_prattle(&#x27;2007-01-11&#x27;)</pre></div>
+<div class="cell code"><div class="head">cell 14 · code · lines 92-107</div><pre><span class="ln">  92 </span># Filter Rolling Means
+<span class="ln">  93 </span>prices_iei_means, _ = kf.filter(prices_iei.values)
+<span class="ln">  94 </span>scores_iei_prattle_means, _ = kf.filter(scores_iei_prattle.values)
+<span class="ln">  95 </span>
+<span class="ln">  96 </span># Overlay Plots
+<span class="ln">  97 </span>fig, ax1 = pyplot.subplots()
+<span class="ln">  98 </span>ax1.plot(dates_iei,prices_iei_means,c=&#x27;green&#x27;,label=&#x27;IEI Price MA&#x27;)
+<span class="ln">  99 </span>pyplot.ylim([90,130])
+<span class="ln"> 100 </span>pyplot.xlabel(&#x27;Date&#x27;)
+<span class="ln"> 101 </span>pyplot.ylabel(&#x27;IEI Price MA&#x27;)
+<span class="ln"> 102 </span>pyplot.legend(loc=2)
+<span class="ln"> 103 </span>ax2 = ax1.twinx()
+<span class="ln"> 104 </span>ax2.plot(dates_iei_prattle,scores_iei_prattle_means, label=&#x27;Fed Sentiment MA&#x27;)
+<span class="ln"> 105 </span>pyplot.ylabel(&#x27;Fed Sentiment Score MA&#x27;)
+<span class="ln"> 106 </span>pyplot.legend(loc=1)
+<span class="ln"> 107 </span>pyplot.show()</pre></div>
+<div class="cell out"><div class="head">cell 14 · saved output</div><pre>&lt;matplotlib.figure.Figure at 0x7fe4d0232a10&gt;</pre></div>
+<div class="cell md"><div class="head">cell 15 · text</div><pre>It is visually quite apparent that there most likely isn&#x27;t a tradeable signal here. There are large trends in Fed Sentiment and IEI Price that do not match each other.
+
+We also looked into **IEF**, which tracks 7-10 year treasury bonds, started trading on `2002-06-24`, and stores about $6bn in assets. With IEF, we got results very similar to those for IEI. In the interest of brevity, we&#x27;ll thus skip the IEF section.</pre></div>
+<div class="cell md"><div class="head">cell 16 · text</div><pre>## TLT
+
+Finally, we look at **TLT**, which tracks 20+ year treasury bonds. TLT stores about $6bn in assets. TLT started trading on `2002-06-24`.</pre></div>
+<div class="cell code"><div class="head">cell 17 · code · lines 108-110</div><pre><span class="ln"> 108 </span># grab the TLT dataset and relevant prattle data.
+<span class="ln"> 109 </span>dates_tlt, prices_tlt = get_data(&#x27;TLT&#x27;, &#x27;2002-06-24&#x27;)
+<span class="ln"> 110 </span>dates_tlt_prattle, scores_tlt_prattle = get_prattle(&#x27;2002-06-24&#x27;)</pre></div>
+<div class="cell code"><div class="head">cell 18 · code · lines 111-125</div><pre><span class="ln"> 111 </span># Filter Rolling Means
+<span class="ln"> 112 </span>prices_tlt_means, _ = kf.filter(prices_tlt.values)
+<span class="ln"> 113 </span>scores_tlt_prattle_means, _ = kf.filter(scores_tlt_prattle.values)
+<span class="ln"> 114 </span>
+<span class="ln"> 115 </span># Overlay Plots
+<span class="ln"> 116 </span>fig, ax1 = pyplot.subplots()
+<span class="ln"> 117 </span>ax1.plot(dates_tlt,prices_tlt_means,c=&#x27;green&#x27;,label=&#x27;TLT Price MA&#x27;)
+<span class="ln"> 118 </span>pyplot.xlabel(&#x27;Date&#x27;)
+<span class="ln"> 119 </span>pyplot.ylabel(&#x27;TLT Price MA&#x27;)
+<span class="ln"> 120 </span>pyplot.legend(loc=2)
+<span class="ln"> 121 </span>ax2 = ax1.twinx()
+<span class="ln"> 122 </span>ax2.plot(dates_tlt_prattle,scores_tlt_prattle_means, label=&#x27;Fed Sentiment MA&#x27;)
+<span class="ln"> 123 </span>pyplot.ylabel(&#x27;Fed Sentiment Score MA&#x27;)
+<span class="ln"> 124 </span>pyplot.legend(loc=1)
+<span class="ln"> 125 </span>pyplot.show()</pre></div>
+<div class="cell out"><div class="head">cell 18 · saved output</div><pre>&lt;matplotlib.figure.Figure at 0x7fe4c87541d0&gt;</pre></div>
+<div class="cell md"><div class="head">cell 19 · text</div><pre>This one is a little more promising: it looks like there is a very rough correspondence between the two time-series, though only if we shift the green one back by a few hundred days. We can think of the green peak at around 2009 to correspond to the less pronounced blue peak around mid-2007. With this shift, the following troughs and rises also correspond. We shift the TLT data back by 300 days to get a better look.</pre></div>
+<div class="cell code"><div class="head">cell 20 · code · lines 126-138</div><pre><span class="ln"> 126 </span># Overlay Plots
+<span class="ln"> 127 </span>fig, ax1 = pyplot.subplots()
+<span class="ln"> 128 </span>ax1.plot(dates_tlt,prices_tlt_means,c=&#x27;green&#x27;,label=&#x27;TLT Price MA&#x27;)
+<span class="ln"> 129 </span>pyplot.xlabel(&#x27;Date&#x27;)
+<span class="ln"> 130 </span>pyplot.ylabel(&#x27;TLT Price MA&#x27;)
+<span class="ln"> 131 </span>pyplot.legend(loc=2)
+<span class="ln"> 132 </span>ax2 = ax1.twinx()
+<span class="ln"> 133 </span>dates_tlt_prattle2 = map(lambda x: x+datetime.timedelta(days=300), dates_tlt_prattle)
+<span class="ln"> 134 </span>ax2.plot(dates_tlt_prattle2,scores_tlt_prattle_means, label=&#x27;Fed Sentiment MA&#x27;)
+<span class="ln"> 135 </span>pyplot.ylabel(&#x27;Fed Sentiment Score MA&#x27;)
+<span class="ln"> 136 </span>pyplot.legend(loc=1)
+<span class="ln"> 137 </span>
+<span class="ln"> 138 </span>pyplot.show()</pre></div>
+<div class="cell out"><div class="head">cell 20 · saved output</div><pre>&lt;matplotlib.figure.Figure at 0x7fe4c868cd50&gt;</pre></div>
+<div class="cell md"><div class="head">cell 21 · text</div><pre>Having overlaid the time-series, we can see some kind of rough correspondence between the two, given some time-shift. We want to figure out what time shift maximizes the correspondence. We cannot immediately apply a [cross-correlation](https://en.wikipedia.org/wiki/Cross-correlation) because the data from the Fed is weekly and the TLT price data is daily. We have to make some adjustments before we can come to any conclusions on TLT -- thus, we postpone this investigation to a later time (i.e. a separate notebook).
+
+That being said, reflecting on IEI, IEF, and TLT, we may find ourselves somewhat surprised that there isn&#x27;t a stronger relationship between Federal Reserve sentiment and treasury bond ETF price. We would expect that Fed sentiment would have a stronger impact on the shorter-term treasury bond ETFs.</pre></div>
+<div class="cell md"><div class="head">cell 22 · text</div><pre>## CWB
+
+Next, we look at **CWB**, which is the Barclays Capital Convertible Securities, which tracks the Barclays U.S. Convertible Bond \$500MM Index. CWB includes bonds with an outstanding issue size of more than \$500m and more than 31 days to maturity. CWB stores about \$3bn in assets. CWB started trading on `2009-04-16`.</pre></div>
+<div class="cell code"><div class="head">cell 23 · code · lines 139-142</div><pre><span class="ln"> 139 </span># grab the CWB dataset.
+<span class="ln"> 140 </span>dates_cwb, prices_cwb = get_data(&#x27;CWB&#x27;, &#x27;2009-04-16&#x27;)
+<span class="ln"> 141 </span># grab the relevant prattle data.
+<span class="ln"> 142 </span>dates_cwb_prattle, scores_cwb_prattle = get_prattle(&#x27;2009-04-16&#x27;)</pre></div>
+<div class="cell code"><div class="head">cell 24 · code · lines 143-157</div><pre><span class="ln"> 143 </span># Filter Rolling Means
+<span class="ln"> 144 </span>prices_cwb_means, _ = kf.filter(prices_cwb.values)
+<span class="ln"> 145 </span>scores_cwb_prattle_means, _ = kf.filter(scores_cwb_prattle.values)
+<span class="ln"> 146 </span>
+<span class="ln"> 147 </span># Overlay Plots
+<span class="ln"> 148 </span>fig, ax1 = pyplot.subplots()
+<span class="ln"> 149 </span>ax1.plot(dates_cwb,prices_cwb_means,c=&#x27;green&#x27;,label=&#x27;CWB Price MA&#x27;)
+<span class="ln"> 150 </span>pyplot.xlabel(&#x27;Date&#x27;)
+<span class="ln"> 151 </span>pyplot.ylabel(&#x27;CWB Price MA&#x27;)
+<span class="ln"> 152 </span>pyplot.legend(loc=2)
+<span class="ln"> 153 </span>ax2 = ax1.twinx()
+<span class="ln"> 154 </span>ax2.plot(dates_cwb_prattle,scores_cwb_prattle_means, label=&#x27;Fed Sentiment MA&#x27;)
+<span class="ln"> 155 </span>pyplot.ylabel(&#x27;Fed Sentiment Score MA&#x27;)
+<span class="ln"> 156 </span>pyplot.legend(loc=1)
+<span class="ln"> 157 </span>pyplot.show()</pre></div>
+<div class="cell out"><div class="head">cell 24 · saved output</div><pre>&lt;matplotlib.figure.Figure at 0x7fe4e251ea10&gt;</pre></div>
+<div class="cell md"><div class="head">cell 25 · text</div><pre>It&#x27;s not clear whether there is a relationship here -- both moving averages follow a reasonably clear upward trajectory, and there appear to be some corresponding dips and rises. On the other hand, if we propose that the two variables are related, then CWB Price appears to be the causal variable, because wherever in this plot we see CWB and Fed Sentiment moving in some corresponding way, CWB will move first. 
+
+But that&#x27;s barely plausible: a price change in CWB or TLT is unlikely to change Fed Sentiment, because these ETFs are far too small to be of economic concern. We&#x27;ll discuss this in more detail in the next section.</pre></div>
+<div class="cell md"><div class="head">cell 26 · text</div><pre>## DIA
+
+Next, we look at **DIA**, which tracks the Dow Jones Industrial Average. DIA stores about \$11bn in assets. DIA started trading on `1998-01-20`. Since we have data only from 2002 onwards, we&#x27;ll start our investigation at `2002-03-03`.</pre></div>
+<div class="cell code"><div class="head">cell 27 · code · lines 158-160</div><pre><span class="ln"> 158 </span># grab the DIA dataset and relevant prattle data.
+<span class="ln"> 159 </span>dates_dia, prices_dia = get_data(&#x27;DIA&#x27;, &#x27;2002-03-03&#x27;)
+<span class="ln"> 160 </span>dates_dia_prattle, scores_dia_prattle = get_prattle(&#x27;2002-03-03&#x27;)</pre></div>
+<div class="cell code"><div class="head">cell 28 · code · lines 161-175</div><pre><span class="ln"> 161 </span># Filter Rolling Means
+<span class="ln"> 162 </span>prices_dia_means, _ = kf.filter(prices_dia.values)
+<span class="ln"> 163 </span>scores_dia_prattle_means, _ = kf.filter(scores_dia_prattle.values)
+<span class="ln"> 164 </span>
+<span class="ln"> 165 </span># Overlay Plots
+<span class="ln"> 166 </span>fig, ax1 = pyplot.subplots()
+<span class="ln"> 167 </span>ax1.plot(dates_dia,prices_dia_means,c=&#x27;green&#x27;,label=&#x27;DIA Price MA&#x27;)
+<span class="ln"> 168 </span>pyplot.xlabel(&#x27;Date&#x27;)
+<span class="ln"> 169 </span>pyplot.ylabel(&#x27;DIA Price MA&#x27;)
+<span class="ln"> 170 </span>pyplot.legend(loc=2)
+<span class="ln"> 171 </span>ax2 = ax1.twinx()
+<span class="ln"> 172 </span>ax2.plot(dates_dia_prattle,scores_dia_prattle_means, label=&#x27;Fed Sentiment MA&#x27;)
+<span class="ln"> 173 </span>pyplot.ylabel(&#x27;Fed Sentiment Score MA&#x27;)
+<span class="ln"> 174 </span>pyplot.legend(loc=1)
+<span class="ln"> 175 </span>pyplot.show()</pre></div>
+<div class="cell out"><div class="head">cell 28 · saved output</div><pre>&lt;matplotlib.figure.Figure at 0x7fe4d04e7d90&gt;</pre></div>
+<div class="cell md"><div class="head">cell 29 · text</div><pre>This looks as if there could be a strong trading signal. (This potential signal warrants deeper investigation, which exceeds the scope of this notebook.) Note that certain shifts in Fed Sentiment Data precede the shifts in DIA Price, whereas in other cases the shift in Fed Sentiment Data is preceded by a shift in DIA price.
+
+What&#x27;s troublesome with that -- and we pointed it out in the previous section on CWB -- is that the causal relationship is not clear. It&#x27;s unclear which one of the two variables is acting and which is reacting. We remarked that it is implausible for a single ETF to influence Fed Sentiment, but we also know that it is possible for the ETF price change to be due to some other variable that *does* impact Fed Sentiment.
+
+In other words, the solution to the problem is that **there&#x27;s some hidden macroeconomic [confounder](https://en.wikipedia.org/wiki/Confounding)**. The confounder explains why we sometimes see the ETF move first, and at other times see the Fed sentiment move first: there&#x27;s some general macroeconomic variable (or, more likely, several of them) to which macro-tracking ETFs and Fed Sentiment respond with different speeds.
+
+An illustration of the confounding variable below:</pre></div>
+<div class="cell md"><div class="head">cell 30 · text</div><pre>&lt;img align=&quot;left&quot; src=&quot;http://s7.postimg.org/xaxic2k57/fed1.png&quot;&gt;</pre></div>
+<div class="cell md"><div class="head">cell 31 · text</div><pre>This explains situations in which the ETF price moves first, followed by Fed sentiment, and it may also explain situations in which Fed sentiment moves first and ETF price follows. However, there is also the possibility of Fed sentiment moving first and, by itself, impacting ETF price. In those situations, it may be hard to measure the extent to which Fed sentiment impacted ETF price, and the extent to which some overarching variable impacted ETF price.</pre></div>
+<div class="cell md"><div class="head">cell 32 · text</div><pre>## SPY
+
+Similar to DIA, we now look at **SPY**, which tracks the Standard &amp; Poor&#x27;s 500 Index. At the time of writing, SPY has a market cap of about \$177bn. SPY started trading on `1993-01-29`. Since we have data only from 2002 onwards, we&#x27;ll start our investigation at `2002-03-03`.</pre></div>
+<div class="cell code"><div class="head">cell 33 · code · lines 176-178</div><pre><span class="ln"> 176 </span># grab the SPY dataset and relevant prattle data.
+<span class="ln"> 177 </span>dates_spy, prices_spy = get_data(&#x27;SPY&#x27;, &#x27;2002-03-03&#x27;)
+<span class="ln"> 178 </span>dates_spy_prattle, scores_spy_prattle = get_prattle(&#x27;2002-03-03&#x27;)</pre></div>
+<div class="cell code"><div class="head">cell 34 · code · lines 179-193</div><pre><span class="ln"> 179 </span># Filter Rolling Means
+<span class="ln"> 180 </span>prices_spy_means, _ = kf.filter(prices_spy.values)
+<span class="ln"> 181 </span>scores_spy_prattle_means, _ = kf.filter(scores_spy_prattle.values)
+<span class="ln"> 182 </span>
+<span class="ln"> 183 </span># Overlay Plots
+<span class="ln"> 184 </span>fig, ax1 = pyplot.subplots()
+<span class="ln"> 185 </span>ax1.plot(dates_spy,prices_spy_means,c=&#x27;green&#x27;,label=&#x27;SPY Price MA&#x27;)
+<span class="ln"> 186 </span>pyplot.xlabel(&#x27;Date&#x27;)
+<span class="ln"> 187 </span>pyplot.ylabel(&#x27;SPY Price MA&#x27;)
+<span class="ln"> 188 </span>pyplot.legend(loc=2)
+<span class="ln"> 189 </span>ax2 = ax1.twinx()
+<span class="ln"> 190 </span>ax2.plot(dates_spy_prattle,scores_spy_prattle_means, label=&#x27;Fed Sentiment MA&#x27;)
+<span class="ln"> 191 </span>pyplot.ylabel(&#x27;Fed Sentiment Score MA&#x27;)
+<span class="ln"> 192 </span>pyplot.legend(loc=1)
+<span class="ln"> 193 </span>pyplot.show()</pre></div>
+<div class="cell out"><div class="head">cell 34 · saved output</div><pre>&lt;matplotlib.figure.Figure at 0x7fe4c8686c10&gt;</pre></div>
+<div class="cell md"><div class="head">cell 35 · text</div><pre>We know (as a prior) that SPY and DIA are quite strongly correlated, and since we know from above that Fed Sentiment and DIA have a strong correspondence, we could expect SPY and Fed Sentiment to correspond quite strongly as well, which, as we can see, is the case. This result is unsurprising, but interesting for the same reasons that the previous result was interesting.
+
+We note the **near-monotonic increase in SPY price since about 2010, reflecting the exceptional bull market during this period**. It is remarkable that SPY has risen in this fashion despite serious swings in Fed Sentiment. The take-away lesson from that is not clear.</pre></div>
+<div class="cell md"><div class="head">cell 36 · text</div><pre>## GLD
+
+Finally, we look at **GLD**, which is the largest gold ETF, storing assets of about \$24bn. GLD started trading on `2004-11-18`. We expect GLD to slowly appreciate in value (beating inflation), but to swing up especially in times of bad sentiment, as the price of gold usually shoots up when there is macroeconomic-level fear.</pre></div>
+<div class="cell code"><div class="head">cell 37 · code · lines 194-196</div><pre><span class="ln"> 194 </span># grab the GLD dataset and relevant prattle data.
+<span class="ln"> 195 </span>dates_gld, prices_gld = get_data(&#x27;GLD&#x27;, &#x27;2004-11-18&#x27;)
+<span class="ln"> 196 </span>dates_gld_prattle, scores_gld_prattle = get_prattle(&#x27;2004-11-18&#x27;)</pre></div>
+<div class="cell code"><div class="head">cell 38 · code · lines 197-212</div><pre><span class="ln"> 197 </span># Filter Rolling Means
+<span class="ln"> 198 </span>prices_gld_means, _ = kf.filter(prices_gld.values)
+<span class="ln"> 199 </span>scores_gld_prattle_means, _ = kf.filter(scores_gld_prattle.values)
+<span class="ln"> 200 </span>
+<span class="ln"> 201 </span># Overlay Plots
+<span class="ln"> 202 </span>fig, ax1 = pyplot.subplots()
+<span class="ln"> 203 </span>ax1.plot(dates_gld,prices_gld_means,c=&#x27;green&#x27;,label=&#x27;GLD Price MA&#x27;)
+<span class="ln"> 204 </span>pyplot.xlabel(&#x27;Date&#x27;)
+<span class="ln"> 205 </span>pyplot.ylabel(&#x27;GLD Price MA&#x27;)
+<span class="ln"> 206 </span>pyplot.legend(loc=2)
+<span class="ln"> 207 </span>ax2 = ax1.twinx()
+<span class="ln"> 208 </span>ax2.plot(dates_gld_prattle,scores_gld_prattle_means, label=&#x27;Fed Sentiment MA&#x27;)
+<span class="ln"> 209 </span>pyplot.ylabel(&#x27;Fed Sentiment Score MA&#x27;)
+<span class="ln"> 210 </span>pyplot.legend(loc=1)
+<span class="ln"> 211 </span>
+<span class="ln"> 212 </span>pyplot.show()</pre></div>
+<div class="cell out"><div class="head">cell 38 · saved output</div><pre>&lt;matplotlib.figure.Figure at 0x7fe4c8496410&gt;</pre></div>
+<div class="cell md"><div class="head">cell 39 · text</div><pre>Fascinating! There are sections of seemingly-proportional movement, and other sections of seemingly inversely-proportional movement. In these movements, we also see the Fed Sentiment going first, then followed by gold (e.g. between 2008 and 2009, or mid-2012 and 2014), but on other occasions, we see gold moving first, then followed by Fed Sentiment (e.g. between 2009 and mid-2010). 
+
+This hearkens back to the evaluation of CWB -- there&#x27;s a macroeconomic confounder at work. For that reason, and because of the seemingly shifting proportionality in relationship, **attempting to use Fed Sentiment as a predictor of Gold Price is likely a risky endeavour**. That being said, it may be possible to constrain trading to a particular set of circumstances in which Gold Price follows Fed Sentiment. 
+
+We note that the interesting relationship between GLD and Fed Sentiment might be explained by the fact that Gold is heavily traded internationally -- it is well possible that the price shifts in GLD that seem counter-intuitve are in fact explained by international macro activity. 
+
+Again, further investigation is warranted.</pre></div>
+<div class="cell md"><div class="head">cell 40 · text</div><pre>### Summary of Opportunities for Further Investigation
+
+We came across a few topics that warrant further investigation. Perhaps I will address these in future notebooks, but they are also good research projects for you to get involved with:
+ - Cross-correlate TLT and Fed Sentiment and assess the strength of that relationship
+ - Cross-correlate DIA/SPY and Fed Sentiment, assess the strength of those relationships
+ - Try to find the confounding variables in the relationship between DIA and Fed Sentiment
+ - Look into GLD and international central bank data -- the gold price is dictated by international trade, so we must consider international macroeconomic activity when trying to predict it.</pre></div>
+<div class="cell md"><div class="head">cell 41 · text</div><pre>### More About Prattle
+
+&gt; From the smallest companies to the largest banks, the market is always talking. Prattle decodes this chatter, producing quantitative, real-time, tradable signals from noise. Prattle’s core product, the Fed Index, is created using language processing programs in concert with domain expertise to comprehensively and quantitatively evaluate the economic impact of the central bank’s language. Along with the Federal Reserve, Prattle evaluates 18 central banks overseeing over 90 percent of global GDP, providing financial professionals with actionable, easily integratable data on the market’s biggest movers.
+
+Please reach out to info@prattle.co if you have any questions or want access to their data.</pre></div>
+<div class="cell code"><div class="head">cell 42 · code · lines 213-213</div><pre><span class="ln"> 213 </span></pre></div>

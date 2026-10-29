@@ -1,0 +1,332 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>154 notebook</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>154 · notebook</h1><div class='meta'><b>quantopian_research_public</b> · quantopian_research_public/notebooks/data/eventvestor._13d_filings/notebook.ipynb<br>library <b>pandas</b> · platform <b>quantopian</b> · data <b>library/none</b> · 15 code cells, 107 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># EventVestor: 13D Filings
+
+In this notebook, we&#x27;ll take a look at EventVestor&#x27;s *13D Filings* dataset, available on the [Quantopian Store](https://www.quantopian.com/store). This dataset spans January 01, 2007 through the current day, and documents 13D filings with the SEC by activist shareholders disclosing a beneficial ownership of 5% or more.
+
+## Notebook Contents
+
+There are two ways to access the data and you&#x27;ll find both of them listed below. Just click on the section you&#x27;d like to read through.
+
+- &lt;a href=&#x27;#interactive&#x27;&gt;&lt;strong&gt;Interactive overview&lt;/strong&gt;&lt;/a&gt;: This is only available on Research and uses blaze to give you access to large amounts of data. Recommended for exploration and plotting.
+- &lt;a href=&#x27;#pipeline&#x27;&gt;&lt;strong&gt;Pipeline overview&lt;/strong&gt;&lt;/a&gt;: Data is made available through pipeline which is available on both the Research &amp; Backtesting environment. Recommended for custom factor development and moving back &amp; forth between research/backtesting.
+
+### Free samples and limits
+One key caveat: we limit the number of results returned from any given expression to 10,000 to protect against runaway memory usage. To be clear, you have access to all the data server side. We are limiting the size of the responses back from Blaze.
+
+There is a *free* version of this dataset as well as a paid one. The free sample includes data until 2 months prior to the current date.
+
+To access the most up-to-date values for this data set for trading a live algorithm (as with other partner sets), you need to purchase acess to the full set.
+
+With preamble in place, let&#x27;s get started:
+
+&lt;a id=&#x27;interactive&#x27;&gt;&lt;/a&gt;
+#Interactive Overview
+### Accessing the data with Blaze and Interactive on Research
+Partner datasets are available on Quantopian Research through an API service known as [Blaze](http://blaze.pydata.org). Blaze provides the Quantopian user with a convenient interface to access very large datasets, in an interactive, generic manner.
+
+Blaze provides an important function for accessing these datasets. Some of these sets are many millions of records. Bringing that data directly into Quantopian Research directly just is not viable. So Blaze allows us to provide a simple querying interface and shift the burden over to the server side.
+
+It is common to use Blaze to reduce your dataset in size, convert it over to Pandas and then to use Pandas for further computation, manipulation and visualization.
+
+Helpful links:
+* [Query building for Blaze](http://blaze.readthedocs.io/en/latest/queries.html)
+* [Pandas-to-Blaze dictionary](http://blaze.readthedocs.io/en/latest/rosetta-pandas.html)
+* [SQL-to-Blaze dictionary](http://blaze.readthedocs.io/en/latest/rosetta-sql.html).
+
+
+Once you&#x27;ve limited the size of your Blaze object, you can convert it to a Pandas DataFrames using:
+&gt; `from odo import odo`  
+&gt; `odo(expr, pandas.DataFrame)`
+
+
+###To see how this data can be used in your algorithm, search for the `Pipeline Overview` section of this notebook or head straight to &lt;a href=&#x27;#pipeline&#x27;&gt;Pipeline Overview&lt;/a&gt;</pre></div>
+<div class="cell code"><div class="head">cell 2 · code · lines 1-9</div><pre><span class="ln">   1 </span># import the dataset
+<span class="ln">   2 </span># from quantopian.interactive.data.eventvestor import _13d_filings as dataset
+<span class="ln">   3 </span># or if you want to import the free dataset, use:
+<span class="ln">   4 </span>from quantopian.interactive.data.eventvestor import _13d_filings_free as dataset
+<span class="ln">   5 </span>
+<span class="ln">   6 </span># import data operations
+<span class="ln">   7 </span>from odo import odo
+<span class="ln">   8 </span># import other libraries we will use
+<span class="ln">   9 </span>import pandas as pd</pre></div>
+<div class="cell code"><div class="head">cell 3 · code · lines 10-11</div><pre><span class="ln">  10 </span># Let&#x27;s use blaze to understand the data a bit using Blaze dshape()
+<span class="ln">  11 </span>dataset.dshape</pre></div>
+<div class="cell out"><div class="head">cell 3 · saved output</div><pre>dshape(&quot;&quot;&quot;var * {
+  event_id: ?float64,
+  asof_date: datetime,
+  trade_date: ?datetime,
+  symbol: ?string,
+  event_type: ?string,
+  event_headline: ?string,
+  percent_shares: ?float64,
+  number_shares: ?float64,
+  acquiring_entity: ?string,
+  event_rating: ?float64,
+  timestamp: datetime,
+  sid: ?int64
+  }&quot;&quot;&quot;)</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 12-14</div><pre><span class="ln">  12 </span># And how many rows are there?
+<span class="ln">  13 </span># N.B. we&#x27;re using a Blaze function to do this, not len()
+<span class="ln">  14 </span>dataset.count()</pre></div>
+<div class="cell out"><div class="head">cell 4 · saved output</div><pre>1960</pre></div>
+<div class="cell code"><div class="head">cell 5 · code · lines 15-16</div><pre><span class="ln">  15 </span># Let&#x27;s see what the data looks like. We&#x27;ll grab the first three rows.
+<span class="ln">  16 </span>dataset[:3]</pre></div>
+<div class="cell out"><div class="head">cell 5 · saved output</div><pre>   event_id  asof_date trade_date symbol  event_type  \
+0     60996 2007-08-21 2007-08-21    GGP  13D Issuer   
+1     60998 2007-08-24 2007-08-24    JNC  13D Issuer   
+2     61003 2007-08-30 2007-08-30    PDE  13D Issuer   
+
+                                      event_headline  percent_shares  \
+0  General Trust Co. Discloses 23.9% Stake in Gen...           23.90   
+1     UBS Discloses 6.3% stake in Nuveen Investments            6.30   
+2  SKAGEN Funds discloses 9.03% Stake in Pride In...            9.03   
+
+   number_shares       acquiring_entity  event_rating  timestamp   sid  
+0       69644773  General Trust Company             1 2007-08-22  8817  
+1        5031458                    UBS             1 2007-08-25  4150  
+2       15053900           SKAGEN Funds             1 2007-08-31  6151  </pre></div>
+<div class="cell md"><div class="head">cell 6 · text</div><pre>Let&#x27;s go over the columns:
+- **event_id**: the unique identifier for this event.
+- **asof_date**: EventVestor&#x27;s timestamp of event capture.
+- **trade_date**: for event announcements made before trading ends, trade_date is the same as event_date. For announcements issued after market close, trade_date is next market open day.
+- **symbol**: stock ticker symbol of the affected company.
+- **event_type**: this should always be *13D Issuer*.
+- **event_headline**: a brief description of the event
+- **percent_shares**: the percent of shares owned by the investor as per the 13D
+- **number_shares**: the number of shares owned by the investor as per the 13D. Note: these shares are not split-adjusted in the way that the rest of our equity data is. We suggest using `percent_shares` with `market cap` (from Fundamentals) to get the total value of shares owned, and dividing by the `close_price` (from price data) to get the number of shares.
+- **acquiring_entity**: the investor filing the 13D
+- **event_rating**: this is always 1. The meaning of this is uncertain.
+- **timestamp**: this is our timestamp on when we registered the data.
+- **sid**: the equity&#x27;s unique identifier. Use this instead of the symbol. Note: this sid represents the  company the shares of which are being purchased, not the acquiring entity.
+
+We&#x27;ve done much of the data processing for you. Fields like `timestamp` and `sid` are standardized across all our Store Datasets, so the datasets are easy to combine. We have standardized the `sid` across all our equity databases.
+
+We can select columns and rows with ease. Below, we&#x27;ll fetch all 13D filings by Carl Icahn.</pre></div>
+<div class="cell code"><div class="head">cell 7 · code · lines 17-19</div><pre><span class="ln">  17 </span># first we find how Icahn is represented exactly in the `acquiring_entity` column
+<span class="ln">  18 </span>icahns = set(filter(lambda x: &quot;Icahn&quot; in x, dataset.acquiring_entity))
+<span class="ln">  19 </span>icahns</pre></div>
+<div class="cell out"><div class="head">cell 7 · saved output</div><pre>{u&#x27;Carl  C.  Icahn&#x27;,
+ u&#x27;Carl C. Icahn&#x27;,
+ u&#x27;Carl C. Icahn &#x27;,
+ u&#x27;Carl Icahn&#x27;,
+ u&#x27;Icahn Group&#x27;}</pre></div>
+<div class="cell code"><div class="head">cell 8 · code · lines 20-25</div><pre><span class="ln">  20 </span># Since Carl Icahn is represented in several ways, we use `like` to capture all those ways
+<span class="ln">  21 </span>names = dataset[dataset.acquiring_entity.like(&quot;*Icahn*&quot;)]  
+<span class="ln">  22 </span># now let&#x27;s filter down to the percentage of shares, timestamp, and sid  
+<span class="ln">  23 </span>names = names[[&#x27;timestamp&#x27;, &#x27;percent_shares&#x27;, &#x27;sid&#x27;, &#x27;acquiring_entity&#x27;]]  
+<span class="ln">  24 </span># # When displaying a Blaze Data Object, the printout is automatically truncated to ten rows.  
+<span class="ln">  25 </span>names.sort(&#x27;timestamp&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 8 · saved output</div><pre>    timestamp  percent_shares    sid acquiring_entity
+0  2008-05-23            6.54    374      Icahn Group
+1  2008-08-12            6.03   3806    Carl C. Icahn
+2  2009-12-18           11.28  16820   Carl C. Icahn 
+3  2010-05-14           11.92  10649    Carl C. Icahn
+4  2010-05-28            6.86   4794    Carl C. Icahn
+5  2010-06-09            9.67  23311    Carl C. Icahn
+6  2010-12-18            5.80   8461    Carl C. Icahn
+7  2011-02-12            9.08   1616    Carl C. Icahn
+8  2011-06-18            6.95   3014    Carl C. Icahn
+9  2011-07-01            9.51   5719    Carl C. Icahn
+...</pre></div>
+<div class="cell md"><div class="head">cell 9 · text</div><pre>Finally, suppose we want a DataFrame of all 13D Filings in June 2013:</pre></div>
+<div class="cell code"><div class="head">cell 10 · code · lines 26-29</div><pre><span class="ln">  26 </span># we can call odo on the entire dataset
+<span class="ln">  27 </span>filings_df = odo(dataset, pd.DataFrame)
+<span class="ln">  28 </span>june = filings_df[(filings_df.timestamp &lt; &#x27;2013-07-01&#x27;) &amp; (&#x27;2013-05-31&#x27;&lt; filings_df.timestamp)]
+<span class="ln">  29 </span>june</pre></div>
+<div class="cell out"><div class="head">cell 10 · saved output</div><pre>      event_id  asof_date trade_date symbol  event_type  \
+1740   1593869 2013-06-07 2013-06-07   STEI  13D Issuer   
+1741   1594348 2013-06-10 2013-06-10   BAXS  13D Issuer   
+1742   1594365 2013-06-10 2013-06-11   BAXS  13D Issuer   
+1743   1594789 2013-06-10 2013-06-11   BAXS  13D Issuer   
+1744   1594802 2013-06-12 2013-06-12    ASI  13D Issuer   
+1745   1595162 2013-06-17 2013-06-17    SFD  13D Issuer   
+1746   1595164 2013-06-17 2013-06-17    AYR  13D Issuer   
+1747   1595165 2013-06-17 2013-06-18   CCBG  13D Issuer   
+1748   1595166 2013-06-17 2013-06-18    THI  13D Issuer   
+1749   1595180 2013-06-18 2013-06-19    BLC  13D Issuer   
+1750   1595201 2013-06-18 2013-06-19   CYTK  13D Issuer   
+1751   1595216 2013-06-19 2013-06-19   PLUG  13D Issuer   
+1752   1596045 2013-06-21 2013-06-21   EVBS  13D Issuer   
+1753   1596343 2013-06-24 2013-06-25    BLC  13D Issuer   
+1754   1596589 2013-06-25 2013-06-25   PRKR  13D Issuer   
+
+                                         event_headline  percent_shares  \
+1740  President and Fellows of Harvard College Discl...            6.17   
+1741  James M. Shapiro Discloses 6.9% Stake in Baxan...            6.90   
+1742  David Schnell Discloses 11.8% Stake in Baxano ...           11.80   
+1743  Wilfred E. Jaeger Discloses 8.2% Stake in Baxa...            8.20   
+1744  V. Prem Watsa Discloses 12.6% Stake in America...           12.60   
+1745  Jeffrey C. Smith Discloses 5.7% Stake in Smith...            5.70   
+1746  Marubeni Corporation Discloses 15.25% Stake in...           15.25   
+1747  Douglas W. Smith &amp; E. Drew Mitchell Discloses ...           11.60   
+1748     Adam Weiss Discloses 5.5% Stake in Tim Hortons            5.50   
+1749  Gannett Co. Discloses 10.2% Series A Stake in ...           10.20   
+1750        Amgen Discloses 7.58% Stake in Cytokinetics            7.58   
+1751  Hans P. Black Discloses 9.72% Stake in Plug Power            9.72   
+... (37 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 11 · text</div><pre>&lt;a id=&#x27;pipeline&#x27;&gt;&lt;/a&gt;
+
+#Pipeline Overview
+
+### Accessing the data in your algorithms &amp; research
+The only method for accessing partner data within algorithms running on Quantopian is via the pipeline API. Different data sets work differently but in the case of this data, you can add this data to your pipeline as follows:
+
+Import the data set here
+&gt; `from quantopian.pipeline.data.eventvestor import _13DFilings`
+
+Then in intialize() you could do something simple like adding the raw value of one of the fields to your pipeline:
+&gt; `pipe.add(_13DFilings.disclosure_date.latest, &#x27;disclosure_date&#x27;)`
+
+Pipeline usage is very similar between the backtester and Research so let&#x27;s go over how to import this data through pipeline and view its outputs.</pre></div>
+<div class="cell code"><div class="head">cell 12 · code · lines 30-33</div><pre><span class="ln">  30 </span># Import necessary Pipeline modules
+<span class="ln">  31 </span>from quantopian.pipeline import Pipeline
+<span class="ln">  32 </span>from quantopian.research import run_pipeline
+<span class="ln">  33 </span>from quantopian.pipeline.factors import AverageDollarVolume</pre></div>
+<div class="cell code"><div class="head">cell 13 · code · lines 34-38</div><pre><span class="ln">  34 </span># Import the datasets available
+<span class="ln">  35 </span>from quantopian.pipeline.data.eventvestor import _13DFilings
+<span class="ln">  36 </span>
+<span class="ln">  37 </span># Builtin Factors for easy access
+<span class="ln">  38 </span>from quantopian.pipeline.factors.eventvestor import BusinessDaysSince13DFilingsDate</pre></div>
+<div class="cell md"><div class="head">cell 14 · text</div><pre>Now that we&#x27;ve imported the data, let&#x27;s take a look at which fields are available for each dataset.
+
+You&#x27;ll find the dataset, the available fields, and the datatypes for each of those fields.</pre></div>
+<div class="cell code"><div class="head">cell 15 · code · lines 39-52</div><pre><span class="ln">  39 </span>print &quot;Here are the list of available fields per dataset:&quot;
+<span class="ln">  40 </span>print &quot;---------------------------------------------------\n&quot;
+<span class="ln">  41 </span>
+<span class="ln">  42 </span>def _print_fields(dataset):
+<span class="ln">  43 </span>    print &quot;Dataset: %s\n&quot; % dataset.__name__
+<span class="ln">  44 </span>    print &quot;Fields:&quot;
+<span class="ln">  45 </span>    for field in list(dataset.columns):
+<span class="ln">  46 </span>        print &quot;%s - %s&quot; % (field.name, field.dtype)
+<span class="ln">  47 </span>    print &quot;\n&quot;
+<span class="ln">  48 </span>
+<span class="ln">  49 </span>_print_fields(_13DFilings)
+<span class="ln">  50 </span>
+<span class="ln">  51 </span>
+<span class="ln">  52 </span>print &quot;---------------------------------------------------\n&quot;</pre></div>
+<div class="cell out"><div class="head">cell 15 · saved output</div><pre>Here are the list of available fields per dataset:
+---------------------------------------------------
+
+Dataset: _13DFilings
+
+Fields:
+disclosure_date - datetime64[ns]
+percent_shares - float64
+number_shares - float64
+
+
+---------------------------------------------------
+</pre></div>
+<div class="cell md"><div class="head">cell 16 · text</div><pre>Now that we know what fields we have access to, let&#x27;s see what this data looks like when we run it through Pipeline.
+
+
+This is constructed the same way as you would in the backtester. For more information on using Pipeline in Research view this thread:
+https://www.quantopian.com/posts/pipeline-in-research-build-test-and-visualize-your-factors-and-filters</pre></div>
+<div class="cell code"><div class="head">cell 17 · code · lines 53-58</div><pre><span class="ln">  53 </span>pipe = Pipeline()
+<span class="ln">  54 </span>       
+<span class="ln">  55 </span>pipe.add(_13DFilings.disclosure_date.latest, &quot;last_disclosure_date&quot;)
+<span class="ln">  56 </span>pipe.add(_13DFilings.percent_shares.latest, &quot;percent_shares&quot;)
+<span class="ln">  57 </span>pipe.add(_13DFilings.number_shares.latest, &quot;number_shares&quot;)
+<span class="ln">  58 </span>pipe.add(BusinessDaysSince13DFilingsDate(), &quot;business_days_since_last_filing&quot;)</pre></div>
+<div class="cell code"><div class="head">cell 18 · code · lines 59-63</div><pre><span class="ln">  59 </span># Setting some basic liquidity strings (just for good habit)
+<span class="ln">  60 </span>dollar_volume = AverageDollarVolume(window_length=20)
+<span class="ln">  61 </span>top_1000_most_liquid = dollar_volume.rank(ascending=False) &lt; 1000
+<span class="ln">  62 </span>
+<span class="ln">  63 </span>pipe.set_screen(top_1000_most_liquid &amp; BusinessDaysSince13DFilingsDate().notnan())</pre></div>
+<div class="cell code"><div class="head">cell 19 · code · lines 64-65</div><pre><span class="ln">  64 </span># The show_graph() method of pipeline objects produces a graph to show how it is being calculated.
+<span class="ln">  65 </span>pipe.show_graph(format=&#x27;png&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 19 · saved output</div><pre>&lt;IPython.core.display.Image object&gt;</pre></div>
+<div class="cell code"><div class="head">cell 20 · code · lines 66-68</div><pre><span class="ln">  66 </span># run_pipeline will show the output of your pipeline
+<span class="ln">  67 </span>pipe_output = run_pipeline(pipe, start_date=&#x27;2013-11-01&#x27;, end_date=&#x27;2013-11-25&#x27;)
+<span class="ln">  68 </span>pipe_output</pre></div>
+<div class="cell out"><div class="head">cell 20 · saved output</div><pre>                                                business_days_since_last_filing  \
+2013-11-01 00:00:00+00:00 Equity(717 [BAMM])                                425   
+                          Equity(2389 [COBR])                              1036   
+                          Equity(2508 [ELSE])                              1020   
+                          Equity(2586 [EQS])                               1064   
+                          Equity(2902 [STRS])                               472   
+                          Equity(3536 [HFFC])                              1027   
+                          Equity(3778 [ICCC])                              1239   
+                          Equity(3947 [INS])                               1114   
+                          Equity(4153 [JOB])                               1121   
+                          Equity(4292 [KOSS])                                13   
+                          Equity(4351 [LAKE])                              1443   
+                          Equity(5281 [NEN])                               1055   
+                          Equity(5928 [PFIN])                              1075   
+                          Equity(6270 [PWX])                               1136   
+                          Equity(6593 [KID])                                521   
+                          Equity(7317 [TBAC])                              1332   
+                          Equity(7510 [PULS])                               366   
+                          Equity(7975 [VIRC])                              1260   
+                          Equity(9014 [NTZ])                               1441   
+                          Equity(9400 [KTEC])                              1039   
+                          Equity(10314 [WVFC])                             1098   
+                          Equity(10833 [RGCO])                              864   
+                          Equity(11695 [THRD])                              242   
+                          Equity(11823 [PNBK])                             1200   
+                          Equity(12667 [ALLB])                             1212   
+                          Equity(13156 [ATEA])                             1346   
+                          Equity(13207 [GVP])                               427   
+                          Equity(14098 [LTRE])                              264   
+                          Equity(14410 [OVBC])                              168   
+... (160 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 21 · text</div><pre>Taking what we&#x27;ve seen from above, let&#x27;s see how we&#x27;d move that into the backtester.</pre></div>
+<div class="cell code"><div class="head">cell 22 · code · lines 69-107</div><pre><span class="ln">  69 </span># This section is only importable in the backtester
+<span class="ln">  70 </span>from quantopian.algorithm import attach_pipeline, pipeline_output
+<span class="ln">  71 </span>
+<span class="ln">  72 </span># General pipeline imports
+<span class="ln">  73 </span>from quantopian.pipeline import Pipeline
+<span class="ln">  74 </span>from quantopian.pipeline.factors import AverageDollarVolume
+<span class="ln">  75 </span>
+<span class="ln">  76 </span># Import the datasets available
+<span class="ln">  77 </span>from quantopian.pipeline.data.eventvestor import _13DFilings
+<span class="ln">  78 </span>
+<span class="ln">  79 </span># Builtin Factors for easy access
+<span class="ln">  80 </span>from quantopian.pipeline.factors.eventvestor import BusinessDaysSince13DFilingsDate
+<span class="ln">  81 </span>
+<span class="ln">  82 </span>def make_pipeline():
+<span class="ln">  83 </span>    # Create our pipeline
+<span class="ln">  84 </span>    pipe = Pipeline()
+<span class="ln">  85 </span>    
+<span class="ln">  86 </span>    # Screen out penny stocks and low liquidity securities.
+<span class="ln">  87 </span>    dollar_volume = AverageDollarVolume(window_length=20)
+<span class="ln">  88 </span>    is_liquid = dollar_volume.rank(ascending=False) &lt; 1000
+<span class="ln">  89 </span>    
+<span class="ln">  90 </span>    # Create the mask that we will use for our percentile methods.
+<span class="ln">  91 </span>    base_universe = (is_liquid)
+<span class="ln">  92 </span>
+<span class="ln">  93 </span>    # Add pipeline factors
+<span class="ln">  94 </span>    pipe.add(_13DFilings.disclosure_date.latest, &quot;last_disclosure_date&quot;)
+<span class="ln">  95 </span>    pipe.add(_13DFilings.percent_shares.latest, &quot;percent_shares&quot;)
+<span class="ln">  96 </span>    pipe.add(_13DFilings.number_shares.latest, &quot;number_shares&quot;)
+<span class="ln">  97 </span>    pipe.add(BusinessDaysSince13DFilingsDate(), &quot;business_days_since_last_filing&quot;)
+<span class="ln">  98 </span>
+<span class="ln">  99 </span>    # Set our pipeline screens
+<span class="ln"> 100 </span>    pipe.set_screen(is_liquid)
+<span class="ln"> 101 </span>    return pipe
+<span class="ln"> 102 </span>
+<span class="ln"> 103 </span>def initialize(context):
+<span class="ln"> 104 </span>    attach_pipeline(make_pipeline(), &quot;pipeline&quot;)
+<span class="ln"> 105 </span>    
+<span class="ln"> 106 </span>def before_trading_start(context, data):
+<span class="ln"> 107 </span>    results = pipeline_output(&#x27;pipeline&#x27;)</pre></div>
+<div class="cell md"><div class="head">cell 23 · text</div><pre>Now you can take that and begin to use it as a building block for your algorithms, for more examples on how to do that you can visit our &lt;a href=&#x27;https://www.quantopian.com/posts/pipeline-factor-library-for-data&#x27;&gt;data pipeline factor library&lt;/a&gt;</pre></div>

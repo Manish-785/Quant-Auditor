@@ -1,0 +1,252 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>125 5. Writing Indicators</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>125 · 5. Writing Indicators</h1><div class='meta'><b>edtechre_pybroker</b> · edtechre_pybroker/docs/source/notebooks/5. Writing Indicators.ipynb<br>library <b>pybroker</b> · platform <b>none</b> · data <b>yfinance</b> · 15 code cells, 73 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># Writing Indicators
+
+This notebook explains how to create and integrate custom stock indicators in **PyBroker**.  Indicators in **PyBroker** are written using [NumPy](https://numpy.org/), a powerful library for numerical computing. To optimize performance, we&#x27;ll also be utilizing [Numba](https://numba.pydata.org/), a JIT compiler that translates Python code into efficient machine code. Numba is especially helpful for accelerating code that involves loops and NumPy arrays. Here&#x27;s how we import these libraries:</pre></div>
+<div class="cell code"><div class="head">cell 2 · code · lines 1-2</div><pre><span class="ln">   1 </span>import numpy as np
+<span class="ln">   2 </span>from numba import njit</pre></div>
+<div class="cell md"><div class="head">cell 3 · text</div><pre>The following code shows an indicator function that calculates close prices minus a moving average (CMMA), which can be used for a [mean reversion](https://en.wikipedia.org/wiki/Mean_reversion_(finance)) strategy:</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 3-23</div><pre><span class="ln">   3 </span>def cmma(bar_data, lookback):
+<span class="ln">   4 </span>
+<span class="ln">   5 </span>    @njit  # Enable Numba JIT.
+<span class="ln">   6 </span>    def vec_cmma(values):
+<span class="ln">   7 </span>        # Initialize the result array.
+<span class="ln">   8 </span>        n = len(values)
+<span class="ln">   9 </span>        out = np.array([np.nan for _ in range(n)])
+<span class="ln">  10 </span>
+<span class="ln">  11 </span>        # For all bars starting at lookback:
+<span class="ln">  12 </span>        for i in range(lookback, n):
+<span class="ln">  13 </span>            # Calculate the moving average for the lookback.
+<span class="ln">  14 </span>            ma = 0
+<span class="ln">  15 </span>            for j in range(i - lookback, i):
+<span class="ln">  16 </span>                ma += values[j]
+<span class="ln">  17 </span>            ma /= lookback
+<span class="ln">  18 </span>            # Subtract the moving average from value.
+<span class="ln">  19 </span>            out[i] = values[i] - ma
+<span class="ln">  20 </span>        return out
+<span class="ln">  21 </span>
+<span class="ln">  22 </span>    # Calculate with close prices.
+<span class="ln">  23 </span>    return vec_cmma(bar_data.close)</pre></div>
+<div class="cell md"><div class="head">cell 5 · text</div><pre>The ```cmma``` function takes two arguments: ```bar_data```, which is an instance of the [BarData](https://www.pybroker.com/en/latest/reference/pybroker.common.html#pybroker.common.BarData) class that holds OHLCV data and custom fields, and ```lookback```, which is a user-defined argument for the lookback of the moving average.
+
+The ```vec_cmma``` function is JIT-compiled by Numba and nested inside ```cmma```. This is necessary since a Numba compiled function supports a NumPy array as an argument but not an instance of a Python class like ```BarData```. Note the computation of the indicator values is [vectorized](https://en.wikipedia.org/wiki/Array_programming) by Numba, meaning that it&#x27;s performed on all of the historical data at once. This approach significantly speeds up the backtesting process.
+
+The next step is to register the indicator function with **PyBroker** using the following code:</pre></div>
+<div class="cell code"><div class="head">cell 6 · code · lines 24-26</div><pre><span class="ln">  24 </span>import pybroker
+<span class="ln">  25 </span>
+<span class="ln">  26 </span>cmma_20 = pybroker.indicator(&quot;cmma_20&quot;, cmma, lookback=20)</pre></div>
+<div class="cell md"><div class="head">cell 7 · text</div><pre>Here, we are giving the name ```cmma_20``` to the indicator function and specifying the ```lookback``` parameter as ```20``` bars. Any arguments in the indicator function that come after ```bar_data``` will be passed as user-defined arguments to [pybroker.indicator](https://www.pybroker.com/en/latest/reference/pybroker.indicator.html#pybroker.indicator.indicator). Once the indicator function is registered with **PyBroker**, it will return a new [Indicator](https://www.pybroker.com/en/latest/reference/pybroker.indicator.html#pybroker.indicator.Indicator) instance that references the indicator function we defined.
+
+The following is an example of how to use the registered ```Indicator``` in **PyBroker** with some data downloaded from [Yahoo Finance](https://finance.yahoo.com):</pre></div>
+<div class="cell code"><div class="head">cell 8 · code · lines 27-32</div><pre><span class="ln">  27 </span>from pybroker import YFinance
+<span class="ln">  28 </span>
+<span class="ln">  29 </span>pybroker.enable_data_source_cache(&quot;yfinance&quot;)
+<span class="ln">  30 </span>
+<span class="ln">  31 </span>yfinance = YFinance()
+<span class="ln">  32 </span>df = yfinance.query(&quot;PG&quot;, &quot;4/1/2020&quot;, &quot;4/1/2022&quot;)</pre></div>
+<div class="cell out"><div class="head">cell 8 · saved output</div><pre>Loading bar data...
+
+
+[*********************100%***********************]  1 of 1 completed
+
+
+Loaded bar data: 0:00:00 
+</pre></div>
+<div class="cell code"><div class="head">cell 9 · code · lines 33-33</div><pre><span class="ln">  33 </span>cmma_20(df)</pre></div>
+<div class="cell out"><div class="head">cell 9 · saved output</div><pre>2020-04-01         NaN
+2020-04-02         NaN
+2020-04-03         NaN
+2020-04-06         NaN
+2020-04-07         NaN
+                ...   
+2022-03-25    1.967502
+2022-03-28    3.288005
+2022-03-29    4.968507
+2022-03-30    3.790999
+2022-03-31    2.171002
+Length: 505, dtype: float64</pre></div>
+<div class="cell md"><div class="head">cell 10 · text</div><pre>As you can see, the ```Indicator``` instance is a ```Callable```. Once called, the resulting computed indicator values are returned as a [Pandas Series](https://pandas.pydata.org/docs/reference/api/pandas.Series.html).
+
+The ```Indicator``` class also provides functions for measuring its information content. For example, you can compute the [interquartile range (IQR)](https://en.wikipedia.org/wiki/Interquartile_range):</pre></div>
+<div class="cell code"><div class="head">cell 11 · code · lines 34-34</div><pre><span class="ln">  34 </span>cmma_20.iqr(df)</pre></div>
+<div class="cell out"><div class="head">cell 11 · saved output</div><pre>4.655495452880842</pre></div>
+<div class="cell md"><div class="head">cell 12 · text</div><pre>Or compute the relative [entropy](https://en.wikipedia.org/wiki/Entropy_(information_theory)):</pre></div>
+<div class="cell code"><div class="head">cell 13 · code · lines 35-35</div><pre><span class="ln">  35 </span>cmma_20.relative_entropy(df)</pre></div>
+<div class="cell out"><div class="head">cell 13 · saved output</div><pre>0.7495800114455111</pre></div>
+<div class="cell md"><div class="head">cell 14 · text</div><pre>## Using the Indicator in a Strategy
+
+After implementing our indicator, the next step is to integrate it into a trading strategy. The following example shows a simple strategy that goes long when the 20-day CMMA is less than 0, i.e. when the last close price drops below the 20-day moving average:</pre></div>
+<div class="cell code"><div class="head">cell 15 · code · lines 36-42</div><pre><span class="ln">  36 </span>def buy_cmma_cross(ctx):
+<span class="ln">  37 </span>    if ctx.long_pos():
+<span class="ln">  38 </span>        return
+<span class="ln">  39 </span>    # Place a buy order if the most recent value of the 20 day CMMA is &lt; 0:
+<span class="ln">  40 </span>    if ctx.indicator(&quot;cmma_20&quot;)[-1] &lt; 0:
+<span class="ln">  41 </span>        ctx.buy_shares = ctx.calc_target_shares(1)
+<span class="ln">  42 </span>        ctx.hold_bars = 3</pre></div>
+<div class="cell md"><div class="head">cell 16 · text</div><pre>The indicator values are retrieved by calling [ctx.indicator](https://www.pybroker.com/en/latest/reference/pybroker.context.html#pybroker.context.ExecContext.indicator) on the [ExecContext](https://www.pybroker.com/en/latest/reference/pybroker.context.html#pybroker.context.ExecContext) and passing in the registered name of the ```cmma_20``` indicator:</pre></div>
+<div class="cell code"><div class="head">cell 17 · code · lines 43-46</div><pre><span class="ln">  43 </span>from pybroker import Strategy
+<span class="ln">  44 </span>
+<span class="ln">  45 </span>strategy = Strategy(yfinance, &quot;4/1/2020&quot;, &quot;4/1/2022&quot;)
+<span class="ln">  46 </span>strategy.add_execution(buy_cmma_cross, &quot;PG&quot;, indicators=cmma_20)</pre></div>
+<div class="cell md"><div class="head">cell 18 · text</div><pre>Here, the ```buy_cmma_cross``` function is added to the [Strategy](https://www.pybroker.com/en/latest/reference/pybroker.strategy.html#pybroker.strategy.Strategy) along with the ```cmma_20``` indicator. We can enable caching of the computed indicator values to disk with the following:</pre></div>
+<div class="cell code"><div class="head">cell 19 · code · lines 47-47</div><pre><span class="ln">  47 </span>pybroker.enable_indicator_cache(&quot;my_indicators&quot;)</pre></div>
+<div class="cell out"><div class="head">cell 19 · saved output</div><pre>&lt;pybroker.cache._L1Cache at 0x7f6dc4c82060&gt;</pre></div>
+<div class="cell md"><div class="head">cell 20 · text</div><pre>Finally, we can run the backtest with the following code. The ``warmup`` argument specifies that 20 bars need to pass before running the backtest execution:</pre></div>
+<div class="cell code"><div class="head">cell 21 · code · lines 48-49</div><pre><span class="ln">  48 </span>result = strategy.backtest(warmup=20)
+<span class="ln">  49 </span>result.metrics_df.round(4).head(10)</pre></div>
+<div class="cell out"><div class="head">cell 21 · saved output</div><pre>Backtesting: 2020-04-01 00:00:00 to 2022-04-01 00:00:00
+
+
+Loaded cached bar data.
+
+
+Computing indicators...
+
+
+[38;2;255;0;0m  0%[39m [38;2;255;0;0m(0 of 1)[39m |                          | Elapsed Time: 0:00:00 ETA:  --:--:--
+
+[38;2;0;255;0m100%[39m [38;2;0;255;0m(1 of 1)[39m |##########################| Elapsed Time: 0:00:00 ETA:  00:00:00
+
+[38;2;0;255;0m100%[39m [38;2;0;255;0m(1 of 1)[39m |##########################| Elapsed Time: 0:00:00 Time:  0:00:00
+
+
+
+
+Test split: 2020-04-01 00:00:00 to 2022-03-31 00:00:00
+
+
+[38;2;255;0;0m  0%[39m [38;2;255;0;0m(0 of 505)[39m |                        | Elapsed Time: 0:00:00 ETA:  --:--:--
+
+[38;2;0;255;0m100%[39m [38;2;0;255;0m(505 of 505)[39m |######################| Elapsed Time: 0:00:00 Time:  0:00:00
+
+
+
+
+Finished backtest: 0:00:00
+
+... (11 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 22 · text</div><pre>**PyBroker** computes indicator values before the backtest runs. By default, these calculations occur serially. See [Configuring Parallelization](https://www.pybroker.com/en/latest/notebooks/11.%20Configuring%20Parallelization.html) for details on how to compute indicators in parallel.</pre></div>
+<div class="cell md"><div class="head">cell 23 · text</div><pre>## Vectorized Helpers
+
+**PyBroker** provides vectorized helper functions to make the process of computing indicators easier. One of these helper functions is [highv](https://www.pybroker.com/en/latest/reference/pybroker.vect.html#pybroker.vect.highv), which calculates the highest value for every period of *n* bars.
+
+In the example code, an indicator function called ```hhv``` is defined that uses ```highv``` to calculate the *highest* high price for every period of 5 bars:</pre></div>
+<div class="cell code"><div class="head">cell 24 · code · lines 50-58</div><pre><span class="ln">  50 </span>from pybroker import highv
+<span class="ln">  51 </span>
+<span class="ln">  52 </span>
+<span class="ln">  53 </span>def hhv(bar_data, period):
+<span class="ln">  54 </span>    return highv(bar_data.high, period)
+<span class="ln">  55 </span>
+<span class="ln">  56 </span>
+<span class="ln">  57 </span>hhv_5 = pybroker.indicator(&quot;hhv_5&quot;, hhv, period=5)
+<span class="ln">  58 </span>hhv_5(df)</pre></div>
+<div class="cell out"><div class="head">cell 24 · saved output</div><pre>2020-04-01           NaN
+2020-04-02           NaN
+2020-04-03           NaN
+2020-04-06           NaN
+2020-04-07    120.059998
+                 ...    
+2022-03-25    153.919998
+2022-03-28    153.919998
+2022-03-29    156.470001
+2022-03-30    156.470001
+2022-03-31    156.470001
+Length: 505, dtype: float64</pre></div>
+<div class="cell md"><div class="head">cell 25 · text</div><pre>The [pybroker.vect](https://www.pybroker.com/en/latest/reference/pybroker.vect.html) module also includes other vectorized helpers such as [lowv](https://www.pybroker.com/en/latest/reference/pybroker.vect.html#pybroker.vect.lowv), [sumv](https://www.pybroker.com/en/latest/reference/pybroker.vect.html#pybroker.vect.sumv), [returnv](https://www.pybroker.com/en/latest/reference/pybroker.vect.html#pybroker.vect.returnv), and [cross](https://www.pybroker.com/en/latest/reference/pybroker.vect.html#pybroker.vect.cross) (used to compute crossovers).
+
+Additionally, **PyBroker** includes convenient wrappers for [highest](https://www.pybroker.com/en/latest/reference/pybroker.indicator.html#pybroker.indicator.highest) and [lowest](https://www.pybroker.com/en/latest/reference/pybroker.indicator.html#pybroker.indicator.lowest) indicators. Our ``hhv`` indicator can be rewritten as:</pre></div>
+<div class="cell code"><div class="head">cell 26 · code · lines 59-62</div><pre><span class="ln">  59 </span>from pybroker import highest
+<span class="ln">  60 </span>
+<span class="ln">  61 </span>hhv_5 = highest(&quot;hhv_5&quot;, &quot;high&quot;, period=5)
+<span class="ln">  62 </span>hhv_5(df)</pre></div>
+<div class="cell out"><div class="head">cell 26 · saved output</div><pre>2020-04-01           NaN
+2020-04-02           NaN
+2020-04-03           NaN
+2020-04-06           NaN
+2020-04-07    120.059998
+                 ...    
+2022-03-25    153.919998
+2022-03-28    153.919998
+2022-03-29    156.470001
+2022-03-30    156.470001
+2022-03-31    156.470001
+Length: 505, dtype: float64</pre></div>
+<div class="cell md"><div class="head">cell 27 · text</div><pre>## Computing Multiple Indicators
+
+Use an [IndicatorSet](https://www.pybroker.com/en/latest/reference/pybroker.indicator.html#pybroker.indicator.IndicatorSet) to calculate multiple indicators. Add the `cmma_20` and `hhv_5` indicators to the `IndicatorSet` to compute them together. This outputs a [Pandas DataFrame](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html) containing both:</pre></div>
+<div class="cell code"><div class="head">cell 28 · code · lines 63-67</div><pre><span class="ln">  63 </span>from pybroker import IndicatorSet
+<span class="ln">  64 </span>
+<span class="ln">  65 </span>indicator_set = IndicatorSet()
+<span class="ln">  66 </span>indicator_set.add(cmma_20, hhv_5)
+<span class="ln">  67 </span>indicator_set(df)</pre></div>
+<div class="cell out"><div class="head">cell 28 · saved output</div><pre>Computing indicators...
+
+
+[38;2;255;0;0m  0%[39m [38;2;255;0;0m(0 of 2)[39m |                          | Elapsed Time: 0:00:00 ETA:  --:--:--
+
+[38;2;255;215;0m 50%[39m [38;2;255;215;0m(1 of 2)[39m |#############             | Elapsed Time: 0:00:00 ETA:   0:00:00
+
+[38;2;0;255;0m100%[39m [38;2;0;255;0m(2 of 2)[39m |##########################| Elapsed Time: 0:00:00 Time:  0:00:00
+
+
+
+
+    symbol       date   cmma_20       hhv_5
+0       PG 2020-04-01       NaN         NaN
+1       PG 2020-04-02       NaN         NaN
+2       PG 2020-04-03       NaN         NaN
+3       PG 2020-04-06       NaN         NaN
+4       PG 2020-04-07       NaN  120.059998
+..     ...        ...       ...         ...
+500     PG 2022-03-25  1.967502  153.919998
+501     PG 2022-03-28  3.288005  153.919998
+502     PG 2022-03-29  4.968507  156.470001
+503     PG 2022-03-30  3.790999  156.470001
+504     PG 2022-03-31  2.171002  156.470001
+
+[505 rows x 4 columns]</pre></div>
+<div class="cell md"><div class="head">cell 29 · text</div><pre>## Using TA-Lib
+
+[TA-Lib](https://github.com/TA-Lib/ta-lib-python) is a widely used technical analysis library that implements many financial indicators. You can install it with `pip install ta-lib`. 
+
+Integrating TA-Lib with **PyBroker** is straightforward. Here is an example:</pre></div>
+<div class="cell code"><div class="head">cell 30 · code · lines 68-73</div><pre><span class="ln">  68 </span>import talib
+<span class="ln">  69 </span>
+<span class="ln">  70 </span>rsi_20 = pybroker.indicator(
+<span class="ln">  71 </span>    &quot;rsi_20&quot;, lambda data: talib.RSI(data.close, timeperiod=20)
+<span class="ln">  72 </span>)
+<span class="ln">  73 </span>rsi_20(df)</pre></div>
+<div class="cell out"><div class="head">cell 30 · saved output</div><pre>2020-04-01          NaN
+2020-04-02          NaN
+2020-04-03          NaN
+2020-04-06          NaN
+2020-04-07          NaN
+                ...    
+2022-03-25    49.373093
+2022-03-28    51.014810
+2022-03-29    53.407971
+2022-03-30    51.610544
+2022-03-31    49.029540
+Length: 505, dtype: float64</pre></div>
+<div class="cell md"><div class="head">cell 31 · text</div><pre>## Built-In Indicators
+
+**PyBroker** also includes built-in indicators that are available in the [indicator module](https://www.pybroker.com/en/latest/reference/pybroker.indicator.html). **PyBroker** reimplements these standard indicators with volatility normalization and a robust non-linear rescaling so their values are comparable across symbols and market regimes.</pre></div>
+<div class="cell md"><div class="head">cell 32 · text</div><pre>[In the next tutorial, you will learn how to train a model using custom indicators in PyBroker](https://www.pybroker.com/en/latest/notebooks/6.%20Training%20a%20Model.html).</pre></div>

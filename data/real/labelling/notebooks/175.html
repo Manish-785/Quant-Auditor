@@ -1,0 +1,287 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>175 commodity_basis_reversal</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>175 · commodity_basis_reversal</h1><div class='meta'><b>rolling-panda-san_notebooks</b> · rolling-panda-san_notebooks/commodity_basis_reversal.ipynb<br>library <b>pandas</b> · platform <b>none</b> · data <b>library/none</b> · 31 code cells, 144 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># Commodity short-term basis reversal
+
+In this notebook, we try to replicate the shor-term basis reversal effect studied in Rossi 2025. They found that the short-term basis reversal can predict commodity returns of both long-only and calendar spreads. They also claim that the signal works in the context of both time-series and cross-section.</pre></div>
+<div class="cell code"><div class="head">cell 2 · code · lines 1-18</div><pre><span class="ln">   1 </span>from datetime import datetime
+<span class="ln">   2 </span>from itertools import product
+<span class="ln">   3 </span>import logging
+<span class="ln">   4 </span>import warnings
+<span class="ln">   5 </span>warnings.simplefilter(action=&#x27;ignore&#x27;, category=FutureWarning)
+<span class="ln">   6 </span>
+<span class="ln">   7 </span>import pandas as pd
+<span class="ln">   8 </span>import pytz
+<span class="ln">   9 </span>import matplotlib.pyplot as plt
+<span class="ln">  10 </span>import matplotlib.ticker as mticker
+<span class="ln">  11 </span>plt.style.use(&#x27;bmh&#x27;)
+<span class="ln">  12 </span>
+<span class="ln">  13 </span>from vivace.backtest import signal
+<span class="ln">  14 </span>from vivace.backtest.analytics import rebase
+<span class="ln">  15 </span>from vivace.backtest.contract import all_futures_rossi2025, InstrumentDef
+<span class="ln">  16 </span>from vivace.backtest.engine import BacktestEngine
+<span class="ln">  17 </span>from vivace.backtest.stats import Performance, PerfStats
+<span class="ln">  18 </span>from vivace.enums import Strategy, Weighting</pre></div>
+<div class="cell md"><div class="head">cell 3 · text</div><pre># Data
+
+The paper investigates the following 22 commodity futures.</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 19-19</div><pre><span class="ln">  19 </span>all_futures_rossi2025</pre></div>
+<div class="cell out"><div class="head">cell 4 · saved output</div><pre>                 name
+ticker               
+HO        Heating Oil
+XB           Gasoline
+CL      WTI Crude Oil
+NG        Natural Gas
+HG             Copper
+GC               Gold
+SI             Silver
+FC      Feeder Cattle
+LH           Lean Hog
+LC        Live Cattle
+RR         Rough Rice
+C                Corn
+ZO               Oats
+W               Wheat
+SB              Sugar
+S             Soybean
+SM       Soybean Meal
+BO        Soybean Oil
+CC              Cocoa
+KC             Coffee
+OJ       Orange Juice
+CT             Cotton</pre></div>
+<div class="cell md"><div class="head">cell 5 · text</div><pre># Performance</pre></div>
+<div class="cell md"><div class="head">cell 6 · text</div><pre>## Cross-sectional outright strategy
+
+The short-term reversal strategy is a weekly-rebalanced strategy. 
+
+Following the study from Boons and Prado 2019 in Basis Momentum, the core signal is based on the difference between the front futures and the second futures which is defined as follows:
+
+$$
+SRet_t^{F_1 - F_2} = Ret_t^{F_1} - Ret_t^{F_2}
+$$
+
+where
+- $Ret_t^{F_1}$ is the return on week $t$ for $F_1$
+- $Ret_t^{F_2}$ is the return on week $t$ for $F_2$.
+
+$F_1$ and $F_2$ are the first and second contract respectively. Futures are rolled one month before the expiry date. To achieve the same effect, futures are rolled 21 days before respecitve first notice dates as specified in `roll_schedule=21`. 
+
+In the original study, it appears that the analysis was done using weekly returns (the subscript $t$ above refers to weeks). This implies that investments done at the end of week $t$ is based on information up to the same $t$ which is not attainable in practice. Settlement prices on $t$ are only available after the fact. Additionally given this is a cross-sectional strategy across multiple exchanges, information for all futures needs to be available in order to form a portfolio on week $t$. If the analysis is done only using weekly observations there&#x27;s a possible look-ahead bias. To alleviate this concern, in our backtest there&#x27;s a one day lag between signal observations and futures execution so that the result is more realistic.
+
+`engine_outright` runs a backtest which invests in the 2nd front contract based on the basis reversal signal.</pre></div>
+<div class="cell code"><div class="head">cell 7 · code · lines 20-28</div><pre><span class="ln">  20 </span>engine_outright = BacktestEngine(
+<span class="ln">  21 </span>    start_date=datetime(1980, 1, 1),
+<span class="ln">  22 </span>    strategy=Strategy.DELTA_ONE.value,
+<span class="ln">  23 </span>    instrument=[InstrumentDef(i, roll_schedule=21, nth_expiry=2, max_nth_expiry=2) for i in all_futures_rossi2025.index],
+<span class="ln">  24 </span>    signal=signal.XSBasisReversal(nth_expiry_shift_front=-1, 
+<span class="ln">  25 </span>                                  nth_expiry_shift_back=0),
+<span class="ln">  26 </span>    log_level=logging.WARN,
+<span class="ln">  27 </span>)
+<span class="ln">  28 </span>engine_outright.run()</pre></div>
+<div class="cell code"><div class="head">cell 8 · code · lines 29-30</div><pre><span class="ln">  29 </span>outright_return = (engine_outright.calculate_equity_curve(calculate_net=False)
+<span class="ln">  30 </span>                   .rename(&#x27;Commodity basis reversal (outright)&#x27;))</pre></div>
+<div class="cell code"><div class="head">cell 9 · code · lines 31-34</div><pre><span class="ln">  31 </span>fig, ax = plt.subplots(figsize=(8, 4.5))
+<span class="ln">  32 </span>outright_return.plot(ax=ax, logy=True);
+<span class="ln">  33 </span>ax.set_title(&#x27;Commodity basis reversal (outright)&#x27;)
+<span class="ln">  34 </span>ax.set_ylabel(&#x27;Cumulative returns&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 9 · saved output</div><pre>&lt;Figure size 800x450 with 1 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 10 · code · lines 35-35</div><pre><span class="ln">  35 </span>outright_return.pipe(Performance).summary()</pre></div>
+<div class="cell out"><div class="head">cell 10 · saved output</div><pre>                 Commodity basis reversal (outright)
+CAGR                                        0.065206
+Annualised vol                              0.191751
+Sharpe ratio                                0.340057
+Max drawdown                                0.535617
+Calmar ratio                                0.121740
+Skewness                                   -0.289468
+Kurtosis                                    6.444356
+Worst return                               -0.185764
+Worst 1d return                            -0.185764
+Worst 1w return                            -0.114486
+Worst 1m return                            -0.209403</pre></div>
+<div class="cell md"><div class="head">cell 11 · text</div><pre>## Cross-sectional spread strategy
+
+Similar to the outright basis reversal strategy mentioned above, each commodity is selected based on $SRet_t^{F_1 - F_2}$. However in this case we enter a spread position (short 1st and long 2nd) for commodities with the highest basis reversal signal, and trade the opposite (long 1st and short 2nd) for ones with the lowest signal.</pre></div>
+<div class="cell code"><div class="head">cell 12 · code · lines 36-47</div><pre><span class="ln">  36 </span>engine_spread = BacktestEngine(
+<span class="ln">  37 </span>    start_date=datetime(1980, 1, 1),
+<span class="ln">  38 </span>    strategy=Strategy.DELTA_ONE.value,
+<span class="ln">  39 </span>    instrument=[InstrumentDef(i, roll_schedule=21, nth_expiry=j, id=f&#x27;{i}_{j}&#x27;) 
+<span class="ln">  40 </span>                for i, j in product(all_futures_rossi2025.index, [1, 2])],
+<span class="ln">  41 </span>    signal=signal.XSBasisReversalSpread(
+<span class="ln">  42 </span>        signal_def={i: (f&#x27;{i}_1&#x27;, f&#x27;{i}_2&#x27;) for i in all_futures_rossi2025.index},
+<span class="ln">  43 </span>        instr_to_signal={f&#x27;{i}_{j}&#x27;: (f&#x27;{i}&#x27;, False if j == 1 else True) for i, j in product(all_futures_rossi2025.index, [1, 2])},
+<span class="ln">  44 </span>    ),
+<span class="ln">  45 </span>    log_level=logging.WARN,
+<span class="ln">  46 </span>)
+<span class="ln">  47 </span>engine_spread.run()</pre></div>
+<div class="cell code"><div class="head">cell 13 · code · lines 48-49</div><pre><span class="ln">  48 </span>spread_return = (engine_spread.calculate_equity_curve(calculate_net=False)
+<span class="ln">  49 </span>                 .rename(&#x27;Commodity basis reversal (spread)&#x27;))</pre></div>
+<div class="cell code"><div class="head">cell 14 · code · lines 50-53</div><pre><span class="ln">  50 </span>fig, ax = plt.subplots(figsize=(8, 4.5))
+<span class="ln">  51 </span>spread_return.plot(ax=ax, logy=True);
+<span class="ln">  52 </span>ax.set_title(&#x27;Commodity basis reversal (spread)&#x27;)
+<span class="ln">  53 </span>ax.set_ylabel(&#x27;Cumulative returns&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 14 · saved output</div><pre>&lt;Figure size 800x450 with 1 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 15 · code · lines 54-54</div><pre><span class="ln">  54 </span>spread_return.pipe(Performance).summary()</pre></div>
+<div class="cell out"><div class="head">cell 15 · saved output</div><pre>                 Commodity basis reversal (spread)
+CAGR                                      0.044928
+Annualised vol                            0.068809
+Sharpe ratio                              0.652932
+Max drawdown                              0.165677
+Calmar ratio                              0.271175
+Skewness                                  0.532775
+Kurtosis                                  9.682006
+Worst return                             -0.045863
+Worst 1d return                          -0.045863
+Worst 1w return                          -0.053319
+Worst 1m return                          -0.053509</pre></div>
+<div class="cell md"><div class="head">cell 16 · text</div><pre>## Time-series outright strategy
+
+Next we turn to the time-series basis reversal strategy. Instead of looking at the cross-sectional ranking, in this strategy the position for the second contract $F_2$ is determined based on the sign of the spread returns ($SRet_t^{F_1 - F_2}$). Concretely, if the spread return on week $t$ is positive, we take a long position on $F_2$ in the following week and vice versa. </pre></div>
+<div class="cell code"><div class="head">cell 17 · code · lines 55-66</div><pre><span class="ln">  55 </span>engine_ts_outright = BacktestEngine(
+<span class="ln">  56 </span>    start_date=datetime(1980, 1, 1),
+<span class="ln">  57 </span>    strategy=Strategy.DELTA_ONE.value,
+<span class="ln">  58 </span>    instrument=[InstrumentDef(i, roll_schedule=21, nth_expiry=2, max_nth_expiry=2) for i in all_futures_rossi2025.index],
+<span class="ln">  59 </span>    signal=signal.BasisReversal(
+<span class="ln">  60 </span>        nth_expiry_shift_front=-1, 
+<span class="ln">  61 </span>        nth_expiry_shift_back=0,
+<span class="ln">  62 </span>    ),
+<span class="ln">  63 </span>    weighting=Weighting.EQUAL_WEIGHT.value,
+<span class="ln">  64 </span>    log_level=logging.WARN,
+<span class="ln">  65 </span>)
+<span class="ln">  66 </span>engine_ts_outright.run()</pre></div>
+<div class="cell code"><div class="head">cell 18 · code · lines 67-68</div><pre><span class="ln">  67 </span>ts_outright_return = (engine_ts_outright.calculate_equity_curve(calculate_net=False)
+<span class="ln">  68 </span>                      .rename(&#x27;Time-series commodity basis reversal (outright)&#x27;))</pre></div>
+<div class="cell code"><div class="head">cell 19 · code · lines 69-72</div><pre><span class="ln">  69 </span>fig, ax = plt.subplots(figsize=(8, 4.5))
+<span class="ln">  70 </span>ts_outright_return.plot(ax=ax, logy=True);
+<span class="ln">  71 </span>ax.set_title(&#x27;Time-series commodity basis reversal (outright)&#x27;)
+<span class="ln">  72 </span>ax.set_ylabel(&#x27;Cumulative returns&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 19 · saved output</div><pre>&lt;Figure size 800x450 with 1 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 20 · code · lines 73-73</div><pre><span class="ln">  73 </span>ts_outright_return.pipe(Performance).summary()</pre></div>
+<div class="cell out"><div class="head">cell 20 · saved output</div><pre>                 Time-series commodity basis reversal (outright)
+CAGR                                                    0.021868
+Annualised vol                                          0.061995
+Sharpe ratio                                            0.352732
+Max drawdown                                            0.206508
+Calmar ratio                                            0.105892
+Skewness                                                0.099040
+Kurtosis                                                3.222201
+Worst return                                           -0.029227
+Worst 1d return                                        -0.029227
+Worst 1w return                                        -0.045212
+Worst 1m return                                        -0.093382</pre></div>
+<div class="cell code"><div class="head">cell 21 · code · lines 74-74</div><pre><span class="ln">  74 </span>ts_outright_by_instrument = engine_ts_outright.get_return_by_instrument(calculate_net=False).fillna(0).cumsum()</pre></div>
+<div class="cell code"><div class="head">cell 22 · code · lines 75-79</div><pre><span class="ln">  75 </span>ts_outright_sharpe = (ts_outright_by_instrument.pipe(Performance, return_type=&#x27;diff&#x27;).summary()
+<span class="ln">  76 </span>                      .loc[PerfStats.SHARPE.value, :]
+<span class="ln">  77 </span>                      .to_frame().join(all_futures_rossi2025)
+<span class="ln">  78 </span>                      .set_index(&#x27;name&#x27;)
+<span class="ln">  79 </span>                      .squeeze())</pre></div>
+<div class="cell md"><div class="head">cell 23 · text</div><pre>It appears the outright time-series strategy benefited mainly from the soft commodities.</pre></div>
+<div class="cell code"><div class="head">cell 24 · code · lines 80-85</div><pre><span class="ln">  80 </span>fig, ax = plt.subplots(figsize=(8, 4.5))
+<span class="ln">  81 </span>ts_outright_sharpe.plot(kind=&#x27;bar&#x27;, ax=ax)
+<span class="ln">  82 </span>
+<span class="ln">  83 </span>ax.set_title(&#x27;Time-series commodity basis reversal (outright) Sharpe ratio&#x27;)
+<span class="ln">  84 </span>ax.set_ylabel(PerfStats.SHARPE.value);
+<span class="ln">  85 </span>ax.set_xlabel(&#x27;Instrument name&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 24 · saved output</div><pre>&lt;Figure size 800x450 with 1 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 25 · code · lines 86-87</div><pre><span class="ln">  86 </span>(ts_outright_by_instrument.rename(columns=all_futures_rossi2025.squeeze().to_dict())
+<span class="ln">  87 </span> .plot(figsize=(14, 20), subplots=True, lw=1, layout=(8, 3)));</pre></div>
+<div class="cell out"><div class="head">cell 25 · saved output</div><pre>&lt;Figure size 1400x2000 with 24 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 26 · text</div><pre>## Time-series spread strategy</pre></div>
+<div class="cell code"><div class="head">cell 27 · code · lines 88-99</div><pre><span class="ln">  88 </span>engine_ts_spread = BacktestEngine(
+<span class="ln">  89 </span>    start_date=datetime(1980, 1, 1),
+<span class="ln">  90 </span>    strategy=Strategy.DELTA_ONE.value,
+<span class="ln">  91 </span>    instrument=[InstrumentDef(i, roll_schedule=21, nth_expiry=j, id=f&#x27;{i}_{j}&#x27;) 
+<span class="ln">  92 </span>                for i, j in product(all_futures_rossi2025.index, [1, 2])],
+<span class="ln">  93 </span>    signal=signal.BasisReversalSpread(
+<span class="ln">  94 </span>        signal_def={i: (f&#x27;{i}_1&#x27;, f&#x27;{i}_2&#x27;) for i in all_futures_rossi2025.index},
+<span class="ln">  95 </span>        instr_to_signal={f&#x27;{i}_{j}&#x27;: (f&#x27;{i}&#x27;, False if j == 1 else True) for i, j in product(all_futures_rossi2025.index, [1, 2])},
+<span class="ln">  96 </span>    ),
+<span class="ln">  97 </span>    log_level=logging.WARN,
+<span class="ln">  98 </span>)
+<span class="ln">  99 </span>engine_ts_spread.run()</pre></div>
+<div class="cell code"><div class="head">cell 28 · code · lines 100-101</div><pre><span class="ln"> 100 </span>ts_spread_return = (engine_ts_spread.calculate_equity_curve(calculate_net=False)
+<span class="ln"> 101 </span>                    .rename(&#x27;Time-series commodity basis reversal (spread)&#x27;))</pre></div>
+<div class="cell code"><div class="head">cell 29 · code · lines 102-105</div><pre><span class="ln"> 102 </span>fig, ax = plt.subplots(figsize=(8, 4.5))
+<span class="ln"> 103 </span>ts_spread_return.plot(ax=ax, logy=True);
+<span class="ln"> 104 </span>ax.set_title(&#x27;Time-series commodity basis reversal (spread)&#x27;)
+<span class="ln"> 105 </span>ax.set_ylabel(&#x27;Cumulative returns&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 29 · saved output</div><pre>&lt;Figure size 800x450 with 1 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 30 · code · lines 106-106</div><pre><span class="ln"> 106 </span>ts_spread_return.pipe(Performance).summary()</pre></div>
+<div class="cell out"><div class="head">cell 30 · saved output</div><pre>                 Time-series commodity basis reversal (spread)
+CAGR                                                  0.111748
+Annualised vol                                        0.338354
+Sharpe ratio                                          0.330271
+Max drawdown                                          0.677547
+Calmar ratio                                          0.164931
+Skewness                                              0.397686
+Kurtosis                                              7.865762
+Worst return                                         -0.190597
+Worst 1d return                                      -0.190597
+Worst 1w return                                      -0.282967
+Worst 1m return                                      -0.218948</pre></div>
+<div class="cell code"><div class="head">cell 31 · code · lines 107-107</div><pre><span class="ln"> 107 </span>ts_spread_by_instrument = engine_ts_spread.get_return_by_instrument(calculate_net=False).fillna(0).cumsum()</pre></div>
+<div class="cell code"><div class="head">cell 32 · code · lines 108-109</div><pre><span class="ln"> 108 </span># combine returns from 1st and 2nd futures
+<span class="ln"> 109 </span>ts_spread_by_instrument = pd.concat([ts_spread_by_instrument.filter(like=f&#x27;{i}_&#x27;).sum(axis=1).rename(i) for i in all_futures_rossi2025.index], axis=1)</pre></div>
+<div class="cell code"><div class="head">cell 33 · code · lines 110-114</div><pre><span class="ln"> 110 </span>ts_spread_sharpe = (ts_spread_by_instrument.pipe(Performance, return_type=&#x27;diff&#x27;).summary()
+<span class="ln"> 111 </span>                    .loc[PerfStats.SHARPE.value, :]
+<span class="ln"> 112 </span>                    .to_frame().join(all_futures_rossi2025)
+<span class="ln"> 113 </span>                    .set_index(&#x27;name&#x27;)
+<span class="ln"> 114 </span>                    .squeeze())</pre></div>
+<div class="cell code"><div class="head">cell 34 · code · lines 115-120</div><pre><span class="ln"> 115 </span>fig, ax = plt.subplots(figsize=(8, 4.5))
+<span class="ln"> 116 </span>ts_spread_sharpe.plot(kind=&#x27;bar&#x27;, ax=ax)
+<span class="ln"> 117 </span>
+<span class="ln"> 118 </span>ax.set_title(&#x27;Time-series commodity basis reversal (spread) Sharpe ratio&#x27;)
+<span class="ln"> 119 </span>ax.set_ylabel(PerfStats.SHARPE.value);
+<span class="ln"> 120 </span>ax.set_xlabel(&#x27;Instrument name&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 34 · saved output</div><pre>&lt;Figure size 800x450 with 1 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 35 · code · lines 121-122</div><pre><span class="ln"> 121 </span>(ts_spread_by_instrument.rename(columns=all_futures_rossi2025.squeeze().to_dict())
+<span class="ln"> 122 </span> .plot(figsize=(14, 20), subplots=True, lw=1, layout=(8, 3)));</pre></div>
+<div class="cell out"><div class="head">cell 35 · saved output</div><pre>&lt;Figure size 1400x2000 with 24 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 36 · text</div><pre># Post publication</pre></div>
+<div class="cell code"><div class="head">cell 37 · code · lines 123-128</div><pre><span class="ln"> 123 </span>portfolio_return = pd.concat((
+<span class="ln"> 124 </span>    outright_return,
+<span class="ln"> 125 </span>    spread_return,
+<span class="ln"> 126 </span>    ts_outright_return,
+<span class="ln"> 127 </span>    ts_spread_return,
+<span class="ln"> 128 </span>), axis=1)</pre></div>
+<div class="cell code"><div class="head">cell 38 · code · lines 129-139</div><pre><span class="ln"> 129 </span>publication_date = datetime(2025, 5, 11)
+<span class="ln"> 130 </span>
+<span class="ln"> 131 </span>fig, ax = plt.subplots(1, 2, figsize=(14, 4))
+<span class="ln"> 132 </span>portfolio_return.plot(ax=ax[0], logy=True);
+<span class="ln"> 133 </span>ax[0].set_title(&#x27;Commodity basis reversal&#x27;)
+<span class="ln"> 134 </span>ax[0].set_ylabel(&#x27;Cumulative returns&#x27;);
+<span class="ln"> 135 </span>ax[0].axvline(publication_date, lw=1, ls=&#x27;--&#x27;, color=&#x27;black&#x27;)
+<span class="ln"> 136 </span>ax[0].text(publication_date, 100, &#x27;Publication date &#x27;, ha=&#x27;right&#x27;)
+<span class="ln"> 137 </span>
+<span class="ln"> 138 </span>portfolio_return.loc[publication_date:].pipe(rebase).plot(ax=ax[1], logy=True);
+<span class="ln"> 139 </span>ax[1].set_title(&#x27;Commodity basis reversal (post publication)&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 38 · saved output</div><pre>&lt;Figure size 1400x400 with 2 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 39 · text</div><pre># Recent performance</pre></div>
+<div class="cell code"><div class="head">cell 40 · code · lines 140-143</div><pre><span class="ln"> 140 </span>fig, ax = plt.subplots(figsize=(8, 4.5))
+<span class="ln"> 141 </span>portfolio_return.tail(252 * 2).pipe(rebase).plot(ax=ax, logy=True);
+<span class="ln"> 142 </span>ax.set_title(&#x27;Commodity basis reversal&#x27;)
+<span class="ln"> 143 </span>ax.set_ylabel(&#x27;Cumulative returns&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 40 · saved output</div><pre>&lt;Figure size 800x450 with 1 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 41 · text</div><pre># Reference
+
+- Boons, M. and Prado, M.P., 2019. Basis‐momentum. The Journal of Finance, 74(1), pp.239-279.
+- Rossi, A.G., Zhang, Y. and Zhu, Y., 2025. Short-Term Basis Reversal. _Available at SSRN 5250499_.</pre></div>
+<div class="cell code"><div class="head">cell 42 · code · lines 144-144</div><pre><span class="ln"> 144 </span>print(f&#x27;Updated: {datetime.now(pytz.utc).strftime(&quot;%d-%b-%Y %H:%M&quot;)}&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 42 · saved output</div><pre>Updated: 09-Oct-2026 00:35</pre></div>

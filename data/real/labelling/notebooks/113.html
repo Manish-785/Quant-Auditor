@@ -1,0 +1,256 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>113 20200601_airlinebuybacks_research</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>113 · 20200601_airlinebuybacks_research</h1><div class='meta'><b>QuantConnect_Research</b> · QuantConnect_Research/Topical/20200601_airlinebuybacks_research.ipynb<br>library <b>pandas</b> · platform <b>quantconnect</b> · data <b>library/none</b> · 16 code cells, 137 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre>&lt;img src=&quot;http://cdn.quantconnect.com/research/i/research-flask-sm.png&quot;/&gt;
+&lt;hr&gt;</pre></div>
+<div class="cell md"><div class="head">cell 2 · text</div><pre>In response to COVID-19&#x27;s impact, the airline industry negotiated for $25bn+ in federal bailout funds in Spring 2020. News reports contrasted the bailout, which will ultimately be funded by taxpayers, with the money airlines  spent on share buybacks in the last few years.   
+
+This research notebook examines airline buybacks compared to Free Cash Flow and Operating Cash Flow for airlines in the last 5 years. While existing news reports have shared figures on the relationship between buybacks and the bailout for the airline industry, this notebook hopes to provide a granular view of the history of buybacks for each airline. 
+
+Using SmartInsider and Morningstar fundamentals data, we see that buybacks are a portion of free cash flow but less of operating cash flow. We encourage you to dig into the data for yourself and come to your conclusion on how preventable the airline bailout was, and what should be done going forward.</pre></div>
+<div class="cell code"><div class="head">cell 3 · code · lines 1-4</div><pre><span class="ln">   1 </span>from QuantConnect.Data.Custom.SmartInsider import *
+<span class="ln">   2 </span>import pandas as pd
+<span class="ln">   3 </span>from datetime import datetime, timedelta
+<span class="ln">   4 </span>qb = QuantBook()</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 5-6</div><pre><span class="ln">   5 </span># Assets to analyze 
+<span class="ln">   6 </span>usa_airlines = [&quot;AAL&quot;, &quot;ALGT&quot;, &quot;ALK&quot;, &quot;DAL&quot;, &quot;HA&quot;, &quot;JBLU&quot;, &quot;LUV&quot;, &quot;SAVE&quot;, &quot;SKYW&quot;, &quot;UAL&quot;]</pre></div>
+<div class="cell code"><div class="head">cell 5 · code · lines 7-14</div><pre><span class="ln">   7 </span># Extract buybacks transactions history, per day, per ticker for the last 5 years 
+<span class="ln">   8 </span>usa_airline_transactions = []
+<span class="ln">   9 </span>for airline in usa_airlines:
+<span class="ln">  10 </span>    # Add usa_airlines equity since SmartInsiderIntention custom data requires an existing equity Symbol
+<span class="ln">  11 </span>    air = qb.AddEquity(airline, Resolution.Daily).Symbol
+<span class="ln">  12 </span>    air_transaction = qb.AddData(SmartInsiderTransaction, air).Symbol
+<span class="ln">  13 </span>    transactions_history = qb.History(SmartInsiderTransaction, air_transaction, timedelta(days=1827)) 
+<span class="ln">  14 </span>    usa_airline_transactions.append(transactions_history)</pre></div>
+<div class="cell code"><div class="head">cell 6 · code · lines 15-18</div><pre><span class="ln">  15 </span># Concat lists of dataframes into one dataframe
+<span class="ln">  16 </span>airline_df = pd.concat(usa_airline_transactions, sort=False)
+<span class="ln">  17 </span>airline_df = airline_df[[&quot;usdvalue&quot;, &quot;buybackdate&quot;, &quot;tickersymbol&quot;]]
+<span class="ln">  18 </span>airline_df.head()</pre></div>
+<div class="cell out"><div class="head">cell 6 · saved output</div><pre>                                                                 usdvalue  \
+symbol                                   time                               
+AAL.SmartInsiderTransaction VM9RIYHM8ACK 2015-07-24 12:03:19  152372738.0   
+                                         2015-07-24 12:03:49  198263981.0   
+                                         2015-07-24 12:04:18  402096336.0   
+                                         2015-10-23 11:38:54  393613660.0   
+                                         2015-10-23 11:39:12  542056503.0   
+
+                                                             buybackdate  \
+symbol                                   time                              
+AAL.SmartInsiderTransaction VM9RIYHM8ACK 2015-07-24 12:03:19  2015-04-30   
+                                         2015-07-24 12:03:49  2015-05-31   
+                                         2015-07-24 12:04:18  2015-06-30   
+                                         2015-10-23 11:38:54  2015-07-31   
+                                         2015-10-23 11:39:12  2015-08-31   
+
+                                                             tickersymbol  
+symbol                                   time                              
+AAL.SmartInsiderTransaction VM9RIYHM8ACK 2015-07-24 12:03:19          AAL  
+                                         2015-07-24 12:03:49          AAL  
+                                         2015-07-24 12:04:18          AAL  
+                                         2015-10-23 11:38:54          AAL  
+                                         2015-10-23 11:39:12          AAL  </pre></div>
+<div class="cell code"><div class="head">cell 7 · code · lines 19-20</div><pre><span class="ln">  19 </span># Reset from multiindex to single index of airline tickers
+<span class="ln">  20 </span>airline_df = airline_df.set_index(&#x27;tickersymbol&#x27;)</pre></div>
+<div class="cell code"><div class="head">cell 8 · code · lines 21-23</div><pre><span class="ln">  21 </span># Get the sum of hopeful words per day for all tickers
+<span class="ln">  22 </span>totals_df = airline_df.groupby(level=0, axis=0).sum()
+<span class="ln">  23 </span>totals_df</pre></div>
+<div class="cell out"><div class="head">cell 8 · saved output</div><pre>                  usdvalue
+tickersymbol              
+AAL           8.945247e+09
+ALGT          2.798027e+08
+ALK           8.065127e+08
+DAL           7.395888e+09
+HA            3.213819e+08
+JBLU          1.362582e+09
+LUV           7.948042e+09
+SAVE          2.424750e+08
+SKYW          2.077028e+08
+UAL           7.796027e+09</pre></div>
+<div class="cell code"><div class="head">cell 9 · code · lines 24-36</div><pre><span class="ln">  24 </span># Manually map 2020 airline bailout data to dataframe (source: https://www.forbes.com/sites/willhorton1/2020/04/15/how-the-us-is-distributing-airline-bailout-funds-in-covid-19-relief-deal/#14bea03163a1)
+<span class="ln">  25 </span>bailouts = {&quot;AAL&quot;:5810000000, 
+<span class="ln">  26 </span>            &quot;ALGT&quot;: 0, 
+<span class="ln">  27 </span>            &quot;ALK&quot;: 992000000, 
+<span class="ln">  28 </span>            &quot;DAL&quot;: 5400000000, 
+<span class="ln">  29 </span>            &quot;HA&quot;: 0, 
+<span class="ln">  30 </span>            &quot;JBLU&quot;: 936000000, 
+<span class="ln">  31 </span>            &quot;LUV&quot;: 3200000000, 
+<span class="ln">  32 </span>            &quot;SAVE&quot;: 0, 
+<span class="ln">  33 </span>            &quot;SKYW&quot;: 0, 
+<span class="ln">  34 </span>            &quot;UAL&quot;: 6000000000}
+<span class="ln">  35 </span>totals_df[&#x27;bailout&#x27;] = totals_df.index.map(bailouts)
+<span class="ln">  36 </span>totals_df</pre></div>
+<div class="cell out"><div class="head">cell 9 · saved output</div><pre>                  usdvalue     bailout
+tickersymbol                          
+AAL           8.945247e+09  5810000000
+ALGT          2.798027e+08           0
+ALK           8.065127e+08   992000000
+DAL           7.395888e+09  5400000000
+HA            3.213819e+08           0
+JBLU          1.362582e+09   936000000
+LUV           7.948042e+09  3200000000
+SAVE          2.424750e+08           0
+SKYW          2.077028e+08           0
+UAL           7.796027e+09  6000000000</pre></div>
+<div class="cell code"><div class="head">cell 10 · code · lines 37-53</div><pre><span class="ln">  37 </span># Plot the total of the buybacks for each airline over five years next to the 2020 bailout dollar amount
+<span class="ln">  38 </span>import plotly.graph_objects as go
+<span class="ln">  39 </span>
+<span class="ln">  40 </span>tickers = totals_df.index.values.tolist()
+<span class="ln">  41 </span>
+<span class="ln">  42 </span>buybacks_usd = totals_df[[&#x27;usdvalue&#x27;]].values.tolist()
+<span class="ln">  43 </span>buybacks_usd = [item for sublist in buybacks_usd for item in sublist]
+<span class="ln">  44 </span>bailout = totals_df[[&#x27;bailout&#x27;]].values.tolist()
+<span class="ln">  45 </span>bailout = [item for sublist in bailout for item in sublist]
+<span class="ln">  46 </span>
+<span class="ln">  47 </span>fig = go.Figure(data=[
+<span class="ln">  48 </span>    go.Bar(name=&#x27;Buybacks Over Last 5 Years&#x27;, x=tickers, y=buybacks_usd, marker_color = &#x27;rgb(138, 185, 211)&#x27;),
+<span class="ln">  49 </span>    go.Bar(name=&#x27;2020 Bailout&#x27;, x=tickers, y=bailout, marker_color = &#x27;rgb(237, 193, 218)&#x27;)
+<span class="ln">  50 </span>])
+<span class="ln">  51 </span># Change the bar mode
+<span class="ln">  52 </span>fig.layout = {&#x27;barmode&#x27;:&#x27;group&#x27;, &#x27;title&#x27;:&#x27;A Side-by-Side of Airline Buybacks &amp; 2020 Airline Bailout&#x27;, &#x27;plot_bgcolor&#x27; : &#x27;rgb(248, 247, 247)&#x27;}
+<span class="ln">  53 </span>fig.show()</pre></div>
+<div class="cell code"><div class="head">cell 11 · code · lines 54-69</div><pre><span class="ln">  54 </span># Percentage of buybacks over five years compared to the 2020 bailout 
+<span class="ln">  55 </span>import plotly.graph_objects as go
+<span class="ln">  56 </span>tickers = totals_df.index.values.tolist()
+<span class="ln">  57 </span>
+<span class="ln">  58 </span># Transform into percentage from absolute numbers
+<span class="ln">  59 </span>totals_df[&#x27;total&#x27;] = totals_df[&#x27;bailout&#x27;]
+<span class="ln">  60 </span>totals_df[&#x27;buyback_pct_bailout&#x27;] = (totals_df[&#x27;usdvalue&#x27;]/ totals_df[&#x27;total&#x27;]).round(2)
+<span class="ln">  61 </span>buybacks_pct = totals_df[[&#x27;buyback_pct_bailout&#x27;]].values.tolist()
+<span class="ln">  62 </span>buybacks_pct = [item for sublist in buybacks_pct for item in sublist]
+<span class="ln">  63 </span>
+<span class="ln">  64 </span>fig = go.Figure(data=[
+<span class="ln">  65 </span>    go.Bar(name=&#x27;Buybacks&#x27;, x=tickers, y=buybacks_pct, marker_color = &#x27;rgb(138, 185, 211)&#x27;)
+<span class="ln">  66 </span>])
+<span class="ln">  67 </span>
+<span class="ln">  68 </span>fig.layout = {&#x27;barmode&#x27;:&#x27;group&#x27;, &#x27;title&#x27;:&#x27;Buybacks Over 5 Years as a Percentage of 2020 Bailout&#x27;, &#x27;plot_bgcolor&#x27; : &#x27;rgb(248, 247, 247)&#x27;, &#x27;yaxis&#x27;: { &#x27;tickformat&#x27;: &#x27;,.0%&#x27;, &#x27;range&#x27;: [0,3]}}
+<span class="ln">  69 </span>fig.show()</pre></div>
+<div class="cell code"><div class="head">cell 12 · code · lines 70-76</div><pre><span class="ln">  70 </span># Buyback dollar values over the last 5 years by airline 
+<span class="ln">  71 </span>import plotly.express as px
+<span class="ln">  72 </span>df = airline_df
+<span class="ln">  73 </span>
+<span class="ln">  74 </span>fig = px.scatter(df, x=&#x27;buybackdate&#x27;, y=&#x27;usdvalue&#x27;, range_x=[&#x27;2018-05-14&#x27;, &#x27;2020-05-16&#x27;], color=df.index)
+<span class="ln">  75 </span>fig.layout = {&#x27;plot_bgcolor&#x27; : &#x27;rgb(248, 247, 247)&#x27;, &#x27;title&#x27;:&#x27;Buybacks Across 5 Years&#x27;}
+<span class="ln">  76 </span>fig.show()</pre></div>
+<div class="cell code"><div class="head">cell 13 · code · lines 77-90</div><pre><span class="ln">  77 </span># Calculate Free Cash Flow and Operating Cash Flow over the last 5 years 
+<span class="ln">  78 </span># FCFPerShare = Free Cash Flow / Average Diluted Shares Outstanding
+<span class="ln">  79 </span># CFOPerShare = Cash Flow from Operations / Average Diluted Shares Outstanding
+<span class="ln">  80 </span>
+<span class="ln">  81 </span># Reqest fundamentals history number of shares 
+<span class="ln">  82 </span>diluted_average_shares = qb.GetFundamental(usa_airlines, &quot;EarningReports.DilutedAverageShares.TwelveMonths&quot;, datetime(2015, 5, 18), datetime.now())
+<span class="ln">  83 </span># Reqest fundamentals history Free Cash Flow per share 
+<span class="ln">  84 </span>fcf_per_share = qb.GetFundamental(usa_airlines, &quot;ValuationRatios.FCFPerShare&quot;, datetime(2015, 5, 18), datetime.now())
+<span class="ln">  85 </span># Calculate total Free Cash Flow dollar value 
+<span class="ln">  86 </span>fcf_df = diluted_average_shares.mul(fcf_per_share)
+<span class="ln">  87 </span># Reqest fundamentals history for Operating Cash Flow per share 
+<span class="ln">  88 </span>ocf_per_share = qb.GetFundamental(usa_airlines, &quot;ValuationRatios.CFOPerShare&quot;, datetime(2015, 5, 18), datetime.now())
+<span class="ln">  89 </span># Calculate total Operating Cash Flow dollar value 
+<span class="ln">  90 </span>ocf_df = diluted_average_shares.mul(ocf_per_share)</pre></div>
+<div class="cell code"><div class="head">cell 14 · code · lines 91-97</div><pre><span class="ln">  91 </span># Prepare Free Cash Flow and Operating Cash Flow data for cumulative sum over 5 years
+<span class="ln">  92 </span># The diluted_average_shares represented data from 12 months, so data is new per year 
+<span class="ln">  93 </span># However data is delivered repeatedly per day, so there are duplicates that we need to drop  
+<span class="ln">  94 </span>years = [&#x27;2015-05-18&#x27;, &#x27;2016-05-18&#x27;, &#x27;2017-05-18&#x27;, &#x27;2018-05-18&#x27;, &#x27;2019-05-18&#x27;, &#x27;2020-05-15&#x27;]
+<span class="ln">  95 </span>fcf_df = fcf_df[fcf_df.index.isin(years)]
+<span class="ln">  96 </span>ocf_df = ocf_df[ocf_df.index.isin(years)]
+<span class="ln">  97 </span>fcf_df</pre></div>
+<div class="cell out"><div class="head">cell 14 · saved output</div><pre>                     AAL         ALGT           ALK           DAL  \
+2015-05-18 -1.366371e+09   -9776543.6  3.401010e+08  3.438474e+09   
+2016-05-18  7.904582e+07  113580944.4  7.631784e+08  4.131113e+09   
+2017-05-18  2.789949e+08  147779364.7  7.094651e+08  2.105166e+09   
+2018-05-18 -7.557798e+08 -178715661.0  5.647619e+08  2.992858e+09   
+2020-05-15 -1.840695e+09  -64635605.4  1.026006e+09  2.355044e+09   
+
+                     HA         JBLU           LUV         SAVE         SKYW  \
+2015-05-18   48668203.4  273232470.0  1.230041e+09 -122327686.0 -388145893.5   
+2016-05-18  433018664.0  659257600.0  1.423097e+09 -116439280.2 -301719967.5   
+2017-05-18  225857396.4  349899500.0  2.170114e+09 -284267103.6 -643585878.0   
+2018-05-18  -52232572.7  344116030.0  1.098847e+09 -492521198.4  -51294600.0   
+2020-05-15   87717615.4  292998960.0  1.438699e+09  206012939.1    6298575.0   
+
+                     UAL  
+2015-05-18  1.894581e+09  
+2016-05-18  2.052463e+09  
+2017-05-18  1.847962e+09  
+2018-05-18  3.208445e+08  
+2020-05-15  2.120264e+08  </pre></div>
+<div class="cell code"><div class="head">cell 15 · code · lines 98-102</div><pre><span class="ln">  98 </span>totals_df[&#x27;ocf_sum&#x27;] = ocf_df.sum(axis=0)
+<span class="ln">  99 </span>totals_df[&#x27;buyback_pct_ocf&#x27;] = totals_df[&#x27;usdvalue&#x27;]/totals_df[&#x27;ocf_sum&#x27;]
+<span class="ln"> 100 </span>totals_df[&#x27;fcf_sum&#x27;] = fcf_df.sum(axis=0)
+<span class="ln"> 101 </span>totals_df[&#x27;buyback_pct_fcf&#x27;] = totals_df[&#x27;usdvalue&#x27;] /totals_df[&#x27;fcf_sum&#x27;]
+<span class="ln"> 102 </span>totals_df</pre></div>
+<div class="cell out"><div class="head">cell 15 · saved output</div><pre>                  usdvalue     bailout       total  buyback_pct_bailout  \
+tickersymbol                                                              
+AAL           8.945247e+09  5810000000  5810000000                 1.54   
+ALGT          2.798027e+08           0           0                  inf   
+ALK           8.065127e+08   992000000   992000000                 0.81   
+DAL           7.395888e+09  5400000000  5400000000                 1.37   
+HA            3.213819e+08           0           0                  inf   
+JBLU          1.362582e+09   936000000   936000000                 1.46   
+LUV           7.948042e+09  3200000000  3200000000                 2.48   
+SAVE          2.424750e+08           0           0                  inf   
+SKYW          2.077028e+08           0           0                  inf   
+UAL           7.796027e+09  6000000000  6000000000                 1.30   
+
+                   ocf_sum  buyback_pct_ocf       fcf_sum  buyback_pct_fcf  
+tickersymbol                                                                
+AAL           2.383273e+10         0.375335 -3.604805e+09        -2.481479  
+ALGT          1.826823e+09         0.153164  8.232499e+06        33.987577  
+ALK           7.351009e+09         0.109715  3.403512e+09         0.236965  
+DAL           3.287270e+10         0.224986  1.502266e+10         0.492316  
+HA            2.157479e+09         0.148962  7.430293e+08         0.432529  
+JBLU          7.092356e+09         0.192120  1.919505e+09         0.709861  
+LUV           1.696133e+10         0.468598  7.360797e+09         1.079780  
+SAVE          2.129681e+09         0.113855 -8.095423e+08        -0.299521  
+SKYW          2.614588e+09         0.079440 -1.378448e+09        -0.150679  
+UAL           2.413968e+10         0.322955  6.327878e+09         1.232013  </pre></div>
+<div class="cell code"><div class="head">cell 16 · code · lines 103-119</div><pre><span class="ln"> 103 </span># Plot 5 year Free Cash Flow and Operating Cash Flow per airline 
+<span class="ln"> 104 </span>import plotly.graph_objects as go
+<span class="ln"> 105 </span>tickers = totals_df.index.values.tolist()
+<span class="ln"> 106 </span>
+<span class="ln"> 107 </span>fcf = totals_df[[&#x27;fcf_sum&#x27;]].values.tolist()
+<span class="ln"> 108 </span>fcf = [item for sublist in fcf for item in sublist]
+<span class="ln"> 109 </span>
+<span class="ln"> 110 </span>ocf = totals_df[[&#x27;ocf_sum&#x27;]].values.tolist()
+<span class="ln"> 111 </span>ocf = [item for sublist in ocf for item in sublist]
+<span class="ln"> 112 </span>
+<span class="ln"> 113 </span>fig = go.Figure(data=[
+<span class="ln"> 114 </span>    go.Bar(name=&#x27;Free Cash Flow&#x27;, x=tickers, y=fcf, marker_color = &#x27;rgb(138, 185, 211)&#x27;),
+<span class="ln"> 115 </span>    go.Bar(name=&#x27;Operating Cash Flow&#x27;, x=tickers, y=ocf, marker_color = &#x27;rgb(237, 193, 218)&#x27;)
+<span class="ln"> 116 </span>])
+<span class="ln"> 117 </span>
+<span class="ln"> 118 </span>fig.layout = {&#x27;barmode&#x27;:&#x27;group&#x27;, &#x27;title&#x27;:&#x27;Five Year Cumulative FCF, OCF&#x27;, &#x27;plot_bgcolor&#x27; : &#x27;rgb(248, 247, 247)&#x27;}
+<span class="ln"> 119 </span>fig.show()</pre></div>
+<div class="cell code"><div class="head">cell 17 · code · lines 120-136</div><pre><span class="ln"> 120 </span># Plot last five year buybacks per airline as a percentage of both Free Cash Flow and Operating Cash Flow 
+<span class="ln"> 121 </span>import plotly.graph_objects as go
+<span class="ln"> 122 </span>tickers = totals_df.index.values.tolist()
+<span class="ln"> 123 </span>
+<span class="ln"> 124 </span>buybacks_pct_fcf = totals_df[[&#x27;buyback_pct_fcf&#x27;]].values.tolist()
+<span class="ln"> 125 </span>buybacks_pct_fcf = [item for sublist in buybacks_pct_fcf for item in sublist]
+<span class="ln"> 126 </span>
+<span class="ln"> 127 </span>buybacks_pct_ocf = totals_df[[&#x27;buyback_pct_ocf&#x27;]].values.tolist()
+<span class="ln"> 128 </span>buybacks_pct_ocf = [item for sublist in buybacks_pct_ocf for item in sublist]
+<span class="ln"> 129 </span>
+<span class="ln"> 130 </span>fig = go.Figure(data=[
+<span class="ln"> 131 </span>    go.Bar(name=&#x27;Buybacks as a percentage of FCF&#x27;, x=tickers, y=buybacks_pct_fcf, marker_color = &#x27;rgb(138, 185, 211)&#x27;),
+<span class="ln"> 132 </span>    go.Bar(name=&#x27;Buybacks as a percentage of OCF&#x27;, x=tickers, y=buybacks_pct_ocf, marker_color = &#x27;rgb(237, 193, 218)&#x27;)
+<span class="ln"> 133 </span>])
+<span class="ln"> 134 </span>
+<span class="ln"> 135 </span>fig.layout = {&#x27;barmode&#x27;:&#x27;group&#x27;, &#x27;title&#x27;:&#x27;Ratio of BuyBacks to Sum of FCF and Sum of OCF Since 2016&#x27;, &#x27;plot_bgcolor&#x27; : &#x27;rgb(248, 247, 247)&#x27;, &#x27;yaxis&#x27;: { &#x27;tickformat&#x27;: &#x27;,.0%&#x27;, &#x27;range&#x27;: [-5,2]}}
+<span class="ln"> 136 </span>fig.show()</pre></div>
+<div class="cell code"><div class="head">cell 18 · code · lines 137-137</div><pre><span class="ln"> 137 </span></pre></div>

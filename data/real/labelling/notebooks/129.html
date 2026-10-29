@@ -1,0 +1,690 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>129 FAQs</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>129 · FAQs</h1><div class='meta'><b>edtechre_pybroker</b> · edtechre_pybroker/docs/source/notebooks/FAQs.ipynb<br>library <b>pybroker</b> · platform <b>none</b> · data <b>yfinance</b> · 15 code cells, 237 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># FAQs
+
+### How to...</pre></div>
+<div class="cell md"><div class="head">cell 2 · text</div><pre>### See your version of PyBroker</pre></div>
+<div class="cell code"><div class="head">cell 3 · code · lines 1-3</div><pre><span class="ln">   1 </span>import pybroker
+<span class="ln">   2 </span>
+<span class="ln">   3 </span>pybroker.__version__</pre></div>
+<div class="cell out"><div class="head">cell 3 · saved output</div><pre>&#x27;2.0.0&#x27;</pre></div>
+<div class="cell md"><div class="head">cell 4 · text</div><pre>### Get data for another symbol
+
+Use [ctx.foreign](https://www.pybroker.com/en/latest/reference/pybroker.context.html#pybroker.context.ExecContext.foreign) and pass a symbol to [ctx.indicator](https://www.pybroker.com/en/latest/reference/pybroker.context.html#pybroker.context.ExecContext.indicator):</pre></div>
+<div class="cell code"><div class="head">cell 5 · code · lines 4-19</div><pre><span class="ln">   4 </span>from pybroker import ExecContext, Strategy, YFinance, highest
+<span class="ln">   5 </span>
+<span class="ln">   6 </span>
+<span class="ln">   7 </span>def exec_fn(ctx: ExecContext):
+<span class="ln">   8 </span>    if ctx.symbol == &quot;NVDA&quot;:
+<span class="ln">   9 </span>        other_bar_data = ctx.foreign(&quot;AMD&quot;)
+<span class="ln">  10 </span>        other_highest = ctx.indicator(&quot;high_10d&quot;, &quot;AMD&quot;)
+<span class="ln">  11 </span>
+<span class="ln">  12 </span>
+<span class="ln">  13 </span>strategy = Strategy(YFinance(), start_date=&quot;1/1/2022&quot;, end_date=&quot;1/1/2023&quot;)
+<span class="ln">  14 </span>strategy.add_execution(
+<span class="ln">  15 </span>    exec_fn,
+<span class="ln">  16 </span>    [&quot;NVDA&quot;, &quot;AMD&quot;],
+<span class="ln">  17 </span>    indicators=highest(&quot;high_10d&quot;, &quot;close&quot;, period=10),
+<span class="ln">  18 </span>)
+<span class="ln">  19 </span>result = strategy.backtest()</pre></div>
+<div class="cell out"><div class="head">cell 5 · saved output</div><pre>Backtesting: 2022-01-01 00:00:00 to 2023-01-01 00:00:00
+
+
+Loading bar data...
+
+
+[                       0%                       ]
+
+[*********************100%***********************]  2 of 2 completed
+
+
+Loaded bar data: 0:00:00 
+
+
+Computing indicators...
+
+
+[38;2;255;0;0m  0%[39m [38;2;255;0;0m(0 of 2)[39m |                          | Elapsed Time: 0:00:00 ETA:  --:--:--
+
+[38;2;0;255;0m100%[39m [38;2;0;255;0m(2 of 2)[39m |##########################| Elapsed Time: 0:00:00 Time:  0:00:00
+
+
+
+
+Test split: 2022-01-03 00:00:00 to 2022-12-30 00:00:00
+
+
+[38;2;255;0;0m  0%[39m [38;2;255;0;0m(0 of 251)[39m |                        | Elapsed Time: 0:00:00 ETA:  --:--:--
+
+[38;2;0;255;0m100%[39m [38;2;0;255;0m(251 of 251)[39m |######################| Elapsed Time: 0:00:00 Time:  0:00:00
+... (5 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 6 · text</div><pre>You can also retrieve models, predictions, and other data for other symbols. [For more information, refer to the ExecContext reference documentation.](https://www.pybroker.com/en/latest/reference/pybroker.context.html#pybroker.context.ExecContext)</pre></div>
+<div class="cell md"><div class="head">cell 7 · text</div><pre>### Set a limit price
+
+Set [buy_limit_price](https://www.pybroker.com/en/latest/reference/pybroker.context.html#pybroker.context.ExecContext.buy_limit_price) or [sell_limit_price](https://www.pybroker.com/en/latest/reference/pybroker.context.html#pybroker.context.ExecContext.sell_limit_price):</pre></div>
+<div class="cell code"><div class="head">cell 8 · code · lines 20-33</div><pre><span class="ln">  20 </span>from pybroker import ExecContext, Strategy, YFinance
+<span class="ln">  21 </span>
+<span class="ln">  22 </span>
+<span class="ln">  23 </span>def buy_fn(ctx: ExecContext):
+<span class="ln">  24 </span>    if not ctx.long_pos():
+<span class="ln">  25 </span>        ctx.buy_shares = 100
+<span class="ln">  26 </span>        ctx.buy_limit_price = ctx.close[-1] * 0.99
+<span class="ln">  27 </span>        ctx.hold_bars = 10
+<span class="ln">  28 </span>
+<span class="ln">  29 </span>
+<span class="ln">  30 </span>strategy = Strategy(YFinance(), start_date=&quot;3/1/2022&quot;, end_date=&quot;1/1/2023&quot;)
+<span class="ln">  31 </span>strategy.add_execution(buy_fn, &quot;SPY&quot;)
+<span class="ln">  32 </span>result = strategy.backtest()
+<span class="ln">  33 </span>result.orders.head(10)</pre></div>
+<div class="cell out"><div class="head">cell 8 · saved output</div><pre>Backtesting: 2022-03-01 00:00:00 to 2023-01-01 00:00:00
+
+
+Loading bar data...
+
+
+[*********************100%***********************]  1 of 1 completed
+
+
+Loaded bar data: 0:00:00 
+
+
+Test split: 2022-03-01 00:00:00 to 2022-12-30 00:00:00
+
+
+[38;2;255;0;0m  0%[39m [38;2;255;0;0m(0 of 212)[39m |                        | Elapsed Time: 0:00:00 ETA:  --:--:--
+
+[38;2;0;255;0m100%[39m [38;2;0;255;0m(212 of 212)[39m |######################| Elapsed Time: 0:00:00 Time:  0:00:00
+
+
+
+
+Finished backtest: 0:00:00
+
+    type symbol       date    created order_type         intent  shares  \
+id                                                                        
+1    buy    SPY 2022-03-04 2022-03-03      limit    buy_to_open     100   
+2   sell    SPY 2022-03-18        NaT   stop_bar  sell_to_close     100   
+3    buy    SPY 2022-04-06 2022-04-05      limit    buy_to_open     100   
+4   sell    SPY 2022-04-21        NaT   stop_bar  sell_to_close     100   
+... (19 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 9 · text</div><pre>### Set the fill price
+
+Set [buy_fill_price](https://www.pybroker.com/en/latest/reference/pybroker.context.html#pybroker.context.ExecContext.buy_fill_price) and [sell_fill_price](https://www.pybroker.com/en/latest/reference/pybroker.context.html#pybroker.context.ExecContext.sell_fill_price). See [PriceType](https://www.pybroker.com/en/latest/reference/pybroker.common.html#pybroker.common.PriceType) for options.</pre></div>
+<div class="cell code"><div class="head">cell 10 · code · lines 34-49</div><pre><span class="ln">  34 </span>from pybroker import ExecContext, PriceType, Strategy, YFinance
+<span class="ln">  35 </span>
+<span class="ln">  36 </span>
+<span class="ln">  37 </span>def exec_fn(ctx: ExecContext):
+<span class="ln">  38 </span>    if ctx.long_pos():
+<span class="ln">  39 </span>        ctx.buy_shares = 100
+<span class="ln">  40 </span>        ctx.buy_fill_price = PriceType.AVERAGE
+<span class="ln">  41 </span>    else:
+<span class="ln">  42 </span>        ctx.sell_shares = 100
+<span class="ln">  43 </span>        ctx.sell_fill_price = PriceType.CLOSE
+<span class="ln">  44 </span>
+<span class="ln">  45 </span>
+<span class="ln">  46 </span>strategy = Strategy(YFinance(), start_date=&quot;3/1/2022&quot;, end_date=&quot;1/1/2023&quot;)
+<span class="ln">  47 </span>strategy.add_execution(exec_fn, &quot;SPY&quot;)
+<span class="ln">  48 </span>result = strategy.backtest()
+<span class="ln">  49 </span>result.orders.head(10)</pre></div>
+<div class="cell out"><div class="head">cell 10 · saved output</div><pre>Backtesting: 2022-03-01 00:00:00 to 2023-01-01 00:00:00
+
+
+Loading bar data...
+
+
+[*********************100%***********************]  1 of 1 completed
+
+
+Loaded bar data: 0:00:00 
+
+
+Test split: 2022-03-01 00:00:00 to 2022-12-30 00:00:00
+
+
+[38;2;255;0;0m  0%[39m [38;2;255;0;0m(0 of 212)[39m |                        | Elapsed Time: 0:00:00 ETA:  --:--:--
+
+[38;2;0;255;0m100%[39m [38;2;0;255;0m(212 of 212)[39m |######################| Elapsed Time: 0:00:00 Time:  0:00:00
+
+
+
+
+Finished backtest: 0:00:00
+
+    type symbol       date    created order_type        intent  shares  \
+id                                                                       
+1   sell    SPY 2022-03-02 2022-03-01     market  sell_to_open     100   
+2   sell    SPY 2022-03-03 2022-03-02     market  sell_to_open     100   
+3   sell    SPY 2022-03-04 2022-03-03     market  sell_to_open      29   
+
+... (5 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 11 · text</div><pre>### Get current positions
+
+Use [positions](https://www.pybroker.com/en/latest/reference/pybroker.context.html#pybroker.context.ExecContext.positions), [long_positions](https://www.pybroker.com/en/latest/reference/pybroker.context.html#pybroker.context.ExecContext.long_positions), [short_positions](https://www.pybroker.com/en/latest/reference/pybroker.context.html#pybroker.context.ExecContext.short_positions), [long_pos](https://www.pybroker.com/en/latest/reference/pybroker.context.html#pybroker.context.ExecContext.long_pos), and [short_pos](https://www.pybroker.com/en/latest/reference/pybroker.context.html#pybroker.context.ExecContext.short_pos). To check whether any long or short positions are open without materializing them, use [has_long_positions](https://www.pybroker.com/en/latest/reference/pybroker.context.html#pybroker.context.ExecContext.has_long_positions) and [has_short_positions](https://www.pybroker.com/en/latest/reference/pybroker.context.html#pybroker.context.ExecContext.has_short_positions):</pre></div>
+<div class="cell code"><div class="head">cell 12 · code · lines 50-71</div><pre><span class="ln">  50 </span>from pybroker import ExecContext, Strategy, YFinance
+<span class="ln">  51 </span>
+<span class="ln">  52 </span>
+<span class="ln">  53 </span>def exec_fn(ctx: ExecContext):
+<span class="ln">  54 </span>    # Get all positions.
+<span class="ln">  55 </span>    all_positions = tuple(ctx.positions())
+<span class="ln">  56 </span>    # Get all long positions.
+<span class="ln">  57 </span>    long_positions = tuple(ctx.long_positions())
+<span class="ln">  58 </span>    # Get all short positions.
+<span class="ln">  59 </span>    short_positions = tuple(ctx.short_positions())
+<span class="ln">  60 </span>    # Whether any long/short positions are open.
+<span class="ln">  61 </span>    any_long = ctx.has_long_positions()
+<span class="ln">  62 </span>    any_short = ctx.has_short_positions()
+<span class="ln">  63 </span>    # Get long position for current ctx.symbol.
+<span class="ln">  64 </span>    long_position = ctx.long_pos()
+<span class="ln">  65 </span>    # Get short position for a symbol.
+<span class="ln">  66 </span>    short_position = ctx.short_pos(&quot;QQQ&quot;)
+<span class="ln">  67 </span>
+<span class="ln">  68 </span>
+<span class="ln">  69 </span>strategy = Strategy(YFinance(), start_date=&quot;3/1/2022&quot;, end_date=&quot;1/1/2023&quot;)
+<span class="ln">  70 </span>strategy.add_execution(exec_fn, [&quot;SPY&quot;, &quot;QQQ&quot;])
+<span class="ln">  71 </span>result = strategy.backtest()</pre></div>
+<div class="cell out"><div class="head">cell 12 · saved output</div><pre>Backtesting: 2022-03-01 00:00:00 to 2023-01-01 00:00:00
+
+
+Loading bar data...
+
+
+[                       0%                       ]
+
+[*********************100%***********************]  2 of 2 completed
+
+
+Loaded bar data: 0:00:00 
+
+
+Test split: 2022-03-01 00:00:00 to 2022-12-30 00:00:00
+
+
+[38;2;255;0;0m  0%[39m [38;2;255;0;0m(0 of 212)[39m |                        | Elapsed Time: 0:00:00 ETA:  --:--:--
+
+[38;2;0;255;0m100%[39m [38;2;0;255;0m(212 of 212)[39m |######################| Elapsed Time: 0:00:00 Time:  0:00:00
+
+
+
+
+Finished backtest: 0:00:00</pre></div>
+<div class="cell md"><div class="head">cell 13 · text</div><pre>[See the Position class for more information.](https://www.pybroker.com/en/latest/reference/pybroker.portfolio.html#pybroker.portfolio.Position)</pre></div>
+<div class="cell md"><div class="head">cell 14 · text</div><pre>### Use custom column data
+
+Register your custom columns with [pybroker.register_columns](https://www.pybroker.com/en/latest/reference/pybroker.scope.html#pybroker.scope.register_columns):</pre></div>
+<div class="cell code"><div class="head">cell 15 · code · lines 72-90</div><pre><span class="ln">  72 </span>import pybroker
+<span class="ln">  73 </span>from pybroker import ExecContext, Strategy, YFinance
+<span class="ln">  74 </span>
+<span class="ln">  75 </span>yf = YFinance()
+<span class="ln">  76 </span>df = yf.query(&quot;SPY&quot;, start_date=&quot;1/1/2022&quot;, end_date=&quot;1/1/2023&quot;)
+<span class="ln">  77 </span>df[&quot;buy_signal&quot;] = 1
+<span class="ln">  78 </span>
+<span class="ln">  79 </span>
+<span class="ln">  80 </span>def buy_fn(ctx: ExecContext):
+<span class="ln">  81 </span>    if not ctx.long_pos() and ctx.buy_signal[-1] == 1:
+<span class="ln">  82 </span>        ctx.buy_shares = 100
+<span class="ln">  83 </span>        ctx.hold_bars = 1
+<span class="ln">  84 </span>
+<span class="ln">  85 </span>
+<span class="ln">  86 </span>pybroker.register_columns(&quot;buy_signal&quot;)
+<span class="ln">  87 </span>strategy = Strategy(df, start_date=&quot;3/1/2022&quot;, end_date=&quot;1/1/2023&quot;)
+<span class="ln">  88 </span>strategy.add_execution(buy_fn, &quot;SPY&quot;)
+<span class="ln">  89 </span>result = strategy.backtest()
+<span class="ln">  90 </span>result.orders.head(10)</pre></div>
+<div class="cell out"><div class="head">cell 15 · saved output</div><pre>Loading bar data...
+
+
+[*********************100%***********************]  1 of 1 completed
+
+
+Loaded bar data: 0:00:00 
+
+
+Backtesting: 2022-03-01 00:00:00 to 2023-01-01 00:00:00
+
+
+Test split: 2022-03-01 00:00:00 to 2022-12-30 00:00:00
+
+
+[38;2;255;0;0m  0%[39m [38;2;255;0;0m(0 of 212)[39m |                        | Elapsed Time: 0:00:00 ETA:  --:--:--
+
+[38;2;0;255;0m100%[39m [38;2;0;255;0m(212 of 212)[39m |######################| Elapsed Time: 0:00:00 Time:  0:00:00
+
+
+
+
+Finished backtest: 0:00:00
+
+    type symbol       date    created order_type         intent  shares  \
+id                                                                        
+1    buy    SPY 2022-03-02 2022-03-01     market    buy_to_open     100   
+2   sell    SPY 2022-03-03        NaT   stop_bar  sell_to_close     100   
+3    buy    SPY 2022-03-04 2022-03-03     market    buy_to_open     100   
+4   sell    SPY 2022-03-07        NaT   stop_bar  sell_to_close     100   
+... (19 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 16 · text</div><pre>### Place an order more than one bar ahead
+
+Use the [buy_delay](https://www.pybroker.com/en/latest/reference/pybroker.config.html#pybroker.config.StrategyConfig.buy_delay) and [sell_delay](https://www.pybroker.com/en/latest/reference/pybroker.config.html#pybroker.config.StrategyConfig.sell_delay) configuration options:</pre></div>
+<div class="cell code"><div class="head">cell 17 · code · lines 91-106</div><pre><span class="ln">  91 </span>from pybroker import ExecContext, Strategy, StrategyConfig, YFinance
+<span class="ln">  92 </span>
+<span class="ln">  93 </span>
+<span class="ln">  94 </span>def buy_fn(ctx: ExecContext):
+<span class="ln">  95 </span>    if not tuple(ctx.pending_orders()) and not ctx.long_pos():
+<span class="ln">  96 </span>        ctx.buy_shares = 100
+<span class="ln">  97 </span>        ctx.hold_bars = 1
+<span class="ln">  98 </span>
+<span class="ln">  99 </span>
+<span class="ln"> 100 </span>config = StrategyConfig(buy_delay=5)
+<span class="ln"> 101 </span>strategy = Strategy(
+<span class="ln"> 102 </span>    YFinance(), start_date=&quot;3/1/2022&quot;, end_date=&quot;1/1/2023&quot;, config=config
+<span class="ln"> 103 </span>)
+<span class="ln"> 104 </span>strategy.add_execution(buy_fn, &quot;SPY&quot;)
+<span class="ln"> 105 </span>result = strategy.backtest()
+<span class="ln"> 106 </span>result.orders.head(10)</pre></div>
+<div class="cell out"><div class="head">cell 17 · saved output</div><pre>Backtesting: 2022-03-01 00:00:00 to 2023-01-01 00:00:00
+
+
+Loading bar data...
+
+
+[*********************100%***********************]  1 of 1 completed
+
+
+Loaded bar data: 0:00:00 
+
+
+Test split: 2022-03-01 00:00:00 to 2022-12-30 00:00:00
+
+
+[38;2;255;0;0m  0%[39m [38;2;255;0;0m(0 of 212)[39m |                        | Elapsed Time: 0:00:00 ETA:  --:--:--
+
+[38;2;0;255;0m100%[39m [38;2;0;255;0m(212 of 212)[39m |######################| Elapsed Time: 0:00:00 Time:  0:00:00
+
+
+
+
+Finished backtest: 0:00:00
+
+    type symbol       date    created order_type         intent  shares  \
+id                                                                        
+1    buy    SPY 2022-03-08 2022-03-01     market    buy_to_open     100   
+2   sell    SPY 2022-03-09        NaT   stop_bar  sell_to_close     100   
+3    buy    SPY 2022-03-16 2022-03-09     market    buy_to_open     100   
+4   sell    SPY 2022-03-17        NaT   stop_bar  sell_to_close     100   
+... (19 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 18 · text</div><pre>### Cancel pending orders
+
+See the [cancel_pending_order](https://www.pybroker.com/en/latest/reference/pybroker.context.html#pybroker.context.ExecContext.cancel_pending_order) and [cancel_all_pending_orders](https://www.pybroker.com/en/latest/reference/pybroker.context.html#pybroker.context.ExecContext.cancel_all_pending_orders) methods.</pre></div>
+<div class="cell code"><div class="head">cell 19 · code · lines 107-125</div><pre><span class="ln"> 107 </span>from pybroker import ExecContext, Strategy, StrategyConfig, YFinance
+<span class="ln"> 108 </span>
+<span class="ln"> 109 </span>
+<span class="ln"> 110 </span>def buy_fn(ctx: ExecContext):
+<span class="ln"> 111 </span>    pending = tuple(ctx.pending_orders())
+<span class="ln"> 112 </span>    if not pending and not ctx.long_pos():
+<span class="ln"> 113 </span>        ctx.buy_shares = 100
+<span class="ln"> 114 </span>        ctx.hold_bars = 1
+<span class="ln"> 115 </span>    if pending and ctx.close[-1] &lt; 430:
+<span class="ln"> 116 </span>        ctx.cancel_all_pending_orders(ctx.symbol)
+<span class="ln"> 117 </span>
+<span class="ln"> 118 </span>
+<span class="ln"> 119 </span>config = StrategyConfig(buy_delay=5)
+<span class="ln"> 120 </span>strategy = Strategy(
+<span class="ln"> 121 </span>    YFinance(), start_date=&quot;3/1/2022&quot;, end_date=&quot;1/1/2023&quot;, config=config
+<span class="ln"> 122 </span>)
+<span class="ln"> 123 </span>strategy.add_execution(buy_fn, &quot;SPY&quot;)
+<span class="ln"> 124 </span>result = strategy.backtest()
+<span class="ln"> 125 </span>result.orders.head(10)</pre></div>
+<div class="cell out"><div class="head">cell 19 · saved output</div><pre>Backtesting: 2022-03-01 00:00:00 to 2023-01-01 00:00:00
+
+
+Loading bar data...
+
+
+[*********************100%***********************]  1 of 1 completed
+
+
+Loaded bar data: 0:00:00 
+
+
+Test split: 2022-03-01 00:00:00 to 2022-12-30 00:00:00
+
+
+[38;2;255;0;0m  0%[39m [38;2;255;0;0m(0 of 212)[39m |                        | Elapsed Time: 0:00:00 ETA:  --:--:--
+
+[38;2;0;255;0m100%[39m [38;2;0;255;0m(212 of 212)[39m |######################| Elapsed Time: 0:00:00 Time:  0:00:00
+
+
+
+
+Finished backtest: 0:00:00
+
+    type symbol       date    created order_type         intent  shares  \
+id                                                                        
+1    buy    SPY 2022-03-23 2022-03-16     market    buy_to_open     100   
+2   sell    SPY 2022-03-24        NaT   stop_bar  sell_to_close     100   
+3    buy    SPY 2022-03-31 2022-03-24     market    buy_to_open     100   
+4   sell    SPY 2022-04-01        NaT   stop_bar  sell_to_close     100   
+... (15 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 20 · text</div><pre>### Persist data across bars
+
+Use the [ctx.session](https://www.pybroker.com/en/latest/reference/pybroker.context.html#pybroker.context.ExecContext.session) dictionary:</pre></div>
+<div class="cell code"><div class="head">cell 21 · code · lines 126-139</div><pre><span class="ln"> 126 </span>from pybroker import ExecContext, Strategy, YFinance
+<span class="ln"> 127 </span>
+<span class="ln"> 128 </span>
+<span class="ln"> 129 </span>def buy_fn(ctx: ExecContext):
+<span class="ln"> 130 </span>    if not ctx.long_pos():
+<span class="ln"> 131 </span>        ctx.buy_shares = 100
+<span class="ln"> 132 </span>        ctx.hold_bars = 1
+<span class="ln"> 133 </span>        count = ctx.session.get(&quot;entry_count&quot;, 0)
+<span class="ln"> 134 </span>        ctx.session[&quot;entry_count&quot;] = count + 1
+<span class="ln"> 135 </span>
+<span class="ln"> 136 </span>
+<span class="ln"> 137 </span>strategy = Strategy(YFinance(), start_date=&quot;1/1/2022&quot;, end_date=&quot;1/1/2023&quot;)
+<span class="ln"> 138 </span>strategy.add_execution(buy_fn, &quot;SPY&quot;)
+<span class="ln"> 139 </span>result = strategy.backtest()</pre></div>
+<div class="cell out"><div class="head">cell 21 · saved output</div><pre>Backtesting: 2022-01-01 00:00:00 to 2023-01-01 00:00:00
+
+
+Loading bar data...
+
+
+[*********************100%***********************]  1 of 1 completed
+
+
+Loaded bar data: 0:00:00 
+
+
+Test split: 2022-01-03 00:00:00 to 2022-12-30 00:00:00
+
+
+[38;2;255;0;0m  0%[39m [38;2;255;0;0m(0 of 251)[39m |                        | Elapsed Time: 0:00:00 ETA:  --:--:--
+
+[38;2;0;255;0m100%[39m [38;2;0;255;0m(251 of 251)[39m |######################| Elapsed Time: 0:00:00 Time:  0:00:00
+
+
+
+
+Finished backtest: 0:00:00</pre></div>
+<div class="cell md"><div class="head">cell 22 · text</div><pre>### Exit a position
+
+Use [sell_all_shares](https://www.pybroker.com/en/latest/reference/pybroker.context.html#pybroker.context.ExecContext.sell_all_shares) or [cover_all_shares](https://www.pybroker.com/en/latest/reference/pybroker.context.html#pybroker.context.ExecContext.cover_all_shares) to liquidate a position:</pre></div>
+<div class="cell code"><div class="head">cell 23 · code · lines 140-154</div><pre><span class="ln"> 140 </span>from pybroker import ExecContext, Strategy, YFinance
+<span class="ln"> 141 </span>
+<span class="ln"> 142 </span>
+<span class="ln"> 143 </span>def buy_fn(ctx: ExecContext):
+<span class="ln"> 144 </span>    pos = ctx.long_pos()
+<span class="ln"> 145 </span>    if not pos:
+<span class="ln"> 146 </span>        ctx.buy_shares = 100
+<span class="ln"> 147 </span>    elif pos.bars &gt; 30:
+<span class="ln"> 148 </span>        ctx.sell_all_shares()
+<span class="ln"> 149 </span>
+<span class="ln"> 150 </span>
+<span class="ln"> 151 </span>strategy = Strategy(YFinance(), start_date=&quot;1/1/2022&quot;, end_date=&quot;1/1/2023&quot;)
+<span class="ln"> 152 </span>strategy.add_execution(buy_fn, &quot;SPY&quot;)
+<span class="ln"> 153 </span>result = strategy.backtest()
+<span class="ln"> 154 </span>result.trades</pre></div>
+<div class="cell out"><div class="head">cell 23 · saved output</div><pre>Backtesting: 2022-01-01 00:00:00 to 2023-01-01 00:00:00
+
+
+Loading bar data...
+
+
+[*********************100%***********************]  1 of 1 completed
+
+
+Loaded bar data: 0:00:00 
+
+
+Test split: 2022-01-03 00:00:00 to 2022-12-30 00:00:00
+
+
+[38;2;255;0;0m  0%[39m [38;2;255;0;0m(0 of 251)[39m |                        | Elapsed Time: 0:00:00 ETA:  --:--:--
+
+[38;2;0;255;0m100%[39m [38;2;0;255;0m(251 of 251)[39m |######################| Elapsed Time: 0:00:00 Time:  0:00:00
+
+
+
+
+Finished backtest: 0:00:00
+
+    type symbol entry_date  exit_date   entry    exit  shares     pnl  \
+id                                                                      
+1   long    SPY 2022-01-04 2022-02-18  477.78  435.24     100 -4254.0   
+2   long    SPY 2022-02-22 2022-04-07  430.68  447.11     100  1643.0   
+3   long    SPY 2022-04-08 2022-05-25  448.29  395.67     100 -5262.0   
+4   long    SPY 2022-05-26 2022-07-14  402.75  375.04     100 -2771.0   
+... (13 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 24 · text</div><pre>### Process multiple symbols at once
+
+Use [set_before_exec](https://www.pybroker.com/en/latest/reference/pybroker.strategy.html#pybroker.strategy.Strategy.set_before_exec) or [set_after_exec](https://www.pybroker.com/en/latest/reference/pybroker.strategy.html#pybroker.strategy.Strategy.set_after_exec):</pre></div>
+<div class="cell code"><div class="head">cell 25 · code · lines 155-174</div><pre><span class="ln"> 155 </span>from pybroker import ExecContext, Strategy, YFinance
+<span class="ln"> 156 </span>
+<span class="ln"> 157 </span>
+<span class="ln"> 158 </span>def long_short_fn(ctxs: dict[str, ExecContext]):
+<span class="ln"> 159 </span>    nvda_ctx = ctxs[&quot;NVDA&quot;]
+<span class="ln"> 160 </span>    amd_ctx = ctxs[&quot;AMD&quot;]
+<span class="ln"> 161 </span>    if nvda_ctx.long_pos() or amd_ctx.short_pos():
+<span class="ln"> 162 </span>        return
+<span class="ln"> 163 </span>    if nvda_ctx.bars &gt;= 2 and nvda_ctx.close[-1] &lt; nvda_ctx.low[-2]:
+<span class="ln"> 164 </span>        nvda_ctx.buy_shares = 100
+<span class="ln"> 165 </span>        nvda_ctx.hold_bars = 3
+<span class="ln"> 166 </span>        amd_ctx.sell_shares = 100
+<span class="ln"> 167 </span>        amd_ctx.hold_bars = 3
+<span class="ln"> 168 </span>
+<span class="ln"> 169 </span>
+<span class="ln"> 170 </span>strategy = Strategy(YFinance(), start_date=&quot;1/1/2022&quot;, end_date=&quot;1/1/2023&quot;)
+<span class="ln"> 171 </span>strategy.add_execution(None, [&quot;NVDA&quot;, &quot;AMD&quot;])
+<span class="ln"> 172 </span>strategy.set_after_exec(long_short_fn)
+<span class="ln"> 173 </span>result = strategy.backtest()
+<span class="ln"> 174 </span>result.trades</pre></div>
+<div class="cell out"><div class="head">cell 25 · saved output</div><pre>Backtesting: 2022-01-01 00:00:00 to 2023-01-01 00:00:00
+
+
+Loading bar data...
+
+
+[                       0%                       ]
+
+[*********************100%***********************]  2 of 2 completed
+
+
+Loaded bar data: 0:00:00 
+
+
+Test split: 2022-01-03 00:00:00 to 2022-12-30 00:00:00
+
+
+[38;2;255;0;0m  0%[39m [38;2;255;0;0m(0 of 251)[39m |                        | Elapsed Time: 0:00:00 ETA:  --:--:--
+
+[38;2;0;255;0m100%[39m [38;2;0;255;0m(251 of 251)[39m |######################| Elapsed Time: 0:00:00 Time:  0:00:00
+
+
+
+
+Finished backtest: 0:00:00
+
+     type symbol entry_date  exit_date   entry    exit  shares     pnl  \
+id                                                                       
+1    long   NVDA 2022-01-05 2022-01-10   28.47   26.56     100  -191.0   
+2   short    AMD 2022-01-05 2022-01-10  139.52  128.72     100  1080.0   
+... (25 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 26 · text</div><pre>### Annualize the Sharpe Ratio
+
+Set the [bars_per_year](https://www.pybroker.com/en/latest/reference/pybroker.config.html#pybroker.config.StrategyConfig.bars_per_year) configuration option. For example, setting a value of ``252`` would be used to annualize daily returns.</pre></div>
+<div class="cell code"><div class="head">cell 27 · code · lines 175-192</div><pre><span class="ln"> 175 </span>from pybroker import ExecContext, Strategy, StrategyConfig, YFinance
+<span class="ln"> 176 </span>
+<span class="ln"> 177 </span>
+<span class="ln"> 178 </span>def buy_fn(ctx: ExecContext):
+<span class="ln"> 179 </span>    if ctx.long_pos() or ctx.bars &lt; 2:
+<span class="ln"> 180 </span>        return
+<span class="ln"> 181 </span>    if ctx.close[-1] &lt; ctx.high[-2]:
+<span class="ln"> 182 </span>        ctx.buy_shares = 100
+<span class="ln"> 183 </span>        ctx.hold_bars = 1
+<span class="ln"> 184 </span>
+<span class="ln"> 185 </span>
+<span class="ln"> 186 </span>config = StrategyConfig(bars_per_year=252)
+<span class="ln"> 187 </span>strategy = Strategy(
+<span class="ln"> 188 </span>    YFinance(), start_date=&quot;1/1/2022&quot;, end_date=&quot;1/1/2023&quot;, config=config
+<span class="ln"> 189 </span>)
+<span class="ln"> 190 </span>strategy.add_execution(buy_fn, &quot;SPY&quot;)
+<span class="ln"> 191 </span>result = strategy.backtest()
+<span class="ln"> 192 </span>result.metrics.sharpe</pre></div>
+<div class="cell out"><div class="head">cell 27 · saved output</div><pre>Backtesting: 2022-01-01 00:00:00 to 2023-01-01 00:00:00
+
+
+Loading bar data...
+
+
+[*********************100%***********************]  1 of 1 completed
+
+
+Loaded bar data: 0:00:00 
+
+
+Test split: 2022-01-03 00:00:00 to 2022-12-30 00:00:00
+
+
+[38;2;255;0;0m  0%[39m [38;2;255;0;0m(0 of 251)[39m |                        | Elapsed Time: 0:00:00 ETA:  --:--:--
+
+[38;2;0;255;0m100%[39m [38;2;0;255;0m(251 of 251)[39m |######################| Elapsed Time: 0:00:00 Time:  0:00:00
+
+
+
+
+Finished backtest: 0:00:00
+
+-0.8490616135692908</pre></div>
+<div class="cell md"><div class="head">cell 28 · text</div><pre>### Get and set a global parameter
+
+Use [param](https://www.pybroker.com/en/latest/reference/pybroker.scope.html#pybroker.scope.param) for global values shared across a session. For tunable strategy parameters used with [optimize](https://www.pybroker.com/en/latest/reference/pybroker.strategy.html#pybroker.strategy.Strategy.optimize), use [hyperparam](https://www.pybroker.com/en/latest/reference/pybroker.optimize.html#pybroker.optimize.hyperparam) instead:</pre></div>
+<div class="cell code"><div class="head">cell 29 · code · lines 193-199</div><pre><span class="ln"> 193 </span>import pybroker
+<span class="ln"> 194 </span>
+<span class="ln"> 195 </span># Set parameter.
+<span class="ln"> 196 </span>pybroker.param(&quot;lookback&quot;, 100)
+<span class="ln"> 197 </span>
+<span class="ln"> 198 </span># Get parameter.
+<span class="ln"> 199 </span>pybroker.param(&quot;lookback&quot;)</pre></div>
+<div class="cell out"><div class="head">cell 29 · saved output</div><pre>100</pre></div>
+<div class="cell md"><div class="head">cell 30 · text</div><pre>### Set a target allocation
+
+[set_target_shares](https://www.pybroker.com/en/latest/reference/pybroker.context.html#pybroker.context.ExecContext.set_target_shares) will buy and sell enough shares to approximate a target allocation:</pre></div>
+<div class="cell code"><div class="head">cell 31 · code · lines 200-221</div><pre><span class="ln"> 200 </span>from pybroker import ExecContext, Strategy, YFinance
+<span class="ln"> 201 </span>
+<span class="ln"> 202 </span>
+<span class="ln"> 203 </span>def exec_fn(ctx: ExecContext):
+<span class="ln"> 204 </span>    if ctx.bars &lt; 2:
+<span class="ln"> 205 </span>        return
+<span class="ln"> 206 </span>    if ctx.close[-1] &gt; ctx.close[-2]:
+<span class="ln"> 207 </span>        if ctx.short_pos() is not None:
+<span class="ln"> 208 </span>            ctx.set_target_shares(0, dir=&quot;short&quot;)
+<span class="ln"> 209 </span>        else:
+<span class="ln"> 210 </span>            ctx.set_target_shares(0.5, dir=&quot;long&quot;)
+<span class="ln"> 211 </span>    elif ctx.close[-1] &lt; ctx.close[-2]:
+<span class="ln"> 212 </span>        if ctx.long_pos() is not None:
+<span class="ln"> 213 </span>            ctx.set_target_shares(0, dir=&quot;long&quot;)
+<span class="ln"> 214 </span>        else:
+<span class="ln"> 215 </span>            ctx.set_target_shares(0.5, dir=&quot;short&quot;)
+<span class="ln"> 216 </span>
+<span class="ln"> 217 </span>
+<span class="ln"> 218 </span>strategy = Strategy(YFinance(), start_date=&quot;1/1/2022&quot;, end_date=&quot;1/1/2023&quot;)
+<span class="ln"> 219 </span>strategy.add_execution(exec_fn, [&quot;NVDA&quot;, &quot;AMD&quot;])
+<span class="ln"> 220 </span>result = strategy.backtest()
+<span class="ln"> 221 </span>result.trades</pre></div>
+<div class="cell out"><div class="head">cell 31 · saved output</div><pre>Backtesting: 2022-01-01 00:00:00 to 2023-01-01 00:00:00
+
+
+Loading bar data...
+
+
+[                       0%                       ]
+
+[*********************100%***********************]  2 of 2 completed
+
+
+Loaded bar data: 0:00:00 
+
+
+Test split: 2022-01-03 00:00:00 to 2022-12-30 00:00:00
+
+
+[38;2;255;0;0m  0%[39m [38;2;255;0;0m(0 of 251)[39m |                        | Elapsed Time: 0:00:00 ETA:  --:--:--
+
+[38;2;0;255;0m100%[39m [38;2;0;255;0m(251 of 251)[39m |######################| Elapsed Time: 0:00:00 Time:  0:00:00
+
+
+
+
+Finished backtest: 0:00:00
+
+      type symbol entry_date  exit_date   entry    exit  shares      pnl  \
+id                                                                         
+1    short    AMD 2022-01-05 2022-01-07  139.52  134.29     346  1809.58   
+2    short    AMD 2022-01-06 2022-01-07  134.89  134.29      21    12.60   
+... (25 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 32 · text</div><pre>### Record position bars
+
+Set [record_position_bars](https://www.pybroker.com/en/latest/reference/pybroker.config.html#pybroker.config.StrategyConfig.record_position_bars) to capture per-bar position snapshots in [result.positions](https://www.pybroker.com/en/latest/reference/pybroker.strategy.html#pybroker.strategy.TestResult.positions):</pre></div>
+<div class="cell code"><div class="head">cell 33 · code · lines 222-237</div><pre><span class="ln"> 222 </span>from pybroker import ExecContext, Strategy, StrategyConfig, YFinance
+<span class="ln"> 223 </span>
+<span class="ln"> 224 </span>
+<span class="ln"> 225 </span>def buy_fn(ctx: ExecContext):
+<span class="ln"> 226 </span>    if not ctx.long_pos():
+<span class="ln"> 227 </span>        ctx.buy_shares = 100
+<span class="ln"> 228 </span>        ctx.hold_bars = 3
+<span class="ln"> 229 </span>
+<span class="ln"> 230 </span>
+<span class="ln"> 231 </span>config = StrategyConfig(record_position_bars=True)
+<span class="ln"> 232 </span>strategy = Strategy(
+<span class="ln"> 233 </span>    YFinance(), start_date=&quot;1/1/2022&quot;, end_date=&quot;1/1/2023&quot;, config=config
+<span class="ln"> 234 </span>)
+<span class="ln"> 235 </span>strategy.add_execution(buy_fn, [&quot;NVDA&quot;, &quot;AMD&quot;])
+<span class="ln"> 236 </span>result = strategy.backtest()
+<span class="ln"> 237 </span>result.positions</pre></div>
+<div class="cell out"><div class="head">cell 33 · saved output</div><pre>Backtesting: 2022-01-01 00:00:00 to 2023-01-01 00:00:00
+
+
+Loading bar data...
+
+
+[                       0%                       ]
+
+[*********************100%***********************]  2 of 2 completed
+
+
+Loaded bar data: 0:00:00 
+
+
+Test split: 2022-01-03 00:00:00 to 2022-12-30 00:00:00
+
+
+[38;2;255;0;0m  0%[39m [38;2;255;0;0m(0 of 251)[39m |                        | Elapsed Time: 0:00:00 ETA:  --:--:--
+
+[38;2;0;255;0m100%[39m [38;2;0;255;0m(251 of 251)[39m |######################| Elapsed Time: 0:00:00 Time:  0:00:00
+
+
+
+
+Finished backtest: 0:00:00
+
+                   long_shares  short_shares   close   equity  market_value  \
+symbol date                                                                   
+AMD    2022-01-04          100             0  144.42  14442.0       14442.0   
+NVDA   2022-01-04          100             0   29.29   2929.0        2929.0   
+... (25 more lines)</pre></div>

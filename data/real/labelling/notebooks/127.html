@@ -1,0 +1,303 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>127 8. Applying Stops</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>127 · 8. Applying Stops</h1><div class='meta'><b>edtechre_pybroker</b> · edtechre_pybroker/docs/source/notebooks/8. Applying Stops.ipynb<br>library <b>pybroker</b> · platform <b>none</b> · data <b>yfinance</b> · 7 code cells, 77 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># Applying Stops
+
+Stops automatically buy or sell a security once it reaches a specified price level. They help limit potential losses by exiting bad trades, as well as lock in profits by selling when a security reaches a target price.
+
+This notebook explains how to simulate stops in **PyBroker**:</pre></div>
+<div class="cell code"><div class="head">cell 2 · code · lines 1-6</div><pre><span class="ln">   1 </span>import pybroker
+<span class="ln">   2 </span>from pybroker import Strategy, YFinance
+<span class="ln">   3 </span>
+<span class="ln">   4 </span>pybroker.enable_data_source_cache(&quot;stops&quot;)
+<span class="ln">   5 </span>
+<span class="ln">   6 </span>strategy = Strategy(YFinance(), &quot;1/1/2018&quot;, &quot;1/1/2023&quot;)</pre></div>
+<div class="cell md"><div class="head">cell 3 · text</div><pre>## Stop Loss
+
+A stop loss order is used to automatically exit a trade once the security&#x27;s price reaches or falls below a specified level. For example, the following code shows an example of a stop loss order set at ``20%`` below the entry price:</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 7-15</div><pre><span class="ln">   7 </span>def buy_with_stop_loss(ctx):
+<span class="ln">   8 </span>    if not ctx.long_pos():
+<span class="ln">   9 </span>        ctx.buy_shares = ctx.calc_target_shares(1)
+<span class="ln">  10 </span>        ctx.stop_loss_pct = 20
+<span class="ln">  11 </span>
+<span class="ln">  12 </span>
+<span class="ln">  13 </span>strategy.add_execution(buy_with_stop_loss, [&quot;TSLA&quot;])
+<span class="ln">  14 </span>result = strategy.backtest()
+<span class="ln">  15 </span>result.trades</pre></div>
+<div class="cell out"><div class="head">cell 4 · saved output</div><pre>Backtesting: 2018-01-01 00:00:00 to 2023-01-01 00:00:00
+
+
+Loading bar data...
+
+
+[*********************100%***********************]  1 of 1 completed
+
+
+Loaded bar data: 0:00:00 
+
+
+Test split: 2018-01-02 00:00:00 to 2022-12-30 00:00:00
+
+
+[38;2;255;0;0m  0%[39m [38;2;255;0;0m(0 of 1259)[39m |                       | Elapsed Time: 0:00:00 ETA:  --:--:--
+
+[38;2;0;255;0m100%[39m [38;2;0;255;0m(1259 of 1259)[39m |####################| Elapsed Time: 0:00:00 Time:  0:00:00
+
+
+
+
+Finished backtest: 0:00:01
+
+    type symbol entry_date  exit_date  entry   exit  shares       pnl  \
+id                                                                      
+1   long   TSLA 2018-01-03 2018-03-28  21.36  17.09    4679 -19988.69   
+2   long   TSLA 2018-03-29 2019-05-20  17.31  13.73    4622 -16546.76   
+
+    return_pct   agg_pnl  bars  pnl_per_bar  stop   mae   mfe  
+... (3 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 5 · text</div><pre>## Take Profit
+
+A take profit order can be used to lock in profits on a trade. The following code adds a take profit order at ``10%`` above the entry price:</pre></div>
+<div class="cell code"><div class="head">cell 6 · code · lines 16-26</div><pre><span class="ln">  16 </span>def buy_with_stop_loss_and_profit(ctx):
+<span class="ln">  17 </span>    if not ctx.long_pos():
+<span class="ln">  18 </span>        ctx.buy_shares = ctx.calc_target_shares(1)
+<span class="ln">  19 </span>        ctx.stop_loss_pct = 20
+<span class="ln">  20 </span>        ctx.stop_profit_pct = 10
+<span class="ln">  21 </span>
+<span class="ln">  22 </span>
+<span class="ln">  23 </span>strategy.clear_executions()
+<span class="ln">  24 </span>strategy.add_execution(buy_with_stop_loss_and_profit, [&quot;TSLA&quot;])
+<span class="ln">  25 </span>result = strategy.backtest()
+<span class="ln">  26 </span>result.trades</pre></div>
+<div class="cell out"><div class="head">cell 6 · saved output</div><pre>Backtesting: 2018-01-01 00:00:00 to 2023-01-01 00:00:00
+
+
+Loaded cached bar data.
+
+
+Test split: 2018-01-02 00:00:00 to 2022-12-30 00:00:00
+
+
+[38;2;255;0;0m  0%[39m [38;2;255;0;0m(0 of 1259)[39m |                       | Elapsed Time: 0:00:00 ETA:  --:--:--
+
+[38;2;0;255;0m100%[39m [38;2;0;255;0m(1259 of 1259)[39m |####################| Elapsed Time: 0:00:00 Time:  0:00:00
+
+
+
+
+Finished backtest: 0:00:00
+
+    type symbol entry_date  exit_date   entry    exit  shares       pnl  \
+id                                                                        
+1   long   TSLA 2018-01-03 2018-01-22   21.36   23.50    4679   9994.34   
+2   long   TSLA 2018-01-23 2018-03-27   23.72   18.98    4637 -21997.93   
+3   long   TSLA 2018-03-28 2018-04-04   17.36   19.10    4727   8206.07   
+4   long   TSLA 2018-04-05 2018-06-07   19.82   21.80    4853   9618.65   
+5   long   TSLA 2018-06-08 2018-06-12   21.39   23.53    4947  10581.63   
+..   ...    ...        ...        ...     ...     ...     ...       ...   
+85  long   TSLA 2022-07-29 2022-10-07  288.71  230.97    1010 -58319.42   
+86  long   TSLA 2022-10-10 2022-11-09  222.68  178.14    1046 -46584.66   
+87  long   TSLA 2022-11-10 2022-12-19  185.51  148.41    1007 -37361.71   
+88  long   TSLA 2022-12-20 2022-12-27  143.07  114.46     998 -28556.77   
+... (17 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 7 · text</div><pre>## Trailing Stop
+
+A trailing stop order automatically exits a trade once the instrument&#x27;s price falls a specified percentage or cash amount below its highest market price. The following example sets a trailing stop at 20% below the highest market price:</pre></div>
+<div class="cell code"><div class="head">cell 8 · code · lines 27-37</div><pre><span class="ln">  27 </span>def buy_with_trailing_stop_loss_and_profit(ctx):
+<span class="ln">  28 </span>    if not ctx.long_pos():
+<span class="ln">  29 </span>        ctx.buy_shares = ctx.calc_target_shares(1)
+<span class="ln">  30 </span>        ctx.stop_trailing_pct = 20
+<span class="ln">  31 </span>        ctx.stop_profit_pct = 10
+<span class="ln">  32 </span>
+<span class="ln">  33 </span>
+<span class="ln">  34 </span>strategy.clear_executions()
+<span class="ln">  35 </span>strategy.add_execution(buy_with_trailing_stop_loss_and_profit, [&quot;TSLA&quot;])
+<span class="ln">  36 </span>result = strategy.backtest()
+<span class="ln">  37 </span>result.trades</pre></div>
+<div class="cell out"><div class="head">cell 8 · saved output</div><pre>Backtesting: 2018-01-01 00:00:00 to 2023-01-01 00:00:00
+
+
+Loaded cached bar data.
+
+
+Test split: 2018-01-02 00:00:00 to 2022-12-30 00:00:00
+
+
+[38;2;255;0;0m  0%[39m [38;2;255;0;0m(0 of 1259)[39m |                       | Elapsed Time: 0:00:00 ETA:  --:--:--
+
+[38;2;0;255;0m100%[39m [38;2;0;255;0m(1259 of 1259)[39m |####################| Elapsed Time: 0:00:00 Time:  0:00:00
+
+
+
+
+Finished backtest: 0:00:00
+
+     type symbol entry_date  exit_date   entry    exit  shares       pnl  \
+id                                                                         
+1    long   TSLA 2018-01-03 2018-01-22   21.36   23.50    4679   9994.34   
+2    long   TSLA 2018-01-23 2018-03-27   23.72   19.20    4637 -20959.24   
+3    long   TSLA 2018-03-28 2018-04-04   17.36   19.10    4783   8303.29   
+4    long   TSLA 2018-04-05 2018-06-07   19.82   21.80    4911   9733.60   
+5    long   TSLA 2018-06-08 2018-06-12   21.39   23.53    5005  10705.70   
+..    ...    ...        ...        ...     ...     ...     ...       ...   
+102  long   TSLA 2022-08-02 2022-10-03  300.25  251.74    1095 -53122.83   
+103  long   TSLA 2022-10-04 2022-10-24  249.75  199.80    1104 -55144.80   
+104  long   TSLA 2022-10-25 2022-11-08  217.18  189.92    1016 -27696.16   
+105  long   TSLA 2022-11-09 2022-12-13  186.50  160.66    1008 -26050.75   
+... (17 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 9 · text</div><pre>## Setting a Limit Price
+
+A stop order can be combined with a limit price to ensure that the order is executed only at a specific price level. Below shows an example of placing a limit price on a stop order:</pre></div>
+<div class="cell code"><div class="head">cell 10 · code · lines 38-50</div><pre><span class="ln">  38 </span>def buy_with_trailing_stop_loss_and_profit(ctx):
+<span class="ln">  39 </span>    if not ctx.long_pos():
+<span class="ln">  40 </span>        ctx.buy_shares = ctx.calc_target_shares(1)
+<span class="ln">  41 </span>        ctx.stop_trailing_pct = 20
+<span class="ln">  42 </span>        ctx.stop_trailing_limit = ctx.close[-1] + 1
+<span class="ln">  43 </span>        ctx.stop_profit_pct = 10
+<span class="ln">  44 </span>        ctx.stop_profit_limit = ctx.close[-1] - 1
+<span class="ln">  45 </span>
+<span class="ln">  46 </span>
+<span class="ln">  47 </span>strategy.clear_executions()
+<span class="ln">  48 </span>strategy.add_execution(buy_with_trailing_stop_loss_and_profit, [&quot;TSLA&quot;])
+<span class="ln">  49 </span>result = strategy.backtest()
+<span class="ln">  50 </span>result.trades.head()</pre></div>
+<div class="cell out"><div class="head">cell 10 · saved output</div><pre>Backtesting: 2018-01-01 00:00:00 to 2023-01-01 00:00:00
+
+
+Loaded cached bar data.
+
+
+Test split: 2018-01-02 00:00:00 to 2022-12-30 00:00:00
+
+
+[38;2;255;0;0m  0%[39m [38;2;255;0;0m(0 of 1259)[39m |                       | Elapsed Time: 0:00:00 ETA:  --:--:--
+
+[38;2;0;255;0m100%[39m [38;2;0;255;0m(1259 of 1259)[39m |####################| Elapsed Time: 0:00:00 Time:  0:00:00
+
+
+
+
+Finished backtest: 0:00:00
+
+    type symbol entry_date  exit_date  entry   exit  shares       pnl  \
+id                                                                      
+1   long   TSLA 2018-01-03 2018-01-22  21.36  23.50    4679   9994.34   
+2   long   TSLA 2018-01-23 2019-12-18  23.72  26.09    4637  10998.96   
+3   long   TSLA 2019-12-19 2020-01-03  26.78  29.46    4518  12099.20   
+4   long   TSLA 2020-01-06 2020-01-08  29.72  32.69    4478  13308.62   
+5   long   TSLA 2020-01-09 2020-01-14  32.39  35.63    4462  14452.42   
+
+    return_pct   agg_pnl  bars  pnl_per_bar    stop    mae   mfe  
+id                                                                
+1         10.0   9994.34    12       832.86  profit  -0.98  2.14  
+2         10.0  20993.31   480        22.91  profit -11.92  2.37  
+... (3 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 11 · text</div><pre>## Canceling a Stop
+
+The following code shows an example of canceling a stop order:</pre></div>
+<div class="cell code"><div class="head">cell 12 · code · lines 51-63</div><pre><span class="ln">  51 </span>def buy_with_stop_trailing_and_cancel(ctx):
+<span class="ln">  52 </span>    pos = ctx.long_pos()
+<span class="ln">  53 </span>    if not pos:
+<span class="ln">  54 </span>        ctx.buy_shares = ctx.calc_target_shares(1)
+<span class="ln">  55 </span>        ctx.stop_trailing_pct = 20
+<span class="ln">  56 </span>    elif pos.bars &gt; 60:
+<span class="ln">  57 </span>        ctx.cancel_stops(ctx.symbol)
+<span class="ln">  58 </span>
+<span class="ln">  59 </span>
+<span class="ln">  60 </span>strategy.clear_executions()
+<span class="ln">  61 </span>strategy.add_execution(buy_with_stop_trailing_and_cancel, [&quot;TSLA&quot;])
+<span class="ln">  62 </span>result = strategy.backtest()
+<span class="ln">  63 </span>result.trades</pre></div>
+<div class="cell out"><div class="head">cell 12 · saved output</div><pre>Backtesting: 2018-01-01 00:00:00 to 2023-01-01 00:00:00
+
+
+Loaded cached bar data.
+
+
+Test split: 2018-01-02 00:00:00 to 2022-12-30 00:00:00
+
+
+[38;2;255;0;0m  0%[39m [38;2;255;0;0m(0 of 1259)[39m |                       | Elapsed Time: 0:00:00 ETA:  --:--:--
+
+[38;2;0;255;0m100%[39m [38;2;0;255;0m(1259 of 1259)[39m |####################| Elapsed Time: 0:00:00 Time:  0:00:00
+
+
+
+
+Finished backtest: 0:00:00
+
+    type symbol entry_date  exit_date  entry   exit  shares      pnl  \
+id                                                                     
+1   long   TSLA 2018-01-03 2018-03-27  21.36  19.22    4679 -9994.34   
+
+    return_pct  agg_pnl  bars  pnl_per_bar      stop   mae   mfe  
+id                                                                
+1        -10.0 -9994.34    57      -175.34  trailing -2.14  2.67  </pre></div>
+<div class="cell md"><div class="head">cell 13 · text</div><pre>## Setting the Stop Exit Price
+
+By default, **PyBroker** checks stops against the bar&#x27;s low and high prices and exits the trade at the stop&#x27;s threshold (e.g., -2%) on the same bar the stop triggers.
+
+To set a custom exit price, you can use the `exit_price` fields available for each stop type. When configured, **PyBroker** checks the stop against the `exit_price` and uses that price for the exit when triggered. The following code sets [stop_trailing_exit_price](https://www.pybroker.com/en/latest/reference/pybroker.context.html#pybroker.context.ExecContext.stop_trailing_exit_price) to the open price of the bar that triggers the stop:</pre></div>
+<div class="cell code"><div class="head">cell 14 · code · lines 64-77</div><pre><span class="ln">  64 </span>from pybroker import PriceType
+<span class="ln">  65 </span>
+<span class="ln">  66 </span>
+<span class="ln">  67 </span>def buy_with_stop_trailing_and_exit_price(ctx):
+<span class="ln">  68 </span>    if not ctx.long_pos():
+<span class="ln">  69 </span>        ctx.buy_shares = ctx.calc_target_shares(1)
+<span class="ln">  70 </span>        ctx.stop_trailing_pct = 20
+<span class="ln">  71 </span>        ctx.stop_trailing_exit_price = PriceType.OPEN
+<span class="ln">  72 </span>
+<span class="ln">  73 </span>
+<span class="ln">  74 </span>strategy.clear_executions()
+<span class="ln">  75 </span>strategy.add_execution(buy_with_stop_trailing_and_exit_price, [&quot;TSLA&quot;])
+<span class="ln">  76 </span>result = strategy.backtest()
+<span class="ln">  77 </span>result.trades.head()</pre></div>
+<div class="cell out"><div class="head">cell 14 · saved output</div><pre>Backtesting: 2018-01-01 00:00:00 to 2023-01-01 00:00:00
+
+
+Loaded cached bar data.
+
+
+Test split: 2018-01-02 00:00:00 to 2022-12-30 00:00:00
+
+
+[38;2;255;0;0m  0%[39m [38;2;255;0;0m(0 of 1259)[39m |                       | Elapsed Time: 0:00:00 ETA:  --:--:--
+
+[38;2;0;255;0m100%[39m [38;2;0;255;0m(1259 of 1259)[39m |####################| Elapsed Time: 0:00:00 Time:  0:00:00
+
+
+
+
+Finished backtest: 0:00:00
+
+    type symbol entry_date  exit_date  entry   exit  shares       pnl  \
+id                                                                      
+1   long   TSLA 2018-01-03 2018-03-28  21.36  17.64    4679 -17405.88   
+2   long   TSLA 2018-03-29 2018-07-25  17.31  19.78    4771  11784.37   
+3   long   TSLA 2018-07-26 2018-08-20  20.48  19.45    4585  -4722.55   
+4   long   TSLA 2018-08-21 2018-09-07  21.13  17.34    4243 -16080.97   
+5   long   TSLA 2018-09-10 2018-12-26  18.57  20.00    3962   5665.66   
+
+    return_pct   agg_pnl  bars  pnl_per_bar      stop   mae   mfe  
+id                                                                 
+1       -17.42 -17405.88    58      -300.10  trailing -3.72  2.67  
+2        14.27  -5621.51    81       145.49  trailing -1.00  7.61  
+... (3 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 15 · text</div><pre>For more details on the attributes available for configuring stops, see the [ExecContext reference documentation](https://www.pybroker.com/en/latest/reference/pybroker.context.html#pybroker.context.ExecContext).</pre></div>

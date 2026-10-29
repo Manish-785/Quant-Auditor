@@ -1,0 +1,104 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>184 futures_active_contracts</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>184 · futures_active_contracts</h1><div class='meta'><b>rolling-panda-san_notebooks</b> · rolling-panda-san_notebooks/futures_active_contracts.ipynb<br>library <b>pandas</b> · platform <b>none</b> · data <b>library/none</b> · 8 code cells, 52 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># Futures active contracts
+This notebook checks traded volume for each contract month to see which month is actively traded. Some instruments do list monthly contracts but not all of them have the same trading activity. This information is useful to determine the default rolling schedule.</pre></div>
+<div class="cell code"><div class="head">cell 2 · code · lines 1-16</div><pre><span class="ln">   1 </span>pass  # sandbox: removed IPython-only line
+<span class="ln">   2 </span>from datetime import datetime
+<span class="ln">   3 </span>import logging
+<span class="ln">   4 </span>import warnings
+<span class="ln">   5 </span>warnings.simplefilter(action=&#x27;ignore&#x27;, category=FutureWarning)
+<span class="ln">   6 </span>
+<span class="ln">   7 </span>import pandas as pd
+<span class="ln">   8 </span>from tqdm.notebook import tqdm
+<span class="ln">   9 </span>import seaborn as sns
+<span class="ln">  10 </span>import matplotlib.pyplot as plt
+<span class="ln">  11 </span>plt.style.use(&#x27;bmh&#x27;)
+<span class="ln">  12 </span>
+<span class="ln">  13 </span>from vivace.backtest import signal
+<span class="ln">  14 </span>from vivace.backtest.contract import all_futures_baltas2020
+<span class="ln">  15 </span>from vivace.backtest.engine import BacktestEngine
+<span class="ln">  16 </span>from vivace.backtest.enums import Strategy</pre></div>
+<div class="cell code"><div class="head">cell 3 · code · lines 17-17</div><pre><span class="ln">  17 </span>all_futures_baltas2020[&#x27;name&#x27;].values</pre></div>
+<div class="cell out"><div class="head">cell 3 · saved output</div><pre>array([&#x27;WTI Crude Oil&#x27;, &#x27;Brent Crude Oil&#x27;, &#x27;Heating Oil&#x27;, &#x27;Natural Gas&#x27;,
+       &#x27;Gasoline&#x27;, &#x27;Copper&#x27;, &#x27;Gold&#x27;, &#x27;Palladium&#x27;, &#x27;Platinum&#x27;, &#x27;Silver&#x27;,
+       &#x27;Feeder Cattle&#x27;, &#x27;Live Cattle&#x27;, &#x27;Lean Hog&#x27;, &#x27;Corn&#x27;, &#x27;Oats&#x27;,
+       &#x27;Soybean Oil&#x27;, &#x27;Soybean Meal&#x27;, &#x27;Soybean&#x27;, &#x27;Wheat&#x27;, &#x27;Cocoa&#x27;,
+       &#x27;Coffee&#x27;, &#x27;Cotton&#x27;, &#x27;Lumber&#x27;, &#x27;Orange Juice&#x27;, &#x27;Sugar&#x27;,
+       &#x27;Australian Dollar&#x27;, &#x27;Canadian Dollar&#x27;, &#x27;Swiss Franc&#x27;, &#x27;Euro&#x27;,
+       &#x27;British Pound&#x27;, &#x27;Japanese Yen&#x27;, &#x27;E-Mini Nasdaq 100&#x27;,
+       &#x27;E-mini S&amp;P 500&#x27;, &#x27;E-mini Russell 2000&#x27;, &#x27;FTSE 100&#x27;, &#x27;DAX&#x27;,
+       &#x27;CAC 40&#x27;, &#x27;IBEX 35&#x27;, &#x27;AEX&#x27;, &#x27;Swiss Market Index&#x27;, &#x27;SPI 200&#x27;,
+       &#x27;Topix&#x27;, &#x27;Hang Seng&#x27;, &#x27;US 2-year Treasury&#x27;, &#x27;US 5-year Treasury&#x27;,
+       &#x27;US 10-year Treasury&#x27;, &#x27;US treasury Bond&#x27;, &#x27;Germany Schatz&#x27;,
+       &#x27;Germany Bobl&#x27;, &#x27;Germany Bund&#x27;, &#x27;Germany Buxl&#x27;, &#x27;Gilt&#x27;,
+       &#x27;Canada 10-year Treasury&#x27;, &#x27;JGB&#x27;], dtype=object)</pre></div>
+<div class="cell md"><div class="head">cell 4 · text</div><pre>Calculate the average of trade volume over the 5 days before its roll date. Then take the ratio of each contract month relative to the annual average to see which contract month is more actively traded.</pre></div>
+<div class="cell code"><div class="head">cell 5 · code · lines 18-41</div><pre><span class="ln">  18 </span>volume_summary = []
+<span class="ln">  19 </span>
+<span class="ln">  20 </span>for instrument, row in tqdm(all_futures_baltas2020.iterrows(), leave=False, desc=&#x27;instrument&#x27;):
+<span class="ln">  21 </span>    # calculate long-only 
+<span class="ln">  22 </span>    engine = BacktestEngine(
+<span class="ln">  23 </span>        start_date=datetime(2018, 1, 1),
+<span class="ln">  24 </span>        strategy=Strategy.DELTA_ONE.value,
+<span class="ln">  25 </span>        instrument=instrument,
+<span class="ln">  26 </span>        log_level=logging.WARNING,
+<span class="ln">  27 </span>    )
+<span class="ln">  28 </span>    engine.run()
+<span class="ln">  29 </span>    
+<span class="ln">  30 </span>    # calculate traded volume ratio for each conract month
+<span class="ln">  31 </span>    volume = pd.DataFrame([(i.contract_month, i.data.loc[:i.roll_date, &#x27;volume&#x27;].tail(5).mean()) 
+<span class="ln">  32 </span>                           for i in engine.contracts],
+<span class="ln">  33 </span>                          columns=[&#x27;contract_month&#x27;, &#x27;volume&#x27;])
+<span class="ln">  34 </span>    volume = volume.groupby(&#x27;contract_month&#x27;).mean().squeeze()
+<span class="ln">  35 </span>    volume /= volume.sum()
+<span class="ln">  36 </span>    volume = volume.to_frame(row[&#x27;name&#x27;]).T  
+<span class="ln">  37 </span>    volume[&#x27;asset_class&#x27;] = row[&#x27;asset_class&#x27;]
+<span class="ln">  38 </span>    volume_summary.append(volume)
+<span class="ln">  39 </span>#     break
+<span class="ln">  40 </span>    
+<span class="ln">  41 </span>volume_summary = pd.concat(volume_summary)</pre></div>
+<div class="cell out"><div class="head">cell 5 · saved output</div><pre>HBox(children=(HTML(value=&#x27;instrument&#x27;), FloatProgress(value=1.0, bar_style=&#x27;info&#x27;, layout=Layout(width=&#x27;20px&#x27;…</pre></div>
+<div class="cell code"><div class="head">cell 6 · code · lines 42-48</div><pre><span class="ln">  42 </span>def plot_heatmap(volume_summary: pd.DataFrame, asset_class: str, figsize):
+<span class="ln">  43 </span>    &quot;&quot;&quot; Plot the volume summary as a heatmap &quot;&quot;&quot;
+<span class="ln">  44 </span>    fig, ax = plt.subplots(figsize=figsize)
+<span class="ln">  45 </span>    (volume_summary.query(f&#x27;asset_class == &quot;{asset_class}&quot;&#x27;).drop(&#x27;asset_class&#x27;, axis=1)
+<span class="ln">  46 </span>     .pipe(sns.heatmap, ax=ax, cmap=&#x27;RdBu&#x27;, center=0, annot=True, cbar=False, fmt=&#x27;.0%&#x27;));
+<span class="ln">  47 </span>    ax.set_title(asset_class)
+<span class="ln">  48 </span>    ax.set_ylabel(&#x27;Contract month&#x27;)</pre></div>
+<div class="cell md"><div class="head">cell 7 · text</div><pre>## Commodity
+
+- Energy contracts have monthly contracts and most of them are evenly traded.
+- Precious metals also have monthly contracts, but only the selected set of months seems to be traded
+- For other contracts, all listed months are traded with a few exceptions in lean hogs and cotton.</pre></div>
+<div class="cell code"><div class="head">cell 8 · code · lines 49-49</div><pre><span class="ln">  49 </span>plot_heatmap(volume_summary, &#x27;commodity&#x27;, (14, 8))</pre></div>
+<div class="cell out"><div class="head">cell 8 · saved output</div><pre>&lt;Figure size 1008x576 with 1 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 9 · text</div><pre>## FX
+- Only quarterlies are traded.</pre></div>
+<div class="cell code"><div class="head">cell 10 · code · lines 50-50</div><pre><span class="ln">  50 </span>plot_heatmap(volume_summary, &#x27;currency&#x27;, (14, 3))</pre></div>
+<div class="cell out"><div class="head">cell 10 · saved output</div><pre>&lt;Figure size 1008x216 with 1 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 11 · text</div><pre>## Equity
+- Similar to FX, quarterlies are mainly traded. Some counties also have monthly contracts which are evenly traded except Australia (SPI 200 Index)</pre></div>
+<div class="cell code"><div class="head">cell 12 · code · lines 51-51</div><pre><span class="ln">  51 </span>plot_heatmap(volume_summary, &#x27;equity&#x27;, (14, 6))</pre></div>
+<div class="cell out"><div class="head">cell 12 · saved output</div><pre>&lt;Figure size 1008x432 with 1 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 13 · text</div><pre>## Government bond
+- Only quarterlies are available and they are evenly traded.</pre></div>
+<div class="cell code"><div class="head">cell 14 · code · lines 52-52</div><pre><span class="ln">  52 </span>plot_heatmap(volume_summary, &#x27;fixed_income&#x27;, (14, 6))</pre></div>
+<div class="cell out"><div class="head">cell 14 · saved output</div><pre>&lt;Figure size 1008x432 with 1 Axes&gt;</pre></div>

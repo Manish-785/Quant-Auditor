@@ -1,0 +1,266 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>14 2. Backtesting a Strategy</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>14 · 2. Backtesting a Strategy</h1><div class='meta'><b>edtechre/pybroker</b> · edtechre_pybroker/docs/source/notebooks/2. Backtesting a Strategy.ipynb<br>library <b>?</b> · platform <b>none</b> · data <b>?</b> · 13 code cells, 42 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># Backtesting a Strategy
+
+We are now ready to test a basic trading strategy using **PyBroker**. To get started, import the following classes:</pre></div>
+<div class="cell code"><div class="head">cell 2 · code · lines 1-4</div><pre><span class="ln">   1 </span>import pybroker
+<span class="ln">   2 </span>from pybroker import Strategy, StrategyConfig, YFinance
+<span class="ln">   3 </span>
+<span class="ln">   4 </span>pybroker.enable_data_source_cache(&quot;my_strategy&quot;)</pre></div>
+<div class="cell out"><div class="head">cell 2 · saved output</div><pre>&lt;pybroker.cache._L1Cache at 0x7f4c7b673290&gt;</pre></div>
+<div class="cell md"><div class="head">cell 3 · text</div><pre>For the backtest, we will use [Yahoo Finance](https://finance.yahoo.com) as our [DataSource](https://www.pybroker.com/en/latest/reference/pybroker.data.html#pybroker.data.DataSource). We will also enable data caching to ensure we only download the required data once.
+
+First, create a [StrategyConfig](https://www.pybroker.com/en/latest/reference/pybroker.config.html#pybroker.config.StrategyConfig) object to configure the `Strategy`. In this example, we set the initial cash to `500,000`:</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 5-5</div><pre><span class="ln">   5 </span>config = StrategyConfig(initial_cash=500_000)</pre></div>
+<div class="cell md"><div class="head">cell 5 · text</div><pre>Next, create a new instance of the `Strategy` class by passing the following arguments:
+
+* **Data source**: We use Yahoo Finance for this example.
+* **Start date**: The starting date for the backtest.
+* **End date**: The ending date for the backtest.
+* **Config**: The configuration object created earlier.</pre></div>
+<div class="cell code"><div class="head">cell 6 · code · lines 6-6</div><pre><span class="ln">   6 </span>strategy = Strategy(YFinance(), &quot;3/1/2017&quot;, &quot;3/1/2022&quot;, config)</pre></div>
+<div class="cell md"><div class="head">cell 7 · text</div><pre>The `Strategy` instance is now ready to download data from Yahoo Finance for the period between March 1, 2017, and March 1, 2022. To modify other settings, refer to the [StrategyConfig reference documentation](https://www.pybroker.com/en/latest/reference/pybroker.config.html#pybroker.config.StrategyConfig).
+
+## Defining Strategy Rules
+
+In this section, you will implement a basic trading strategy in **PyBroker** using the following rules:
+
+1. Buy a stock if its last close price is lower than the previous bar&#x27;s low, provided there is no open long position for that stock.
+2. Set the buy order&#x27;s limit price to `0.01` below the last close price.
+3. Hold the position for 3 days before liquidating it at market price.
+4. Apply these rules to AAPL and MSFT, allocating up to 25% of the portfolio to each.
+
+To accomplish this, define a `buy_low` function. **PyBroker** will call this function separately for AAPL and MSFT on every data bar (where each bar represents a single trading day):</pre></div>
+<div class="cell code"><div class="head">cell 8 · code · lines 7-19</div><pre><span class="ln">   7 </span>def buy_low(ctx):
+<span class="ln">   8 </span>    # If shares were already purchased and are currently being held, then return.
+<span class="ln">   9 </span>    if ctx.long_pos():
+<span class="ln">  10 </span>        return
+<span class="ln">  11 </span>    # If the latest close price is less than the previous day&#x27;s low price,
+<span class="ln">  12 </span>    # then place a buy order.
+<span class="ln">  13 </span>    if ctx.bars &gt;= 2 and ctx.close[-1] &lt; ctx.low[-2]:
+<span class="ln">  14 </span>        # Buy a number of shares that is equal to 25% the portfolio.
+<span class="ln">  15 </span>        ctx.buy_shares = ctx.calc_target_shares(0.25)
+<span class="ln">  16 </span>        # Set the limit price of the order.
+<span class="ln">  17 </span>        ctx.buy_limit_price = ctx.close[-1] - 0.01
+<span class="ln">  18 </span>        # Hold the position for 3 bars before liquidating (in this case, 3 days).
+<span class="ln">  19 </span>        ctx.hold_bars = 3</pre></div>
+<div class="cell md"><div class="head">cell 9 · text</div><pre>The `buy_low` function receives an [ExecContext](https://www.pybroker.com/en/latest/reference/pybroker.context.html#pybroker.context.ExecContext) (`ctx`) containing historical data for the current ticker (AAPL or MSFT). You can access the most recent close price via `ctx.close[-1]`.
+
+To place an order, calculate the 25% portfolio allocation using [ctx.calc_target_shares](https://www.pybroker.com/en/latest/reference/pybroker.context.html#pybroker.context.ExecContext.calc_target_shares) and assign it to [ctx.buy_shares](https://www.pybroker.com/en/latest/reference/pybroker.context.html#pybroker.context.ExecContext.buy_shares). Then, set the limit price using [buy_limit_price](https://www.pybroker.com/en/latest/reference/pybroker.context.html#pybroker.context.ExecContext.buy_limit_price). 
+
+By default, buy orders fill on the following bar (`buy_delay=1`) at the [bar&#x27;s midpoint price](https://www.pybroker.com/en/latest/reference/pybroker.common.html#pybroker.common.PriceType.MIDDLE). You can customize this behavior using [StrategyConfig.buy_delay](https://www.pybroker.com/en/latest/reference/pybroker.config.html#pybroker.config.StrategyConfig.buy_delay) and [ExecContext.buy_fill_price](https://www.pybroker.com/en/latest/reference/pybroker.context.html#pybroker.context.ExecContext.buy_fill_price). 
+
+Next, use [ctx.hold_bars](https://www.pybroker.com/en/latest/reference/pybroker.context.html#pybroker.context.ExecContext.hold_bars) to specify the holding period. Upon liquidation, shares are sold at the [ExecContext.sell_fill_price](https://www.pybroker.com/en/latest/reference/pybroker.context.html#pybroker.context.ExecContext.sell_fill_price) (which also defaults to the bar&#x27;s midpoint).
+
+To apply these `buy_low` rules to AAPL and MSFT, use the [add_execution](https://www.pybroker.com/en/latest/reference/pybroker.strategy.html#pybroker.strategy.Strategy.add_execution) method:</pre></div>
+<div class="cell code"><div class="head">cell 10 · code · lines 20-20</div><pre><span class="ln">  20 </span>strategy.add_execution(buy_low, [&quot;AAPL&quot;, &quot;MSFT&quot;])</pre></div>
+<div class="cell md"><div class="head">cell 11 · text</div><pre>## Adding a Second Execution
+
+You can apply different trading rules to different tickers within the same `Strategy` instance. To demonstrate this, let&#x27;s define a new set of rules for a short strategy in a function called `short_high`, which functions similarly to our previous rules:</pre></div>
+<div class="cell code"><div class="head">cell 12 · code · lines 21-31</div><pre><span class="ln">  21 </span>def short_high(ctx):
+<span class="ln">  22 </span>    # If shares were already shorted then return.
+<span class="ln">  23 </span>    if ctx.short_pos():
+<span class="ln">  24 </span>        return
+<span class="ln">  25 </span>    # If the latest close price is more than the previous day&#x27;s high price,
+<span class="ln">  26 </span>    # then place a sell order.
+<span class="ln">  27 </span>    if ctx.bars &gt;= 2 and ctx.close[-1] &gt; ctx.high[-2]:
+<span class="ln">  28 </span>        # Short 100 shares.
+<span class="ln">  29 </span>        ctx.sell_shares = 100
+<span class="ln">  30 </span>        # Cover the shares after 2 bars (in this case, 2 days).
+<span class="ln">  31 </span>        ctx.hold_bars = 2</pre></div>
+<div class="cell md"><div class="head">cell 13 · text</div><pre>The rules in ```short_high``` will be traded on ```TSLA```:</pre></div>
+<div class="cell code"><div class="head">cell 14 · code · lines 32-32</div><pre><span class="ln">  32 </span>strategy.add_execution(short_high, [&quot;TSLA&quot;])</pre></div>
+<div class="cell md"><div class="head">cell 15 · text</div><pre>(Note, you can also retrieve bar data for another symbol by calling [ExecContext#foreign](https://www.pybroker.com/en/latest/reference/pybroker.context.html#pybroker.context.ExecContext.foreign))</pre></div>
+<div class="cell md"><div class="head">cell 16 · text</div><pre>## Running a Backtest
+
+To run a backtest, call the [backtest](https://www.pybroker.com/en/latest/reference/pybroker.strategy.html#pybroker.strategy.Strategy.backtest) method on the ```Strategy``` instance. Here is an example:</pre></div>
+<div class="cell code"><div class="head">cell 17 · code · lines 33-33</div><pre><span class="ln">  33 </span>result = strategy.backtest()</pre></div>
+<div class="cell out"><div class="head">cell 17 · saved output</div><pre>Backtesting: 2017-03-01 00:00:00 to 2022-03-01 00:00:00
+
+
+Loading bar data...
+
+
+[                       0%                       ]
+
+[**********************67%*******                ]  2 of 3 completed
+
+[*********************100%***********************]  3 of 3 completed
+
+
+Loaded bar data: 0:00:00 
+
+
+Test split: 2017-03-01 00:00:00 to 2022-02-28 00:00:00
+
+
+[38;2;255;0;0m  0%[39m [38;2;255;0;0m(0 of 1259)[39m |                       | Elapsed Time: 0:00:00 ETA:  --:--:--
+
+[38;2;196;255;0m 77%[39m [38;2;196;255;0m(981 of 1259)[39m |################     | Elapsed Time: 0:00:00 ETA:   0:00:00
+
+[38;2;0;255;0m100%[39m [38;2;0;255;0m(1259 of 1259)[39m |####################| Elapsed Time: 0:00:00 Time:  0:00:00
+
+
+
+
+Finished backtest: 0:00:02</pre></div>
+<div class="cell md"><div class="head">cell 18 · text</div><pre>The `backtest` method returns a [TestResult](https://www.pybroker.com/en/latest/reference/pybroker.strategy.html#pybroker.strategy.TestResult) object containing detailed metrics from your backtest. For instance, you can use [Matplotlib](https://matplotlib.org/) to plot the portfolio&#x27;s daily market value:</pre></div>
+<div class="cell code"><div class="head">cell 19 · code · lines 34-37</div><pre><span class="ln">  34 </span>import matplotlib.pyplot as plt
+<span class="ln">  35 </span>
+<span class="ln">  36 </span>chart = plt.subplot2grid((3, 2), (0, 0), rowspan=3, colspan=2)
+<span class="ln">  37 </span>chart.plot(result.portfolio.index, result.portfolio[&quot;market_value&quot;])</pre></div>
+<div class="cell out"><div class="head">cell 19 · saved output</div><pre>[&lt;matplotlib.lines.Line2D at 0x7f4ba410e780&gt;]
+&lt;Figure size 640x480 with 1 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 20 · text</div><pre>You can also access the executed trades for every entry and exit, along with all placed orders:</pre></div>
+<div class="cell code"><div class="head">cell 21 · code · lines 38-38</div><pre><span class="ln">  38 </span>result.trades</pre></div>
+<div class="cell out"><div class="head">cell 21 · saved output</div><pre>      type symbol entry_date  exit_date   entry    exit  shares       pnl  \
+id                                                                          
+1     long   MSFT 2017-03-03 2017-03-08   63.95   64.67    1952   1405.44   
+2     long   MSFT 2017-03-14 2017-03-17   64.35   64.96    1937   1181.57   
+3    short   TSLA 2017-03-15 2017-03-17   17.18   17.55     100    -37.00   
+4    short   TSLA 2017-03-27 2017-03-29   17.68   18.50     100    -82.00   
+5    short   TSLA 2017-04-04 2017-04-06   19.98   19.87     100     11.00   
+..     ...    ...        ...        ...     ...     ...     ...       ...   
+384   long   AAPL 2022-02-11 2022-02-16  170.56  171.69     984   1111.92   
+385   long   MSFT 2022-02-11 2022-02-16  299.26  297.27     560  -1114.40   
+386  short   TSLA 2022-02-16 2022-02-18  304.61  287.41     100   1720.00   
+387   long   AAPL 2022-02-18 2022-02-24  168.36  157.43    1005 -10984.65   
+388   long   MSFT 2022-02-18 2022-02-24  290.08  283.34     583  -3929.42   
+
+     return_pct    agg_pnl  bars  pnl_per_bar stop    mae    mfe  
+id                                                                
+1          1.13    1405.44     3       468.48  bar  -0.33   0.83  
+2          0.95    2587.01     3       393.86  bar  -0.20   0.61  
+3         -2.11    2550.01     2       -18.50  bar  -0.54   0.23  
+4         -4.43    2468.01     2       -41.00  bar  -1.03   0.36  
+5          0.55    2479.01     2         5.50  bar  -0.35   0.37  
+..          ...        ...   ...          ...  ...    ...    ...  
+384        0.66  180091.35     3       370.64  bar  -4.00   2.52  
+385       -0.66  178976.95     3      -371.47  bar  -7.91   5.03  
+386        5.98  180696.95     2       860.00  bar  -4.20  17.20  
+387       -6.49  169712.30     3     -3661.55  bar -10.93   2.18  
+388       -2.32  165782.88     3     -1309.81  bar  -9.98   3.78  
+
+[388 rows x 15 columns]</pre></div>
+<div class="cell code"><div class="head">cell 22 · code · lines 39-39</div><pre><span class="ln">  39 </span>result.orders</pre></div>
+<div class="cell out"><div class="head">cell 22 · saved output</div><pre>     type symbol       date    created order_type         intent  shares  \
+id                                                                         
+1     buy   MSFT 2017-03-03 2017-03-02      limit    buy_to_open    1952   
+2    sell   MSFT 2017-03-08        NaT   stop_bar  sell_to_close    1952   
+3     buy   MSFT 2017-03-14 2017-03-13      limit    buy_to_open    1937   
+4    sell   TSLA 2017-03-15 2017-03-14     market   sell_to_open     100   
+5    sell   MSFT 2017-03-17        NaT   stop_bar  sell_to_close    1937   
+..    ...    ...        ...        ...        ...            ...     ...   
+773   buy   AAPL 2022-02-18 2022-02-17      limit    buy_to_open    1005   
+774   buy   MSFT 2022-02-18 2022-02-17      limit    buy_to_open     583   
+775  sell   AAPL 2022-02-24        NaT   stop_bar  sell_to_close    1005   
+776  sell   MSFT 2022-02-24        NaT   stop_bar  sell_to_close     583   
+777  sell   TSLA 2022-02-28 2022-02-25     market   sell_to_open     100   
+
+     limit_price  market_price  fill_price  fees  
+id                                                
+1          64.00         63.95       63.95   0.0  
+2            NaN         64.67       64.67   0.0  
+3          64.70         64.35       64.35   0.0  
+4            NaN         17.18       17.18   0.0  
+5            NaN         64.96       64.96   0.0  
+..           ...           ...         ...   ...  
+773       168.87        168.36      168.36   0.0  
+774       290.72        290.08      290.08   0.0  
+775          NaN        157.43      157.43   0.0  
+776          NaN        283.34      283.34   0.0  
+777          NaN        281.93      281.93   0.0  
+
+[777 rows x 11 columns]</pre></div>
+<div class="cell md"><div class="head">cell 23 · text</div><pre>Additionally, `result.metrics_df` provides a DataFrame of metrics calculated from the backtest returns. You can find detailed explanations of these metrics in the [reference documentation](https://www.pybroker.com/en/latest/reference/pybroker.eval.html#pybroker.eval.EvalMetrics).</pre></div>
+<div class="cell code"><div class="head">cell 24 · code · lines 40-40</div><pre><span class="ln">  40 </span>result.metrics_df</pre></div>
+<div class="cell out"><div class="head">cell 24 · saved output</div><pre>                      name                value
+0              trade_count                  388
+1     initial_market_value             500000.0
+2         end_market_value            664961.55
+3                total_pnl            165782.88
+4           unrealized_pnl              -821.33
+5         total_return_pct            33.156576
+6             total_profit            401998.21
+7               total_loss           -236215.33
+8               total_fees                  0.0
+9             max_drawdown            -31619.46
+10        max_drawdown_pct            -4.723114
+11       max_drawdown_date  2021-03-08 00:00:00
+12                win_rate             52.57732
+13               loss_rate             47.42268
+14          winning_trades                  204
+15           losing_trades                  184
+16                 avg_pnl           427.275464
+17          avg_return_pct             0.279691
+18          avg_trade_bars             2.414948
+19              avg_profit          1970.579461
+20          avg_profit_pct             3.168627
+21  avg_winning_trade_bars             2.465686
+22                avg_loss         -1283.778967
+23            avg_loss_pct            -2.923261
+24   avg_losing_trade_bars             2.358696
+25             largest_win             20965.76
+26         largest_win_pct                14.49
+27        largest_win_bars                    3
+28            largest_loss            -10984.65
+... (11 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 25 · text</div><pre>## Filtering Backtest Data
+
+You can filter the backtest data to include only specific bars. For example, to restrict the strategy to trading on Mondays, simply filter the data to keep only Monday bars:</pre></div>
+<div class="cell code"><div class="head">cell 26 · code · lines 41-42</div><pre><span class="ln">  41 </span>result = strategy.backtest(days=&quot;mon&quot;)
+<span class="ln">  42 </span>result.orders</pre></div>
+<div class="cell out"><div class="head">cell 26 · saved output</div><pre>Backtesting: 2017-03-01 00:00:00 to 2022-03-01 00:00:00
+
+
+Loaded cached bar data.
+
+
+Test split: 2017-03-06 00:00:00 to 2022-02-28 00:00:00
+
+
+[38;2;255;0;0m  0%[39m [38;2;255;0;0m(0 of 238)[39m |                        | Elapsed Time: 0:00:00 ETA:  --:--:--
+
+[38;2;0;255;0m100%[39m [38;2;0;255;0m(238 of 238)[39m |######################| Elapsed Time: 0:00:00 Time:  0:00:00
+
+
+
+
+Finished backtest: 0:00:00
+
+     type symbol       date    created order_type         intent  shares  \
+id                                                                         
+1    sell   TSLA 2017-03-27 2017-03-20     market   sell_to_open     100   
+2     buy   TSLA 2017-04-10        NaT   stop_bar   buy_to_close     100   
+3    sell   TSLA 2017-04-17 2017-04-10     market   sell_to_open     100   
+4     buy   TSLA 2017-05-01        NaT   stop_bar   buy_to_close     100   
+5    sell   TSLA 2017-05-08 2017-05-01     market   sell_to_open     100   
+..    ...    ...        ...        ...        ...            ...     ...   
+178  sell   TSLA 2022-02-07 2022-01-31     market   sell_to_open     100   
+179  sell   AAPL 2022-02-14        NaT   stop_bar  sell_to_close     777   
+180   buy   MSFT 2022-02-14 2022-02-07      limit    buy_to_open     457   
+181   buy   TSLA 2022-02-28        NaT   stop_bar   buy_to_close     100   
+... (17 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 27 · text</div><pre>Because data caching is enabled, **PyBroker** filtered the local data without re-downloading it from Yahoo Finance.
+
+You can also filter data by specific time ranges (such as 9:30 to 10:30 AM) using the [between_time](https://www.pybroker.com/en/latest/reference/pybroker.strategy.html#pybroker.strategy.Strategy.backtest) argument.
+
+Although the metrics earlier indicate that we have a profitable strategy, we may have been misled by randomness. [In the next notebook, we&#x27;ll discuss how to use bootstrapping to further evaluate our trading strategies](https://www.pybroker.com/en/latest/notebooks/3.%20Evaluating%20with%20Bootstrap%20Metrics.html).</pre></div>

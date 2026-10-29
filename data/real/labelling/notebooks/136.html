@@ -1,0 +1,184 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>136 jfc_rsi</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>136 · jfc_rsi</h1><div class='meta'><b>enzoampil_fastquant</b> · enzoampil_fastquant/examples/jfc_rsi.ipynb<br>library <b>backtrader</b> · platform <b>none</b> · data <b>library/none</b> · 3 code cells, 124 code lines</div><div class="cell code"><div class="head">cell 1 · code · lines 1-1</div><pre><span class="ln">   1 </span>#!pip install backtrader[plotting]</pre></div>
+<div class="cell out"><div class="head">cell 1 · saved output</div><pre>Requirement already satisfied: backtrader[plotting] in /Users/enzoampil/anaconda3/lib/python3.7/site-packages (1.9.74.123)
+Requirement already satisfied: matplotlib; extra == &quot;plotting&quot; in /Users/enzoampil/anaconda3/lib/python3.7/site-packages (from backtrader[plotting]) (3.0.2)
+Requirement already satisfied: numpy&gt;=1.10.0 in /Users/enzoampil/anaconda3/lib/python3.7/site-packages (from matplotlib; extra == &quot;plotting&quot;-&gt;backtrader[plotting]) (1.15.4)
+Requirement already satisfied: cycler&gt;=0.10 in /Users/enzoampil/anaconda3/lib/python3.7/site-packages (from matplotlib; extra == &quot;plotting&quot;-&gt;backtrader[plotting]) (0.10.0)
+Requirement already satisfied: kiwisolver&gt;=1.0.1 in /Users/enzoampil/anaconda3/lib/python3.7/site-packages (from matplotlib; extra == &quot;plotting&quot;-&gt;backtrader[plotting]) (1.0.1)
+Requirement already satisfied: pyparsing!=2.0.4,!=2.1.2,!=2.1.6,&gt;=2.0.1 in /Users/enzoampil/anaconda3/lib/python3.7/site-packages (from matplotlib; extra == &quot;plotting&quot;-&gt;backtrader[plotting]) (2.3.0)
+Requirement already satisfied: python-dateutil&gt;=2.1 in /Users/enzoampil/anaconda3/lib/python3.7/site-packages (from matplotlib; extra == &quot;plotting&quot;-&gt;backtrader[plotting]) (2.7.5)
+Requirement already satisfied: six in /Users/enzoampil/anaconda3/lib/python3.7/site-packages (from cycler&gt;=0.10-&gt;matplotlib; extra == &quot;plotting&quot;-&gt;backtrader[plotting]) (1.12.0)
+Requirement already satisfied: setuptools in /Users/enzoampil/anaconda3/lib/python3.7/site-packages (from kiwisolver&gt;=1.0.1-&gt;matplotlib; extra == &quot;plotting&quot;-&gt;backtrader[plotting]) (40.6.3)</pre></div>
+<div class="cell code"><div class="head">cell 2 · code · lines 2-123</div><pre><span class="ln">   2 </span>pass  # sandbox: removed __future__
+<span class="ln">   3 </span>
+<span class="ln">   4 </span>from pkg_resources import resource_filename
+<span class="ln">   5 </span>import datetime
+<span class="ln">   6 </span>import os.path
+<span class="ln">   7 </span>import sys
+<span class="ln">   8 </span>import backtrader as bt
+<span class="ln">   9 </span>import backtrader.feeds as btfeed
+<span class="ln">  10 </span>
+<span class="ln">  11 </span>INIT_CASH = 100000
+<span class="ln">  12 </span>RSI_PERIOD = 14
+<span class="ln">  13 </span>COMMISSION_PER_TRANSACTION = 0.006
+<span class="ln">  14 </span>RSI_UPPER = 70
+<span class="ln">  15 </span>RSI_LOWER = 30
+<span class="ln">  16 </span>DATA_FILE = resource_filename(__name__, &quot;../data/JFC_2010-01-01_2019-01-01_OHLCV.csv&quot;)
+<span class="ln">  17 </span>
+<span class="ln">  18 </span>class RSIStrategy(bt.Strategy):
+<span class="ln">  19 </span>    def log(self, txt, dt=None):
+<span class="ln">  20 </span>        dt = dt or self.datas[0].datetime.date(0)
+<span class="ln">  21 </span>        print(&#x27;%s, %s&#x27; % (dt.isoformat(), txt))
+<span class="ln">  22 </span>
+<span class="ln">  23 </span>    def __init__(self):
+<span class="ln">  24 </span>        self.dataclose = self.datas[0].close
+<span class="ln">  25 </span>        self.order = None
+<span class="ln">  26 </span>        self.buyprice = None
+<span class="ln">  27 </span>        self.buycomm = None
+<span class="ln">  28 </span>
+<span class="ln">  29 </span>        self.rsi = bt.indicators.RelativeStrengthIndex(period=RSI_PERIOD)
+<span class="ln">  30 </span>
+<span class="ln">  31 </span>    def notify_order(self, order):
+<span class="ln">  32 </span>        if order.status in [order.Submitted, order.Accepted]:
+<span class="ln">  33 </span>            return
+<span class="ln">  34 </span>
+<span class="ln">  35 </span>        if order.status in [order.Completed]:
+<span class="ln">  36 </span>            if order.isbuy():
+<span class="ln">  37 </span>                self.log(
+<span class="ln">  38 </span>                    &#x27;BUY EXECUTED, Price: %.2f, Cost: %.2f, Comm %.2f&#x27; %
+<span class="ln">  39 </span>                    (order.executed.price,
+<span class="ln">  40 </span>                     order.executed.value,
+<span class="ln">  41 </span>                     order.executed.comm))
+<span class="ln">  42 </span>
+<span class="ln">  43 </span>                self.buyprice = order.executed.price
+<span class="ln">  44 </span>                self.buycomm = order.executed.comm
+<span class="ln">  45 </span>            else:  # Sell
+<span class="ln">  46 </span>                self.log(&#x27;SELL EXECUTED, Price: %.2f, Cost: %.2f, Comm %.2f&#x27; %
+<span class="ln">  47 </span>                         (order.executed.price,
+<span class="ln">  48 </span>                          order.executed.value,
+<span class="ln">  49 </span>                          order.executed.comm))
+<span class="ln">  50 </span>
+<span class="ln">  51 </span>            self.bar_executed = len(self)
+<span class="ln">  52 </span>
+<span class="ln">  53 </span>        elif order.status in [order.Canceled, order.Margin, order.Rejected]:
+<span class="ln">  54 </span>            self.log(&#x27;Order Canceled/Margin/Rejected&#x27;)
+<span class="ln">  55 </span>
+<span class="ln">  56 </span>        # Write down: no pending order
+<span class="ln">  57 </span>        self.order = None
+<span class="ln">  58 </span>
+<span class="ln">  59 </span>    def notify_trade(self, trade):
+<span class="ln">  60 </span>        if not trade.isclosed:
+<span class="ln">  61 </span>            return
+<span class="ln">  62 </span>
+<span class="ln">  63 </span>        self.log(&#x27;OPERATION PROFIT, GROSS %.2f, NET %.2f&#x27; %
+<span class="ln">  64 </span>                 (trade.pnl, trade.pnlcomm))
+<span class="ln">  65 </span>        
+<span class="ln">  66 </span>    def notify_cashvalue(self, cash, value):
+<span class="ln">  67 </span>        # Update cash and value every period
+<span class="ln">  68 </span>        self.log(&#x27;Cash %s Value %s&#x27; % (cash, value))
+<span class="ln">  69 </span>        self.cash = cash
+<span class="ln">  70 </span>        self.value = value
+<span class="ln">  71 </span>
+<span class="ln">  72 </span>    def next(self):
+<span class="ln">  73 </span>        self.log(&#x27;Close, %.2f&#x27; % self.dataclose[0])
+<span class="ln">  74 </span>        print(&#x27;rsi:&#x27;, self.rsi[0])
+<span class="ln">  75 </span>        if self.order:
+<span class="ln">  76 </span>            return
+<span class="ln">  77 </span>
+<span class="ln">  78 </span>        # Only buy if there is enough cash for at least one stock
+<span class="ln">  79 </span>        if self.cash &gt;= self.dataclose[0]:
+<span class="ln">  80 </span>            if (self.rsi[0] &lt; RSI_LOWER):
+<span class="ln">  81 </span>                self.log(&#x27;BUY CREATE, %.2f&#x27; % self.dataclose[0])
+<span class="ln">  82 </span>                # Take a 10% long position every time it&#x27;s a buy signal (or whatever is afforder by the current cash position)
+<span class="ln">  83 </span>                # &quot;size&quot; refers to the number of stocks to purchase
+<span class="ln">  84 </span>                self.order = self.buy(size=int(min((INIT_CASH / self.dataclose[0]) * 0.1, self.cash / self.dataclose[0])))
+<span class="ln">  85 </span>
+<span class="ln">  86 </span>        # Only sell if you hold least one unit of the stock (and sell only that stock, so no short selling)
+<span class="ln">  87 </span>        if (self.value - self.cash) &gt; 0:
+<span class="ln">  88 </span>            if (self.rsi[0] &gt; RSI_UPPER):
+<span class="ln">  89 </span>                self.log(&#x27;SELL CREATE, %.2f&#x27; % self.dataclose[0])
+<span class="ln">  90 </span>                # Sell a 5% sell position (or whatever is afforded by the current stock holding)
+<span class="ln">  91 </span>                # &quot;size&quot; refers to the number of stocks to purchase
+<span class="ln">  92 </span>                self.order = self.sell(size=int((INIT_CASH / self.dataclose[0]) * 0.1))
+<span class="ln">  93 </span>
+<span class="ln">  94 </span>
+<span class="ln">  95 </span>if __name__ == &#x27;__main__&#x27;:
+<span class="ln">  96 </span>    cerebro = bt.Cerebro()
+<span class="ln">  97 </span>    cerebro.addstrategy(RSIStrategy)
+<span class="ln">  98 </span>    cerebro.broker.setcommission(commission=COMMISSION_PER_TRANSACTION)
+<span class="ln">  99 </span>
+<span class="ln"> 100 </span>    data = btfeed.GenericCSVData(
+<span class="ln"> 101 </span>        dataname=DATA_FILE,
+<span class="ln"> 102 </span>
+<span class="ln"> 103 </span>        fromdate=datetime.datetime(2017, 1, 1),
+<span class="ln"> 104 </span>        todate=datetime.datetime(2019, 1, 1),
+<span class="ln"> 105 </span>
+<span class="ln"> 106 </span>        nullvalue=0.0,
+<span class="ln"> 107 </span>
+<span class="ln"> 108 </span>        dtformat=(&#x27;%Y-%m-%d&#x27;),
+<span class="ln"> 109 </span>
+<span class="ln"> 110 </span>        datetime=0,
+<span class="ln"> 111 </span>        open=1,
+<span class="ln"> 112 </span>        high=2,
+<span class="ln"> 113 </span>        low=3,
+<span class="ln"> 114 </span>        close=4,
+<span class="ln"> 115 </span>        volume=5,
+<span class="ln"> 116 </span>        openinterest=-1
+<span class="ln"> 117 </span>    )
+<span class="ln"> 118 </span>    cerebro.adddata(data)
+<span class="ln"> 119 </span>    cerebro.broker.setcash(INIT_CASH)
+<span class="ln"> 120 </span>    print(&#x27;Starting Portfolio Value: %.2f&#x27; % cerebro.broker.getvalue())
+<span class="ln"> 121 </span>    cerebro.run()
+<span class="ln"> 122 </span>    print(&#x27;Final Portfolio Value: %.2f&#x27; % cerebro.broker.getvalue())
+<span class="ln"> 123 </span>    cerebro.plot(figsize=(30, 15))</pre></div>
+<div class="cell out"><div class="head">cell 2 · saved output</div><pre>Starting Portfolio Value: 100000.00
+2017-01-03, Cash 100000.0 Value 100000.0
+2017-01-04, Cash 100000.0 Value 100000.0
+2017-01-05, Cash 100000.0 Value 100000.0
+2017-01-06, Cash 100000.0 Value 100000.0
+2017-01-09, Cash 100000.0 Value 100000.0
+2017-01-10, Cash 100000.0 Value 100000.0
+2017-01-11, Cash 100000.0 Value 100000.0
+2017-01-12, Cash 100000.0 Value 100000.0
+2017-01-13, Cash 100000.0 Value 100000.0
+2017-01-16, Cash 100000.0 Value 100000.0
+2017-01-17, Cash 100000.0 Value 100000.0
+2017-01-18, Cash 100000.0 Value 100000.0
+2017-01-19, Cash 100000.0 Value 100000.0
+2017-01-20, Cash 100000.0 Value 100000.0
+2017-01-23, Cash 100000.0 Value 100000.0
+2017-01-23, Close, 207.00
+rsi: 57.57575757575758
+2017-01-24, Cash 100000.0 Value 100000.0
+2017-01-24, Close, 206.00
+rsi: 56.26423690205011
+2017-01-25, Cash 100000.0 Value 100000.0
+2017-01-25, Close, 207.20
+rsi: 57.51489361702126
+2017-01-26, Cash 100000.0 Value 100000.0
+2017-01-26, Close, 207.00
+rsi: 57.221201818489725
+2017-01-27, Cash 100000.0 Value 100000.0
+2017-01-27, Close, 208.00
+rsi: 58.36596252624558
+... (1432 more lines)</pre></div>
+<div class="cell code"><div class="head">cell 3 · code · lines 124-124</div><pre><span class="ln"> 124 </span></pre></div>

@@ -1,0 +1,244 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>28 02 Kalman Filter Based Pairs Trading</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>28 · 02 Kalman Filter Based Pairs Trading</h1><div class='meta'><b>QuantConnect/Research</b> · QuantConnect_Research/Analysis/02 Kalman Filter Based Pairs Trading.ipynb<br>library <b>?</b> · platform <b>none</b> · data <b>?</b> · 18 code cells, 117 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre>![QuantConnect Logo](https://cdn.quantconnect.com/web/i/logo-small.png)
+Welcome to The QuantConnect Research Page!
+
+Refer to this page for documentation https://www.quantconnect.com/docs#Introduction-to-Jupyter
+
+Contribute to this template file https://github.com/QuantConnect/Research/tree/master/Notebooks</pre></div>
+<div class="cell code"><div class="head">cell 2 · code · lines 1-17</div><pre><span class="ln">   1 </span>pass  # sandbox: removed IPython-only line
+<span class="ln">   2 </span># Imports
+<span class="ln">   3 </span>from clr import AddReference
+<span class="ln">   4 </span>AddReference(&quot;System&quot;)
+<span class="ln">   5 </span>AddReference(&quot;QuantConnect.Common&quot;)
+<span class="ln">   6 </span>AddReference(&quot;QuantConnect.Jupyter&quot;)
+<span class="ln">   7 </span>AddReference(&quot;QuantConnect.Indicators&quot;)
+<span class="ln">   8 </span>from System import *
+<span class="ln">   9 </span>from QuantConnect import *
+<span class="ln">  10 </span>from QuantConnect.Data.Market import TradeBar, QuoteBar
+<span class="ln">  11 </span>from QuantConnect.Jupyter import *
+<span class="ln">  12 </span>from QuantConnect.Indicators import *
+<span class="ln">  13 </span>from datetime import datetime, timedelta
+<span class="ln">  14 </span>import matplotlib.pyplot as plt
+<span class="ln">  15 </span>import pandas as pd
+<span class="ln">  16 </span># Create an instance
+<span class="ln">  17 </span>qb = QuantBook()</pre></div>
+<div class="cell code"><div class="head">cell 3 · code · lines 18-24</div><pre><span class="ln">  18 </span>import matplotlib.pyplot as plt
+<span class="ln">  19 </span>import matplotlib.cm as cm
+<span class="ln">  20 </span>import numpy as np
+<span class="ln">  21 </span>import pandas as pd
+<span class="ln">  22 </span>from pykalman import KalmanFilter
+<span class="ln">  23 </span>import statsmodels.api as sm
+<span class="ln">  24 </span>plt.style.use(&#x27;seaborn-whitegrid&#x27;)</pre></div>
+<div class="cell md"><div class="head">cell 4 · text</div><pre>### &lt;center&gt; pairs trading &lt;/center&gt;
+Pairs trading is a market neutral trading strategy and it belongs to statistical arbitrage. The basic idea is to select two stocks which move similarly, sell high priced stock and buy low priced stock where there is a price divergence between the pairs.</pre></div>
+<div class="cell md"><div class="head">cell 5 · text</div><pre>### Cointegration
+Before using pairs trading, we need to know the cointegration. Cointegration is a statistical property of time series (that is a series of random variables)
+
+- Correlation specifies the co-movement of return, it is a short-term relationship
+
+- Cointegration specifies co-movement of price, it is a long-term relationship
+
+Generally speaking, the weak stationary process means the mean and the autocovariance do not vary from time. For example, white noise $\epsilon_t$ is an example of stationary time series because $E(\epsilon_t)=0$ and $Var(\epsilon_t)=\sigma^2$. 
+
+If two series {$x_t$} and {$y_t$} are not stationary but their linear combination $ u_t = \beta x_t - y_t$ is a stationary process, then we say {xt} and {yt} are cointegrated. Here we take the first-order difference of x and y, then we say their relationship is first-order cointegration. Most of the financial time series are integrated into order 1.
+
+In general, we use Augmented Dickey-Fuller test to test cointegration.</pre></div>
+<div class="cell md"><div class="head">cell 6 · text</div><pre>### Can we apply this idea to trading strategy?
+
+The most widely used model of stock price is 
+$$\frac{\text{d}S_t}{S_t}=\mu \text{d}t+\sigma \text{d}W_t$$
+$S_t$ is stock price, $\mu$ is average return(drift term), $\sigma$ is volatility (variance term), $W_t$ is Brownian motion.
+From ito&#x27;s Lemma we get
+$$\text{d} log(S_t)=(\mu-\frac{\sigma^2}{2}) \text{d}t + \sigma \text{d}W_t$$
+So logarithm price is integrated into order 1.</pre></div>
+<div class="cell md"><div class="head">cell 7 · text</div><pre>### Step 1: Find two likely cointegrated stocks</pre></div>
+<div class="cell code"><div class="head">cell 8 · code · lines 25-39</div><pre><span class="ln">  25 </span>symbols = [&quot;XOM&quot;,&quot;CVX&quot;]
+<span class="ln">  26 </span>data = {}
+<span class="ln">  27 </span>plt.figure(figsize =(15,7))
+<span class="ln">  28 </span>for syl in symbols:
+<span class="ln">  29 </span>    qb.AddEquity(syl)
+<span class="ln">  30 </span>    data[syl] = qb.History([syl], datetime(2003,1,1), datetime(2009,1,1), Resolution.Daily).loc[syl][&#x27;close&#x27;]
+<span class="ln">  31 </span>    data[syl].index = data[syl].index.date
+<span class="ln">  32 </span>    data[syl].plot(label=syl)
+<span class="ln">  33 </span>plt.legend()
+<span class="ln">  34 </span>plt.ylabel(&#x27;Adjusted Price&#x27;)
+<span class="ln">  35 </span>plt.figure(figsize =(15,7))
+<span class="ln">  36 </span>for syl in symbols:    
+<span class="ln">  37 </span>    (1+data[syl].pct_change()).cumprod().plot(label=syl)
+<span class="ln">  38 </span>plt.legend()
+<span class="ln">  39 </span>plt.ylabel(&#x27;Cumulative Return&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 8 · saved output</div><pre>Text(0,0.5,&#x27;Cumulative Return&#x27;)
+&lt;matplotlib.figure.Figure at 0x7f2a1bd7dc18&gt;
+&lt;matplotlib.figure.Figure at 0x7f2a18108240&gt;</pre></div>
+<div class="cell md"><div class="head">cell 9 · text</div><pre>We choose stock A :XOM, stock B:CVX. From the above plot, we can see two series are highly correlated with each other. Next, we will explore this relationship further.</pre></div>
+<div class="cell md"><div class="head">cell 10 · text</div><pre>### Step 2: Estimate Spreads
+If we have two stocks, X and Y, which are cointegrated in their price movements, then any divergence in the spread from 0 should be temporary and mean-reverting. Next step we will estimate the spread series.</pre></div>
+<div class="cell code"><div class="head">cell 11 · code · lines 40-46</div><pre><span class="ln">  40 </span># Run linear regression over two log price series
+<span class="ln">  41 </span>x = list(np.log(data[symbols[0]]))
+<span class="ln">  42 </span>x_const = sm.add_constant(x)
+<span class="ln">  43 </span>y = list(np.log(data[symbols[1]]))
+<span class="ln">  44 </span>linear_reg = sm.OLS(y,x_const)
+<span class="ln">  45 </span>results = linear_reg.fit()
+<span class="ln">  46 </span>results.summary()</pre></div>
+<div class="cell out"><div class="head">cell 11 · saved output</div><pre>&lt;class &#x27;statsmodels.iolib.summary.Summary&#x27;&gt;
+&quot;&quot;&quot;
+                            OLS Regression Results                            
+==============================================================================
+Dep. Variable:                      y   R-squared:                       0.983
+Model:                            OLS   Adj. R-squared:                  0.983
+Method:                 Least Squares   F-statistic:                 8.480e+04
+Date:                Fri, 23 Mar 2018   Prob (F-statistic):               0.00
+Time:                        19:53:58   Log-Likelihood:                 2425.7
+No. Observations:                1511   AIC:                            -4847.
+Df Residuals:                    1509   BIC:                            -4837.
+Df Model:                           1                                         
+Covariance Type:            nonrobust                                         
+==============================================================================
+                 coef    std err          t      P&gt;|t|      [0.025      0.975]
+------------------------------------------------------------------------------
+const         -0.3106      0.014    -22.778      0.000      -0.337      -0.284
+x1             1.0541      0.004    291.206      0.000       1.047       1.061
+==============================================================================
+Omnibus:                       45.283   Durbin-Watson:                   0.029
+Prob(Omnibus):                  0.000   Jarque-Bera (JB):               47.035
+Skew:                           0.412   Prob(JB):                     6.12e-11
+Kurtosis:                       2.740   Cond. No.                         43.9
+==============================================================================
+
+Warnings:
+[1] Standard Errors assume that the covariance matrix of the errors is correctly specified.
+&quot;&quot;&quot;</pre></div>
+<div class="cell code"><div class="head">cell 12 · code · lines 47-48</div><pre><span class="ln">  47 </span>beta = results.params[1]
+<span class="ln">  48 </span>alpha = results.params[0]</pre></div>
+<div class="cell code"><div class="head">cell 13 · code · lines 49-49</div><pre><span class="ln">  49 </span>y_pred = np.log(data[symbols[0]])*beta + alpha</pre></div>
+<div class="cell code"><div class="head">cell 14 · code · lines 50-59</div><pre><span class="ln">  50 </span>plt.figure(figsize =(15,7))
+<span class="ln">  51 </span>cm = plt.get_cmap(&#x27;jet&#x27;)
+<span class="ln">  52 </span>sc = plt.scatter(np.log(data[symbols[0]]), np.log(data[symbols[1]]), s=50, c=x, cmap=cm, marker=&#x27;o&#x27;,
+<span class="ln">  53 </span>                 alpha=0.6,label=&#x27;Log Price&#x27;,edgecolor=&#x27;k&#x27;)
+<span class="ln">  54 </span>plt.plot(x, y_pred, &#x27;-&#x27;,c=&#x27;black&#x27;,linewidth=3, label=&#x27;OLS Fit&#x27;)
+<span class="ln">  55 </span>plt.legend()
+<span class="ln">  56 </span>cb = plt.colorbar(sc)
+<span class="ln">  57 </span>cb.ax.set_yticklabels([str(p) for p in data[symbols[0]].index])
+<span class="ln">  58 </span>plt.xlabel(symbols[0])
+<span class="ln">  59 </span>plt.ylabel(symbols[1])</pre></div>
+<div class="cell out"><div class="head">cell 14 · saved output</div><pre>Text(0,0.5,&#x27;CVX&#x27;)
+&lt;matplotlib.figure.Figure at 0x7f2a135f4f60&gt;</pre></div>
+<div class="cell code"><div class="head">cell 15 · code · lines 60-64</div><pre><span class="ln">  60 </span># construct the spread series according to OLS result
+<span class="ln">  61 </span>df = pd.DataFrame(np.log(data[symbols[1]]) - np.log(data[symbols[0]])*beta-alpha,index=data[symbols[0]].index)
+<span class="ln">  62 </span>df.columns = [&#x27;spread&#x27;]
+<span class="ln">  63 </span>df.plot(figsize =(15,10))
+<span class="ln">  64 </span>plt.ylabel(&#x27;spread&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 15 · saved output</div><pre>Text(0,0.5,&#x27;spread&#x27;)
+&lt;matplotlib.figure.Figure at 0x7f2a135a71d0&gt;</pre></div>
+<div class="cell md"><div class="head">cell 16 · text</div><pre>### Step 3: Check Stationarity
+From the above plot, the first order difference $Spread_t=log(y_t) -\beta log(x_t)-\alpha$ seems to be stationary and mean-reversion. Next, we will check if it is stationary.
+</pre></div>
+<div class="cell code"><div class="head">cell 17 · code · lines 65-70</div><pre><span class="ln">  65 </span># check if the spread is stationary 
+<span class="ln">  66 </span>adf = sm.tsa.stattools.adfuller(df[&#x27;spread&#x27;], maxlag=1)
+<span class="ln">  67 </span>print(&#x27;ADF test statistic: %.02f&#x27; % adf[0])
+<span class="ln">  68 </span>for key, value in adf[4].items():
+<span class="ln">  69 </span>    print(&#x27;\t%s: %.3f&#x27; % (key, value))
+<span class="ln">  70 </span>print(&#x27;p-value: %.03f&#x27; % adf[1])</pre></div>
+<div class="cell out"><div class="head">cell 17 · saved output</div><pre>ADF test statistic: -3.45
+	1%: -3.435
+	5%: -2.863
+	10%: -2.568
+p-value: 0.009</pre></div>
+<div class="cell md"><div class="head">cell 18 · text</div><pre>Running the example prints the test statistic value of -3.45. The more negative this statistic, the more likely we are to reject the null hypothesis (there is a unit root).
+
+As part of the output, we get a table to help determine the ADF statistic. We can see that our statistic value of -3.45 is less than the value of -3.435 at 1%. The p-value 0.009 is less than 0.05.
+
+This suggests that we can reject the null hypothesis with a significance level of less than 1%. Rejecting the null hypothesis means that the process has no unit root, and in turn that the time series is stationary or does not have time-dependent structure.</pre></div>
+<div class="cell md"><div class="head">cell 19 · text</div><pre>### Step 4: Create Trading Signal
+Here we use 1.96 times the standard deviation as our threshold. 1.96 is the approximate value of the 97.5 percentile point of the normal distribution. 95% of the area under a normal curve lies within roughly 1.96 standard deviations of the mean. If the sample is out of this range, then we think there is a price divergence between these two stocks price which means the pairs trading opportunity.</pre></div>
+<div class="cell code"><div class="head">cell 20 · code · lines 71-73</div><pre><span class="ln">  71 </span>df[&#x27;mean&#x27;] = df[&#x27;spread&#x27;].mean()
+<span class="ln">  72 </span>df[&#x27;upper&#x27;] = df[&#x27;mean&#x27;] + 1.96*df[&#x27;spread&#x27;].std()
+<span class="ln">  73 </span>df[&#x27;lower&#x27;] = df[&#x27;mean&#x27;] - 1.96*df[&#x27;spread&#x27;].std()</pre></div>
+<div class="cell code"><div class="head">cell 21 · code · lines 74-74</div><pre><span class="ln">  74 </span>df.plot(figsize =(15,10),style=[&#x27;g&#x27;, &#x27;--r&#x27;, &#x27;--b&#x27;, &#x27;--b&#x27;])</pre></div>
+<div class="cell out"><div class="head">cell 21 · saved output</div><pre>&lt;matplotlib.axes._subplots.AxesSubplot at 0x7f2a134a8b00&gt;
+&lt;matplotlib.figure.Figure at 0x7f2a134f60b8&gt;</pre></div>
+<div class="cell code"><div class="head">cell 22 · code · lines 75-80</div><pre><span class="ln">  75 </span>df[&#x27;buy&#x27;] = df[&#x27;spread&#x27;][((df[&#x27;spread&#x27;] &lt; df[&#x27;lower&#x27;]) &amp; (df[&#x27;spread&#x27;].shift(1) &gt; df[&#x27;lower&#x27;]) | 
+<span class="ln">  76 </span>                          (df[&#x27;spread&#x27;] &lt;  df[&#x27;mean&#x27;]) &amp; (df[&#x27;spread&#x27;].shift(1) &gt;  df[&#x27;mean&#x27;]))]
+<span class="ln">  77 </span>
+<span class="ln">  78 </span>df[&#x27;sell&#x27;] = df[&#x27;spread&#x27;][((df[&#x27;spread&#x27;] &gt; df[&#x27;upper&#x27;]) &amp; (df[&#x27;spread&#x27;].shift(1) &lt; df[&#x27;upper&#x27;]) | 
+<span class="ln">  79 </span>                           (df[&#x27;spread&#x27;] &gt;  df[&#x27;mean&#x27;]) &amp; (df[&#x27;spread&#x27;].shift(1) &lt;  df[&#x27;mean&#x27;]))]
+<span class="ln">  80 </span>df.plot(figsize =(17,10), style=[&#x27;g&#x27;, &#x27;--r&#x27;, &#x27;--b&#x27;, &#x27;--b&#x27;, &#x27;m^&#x27;,&#x27;cv&#x27;])</pre></div>
+<div class="cell out"><div class="head">cell 22 · saved output</div><pre>&lt;matplotlib.axes._subplots.AxesSubplot at 0x7f2a13391710&gt;
+&lt;matplotlib.figure.Figure at 0x7f2a13385f60&gt;</pre></div>
+<div class="cell md"><div class="head">cell 23 · text</div><pre>Here buying the spread means buy 1 unit of stock B(CVX) and sell $\beta$ units of stock A(XOM). We expect that the relationship between x and y will hold in the future. Buying the spread when it is lower than the standard deviation $\sigma $ and closing out the position when it returns to mean $\mu$. Selling the spread means to sell 1 unit of stock B(CVX) and buy $\beta$ units of stock A(XOM) and when it is above $\sigma$ and close the position when reaching the long-term mean to realize a profit.</pre></div>
+<div class="cell md"><div class="head">cell 24 · text</div><pre>## Method: Kalman Filter 
+
+If we use linear regression to estimate those two parameters for the spread calculation, the main issue is that we have to pick an arbitrary lookback window and assume in the near future they will still keep this relationship and the spread will convergence to its long-term equilibrium. But in practice, $\alpha$ and $\beta$ are not constants and vary over time. They are not market observables. On the other hand, the long-term relationship can break down.
+
+In the following research, we use Kalman filter to model the spread. This is an adaptive filter which updates itself iteratively and produces $\alpha$, $\beta$ dynamically. We use the python package pykalman which has the EM method that calibrates the covariance matrices over the training period.
+
+For the model details 
+https://www.quantstart.com/articles/Dynamic-Hedge-Ratio-Between-ETF-Pairs-Using-the-Kalman-Filter</pre></div>
+<div class="cell code"><div class="head">cell 25 · code · lines 81-82</div><pre><span class="ln">  81 </span>obs_mat = sm.add_constant(np.log(data[symbols[0]]).values, prepend=False)[:, np.newaxis]
+<span class="ln">  82 </span>trans_cov = 1e-5 / (1 - 1e-5) * np.eye(2)</pre></div>
+<div class="cell code"><div class="head">cell 26 · code · lines 83-89</div><pre><span class="ln">  83 </span>kf = KalmanFilter(n_dim_obs=1, n_dim_state=2, 
+<span class="ln">  84 </span>                  initial_state_mean=np.ones(2),
+<span class="ln">  85 </span>                  initial_state_covariance=np.ones((2, 2)),
+<span class="ln">  86 </span>                  transition_matrices=np.eye(2),
+<span class="ln">  87 </span>                  observation_matrices=obs_mat,
+<span class="ln">  88 </span>                  observation_covariance=0.5,
+<span class="ln">  89 </span>                  transition_covariance=0.000001 * np.eye(2))</pre></div>
+<div class="cell code"><div class="head">cell 27 · code · lines 90-98</div><pre><span class="ln">  90 </span>state_means, state_covs = kf.filter(np.log(data[symbols[1]]).values)
+<span class="ln">  91 </span>slope=state_means[:, 0] 
+<span class="ln">  92 </span>intercept=state_means[:, 1]
+<span class="ln">  93 </span>plt.figure(figsize =(15,7))
+<span class="ln">  94 </span>plt.plot(data[symbols[1]].index, slope, c=&#x27;b&#x27;)
+<span class="ln">  95 </span>plt.ylabel(&#x27;slope&#x27;)
+<span class="ln">  96 </span>plt.figure(figsize =(15,7))
+<span class="ln">  97 </span>plt.plot(data[symbols[1]].index,intercept,c=&#x27;r&#x27;)
+<span class="ln">  98 </span>plt.ylabel(&#x27;intercept&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 27 · saved output</div><pre>Text(0,0.5,&#x27;intercept&#x27;)
+&lt;matplotlib.figure.Figure at 0x7f2a13399be0&gt;
+&lt;matplotlib.figure.Figure at 0x7f2a1331b400&gt;</pre></div>
+<div class="cell md"><div class="head">cell 28 · text</div><pre>From the result above, the slope increases and the intercept doesn&#x27;t change too much as the time goes.</pre></div>
+<div class="cell code"><div class="head">cell 29 · code · lines 99-113</div><pre><span class="ln">  99 </span># visualize the correlation between assest prices over time
+<span class="ln"> 100 </span>plt.figure(figsize =(15,7))
+<span class="ln"> 101 </span>cm = plt.get_cmap(&#x27;jet&#x27;)
+<span class="ln"> 102 </span>sc = plt.scatter(np.log(data[symbols[0]]), np.log(data[symbols[1]]), s=50, c=x, cmap=cm, marker=&#x27;o&#x27;,
+<span class="ln"> 103 </span>                 alpha=0.6,label=&#x27;Price&#x27;,edgecolor=&#x27;k&#x27;)
+<span class="ln"> 104 </span>cb = plt.colorbar(sc)
+<span class="ln"> 105 </span>cb.ax.set_yticklabels([str(p) for p in data[symbols[0]].index])
+<span class="ln"> 106 </span>plt.xlabel(&quot;price (%s)&quot; %symbols[0])
+<span class="ln"> 107 </span>plt.ylabel(&quot;price (%s)&quot; %symbols[0])
+<span class="ln"> 108 </span>
+<span class="ln"> 109 </span># add regression lines
+<span class="ln"> 110 </span>step = 50 # pick slope and intercept every 50 days
+<span class="ln"> 111 </span>colors_l = np.linspace(0.1, 1, len(state_means[::step]))
+<span class="ln"> 112 </span>for i, b in enumerate(state_means[::step]):
+<span class="ln"> 113 </span>    plt.plot(np.log(data[symbols[0]]), b[0] *np.log(data[symbols[0]]) + b[1], alpha=.5, lw=2, c=cm(colors_l[i]))</pre></div>
+<div class="cell out"><div class="head">cell 29 · saved output</div><pre>&lt;matplotlib.figure.Figure at 0x7f2a13298898&gt;</pre></div>
+<div class="cell md"><div class="head">cell 30 · text</div><pre>Next we plot the original spread and the spread estimated using Kalman Filter.</pre></div>
+<div class="cell code"><div class="head">cell 31 · code · lines 114-115</div><pre><span class="ln"> 114 </span>kl_spread = np.log(data[symbols[1]]) - np.log(data[symbols[0]]) * state_means[:,0] - state_means[:,1]
+<span class="ln"> 115 </span>df[&#x27;kl_spread&#x27;] = kl_spread</pre></div>
+<div class="cell code"><div class="head">cell 32 · code · lines 116-117</div><pre><span class="ln"> 116 </span>new_df = df.drop([&#x27;buy&#x27;,&#x27;sell&#x27;],1)
+<span class="ln"> 117 </span>new_df.plot(figsize =(15,8),style=[&#x27;r&#x27;,&#x27;--y&#x27;, &#x27;--y&#x27;, &#x27;--y&#x27;,&#x27;b&#x27;])</pre></div>
+<div class="cell out"><div class="head">cell 32 · saved output</div><pre>&lt;matplotlib.axes._subplots.AxesSubplot at 0x7f2a13474240&gt;
+&lt;matplotlib.figure.Figure at 0x7f2a134f6ac8&gt;</pre></div>
+<div class="cell md"><div class="head">cell 33 · text</div><pre>Reference:
+   https://www.quantopian.com/posts/582de686358fe9440b0007f2#587e9dae9ea10879ef9ecb16
+    
+https://www.quantstart.com/articles/Dynamic-Hedge-Ratio-Between-ETF-Pairs-Using-the-Kalman-Filter</pre></div>

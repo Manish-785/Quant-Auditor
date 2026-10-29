@@ -1,0 +1,416 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>189 realised_volatility</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>189 · realised_volatility</h1><div class='meta'><b>rolling-panda-san_notebooks</b> · rolling-panda-san_notebooks/realised_volatility.ipynb<br>library <b>pandas</b> · platform <b>none</b> · data <b>library/none</b> · 38 code cells, 203 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># Measuring realised volatility
+
+This notebook looks into various ways of measuring realised (historical) volatility that are invented over the past decades. They typically use the full OHLC data set in order to alleviate problems that arise from the traditional close-to-close standard deviations. In this notebook, the following measures are studied:
+- Rolling standard deviation using close-to-close
+- Exponentially weighted standard deviation using close-to-close
+- Parkinson
+- Garman-Klass
+- Rogers-Satchell
+- Garman-Klass Yang-Zhang
+- Yang-Zhang
+
+Among these measures, according to the study by Santander, Yang-Zhang is most efficient (less variance in the context of bias-variance) against the standard close-to-close volatility. However they also mentioned that a far less benefit is observed with real data.
+
+Then we later see the effect of using these alternative meausres to create a volatility-scaled long-only. As Baltas 2020 reported, they tend to yield more stable volatility estimates and hence lower turnover while achieving more or less the same targeted volatility.</pre></div>
+<div class="cell code"><div class="head">cell 2 · code · lines 1-18</div><pre><span class="ln">   1 </span>pass  # sandbox: removed IPython-only line
+<span class="ln">   2 </span>from datetime import datetime
+<span class="ln">   3 </span>import logging
+<span class="ln">   4 </span>import warnings
+<span class="ln">   5 </span>warnings.simplefilter(action=&#x27;ignore&#x27;, category=FutureWarning)
+<span class="ln">   6 </span>
+<span class="ln">   7 </span>import pandas as pd
+<span class="ln">   8 </span>from tqdm.notebook import tqdm
+<span class="ln">   9 </span>import matplotlib.pyplot as plt
+<span class="ln">  10 </span>import matplotlib.ticker as mticker
+<span class="ln">  11 </span>plt.style.use(&#x27;bmh&#x27;)
+<span class="ln">  12 </span>
+<span class="ln">  13 </span>from vivace.backtest import signal
+<span class="ln">  14 </span>from vivace.backtest import processing
+<span class="ln">  15 </span>from vivace.backtest.contract import all_futures_baltas2020
+<span class="ln">  16 </span>from vivace.backtest.engine import BacktestEngine
+<span class="ln">  17 </span>from vivace.backtest.enums import Strategy, RealisedVolatility
+<span class="ln">  18 </span>from vivace.backtest.stats import Performance, PerfStats</pre></div>
+<div class="cell md"><div class="head">cell 3 · text</div><pre># Case study - E-mini S&amp;P futures
+
+The E-mini S&amp;P futures is used as a case study. Like other notebooks, all analysis rely on the backtest engine provided by a private library `vivace`.</pre></div>
+<div class="cell md"><div class="head">cell 4 · text</div><pre>## Calculate realised volatilities</pre></div>
+<div class="cell code"><div class="head">cell 5 · code · lines 19-34</div><pre><span class="ln">  19 </span>rv_kwargs = (
+<span class="ln">  20 </span>    {&#x27;name&#x27;: &#x27;Rolling standard deviation&#x27;,
+<span class="ln">  21 </span>     &#x27;volatility_type&#x27;: RealisedVolatility.STANDARD.value, &#x27;agg_method&#x27;: &#x27;rolling&#x27;, &#x27;window&#x27;: 21},
+<span class="ln">  22 </span>    {&#x27;name&#x27;: &#x27;Exponentially weighted standard deviation&#x27;,
+<span class="ln">  23 </span>     &#x27;volatility_type&#x27;: RealisedVolatility.STANDARD.value, &#x27;agg_method&#x27;: &#x27;ewm&#x27;, &#x27;halflife&#x27;: 10},
+<span class="ln">  24 </span>    {&#x27;name&#x27;: &#x27;Parkinson&#x27;,
+<span class="ln">  25 </span>     &#x27;volatility_type&#x27;: RealisedVolatility.PARKINSON.value, &#x27;agg_method&#x27;: &#x27;rolling&#x27;, &#x27;window&#x27;: 21},
+<span class="ln">  26 </span>    {&#x27;name&#x27;: &#x27;Garman-Klass&#x27;, 
+<span class="ln">  27 </span>     &#x27;volatility_type&#x27;: RealisedVolatility.GK.value, &#x27;agg_method&#x27;: &#x27;rolling&#x27;, &#x27;window&#x27;: 21},
+<span class="ln">  28 </span>    {&#x27;name&#x27;: &#x27;Rogers-Satchell&#x27;, 
+<span class="ln">  29 </span>     &#x27;volatility_type&#x27;: RealisedVolatility.RS.value, &#x27;agg_method&#x27;: &#x27;rolling&#x27;, &#x27;window&#x27;: 21},
+<span class="ln">  30 </span>    {&#x27;name&#x27;: &#x27;Garman-Klass Yang-Zhang&#x27;, 
+<span class="ln">  31 </span>     &#x27;volatility_type&#x27;: RealisedVolatility.GKYZ.value, &#x27;agg_method&#x27;: &#x27;rolling&#x27;, &#x27;window&#x27;: 21},
+<span class="ln">  32 </span>    {&#x27;name&#x27;: &#x27;Yang-Zhang&#x27;, 
+<span class="ln">  33 </span>     &#x27;volatility_type&#x27;: RealisedVolatility.YZ.value, &#x27;agg_method&#x27;: &#x27;rolling&#x27;, &#x27;window&#x27;: 21},
+<span class="ln">  34 </span>)</pre></div>
+<div class="cell code"><div class="head">cell 6 · code · lines 35-36</div><pre><span class="ln">  35 </span>rv_names = [i[&#x27;name&#x27;] for i in rv_kwargs]
+<span class="ln">  36 </span>rv_names</pre></div>
+<div class="cell out"><div class="head">cell 6 · saved output</div><pre>[&#x27;Rolling standard deviation&#x27;,
+ &#x27;Exponentially weighted standard deviation&#x27;,
+ &#x27;Parkinson&#x27;,
+ &#x27;Garman-Klass&#x27;,
+ &#x27;Rogers-Satchell&#x27;,
+ &#x27;Garman-Klass Yang-Zhang&#x27;,
+ &#x27;Yang-Zhang&#x27;]</pre></div>
+<div class="cell code"><div class="head">cell 7 · code · lines 37-47</div><pre><span class="ln">  37 </span>engines = []
+<span class="ln">  38 </span>for rv_kwarg in rv_kwargs:
+<span class="ln">  39 </span>    name = rv_kwarg.get(&#x27;name&#x27;)
+<span class="ln">  40 </span>    engine = BacktestEngine(
+<span class="ln">  41 </span>        strategy=Strategy.DELTA_ONE.value,
+<span class="ln">  42 </span>        instrument=&#x27;ES&#x27;,
+<span class="ln">  43 </span>        signal=signal.VolatilityScale(min_periods=10, **rv_kwarg),
+<span class="ln">  44 </span>        log_level=logging.WARNING,
+<span class="ln">  45 </span>    )
+<span class="ln">  46 </span>    engine.run()
+<span class="ln">  47 </span>    engines.append([name, engine])</pre></div>
+<div class="cell code"><div class="head">cell 8 · code · lines 48-54</div><pre><span class="ln">  48 </span># Summarise different volatility measures
+<span class="ln">  49 </span>es_realised_volatility = []
+<span class="ln">  50 </span>for name, engine in engines:
+<span class="ln">  51 </span>    es_realised_volatility.append(
+<span class="ln">  52 </span>        engine.pipeline.pipeline[0].realised_volatility[&#x27;ES&#x27;].rename(name)
+<span class="ln">  53 </span>    )
+<span class="ln">  54 </span>es_realised_volatility = pd.concat(es_realised_volatility, axis=1)</pre></div>
+<div class="cell md"><div class="head">cell 9 · text</div><pre>## Calculate long-only performance
+Compute long-only performance to see the relationship against realised volatility.</pre></div>
+<div class="cell code"><div class="head">cell 10 · code · lines 55-60</div><pre><span class="ln">  55 </span>engine_long_only = BacktestEngine(
+<span class="ln">  56 </span>    strategy=Strategy.DELTA_ONE.value,
+<span class="ln">  57 </span>    instrument=&#x27;ES&#x27;,
+<span class="ln">  58 </span>    log_level=logging.WARNING,
+<span class="ln">  59 </span>)
+<span class="ln">  60 </span>engine_long_only.run()</pre></div>
+<div class="cell code"><div class="head">cell 11 · code · lines 61-61</div><pre><span class="ln">  61 </span>es_long_only = engine_long_only.calculate_equity_curve(calculate_net=False)</pre></div>
+<div class="cell md"><div class="head">cell 12 · text</div><pre>## Long-term comparison
+Overall all volatility measures seem to have behaved similarly.</pre></div>
+<div class="cell code"><div class="head">cell 13 · code · lines 62-69</div><pre><span class="ln">  62 </span>fig, ax = plt.subplots(2, 1, figsize=(14, 8), sharex=True)
+<span class="ln">  63 </span>es_long_only.plot(ax=ax[0], logy=True)
+<span class="ln">  64 </span>ax[0].set_ylabel(&#x27;Cumulative returns&#x27;)
+<span class="ln">  65 </span>
+<span class="ln">  66 </span>es_realised_volatility.plot(ax=ax[1])
+<span class="ln">  67 </span>ax[1].legend(loc=&#x27;upper left&#x27;)
+<span class="ln">  68 </span>ax[1].set_ylabel(&#x27;Annualised realised volatility&#x27;)
+<span class="ln">  69 </span>ax[1].yaxis.set_major_formatter(mticker.PercentFormatter(1));</pre></div>
+<div class="cell out"><div class="head">cell 13 · saved output</div><pre>&lt;Figure size 1008x576 with 2 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 14 · code · lines 70-70</div><pre><span class="ln">  70 </span>es_realised_volatility.describe()</pre></div>
+<div class="cell out"><div class="head">cell 14 · saved output</div><pre>       Rolling standard deviation  Exponentially weighted standard deviation  \
+count                 5860.000000                                5860.000000   
+mean                     0.165954                                   0.168423   
+std                      0.096142                                   0.091182   
+min                      0.031368                                   0.040670   
+25%                      0.099505                                   0.105532   
+50%                      0.146599                                   0.149244   
+75%                      0.204411                                   0.203725   
+max                      0.819327                                   0.720127   
+
+         Parkinson  Garman-Klass  Rogers-Satchell  Garman-Klass Yang-Zhang  \
+count  5861.000000   5861.000000      5861.000000              5860.000000   
+mean      0.168840      0.171285         0.169852                 0.177134   
+std       0.101005      0.101298         0.098209                 0.107376   
+min       0.041215      0.042744         0.044436                 0.043189   
+25%       0.104689      0.106219         0.104945                 0.107875   
+50%       0.145464      0.147028         0.145422                 0.150830   
+75%       0.202605      0.205199         0.208071                 0.214395   
+max       0.881730      0.880186         0.809297                 0.883712   
+
+        Yang-Zhang  
+count  5860.000000  
+mean      0.174843  
+std       0.105001  
+min       0.043158  
+25%       0.105978  
+50%       0.148869  
+75%       0.212052  
+max       0.825719  </pre></div>
+<div class="cell md"><div class="head">cell 15 · text</div><pre>## Compariosn in 2020 
+In 2020, there was a surge in SP realised volatility and it reached around 80%. The rolling standard deviation tends to jump up and down whenever a large return is included/dropped from the estimation window (21 days) such as in June and July. This effect is almost absent for the OHLC based measures.
+
+The exponentially weighted standard deviation is calculated differently in a sense that it uses all historical returns with decaying weights. In this analysis, a halflife of 10 days is used and it has somewhat a slower decay than the other rolling window based measures. As a result, the exponential weighting was still elevated in May.</pre></div>
+<div class="cell code"><div class="head">cell 16 · code · lines 71-77</div><pre><span class="ln">  71 </span>fig, ax = plt.subplots(2, 1, figsize=(14, 8), sharex=True)
+<span class="ln">  72 </span>es_long_only[&#x27;2020&#x27;].plot(ax=ax[0], logy=True)
+<span class="ln">  73 </span>ax[0].set_ylabel(&#x27;Cumulative returns&#x27;)
+<span class="ln">  74 </span>
+<span class="ln">  75 </span>es_realised_volatility[&#x27;2020&#x27;].plot(ax=ax[1])
+<span class="ln">  76 </span>ax[1].set_ylabel(&#x27;Annualised realised volatility&#x27;)
+<span class="ln">  77 </span>ax[1].yaxis.set_major_formatter(mticker.PercentFormatter(1));</pre></div>
+<div class="cell out"><div class="head">cell 16 · saved output</div><pre>&lt;Figure size 1008x576 with 2 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 17 · text</div><pre>Another interesting thing is close-to-close based measures (both rolling and exponentially weighted) have a flat period in March 2020 while other measures were still rising. This indicates some intraday volatility.</pre></div>
+<div class="cell code"><div class="head">cell 18 · code · lines 78-80</div><pre><span class="ln">  78 </span>ax = es_realised_volatility[&#x27;2020-03&#x27;].plot(figsize=(8, 4))
+<span class="ln">  79 </span>ax.set_ylabel(&#x27;Annualised realised volatility&#x27;)
+<span class="ln">  80 </span>ax.yaxis.set_major_formatter(mticker.PercentFormatter(1))</pre></div>
+<div class="cell out"><div class="head">cell 18 · saved output</div><pre>&lt;Figure size 576x288 with 1 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 19 · text</div><pre>## Volatility scaled long-only
+
+Let&#x27;s see what happens if these alternative measures are used for volatility-scaled long-only.</pre></div>
+<div class="cell code"><div class="head">cell 20 · code · lines 81-91</div><pre><span class="ln">  81 </span>es_vol_scaled_long_only = []
+<span class="ln">  82 </span>es_vol_scaled_position = []
+<span class="ln">  83 </span>for name, engine in engines:
+<span class="ln">  84 </span>    es_vol_scaled_long_only.append(
+<span class="ln">  85 </span>        engine.calculate_equity_curve(calculate_net=False).rename(name)
+<span class="ln">  86 </span>    )
+<span class="ln">  87 </span>    es_vol_scaled_position.append(
+<span class="ln">  88 </span>        engine.get_position_by_instrument().squeeze().rename(name)
+<span class="ln">  89 </span>    )
+<span class="ln">  90 </span>es_vol_scaled_long_only = pd.concat(es_vol_scaled_long_only, axis=1)
+<span class="ln">  91 </span>es_vol_scaled_position = pd.concat(es_vol_scaled_position, axis=1)</pre></div>
+<div class="cell md"><div class="head">cell 21 · text</div><pre>Performance-wise, there doesn&#x27;t seem to be a major difference.</pre></div>
+<div class="cell code"><div class="head">cell 22 · code · lines 92-93</div><pre><span class="ln">  92 </span>ax = es_vol_scaled_long_only.plot(figsize=(14, 5), logy=True)
+<span class="ln">  93 </span>ax.set_ylabel(&#x27;Cumulative returns&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 22 · saved output</div><pre>&lt;Figure size 1008x360 with 1 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 23 · code · lines 94-94</div><pre><span class="ln">  94 </span>es_vol_scaled_long_only.pipe(Performance).summary()</pre></div>
+<div class="cell out"><div class="head">cell 23 · saved output</div><pre>                   Rolling standard deviation  \
+annualised return                    0.043973   
+annualised vol                       0.118144   
+Sharpe ratio                         0.372200   
+max drawdown                         0.391621   
+Calmar ratio                         0.112286   
+skewness                            -0.740223   
+kurtosis                             5.887704   
+worst return                        -0.065894   
+worst 1d return                     -0.065894   
+worst 1w return                     -0.081644   
+worst 1m return                     -0.101774   
+
+                   Exponentially weighted standard deviation  Parkinson  \
+annualised return                                   0.042441   0.041329   
+annualised vol                                      0.112091   0.112182   
+Sharpe ratio                                        0.378627   0.368413   
+max drawdown                                        0.365540   0.371815   
+Calmar ratio                                        0.116104   0.111156   
+skewness                                           -0.783995  -0.740917   
+kurtosis                                            5.933859   5.282308   
+worst return                                       -0.063985  -0.063325   
+worst 1d return                                    -0.063985  -0.063325   
+worst 1w return                                    -0.098947  -0.094603   
+worst 1m return                                    -0.097485  -0.088450   
+
+                   Garman-Klass  Rogers-Satchell  Garman-Klass Yang-Zhang  \
+annualised return      0.039836         0.039092                 0.037808   
+annualised vol         0.110273         0.111415                 0.107849   
+Sharpe ratio           0.361254         0.350863                 0.350563   
+... (21 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 24 · text</div><pre>Empirically, all vol-scaled long-only achieved returns with realised volatility in line with the target (10%) on average. However there are very large variations in realised volatility (high vol-of-vol). This seems to be somewhat apparent more recently.</pre></div>
+<div class="cell code"><div class="head">cell 25 · code · lines 95-95</div><pre><span class="ln">  95 </span>es_vol_scaled_realised_vol = es_vol_scaled_long_only.pct_change().rolling(21).std().mul(252 ** 0.5)</pre></div>
+<div class="cell code"><div class="head">cell 26 · code · lines 96-100</div><pre><span class="ln">  96 </span>ax = es_vol_scaled_realised_vol.plot(figsize=(14, 5))
+<span class="ln">  97 </span>
+<span class="ln">  98 </span>ax.axhline(0.1, color=&#x27;black&#x27;, lw=1, ls=&#x27;--&#x27;)
+<span class="ln">  99 </span>ax.set_ylabel(&#x27;Annualised realised volatility&#x27;)
+<span class="ln"> 100 </span>ax.yaxis.set_major_formatter(mticker.PercentFormatter(1, decimals=0));</pre></div>
+<div class="cell out"><div class="head">cell 26 · saved output</div><pre>&lt;Figure size 1008x360 with 1 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 27 · text</div><pre>Although all the measures more or less achieved the targeted volatility, the Garman-Klass Yang-Zhang had slightly better accuracy while the rolling standard deviation slightly overshot.</pre></div>
+<div class="cell code"><div class="head">cell 28 · code · lines 101-105</div><pre><span class="ln"> 101 </span>ax = es_vol_scaled_realised_vol.mean().iloc[::-1].plot(kind=&#x27;barh&#x27;, xerr=es_vol_scaled_realised_vol.std())
+<span class="ln"> 102 </span>ax.axvline(0.1, color=&#x27;black&#x27;, lw=1, ls=&#x27;--&#x27;)
+<span class="ln"> 103 </span>
+<span class="ln"> 104 </span>ax.set_xlabel(&#x27;Annualised realised volatility&#x27;)
+<span class="ln"> 105 </span>ax.xaxis.set_major_formatter(mticker.PercentFormatter(1, decimals=0));</pre></div>
+<div class="cell out"><div class="head">cell 28 · saved output</div><pre>&lt;Figure size 432x288 with 1 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 29 · text</div><pre>The chart below shows the historical position size in order to target the desired volatility level. In high-vol environment, it scaled down below 100% to keep the same risk amount such as in 2008 and 2020.</pre></div>
+<div class="cell code"><div class="head">cell 30 · code · lines 106-109</div><pre><span class="ln"> 106 </span>ax = es_vol_scaled_position.plot(figsize=(14, 5));
+<span class="ln"> 107 </span>
+<span class="ln"> 108 </span>ax.set_ylabel(&#x27;Position size&#x27;)
+<span class="ln"> 109 </span>ax.yaxis.set_major_formatter(mticker.PercentFormatter(1, decimals=0));</pre></div>
+<div class="cell out"><div class="head">cell 30 · saved output</div><pre>&lt;Figure size 1008x360 with 1 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 31 · text</div><pre>Another interesting this is that the rolling standard deviation has significantly higher turnover than the other measures. It historically had to trade 500% annual turnover in order to target the volatility. Naturally higher turnover means higher transaction costs and given all measures achieved more or less the same performance, the rolling standard deviation is less efficient way to target volatility.
+
+On the other hand, again the Garman-Klass Yang-Zhang had the smallest turnover around 300%. The same improvement was observed in Baltas 2020 albeit they used the Yang-Zhang method.</pre></div>
+<div class="cell code"><div class="head">cell 32 · code · lines 110-113</div><pre><span class="ln"> 110 </span>ax = es_vol_scaled_position.diff().abs().mean().mul(252).iloc[::-1].plot(kind=&#x27;barh&#x27;);
+<span class="ln"> 111 </span>
+<span class="ln"> 112 </span>ax.set_xlabel(&#x27;Annualised turnover&#x27;)
+<span class="ln"> 113 </span>ax.xaxis.set_major_formatter(mticker.PercentFormatter(1, decimals=0));</pre></div>
+<div class="cell out"><div class="head">cell 32 · saved output</div><pre>&lt;Figure size 432x288 with 1 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 33 · text</div><pre># Other futures contracts
+
+In this section, the same analysis is applied to a wider universe in the 4 asset classes whether to see this is S&amp;P specific.
+There are 3 statistics reported
+- Average realised volatility: The average of realise volatility in volatility-scaled long-only
+- Volatility of volatility: The standard deviation of realise volatility in volatility-scaled long-only. This captures the stability of volatility scaling
+- Turnover reduction: The reuction in turnover relative to the rolling standard deviation.</pre></div>
+<div class="cell code"><div class="head">cell 34 · code · lines 114-114</div><pre><span class="ln"> 114 </span>all_futures_baltas2020[&#x27;name&#x27;].values</pre></div>
+<div class="cell out"><div class="head">cell 34 · saved output</div><pre>array([&#x27;WTI Crude Oil&#x27;, &#x27;Brent Crude Oil&#x27;, &#x27;Heating Oil&#x27;, &#x27;Natural Gas&#x27;,
+       &#x27;Gasoline&#x27;, &#x27;Copper&#x27;, &#x27;Gold&#x27;, &#x27;Palladium&#x27;, &#x27;Platinum&#x27;, &#x27;Silver&#x27;,
+       &#x27;Feeder Cattle&#x27;, &#x27;Live Cattle&#x27;, &#x27;Lean Hog&#x27;, &#x27;Corn&#x27;, &#x27;Oats&#x27;,
+       &#x27;Soybean Oil&#x27;, &#x27;Soybean Meal&#x27;, &#x27;Soybean&#x27;, &#x27;Wheat&#x27;, &#x27;Cocoa&#x27;,
+       &#x27;Coffee&#x27;, &#x27;Cotton&#x27;, &#x27;Lumber&#x27;, &#x27;Orange Juice&#x27;, &#x27;Sugar&#x27;,
+       &#x27;Australian Dollar&#x27;, &#x27;Canadian Dollar&#x27;, &#x27;Swiss Franc&#x27;, &#x27;Euro&#x27;,
+       &#x27;British Pound&#x27;, &#x27;Japanese Yen&#x27;, &#x27;E-Mini Nasdaq 100&#x27;,
+       &#x27;E-mini S&amp;P 500&#x27;, &#x27;E-mini Russell 2000&#x27;, &#x27;FTSE 100&#x27;, &#x27;DAX&#x27;,
+       &#x27;CAC 40&#x27;, &#x27;IBEX 35&#x27;, &#x27;AEX&#x27;, &#x27;Swiss Market Index&#x27;, &#x27;SPI 200&#x27;,
+       &#x27;Topix&#x27;, &#x27;Hang Seng&#x27;, &#x27;US 2-year Treasury&#x27;, &#x27;US 5-year Treasury&#x27;,
+       &#x27;US 10-year Treasury&#x27;, &#x27;US treasury Bond&#x27;, &#x27;Germany Schatz&#x27;,
+       &#x27;Germany Bobl&#x27;, &#x27;Germany Bund&#x27;, &#x27;Germany Buxl&#x27;, &#x27;Gilt&#x27;,
+       &#x27;Canada 10-year Treasury&#x27;, &#x27;JGB&#x27;], dtype=object)</pre></div>
+<div class="cell md"><div class="head">cell 35 · text</div><pre>Because of data availability, the analysis for some contracts start from later than the introduction of futures contracts. For contracts that are not specified in `start_date_map`, backtest tries to go back as far as Dec-1974 in line with Baltas 2020.  
+Furthermore, the `signal_cap` of 0.95 is employed in order to cap the leverages and forces them to be lower than trailing 95%ile of leverages. This is required because some commodity contracts sometimes have significantly large returns in the absolute sense which causes the backtest to go bust.</pre></div>
+<div class="cell code"><div class="head">cell 36 · code · lines 115-124</div><pre><span class="ln"> 115 </span>start_date_map = {
+<span class="ln"> 116 </span>    &#x27;XB&#x27;: datetime(2008, 1, 1),
+<span class="ln"> 117 </span>    &#x27;SB&#x27;: datetime(1976, 1, 1),
+<span class="ln"> 118 </span>    &#x27;CD&#x27;: datetime(1977, 1, 1),
+<span class="ln"> 119 </span>    &#x27;JY&#x27;: datetime(1978, 1, 1),
+<span class="ln"> 120 </span>    &#x27;EC&#x27;: datetime(1999, 2, 1),
+<span class="ln"> 121 </span>    &#x27;CF&#x27;: datetime(2000, 1, 1),
+<span class="ln"> 122 </span>    &#x27;RTY&#x27;: datetime(2014, 11, 1),
+<span class="ln"> 123 </span>    &#x27;JB&#x27;: datetime(2001, 10, 1),
+<span class="ln"> 124 </span>}</pre></div>
+<div class="cell code"><div class="head">cell 37 · code · lines 125-155</div><pre><span class="ln"> 125 </span>summary = []
+<span class="ln"> 126 </span>
+<span class="ln"> 127 </span>for instrument, row in all_futures_baltas2020.iterrows():
+<span class="ln"> 128 </span>    start_date = start_date_map.get(instrument, datetime(1974, 12, 1))
+<span class="ln"> 129 </span>    
+<span class="ln"> 130 </span>    for rv_kwarg in rv_kwargs:
+<span class="ln"> 131 </span>        rv_name = rv_kwarg.get(&#x27;name&#x27;)
+<span class="ln"> 132 </span>        engine = BacktestEngine(
+<span class="ln"> 133 </span>            start_date=start_date,
+<span class="ln"> 134 </span>            strategy=Strategy.DELTA_ONE.value,
+<span class="ln"> 135 </span>            instrument=instrument,
+<span class="ln"> 136 </span>            signal=signal.VolatilityScale(min_periods=10, signal_cap=0.95, **rv_kwarg),
+<span class="ln"> 137 </span>            log_level=logging.WARNING,
+<span class="ln"> 138 </span>        )
+<span class="ln"> 139 </span>        engine.run()
+<span class="ln"> 140 </span>        
+<span class="ln"> 141 </span>        engine_return = engine.get_return(calculate_net=False)
+<span class="ln"> 142 </span>        rv = engine_return.rolling(21).std().mul(252 ** 0.5)
+<span class="ln"> 143 </span>        turnover = engine.get_position_by_instrument().squeeze().diff().abs().mean() * 252
+<span class="ln"> 144 </span>        
+<span class="ln"> 145 </span>        summary.append([
+<span class="ln"> 146 </span>            row[&#x27;name&#x27;],
+<span class="ln"> 147 </span>            row[&#x27;asset_class&#x27;],
+<span class="ln"> 148 </span>            rv_name,
+<span class="ln"> 149 </span>            rv.mean(),
+<span class="ln"> 150 </span>            rv.std(),
+<span class="ln"> 151 </span>            turnover,
+<span class="ln"> 152 </span>        ])
+<span class="ln"> 153 </span>        
+<span class="ln"> 154 </span>summary = pd.DataFrame(summary, columns=[&#x27;instrument&#x27;, &#x27;asset_class&#x27;, &#x27;realised_volatility_name&#x27;, 
+<span class="ln"> 155 </span>                                         &#x27;average_realised_volatility&#x27;, &#x27;vov&#x27;, &#x27;annualised_turnover&#x27;])</pre></div>
+<div class="cell code"><div class="head">cell 38 · code · lines 156-156</div><pre><span class="ln"> 156 </span>summary</pre></div>
+<div class="cell out"><div class="head">cell 38 · saved output</div><pre>        instrument   asset_class                   realised_volatility_name  \
+0    WTI Crude Oil     commodity                 Rolling standard deviation   
+1    WTI Crude Oil     commodity  Exponentially weighted standard deviation   
+2    WTI Crude Oil     commodity                                  Parkinson   
+3    WTI Crude Oil     commodity                               Garman-Klass   
+4    WTI Crude Oil     commodity                            Rogers-Satchell   
+..             ...           ...                                        ...   
+373            JGB  fixed_income                                  Parkinson   
+374            JGB  fixed_income                               Garman-Klass   
+375            JGB  fixed_income                            Rogers-Satchell   
+376            JGB  fixed_income                    Garman-Klass Yang-Zhang   
+377            JGB  fixed_income                                 Yang-Zhang   
+
+     average_realised_volatility       vov  annualised_turnover  
+0                       0.107962  0.033679             2.346764  
+1                       0.104331  0.031315             1.920102  
+2                       0.110221  0.032547             1.724134  
+3                       0.109430  0.032839             1.683533  
+4                       0.113145  0.034077             1.731169  
+..                           ...       ...                  ...  
+373                     0.172948  0.070507            21.551721  
+374                     0.170027  0.067970            20.357050  
+375                     0.168168  0.066670            20.309043  
+376                     0.139063  0.055791            15.965318  
+377                     0.139094  0.056387            16.204914  
+
+[378 rows x 6 columns]</pre></div>
+<div class="cell md"><div class="head">cell 39 · text</div><pre>## Average realised volatility
+
+For most of the contracts, volatility-scaled long-only tended to overshoot the target when Parkinson, Garman-Klass or Rogers-Satchell are used. (Realised volatility of volatility-scaled long-only are measured by the rolling standard deviation after all so they do not neccesarily need to line up).</pre></div>
+<div class="cell code"><div class="head">cell 40 · code · lines 157-167</div><pre><span class="ln"> 157 </span>def plot_average_realised_volatility(summary: pd.DataFrame, asset_class: str):
+<span class="ln"> 158 </span>    ax = (summary.query(f&#x27;asset_class == &quot;{asset_class}&quot;&#x27;)
+<span class="ln"> 159 </span>     .pivot_table(&#x27;average_realised_volatility&#x27;, index=&#x27;instrument&#x27;, columns=&#x27;realised_volatility_name&#x27;)
+<span class="ln"> 160 </span>     .reindex(columns=rv_names)
+<span class="ln"> 161 </span>     .reindex(index=all_futures_baltas2020.query(f&#x27;asset_class == &quot;{asset_class}&quot;&#x27;)[&#x27;name&#x27;].tolist())
+<span class="ln"> 162 </span>     .plot(kind=&#x27;bar&#x27;, figsize=(14, 4)))
+<span class="ln"> 163 </span>    
+<span class="ln"> 164 </span>    ax.axhline(0.1, color=&#x27;black&#x27;, lw=1, ls=&#x27;--&#x27;)
+<span class="ln"> 165 </span>    ax.legend(loc=&#x27;lower right&#x27;)
+<span class="ln"> 166 </span>    ax.set_ylabel(&#x27;Average realised volatility&#x27;)
+<span class="ln"> 167 </span>    ax.yaxis.set_major_formatter(mticker.PercentFormatter(1, decimals=0));</pre></div>
+<div class="cell code"><div class="head">cell 41 · code · lines 168-168</div><pre><span class="ln"> 168 </span>plot_average_realised_volatility(summary, &#x27;commodity&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 41 · saved output</div><pre>&lt;Figure size 1008x288 with 1 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 42 · code · lines 169-169</div><pre><span class="ln"> 169 </span>plot_average_realised_volatility(summary, &#x27;equity&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 42 · saved output</div><pre>&lt;Figure size 1008x288 with 1 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 43 · code · lines 170-170</div><pre><span class="ln"> 170 </span>plot_average_realised_volatility(summary, &#x27;currency&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 43 · saved output</div><pre>&lt;Figure size 1008x288 with 1 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 44 · code · lines 171-171</div><pre><span class="ln"> 171 </span>plot_average_realised_volatility(summary, &#x27;fixed_income&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 44 · saved output</div><pre>&lt;Figure size 1008x288 with 1 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 45 · text</div><pre>## Volatility of volatility
+
+This section measures the volatility of volatility-scaled long-only, which means how volatile or stable a resulting scaled performance is. Generally speaking, the Parkinson, Garman-Klass and Rogers-Satchell tend to result in higher volatility.</pre></div>
+<div class="cell code"><div class="head">cell 46 · code · lines 172-181</div><pre><span class="ln"> 172 </span>def plot_vov(summary: pd.DataFrame, asset_class: str):
+<span class="ln"> 173 </span>    ax = (summary.query(f&#x27;asset_class == &quot;{asset_class}&quot;&#x27;)
+<span class="ln"> 174 </span>          .pivot_table(&#x27;vov&#x27;, index=&#x27;instrument&#x27;, columns=&#x27;realised_volatility_name&#x27;)
+<span class="ln"> 175 </span>          .reindex(columns=rv_names)
+<span class="ln"> 176 </span>          .reindex(index=all_futures_baltas2020.query(f&#x27;asset_class == &quot;{asset_class}&quot;&#x27;)[&#x27;name&#x27;].tolist())
+<span class="ln"> 177 </span>          .plot(kind=&#x27;bar&#x27;, figsize=(14, 4)))
+<span class="ln"> 178 </span>    
+<span class="ln"> 179 </span>    ax.legend(loc=&#x27;upper right&#x27;)
+<span class="ln"> 180 </span>    ax.set_ylabel(&#x27;Volatility of realised volatility&#x27;)
+<span class="ln"> 181 </span>    ax.yaxis.set_major_formatter(mticker.PercentFormatter(1, decimals=0));</pre></div>
+<div class="cell code"><div class="head">cell 47 · code · lines 182-182</div><pre><span class="ln"> 182 </span>plot_vov(summary, &#x27;commodity&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 47 · saved output</div><pre>&lt;Figure size 1008x288 with 1 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 48 · code · lines 183-183</div><pre><span class="ln"> 183 </span>plot_vov(summary, &#x27;equity&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 48 · saved output</div><pre>&lt;Figure size 1008x288 with 1 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 49 · code · lines 184-184</div><pre><span class="ln"> 184 </span>plot_vov(summary, &#x27;currency&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 49 · saved output</div><pre>&lt;Figure size 1008x288 with 1 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 50 · code · lines 185-185</div><pre><span class="ln"> 185 </span>plot_vov(summary, &#x27;fixed_income&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 50 · saved output</div><pre>&lt;Figure size 1008x288 with 1 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 51 · text</div><pre>## Turnover reduction
+
+The turnover reduction is measures against the rolling standard deviation.
+
+$$
+TurnoverReduction_{i} = 1 - \frac{Turnover_i}{Turnover_{RollingStdev}}
+$$
+
+where $i$ is the realised volatility measures other than the rolling standard deviation. A positive number means a turnover is lower which is more efficient assuming the target volatility is achieved.
+
+Looking at the bar charts below, overall the Garman-Klass Yang-Zhang and Yang-Zhang seem to be more efficient. All futures contracts experimented in this notebook exhibit positive turnover reductions.</pre></div>
+<div class="cell code"><div class="head">cell 52 · code · lines 186-199</div><pre><span class="ln"> 186 </span>def plot_turnover_reduction(summary: pd.DataFrame, asset_class: str):
+<span class="ln"> 187 </span>    turnover_table = (summary.query(f&#x27;asset_class == &quot;{asset_class}&quot;&#x27;)
+<span class="ln"> 188 </span>         .pivot_table(&#x27;annualised_turnover&#x27;, index=&#x27;instrument&#x27;, columns=&#x27;realised_volatility_name&#x27;)
+<span class="ln"> 189 </span>         .reindex(columns=rv_names)
+<span class="ln"> 190 </span>         .reindex(index=all_futures_baltas2020.query(f&#x27;asset_class == &quot;{asset_class}&quot;&#x27;)[&#x27;name&#x27;].tolist()))
+<span class="ln"> 191 </span>    turnover_reduction = 1 - turnover_table.div(turnover_table[&#x27;Rolling standard deviation&#x27;], axis=0)
+<span class="ln"> 192 </span>    turnover_reduction = turnover_reduction.drop(&#x27;Rolling standard deviation&#x27;, axis=1)
+<span class="ln"> 193 </span>
+<span class="ln"> 194 </span>    ax = turnover_reduction.plot(kind=&#x27;bar&#x27;, figsize=(14, 4));
+<span class="ln"> 195 </span>
+<span class="ln"> 196 </span>    ax.axhline(0, color=&#x27;black&#x27;, lw=1, ls=&#x27;--&#x27;)
+<span class="ln"> 197 </span>    ax.legend(loc=&#x27;lower right&#x27;)
+<span class="ln"> 198 </span>    ax.set_ylabel(&#x27;Turnover reduction&#x27;)
+<span class="ln"> 199 </span>    ax.yaxis.set_major_formatter(mticker.PercentFormatter(1, decimals=0));</pre></div>
+<div class="cell code"><div class="head">cell 53 · code · lines 200-200</div><pre><span class="ln"> 200 </span>plot_turnover_reduction(summary, &#x27;commodity&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 53 · saved output</div><pre>&lt;Figure size 1008x288 with 1 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 54 · code · lines 201-201</div><pre><span class="ln"> 201 </span>plot_turnover_reduction(summary, &#x27;equity&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 54 · saved output</div><pre>&lt;Figure size 1008x288 with 1 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 55 · code · lines 202-202</div><pre><span class="ln"> 202 </span>plot_turnover_reduction(summary, &#x27;currency&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 55 · saved output</div><pre>&lt;Figure size 1008x288 with 1 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 56 · code · lines 203-203</div><pre><span class="ln"> 203 </span>plot_turnover_reduction(summary, &#x27;fixed_income&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 56 · saved output</div><pre>&lt;Figure size 1008x288 with 1 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 57 · text</div><pre># Reference
+- Baltas, N. and Kosowski, R., 2020. Demystifying time-series momentum strategies: Volatility estimators, trading rules and pairwise correlations. Market Momentum: Theory and Practice&quot;, Wiley.
+- Santander, 2012, Measuring Historical Volatility.</pre></div>

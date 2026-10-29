@@ -1,0 +1,261 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>118 11. Configuring Parallelization</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>118 · 11. Configuring Parallelization</h1><div class='meta'><b>edtechre_pybroker</b> · edtechre_pybroker/docs/source/notebooks/11. Configuring Parallelization.ipynb<br>library <b>pybroker</b> · platform <b>none</b> · data <b>yfinance</b> · 7 code cells, 100 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># Configuring Parallelization
+
+**PyBroker** uses [Joblib](https://joblib.readthedocs.io/) to compute indicators, train models, and optimize parameters in parallel.</pre></div>
+<div class="cell md"><div class="head">cell 2 · text</div><pre>## Setting Workers
+
+[set_parallel](https://www.pybroker.com/en/latest/reference/pybroker.parallel.html#pybroker.parallel.set_parallel) updates the global Joblib configuration. The [n_jobs](https://www.pybroker.com/en/latest/reference/pybroker.parallel.html#pybroker.parallel.ParallelConfig.n_jobs) parameter specifies the number of worker jobs: `-1` (the default) uses all available CPU cores, and `1` runs sequentially. Read the current settings with [get_parallel_config](https://www.pybroker.com/en/latest/reference/pybroker.parallel.html#pybroker.parallel.get_parallel_config):</pre></div>
+<div class="cell code"><div class="head">cell 3 · code · lines 1-9</div><pre><span class="ln">   1 </span>from pybroker import set_parallel, get_parallel_config
+<span class="ln">   2 </span>
+<span class="ln">   3 </span># Use a fixed number of workers.
+<span class="ln">   4 </span>set_parallel(n_jobs=4)
+<span class="ln">   5 </span>print(get_parallel_config())
+<span class="ln">   6 </span>
+<span class="ln">   7 </span># Or disable parallel execution entirely.
+<span class="ln">   8 </span>set_parallel(n_jobs=1)
+<span class="ln">   9 </span>print(get_parallel_config())</pre></div>
+<div class="cell out"><div class="head">cell 3 · saved output</div><pre>ParallelConfig(n_jobs=4, backend=&#x27;loky&#x27;, parallel=None)
+ParallelConfig(n_jobs=1, backend=&#x27;loky&#x27;, parallel=None)</pre></div>
+<div class="cell md"><div class="head">cell 4 · text</div><pre>## Parallel Indicators
+
+Indicators are computed **per symbol**: all indicators for a given symbol are grouped into a single task, and one task is dispatched per symbol. Passing `parallel_indicators=True` to [backtest](https://www.pybroker.com/en/latest/reference/pybroker.strategy.html#pybroker.strategy.Strategy.backtest), [walkforward](https://www.pybroker.com/en/latest/reference/pybroker.strategy.html#pybroker.strategy.Strategy.walkforward), or [optimize](https://www.pybroker.com/en/latest/reference/pybroker.strategy.html#pybroker.strategy.Strategy.optimize) runs these tasks across the configured workers (defaulting to `False`).
+
+To see this in action, let&#x27;s backtest a moving average crossover:</pre></div>
+<div class="cell code"><div class="head">cell 5 · code · lines 10-41</div><pre><span class="ln">  10 </span>import numpy as np
+<span class="ln">  11 </span>import pybroker
+<span class="ln">  12 </span>from pybroker import Strategy, YFinance, sumv
+<span class="ln">  13 </span>
+<span class="ln">  14 </span>pybroker.enable_data_source_cache(&quot;parallelization&quot;)
+<span class="ln">  15 </span>set_parallel(n_jobs=-1)
+<span class="ln">  16 </span>
+<span class="ln">  17 </span>
+<span class="ln">  18 </span>def sma(bar_data, period):
+<span class="ln">  19 </span>    return sumv(bar_data.close, period) / period
+<span class="ln">  20 </span>
+<span class="ln">  21 </span>
+<span class="ln">  22 </span>sma_20 = pybroker.indicator(&quot;sma_20&quot;, sma, period=20)
+<span class="ln">  23 </span>
+<span class="ln">  24 </span>
+<span class="ln">  25 </span>def sma_cross(ctx):
+<span class="ln">  26 </span>    sma_vals = ctx.indicator(&quot;sma_20&quot;)
+<span class="ln">  27 </span>    if np.isnan(sma_vals[-1]):
+<span class="ln">  28 </span>        return
+<span class="ln">  29 </span>    pos = ctx.long_pos()
+<span class="ln">  30 </span>    if not pos and ctx.close[-1] &gt; sma_vals[-1]:
+<span class="ln">  31 </span>        ctx.buy_shares = 100
+<span class="ln">  32 </span>    elif pos and ctx.close[-1] &lt; sma_vals[-1]:
+<span class="ln">  33 </span>        ctx.sell_all_shares()
+<span class="ln">  34 </span>
+<span class="ln">  35 </span>
+<span class="ln">  36 </span>yfinance = YFinance()
+<span class="ln">  37 </span>strategy = Strategy(yfinance, start_date=&quot;1/1/2021&quot;, end_date=&quot;1/1/2026&quot;)
+<span class="ln">  38 </span>strategy.add_execution(sma_cross, [&quot;V&quot;, &quot;MA&quot;, &quot;AXP&quot;], indicators=sma_20)
+<span class="ln">  39 </span>
+<span class="ln">  40 </span>result = strategy.backtest(parallel_indicators=True, warmup=20)
+<span class="ln">  41 </span>result.metrics_df.head()</pre></div>
+<div class="cell out"><div class="head">cell 5 · saved output</div><pre>Backtesting: 2021-01-01 00:00:00 to 2026-01-01 00:00:00
+
+
+Loading bar data...
+
+
+[                       0%                       ]
+
+[**********************67%*******                ]  2 of 3 completed
+
+[*********************100%***********************]  3 of 3 completed
+
+
+Loaded bar data: 0:00:00 
+
+
+Computing indicators...
+
+
+[38;2;255;0;0m  0%[39m [38;2;255;0;0m(0 of 3)[39m |                          | Elapsed Time: 0:00:00 ETA:  --:--:--
+
+[38;2;255;148;0m 33%[39m [38;2;255;148;0m(1 of 3)[39m |########                  | Elapsed Time: 0:00:01 ETA:   0:00:02
+
+[38;2;0;255;0m100%[39m [38;2;0;255;0m(3 of 3)[39m |##########################| Elapsed Time: 0:00:01 Time:  0:00:01
+
+
+
+
+Test split: 2021-01-04 00:00:00 to 2025-12-31 00:00:00
+
+... (18 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 6 · text</div><pre>Standalone indicator computation with an [IndicatorSet](https://www.pybroker.com/en/latest/reference/pybroker.indicator.html#pybroker.indicator.IndicatorSet) accepts the same `parallel_indicators` flag:</pre></div>
+<div class="cell code"><div class="head">cell 7 · code · lines 42-49</div><pre><span class="ln">  42 </span>from pybroker import IndicatorSet
+<span class="ln">  43 </span>
+<span class="ln">  44 </span>df = yfinance.query(
+<span class="ln">  45 </span>    [&quot;V&quot;, &quot;MA&quot;, &quot;AXP&quot;], start_date=&quot;1/1/2021&quot;, end_date=&quot;1/1/2026&quot;
+<span class="ln">  46 </span>)
+<span class="ln">  47 </span>ind_set = IndicatorSet()
+<span class="ln">  48 </span>ind_set.add(sma_20)
+<span class="ln">  49 </span>ind_set(df, parallel_indicators=True).tail()</pre></div>
+<div class="cell out"><div class="head">cell 7 · saved output</div><pre>Loaded cached bar data.
+
+
+Computing indicators...
+
+
+[38;2;255;0;0m  0%[39m [38;2;255;0;0m(0 of 3)[39m |                          | Elapsed Time: 0:00:00 ETA:  --:--:--
+
+[38;2;255;148;0m 33%[39m [38;2;255;148;0m(1 of 3)[39m |########                  | Elapsed Time: 0:00:01 ETA:   0:00:02
+
+[38;2;0;255;0m100%[39m [38;2;0;255;0m(3 of 3)[39m |##########################| Elapsed Time: 0:00:01 Time:  0:00:01
+
+
+
+
+     symbol       date      sma_20
+3760      V 2025-12-24  339.050002
+3761      V 2025-12-26  340.110501
+3762      V 2025-12-29  341.119000
+3763      V 2025-12-30  342.280499
+3764      V 2025-12-31  343.334999</pre></div>
+<div class="cell md"><div class="head">cell 8 · text</div><pre>## Parallel Model Training
+
+Model training runs serially by default. Passing `parallel_models=True` to [backtest](https://www.pybroker.com/en/latest/reference/pybroker.strategy.html#pybroker.strategy.Strategy.backtest) or [walkforward](https://www.pybroker.com/en/latest/reference/pybroker.strategy.html#pybroker.strategy.Strategy.walkforward) trains each model in its own task across the configured workers.
+
+This example adapts the linear regression model from [Training a Model](https://www.pybroker.com/en/latest/notebooks/6.%20Training%20a%20Model.html):</pre></div>
+<div class="cell code"><div class="head">cell 9 · code · lines 50-89</div><pre><span class="ln">  50 </span>from sklearn.linear_model import LinearRegression
+<span class="ln">  51 </span>
+<span class="ln">  52 </span>from pybroker.indicator import close_minus_ma
+<span class="ln">  53 </span>
+<span class="ln">  54 </span>cmma_20 = close_minus_ma(&quot;cmma_20&quot;, lookback=20, atr_length=20)
+<span class="ln">  55 </span>
+<span class="ln">  56 </span>
+<span class="ln">  57 </span>def train_slr(symbol, train_data, test_data):
+<span class="ln">  58 </span>    # Predict the next bar&#x27;s return given the 20-day CMMA.
+<span class="ln">  59 </span>    prev_close = train_data[&quot;close&quot;].shift(1)
+<span class="ln">  60 </span>    daily_returns = (train_data[&quot;close&quot;] - prev_close) / prev_close
+<span class="ln">  61 </span>    train_data[&quot;pred&quot;] = daily_returns.shift(-1)
+<span class="ln">  62 </span>    train_data = train_data.dropna()
+<span class="ln">  63 </span>    model = LinearRegression()
+<span class="ln">  64 </span>    model.fit(train_data[[&quot;cmma_20&quot;]], train_data[[&quot;pred&quot;]])
+<span class="ln">  65 </span>    # Return the trained model and columns to use as input data.
+<span class="ln">  66 </span>    return model, [&quot;cmma_20&quot;]
+<span class="ln">  67 </span>
+<span class="ln">  68 </span>
+<span class="ln">  69 </span>model_slr = pybroker.model(&quot;slr&quot;, train_slr, indicators=[cmma_20])
+<span class="ln">  70 </span>
+<span class="ln">  71 </span>
+<span class="ln">  72 </span>def hold_long(ctx):
+<span class="ln">  73 </span>    if not ctx.long_pos():
+<span class="ln">  74 </span>        if ctx.preds(&quot;slr&quot;)[-1] &gt; 0:
+<span class="ln">  75 </span>            ctx.buy_shares = 100
+<span class="ln">  76 </span>    elif ctx.preds(&quot;slr&quot;)[-1] &lt; 0:
+<span class="ln">  77 </span>        ctx.sell_all_shares()
+<span class="ln">  78 </span>
+<span class="ln">  79 </span>
+<span class="ln">  80 </span>model_strategy = Strategy(yfinance, start_date=&quot;1/1/2021&quot;, end_date=&quot;1/1/2026&quot;)
+<span class="ln">  81 </span>model_strategy.add_execution(hold_long, [&quot;V&quot;, &quot;MA&quot;, &quot;AXP&quot;], models=model_slr)
+<span class="ln">  82 </span>result = model_strategy.walkforward(
+<span class="ln">  83 </span>    windows=2,
+<span class="ln">  84 </span>    train_size=0.5,
+<span class="ln">  85 </span>    lookahead=1,
+<span class="ln">  86 </span>    warmup=20,
+<span class="ln">  87 </span>    parallel_models=True,
+<span class="ln">  88 </span>)
+<span class="ln">  89 </span>result.metrics_df.head()</pre></div>
+<div class="cell out"><div class="head">cell 9 · saved output</div><pre>Backtesting: 2021-01-01 00:00:00 to 2026-01-01 00:00:00
+
+
+Loaded cached bar data.
+
+
+Computing indicators...
+
+
+[38;2;255;0;0m  0%[39m [38;2;255;0;0m(0 of 3)[39m |                          | Elapsed Time: 0:00:00 ETA:  --:--:--
+
+[38;2;255;148;0m 33%[39m [38;2;255;148;0m(1 of 3)[39m |########                  | Elapsed Time: 0:00:00 ETA:   0:00:00
+
+[38;2;0;255;0m100%[39m [38;2;0;255;0m(3 of 3)[39m |##########################| Elapsed Time: 0:00:00 Time:  0:00:00
+
+
+
+
+Train split: 2021-01-05 00:00:00 to 2022-08-31 00:00:00
+
+Finished training models: 0:00:01 
+
+
+Test split: 2022-09-01 00:00:00 to 2024-05-01 00:00:00
+
+
+[38;2;255;0;0m  0%[39m [38;2;255;0;0m(0 of 418)[39m |                        | Elapsed Time: 0:00:00 ETA:  --:--:--
+
+[38;2;0;255;0m100%[39m [38;2;0;255;0m(418 of 418)[39m |######################| Elapsed Time: 0:00:00 Time:  0:00:00
+
+... (26 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 10 · text</div><pre>## Using Ray as the Backend
+
+[Ray](https://www.ray.io/) can distribute the same work across many cores or an entire cluster. Install it with `pip install ray` and then register it with Joblib via [register_ray](https://docs.ray.io/en/latest/ray-more-libs/joblib.html) (from `ray.util.joblib`):</pre></div>
+<div class="cell code"><div class="head">cell 11 · code · lines 90-94</div><pre><span class="ln">  90 </span>import ray
+<span class="ln">  91 </span>from ray.util.joblib import register_ray
+<span class="ln">  92 </span>
+<span class="ln">  93 </span>ray.init(num_cpus=2, include_dashboard=False, ignore_reinit_error=True)
+<span class="ln">  94 </span>register_ray()</pre></div>
+<div class="cell out"><div class="head">cell 11 · saved output</div><pre>2026-08-11 13:30:35,114	INFO worker.py:2024 -- Started a local Ray instance.</pre></div>
+<div class="cell md"><div class="head">cell 12 · text</div><pre>After registering Ray, pass `backend=&quot;ray&quot;` to [set_parallel](https://www.pybroker.com/en/latest/reference/pybroker.parallel.html#pybroker.parallel.set_parallel) to make it available as a backend:</pre></div>
+<div class="cell code"><div class="head">cell 13 · code · lines 95-96</div><pre><span class="ln">  95 </span>set_parallel(backend=&quot;ray&quot;, n_jobs=-1)
+<span class="ln">  96 </span>print(get_parallel_config())</pre></div>
+<div class="cell out"><div class="head">cell 13 · saved output</div><pre>ParallelConfig(n_jobs=-1, backend=&#x27;ray&#x27;, parallel=None)</pre></div>
+<div class="cell md"><div class="head">cell 14 · text</div><pre>**PyBroker** will now use the Ray backend for all parallel tasks. For example, calling [backtest](https://www.pybroker.com/en/latest/reference/pybroker.strategy.html#pybroker.strategy.Strategy.backtest) with `parallel_indicators=True`:</pre></div>
+<div class="cell code"><div class="head">cell 15 · code · lines 97-100</div><pre><span class="ln">  97 </span>result = strategy.backtest(parallel_indicators=True, warmup=20)
+<span class="ln">  98 </span>print(f&quot;Total return: {result.metrics.total_return_pct:.2f}%&quot;)
+<span class="ln">  99 </span>
+<span class="ln"> 100 </span>ray.shutdown()</pre></div>
+<div class="cell out"><div class="head">cell 15 · saved output</div><pre>Backtesting: 2021-01-01 00:00:00 to 2026-01-01 00:00:00
+
+
+Loaded cached bar data.
+
+
+Computing indicators...
+
+
+[38;2;255;0;0m  0%[39m [38;2;255;0;0m(0 of 3)[39m |                          | Elapsed Time: 0:00:00 ETA:  --:--:--
+
+[38;2;255;148;0m 33%[39m [38;2;255;148;0m(1 of 3)[39m |########                  | Elapsed Time: 0:00:02 ETA:   0:00:04
+
+[38;2;0;255;0m100%[39m [38;2;0;255;0m(3 of 3)[39m |##########################| Elapsed Time: 0:00:02 Time:  0:00:02
+
+
+
+
+Test split: 2021-01-04 00:00:00 to 2025-12-31 00:00:00
+
+
+[38;2;255;0;0m  0%[39m [38;2;255;0;0m(0 of 1255)[39m |                       | Elapsed Time: 0:00:00 ETA:  --:--:--
+
+[38;2;101;255;0m 91%[39m [38;2;101;255;0m(1151 of 1255)[39m |##################  | Elapsed Time: 0:00:00 ETA:   0:00:00
+
+[38;2;0;255;0m100%[39m [38;2;0;255;0m(1255 of 1255)[39m |####################| Elapsed Time: 0:00:00 Time:  0:00:00
+
+
+
+
+... (3 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 16 · text</div><pre>We will explore [parameter optimization](https://www.pybroker.com/en/latest/notebooks/12.%20Parameter%20Optimization.html) in the next notebook, which can also be parallelized in certain scenarios.</pre></div>

@@ -1,0 +1,541 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>171 notebook</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>171 · notebook</h1><div class='meta'><b>quantopian_research_public</b> · quantopian_research_public/notebooks/tutorials/5_contest_lesson_11/notebook.ipynb<br>library <b>pandas</b> · platform <b>quantopian</b> · data <b>library/none</b> · 11 code cells, 467 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre>## Enter your backtest ID.
+Note: the backtest needs to be longer than 2 years in order to receive a score.</pre></div>
+<div class="cell code"><div class="head">cell 2 · code · lines 1-2</div><pre><span class="ln">   1 </span># Replace the string below with your backtest ID.
+<span class="ln">   2 </span>bt = get_backtest(&#x27;5a70ffcb0da48847ea9d6c6e&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 2 · saved output</div><pre>100% Time: 0:00:11|###########################################################|</pre></div>
+<div class="cell code"><div class="head">cell 3 · code · lines 3-8</div><pre><span class="ln">   3 </span>import empyrical as ep
+<span class="ln">   4 </span>import pyfolio as pf
+<span class="ln">   5 </span>import numpy as np
+<span class="ln">   6 </span>import pandas as pd
+<span class="ln">   7 </span>from matplotlib import pyplot as plt
+<span class="ln">   8 </span>from quantopian.research import returns</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 9-25</div><pre><span class="ln">   9 </span>from quantopian.pipeline import Pipeline
+<span class="ln">  10 </span>from quantopian.research import run_pipeline
+<span class="ln">  11 </span>from quantopian.pipeline.filters import QTradableStocksUS
+<span class="ln">  12 </span>
+<span class="ln">  13 </span>def get_tradable_universe(start, end):
+<span class="ln">  14 </span>    &quot;&quot;&quot;
+<span class="ln">  15 </span>    Gets the tradable universe in a format that can be compared to the positions
+<span class="ln">  16 </span>    of a backtest.
+<span class="ln">  17 </span>    &quot;&quot;&quot;
+<span class="ln">  18 </span>    pipe = Pipeline(
+<span class="ln">  19 </span>        columns={&#x27;qtu&#x27;:QTradableStocksUS()}
+<span class="ln">  20 </span>    )
+<span class="ln">  21 </span>    df = run_pipeline(pipe, start, end)
+<span class="ln">  22 </span>    df = df.unstack()
+<span class="ln">  23 </span>    df.columns = df.columns.droplevel()
+<span class="ln">  24 </span>    df = df.astype(float).replace(0, np.nan)
+<span class="ln">  25 </span>    return df</pre></div>
+<div class="cell code"><div class="head">cell 5 · code · lines 26-37</div><pre><span class="ln">  26 </span>def volatility_adjusted_daily_return(trailing_algorithm_returns):
+<span class="ln">  27 </span>    &quot;&quot;&quot;
+<span class="ln">  28 </span>    Normalize the last daily return in `trailing_algorithm_returns` by the annualized
+<span class="ln">  29 </span>    volatility of `trailing_algorithm_returns`.
+<span class="ln">  30 </span>    &quot;&quot;&quot;
+<span class="ln">  31 </span>    
+<span class="ln">  32 </span>    todays_return = trailing_algorithm_returns[-1]
+<span class="ln">  33 </span>    # Volatility is floored at 2%.
+<span class="ln">  34 </span>    volatility = max(ep.annual_volatility(trailing_algorithm_returns), 0.02)
+<span class="ln">  35 </span>    score = (todays_return / volatility)
+<span class="ln">  36 </span>    
+<span class="ln">  37 </span>    return score</pre></div>
+<div class="cell code"><div class="head">cell 6 · code · lines 38-64</div><pre><span class="ln">  38 </span>def compute_score(algorithm_returns):
+<span class="ln">  39 </span>    &quot;&quot;&quot;
+<span class="ln">  40 </span>    Compute the score of a backtest from its algorithm_returns.
+<span class="ln">  41 </span>    &quot;&quot;&quot;
+<span class="ln">  42 </span>    
+<span class="ln">  43 </span>    result = []
+<span class="ln">  44 </span>    
+<span class="ln">  45 </span>    cumulative_score = 0
+<span class="ln">  46 </span>    count = 0
+<span class="ln">  47 </span>    
+<span class="ln">  48 </span>    daily_scores = roll(
+<span class="ln">  49 </span>        algorithm_returns,
+<span class="ln">  50 </span>        function=volatility_adjusted_daily_return,
+<span class="ln">  51 </span>        window=63
+<span class="ln">  52 </span>    )
+<span class="ln">  53 </span>    
+<span class="ln">  54 </span>    cumulative_score = np.cumsum(daily_scores[441:])
+<span class="ln">  55 </span>    latest_score = cumulative_score[-1]
+<span class="ln">  56 </span>    
+<span class="ln">  57 </span>    print &#x27;&#x27;
+<span class="ln">  58 </span>    print &#x27;Score computed between %s and %s.&#x27; % (cumulative_score.index[0].date(), daily_scores.index[-1].date())
+<span class="ln">  59 </span>    
+<span class="ln">  60 </span>    plt.plot(cumulative_score)
+<span class="ln">  61 </span>    plt.title(&#x27;Out-of-Sample Score Over Time&#x27;)
+<span class="ln">  62 </span>    print &#x27;Cumulative Score: %f&#x27; % latest_score
+<span class="ln">  63 </span>    
+<span class="ln">  64 </span>    return cumulative_score</pre></div>
+<div class="cell code"><div class="head">cell 7 · code · lines 65-119</div><pre><span class="ln">  65 </span># This code is copied from the empyrical repository.
+<span class="ln">  66 </span># Source: https://github.com/quantopian/empyrical/blob/master/empyrical/utils.py#L49
+<span class="ln">  67 </span># Includes a fix to the bug reported here: https://github.com/quantopian/empyrical/issues/79
+<span class="ln">  68 </span>def roll(*args, **kwargs):
+<span class="ln">  69 </span>    &quot;&quot;&quot;
+<span class="ln">  70 </span>    Calculates a given statistic across a rolling time period.
+<span class="ln">  71 </span>    Parameters
+<span class="ln">  72 </span>    ----------
+<span class="ln">  73 </span>    returns : pd.Series or np.ndarray
+<span class="ln">  74 </span>        Daily returns of the strategy, noncumulative.
+<span class="ln">  75 </span>        - See full explanation in :func:`~empyrical.stats.cum_returns`.
+<span class="ln">  76 </span>    factor_returns (optional): float / series
+<span class="ln">  77 </span>        Benchmark return to compare returns against.
+<span class="ln">  78 </span>    function:
+<span class="ln">  79 </span>        the function to run for each rolling window.
+<span class="ln">  80 </span>    window (keyword): int
+<span class="ln">  81 </span>        the number of periods included in each calculation.
+<span class="ln">  82 </span>    (other keywords): other keywords that are required to be passed to the
+<span class="ln">  83 </span>        function in the &#x27;function&#x27; argument may also be passed in.
+<span class="ln">  84 </span>    Returns
+<span class="ln">  85 </span>    -------
+<span class="ln">  86 </span>    np.ndarray, pd.Series
+<span class="ln">  87 </span>        depends on input type
+<span class="ln">  88 </span>        ndarray(s) ==&gt; ndarray
+<span class="ln">  89 </span>        Series(s) ==&gt; pd.Series
+<span class="ln">  90 </span>        A Series or ndarray of the results of the stat across the rolling
+<span class="ln">  91 </span>        window.
+<span class="ln">  92 </span>    &quot;&quot;&quot;
+<span class="ln">  93 </span>    func = kwargs.pop(&#x27;function&#x27;)
+<span class="ln">  94 </span>    window = kwargs.pop(&#x27;window&#x27;)
+<span class="ln">  95 </span>    if len(args) &gt; 2:
+<span class="ln">  96 </span>        raise ValueError(&quot;Cannot pass more than 2 return sets&quot;)
+<span class="ln">  97 </span>
+<span class="ln">  98 </span>    if len(args) == 2:
+<span class="ln">  99 </span>        if not isinstance(args[0], type(args[1])):
+<span class="ln"> 100 </span>            raise ValueError(&quot;The two returns arguments are not the same.&quot;)
+<span class="ln"> 101 </span>
+<span class="ln"> 102 </span>    if isinstance(args[0], np.ndarray):
+<span class="ln"> 103 </span>        return _roll_numpy(func, window, *args, **kwargs)
+<span class="ln"> 104 </span>    return _roll_pandas(func, window, *args, **kwargs)
+<span class="ln"> 105 </span>
+<span class="ln"> 106 </span>def _roll_ndarray(func, window, *args, **kwargs):
+<span class="ln"> 107 </span>    data = []
+<span class="ln"> 108 </span>    for i in range(window, len(args[0]) + 1):
+<span class="ln"> 109 </span>        rets = [s[i-window:i] for s in args]
+<span class="ln"> 110 </span>        data.append(func(*rets, **kwargs))
+<span class="ln"> 111 </span>    return np.array(data)
+<span class="ln"> 112 </span>
+<span class="ln"> 113 </span>
+<span class="ln"> 114 </span>def _roll_pandas(func, window, *args, **kwargs):
+<span class="ln"> 115 </span>    data = {}
+<span class="ln"> 116 </span>    for i in range(window, len(args[0]) + 1):
+<span class="ln"> 117 </span>        rets = [s.iloc[i-window:i] for s in args]
+<span class="ln"> 118 </span>        data[args[0].index[i - 1]] = func(*rets, **kwargs)
+<span class="ln"> 119 </span>    return pd.Series(data)</pre></div>
+<div class="cell code"><div class="head">cell 8 · code · lines 120-450</div><pre><span class="ln"> 120 </span>SECTORS = [
+<span class="ln"> 121 </span>    &#x27;basic_materials&#x27;, &#x27;consumer_cyclical&#x27;, &#x27;financial_services&#x27;,
+<span class="ln"> 122 </span>    &#x27;real_estate&#x27;, &#x27;consumer_defensive&#x27;, &#x27;health_care&#x27;, &#x27;utilities&#x27;,
+<span class="ln"> 123 </span>    &#x27;communication_services&#x27;, &#x27;energy&#x27;, &#x27;industrials&#x27;, &#x27;technology&#x27;
+<span class="ln"> 124 </span>]
+<span class="ln"> 125 </span>
+<span class="ln"> 126 </span>STYLES = [
+<span class="ln"> 127 </span>    &#x27;momentum&#x27;, &#x27;size&#x27;, &#x27;value&#x27;, &#x27;short_term_reversal&#x27;, &#x27;volatility&#x27;
+<span class="ln"> 128 </span>]
+<span class="ln"> 129 </span>
+<span class="ln"> 130 </span>POSITION_CONCENTRATION_98TH_MAX = 0.05
+<span class="ln"> 131 </span>POSITION_CONCENTRATION_100TH_MAX = 0.1
+<span class="ln"> 132 </span>LEVERAGE_0TH_MIN = 0.7
+<span class="ln"> 133 </span>LEVERAGE_2ND_MIN = 0.8
+<span class="ln"> 134 </span>LEVERAGE_98TH_MAX = 1.1
+<span class="ln"> 135 </span>LEVERAGE_100TH_MAX = 1.2
+<span class="ln"> 136 </span>DAILY_TURNOVER_0TH_MIN = 0.03
+<span class="ln"> 137 </span>DAILY_TURNOVER_2ND_MIN = 0.05
+<span class="ln"> 138 </span>DAILY_TURNOVER_98TH_MAX = 0.65
+<span class="ln"> 139 </span>DAILY_TURNOVER_100TH_MAX = 0.8
+<span class="ln"> 140 </span>NET_EXPOSURE_LIMIT_98TH_MAX = 0.1
+<span class="ln"> 141 </span>NET_EXPOSURE_LIMIT_100TH_MAX = 0.2
+<span class="ln"> 142 </span>BETA_TO_SPY_98TH_MAX = 0.3
+<span class="ln"> 143 </span>BETA_TO_SPY_100TH_MAX = 0.4
+<span class="ln"> 144 </span>SECTOR_EXPOSURE_98TH_MAX = 0.2
+<span class="ln"> 145 </span>SECTOR_EXPOSURE_100TH_MAX = 0.25
+<span class="ln"> 146 </span>STYLE_EXPOSURE_98TH_MAX = 0.4
+<span class="ln"> 147 </span>STYLE_EXPOSURE_100TH_MAX = 0.5
+<span class="ln"> 148 </span>TRADABLE_UNIVERSE_0TH_MIN = 0.9
+<span class="ln"> 149 </span>TRADABLE_UNIVERSE_2ND_MIN = 0.95
+<span class="ln"> 150 </span>
+<span class="ln"> 151 </span>
+<span class="ln"> 152 </span>def check_constraints(positions, transactions, algorithm_returns, risk_exposures):
+<span class="ln"> 153 </span>    
+<span class="ln"> 154 </span>    sector_constraints = True
+<span class="ln"> 155 </span>    style_constraints = True
+<span class="ln"> 156 </span>    constraints_met = 0
+<span class="ln"> 157 </span>    num_constraints = 9
+<span class="ln"> 158 </span>    
+<span class="ln"> 159 </span>    # Position Concentration Constraint
+<span class="ln"> 160 </span>    print &#x27;Checking positions concentration limit...&#x27;
+<span class="ln"> 161 </span>    try:
+<span class="ln"> 162 </span>        percent_allocations = pf.pos.get_percent_alloc(positions[5:])
+<span class="ln"> 163 </span>        daily_absolute_percent_allocations = percent_allocations.abs().drop(&#x27;cash&#x27;, axis=1)
+<span class="ln"> 164 </span>        daily_max_absolute_position = daily_absolute_percent_allocations.max(axis=1)
+<span class="ln"> 165 </span>        
+<span class="ln"> 166 </span>        position_concentration_98 = daily_max_absolute_position.quantile(0.98)
+<span class="ln"> 167 </span>        position_concentration_100 = daily_max_absolute_position.max()
+<span class="ln"> 168 </span>        
+<span class="ln"> 169 </span>    except IndexError:
+<span class="ln"> 170 </span>        position_concentration_98 = -1
+<span class="ln"> 171 </span>        position_concentration_100 = -1
+<span class="ln"> 172 </span>        
+<span class="ln"> 173 </span>    if (position_concentration_98 &gt; POSITION_CONCENTRATION_98TH_MAX):
+<span class="ln"> 174 </span>        print &#x27;FAIL: 98th percentile position concentration of %.2f &gt; %.1f.&#x27; % (
+<span class="ln"> 175 </span>        position_concentration_98*100,
+<span class="ln"> 176 </span>        POSITION_CONCENTRATION_98TH_MAX*100
+<span class="ln"> 177 </span>    )
+<span class="ln"> 178 </span>    elif (position_concentration_100 &gt; POSITION_CONCENTRATION_100TH_MAX):
+<span class="ln"> 179 </span>        print &#x27;FAIL: 100th percentile position concentration of %.2f &gt; %.1f.&#x27; % (
+<span class="ln"> 180 </span>        position_concentration_100*100,
+<span class="ln"> 181 </span>        POSITION_CONCENTRATION_100TH_MAX*100
+<span class="ln"> 182 </span>    )
+<span class="ln"> 183 </span>    else:
+<span class="ln"> 184 </span>        print &#x27;PASS: Max position concentration of %.2f%% &lt;= %.1f%%.&#x27; % (
+<span class="ln"> 185 </span>            position_concentration_98*100,
+<span class="ln"> 186 </span>            POSITION_CONCENTRATION_98TH_MAX*100
+<span class="ln"> 187 </span>        )
+<span class="ln"> 188 </span>        constraints_met += 1
+<span class="ln"> 189 </span>
+<span class="ln"> 190 </span>        
+<span class="ln"> 191 </span>    # Leverage Constraint
+<span class="ln"> 192 </span>    print &#x27;&#x27;
+<span class="ln"> 193 </span>    print &#x27;Checking leverage limits...&#x27;
+<span class="ln"> 194 </span>    leverage = pf.timeseries.gross_lev(positions[5:])
+<span class="ln"> 195 </span>    leverage_0 = leverage.min()
+<span class="ln"> 196 </span>    leverage_2 = leverage.quantile(0.02)
+<span class="ln"> 197 </span>    leverage_98 = leverage.quantile(0.98)
+<span class="ln"> 198 </span>    leverage_100 = leverage.max()
+<span class="ln"> 199 </span>    leverage_passed = True
+<span class="ln"> 200 </span>    
+<span class="ln"> 201 </span>    if (leverage_0 &lt; LEVERAGE_0TH_MIN):
+<span class="ln"> 202 </span>        print &#x27;FAIL: Minimum leverage of %.2fx is below %.1fx&#x27; % (
+<span class="ln"> 203 </span>            leverage_0,
+<span class="ln"> 204 </span>            LEVERAGE_0TH_MIN
+<span class="ln"> 205 </span>        )
+<span class="ln"> 206 </span>        leverage_passed = False
+<span class="ln"> 207 </span>    if (leverage_2 &lt; LEVERAGE_2ND_MIN):
+<span class="ln"> 208 </span>        print &#x27;FAIL: 2nd percentile leverage of %.2fx is below %.1fx&#x27; % (
+<span class="ln"> 209 </span>            leverage_2,
+<span class="ln"> 210 </span>            LEVERAGE_2ND_MIN
+<span class="ln"> 211 </span>        )
+<span class="ln"> 212 </span>        leverage_passed = False
+<span class="ln"> 213 </span>    if (leverage_98 &gt; LEVERAGE_98TH_MAX):
+<span class="ln"> 214 </span>        print &#x27;FAIL: 98th percentile leverage of %.2fx is above %.1fx&#x27; % (
+<span class="ln"> 215 </span>            leverage_98,
+<span class="ln"> 216 </span>            LEVERAGE_98TH_MAX
+<span class="ln"> 217 </span>        )
+<span class="ln"> 218 </span>        leverage_passed = False
+<span class="ln"> 219 </span>    if (leverage_100 &gt; LEVERAGE_100TH_MAX):
+<span class="ln"> 220 </span>        print &#x27;FAIL: Maximum leverage of %.2fx is above %.1fx&#x27; % (
+<span class="ln"> 221 </span>            leverage_100,
+<span class="ln"> 222 </span>            LEVERAGE_100TH_MAX
+<span class="ln"> 223 </span>        )
+<span class="ln"> 224 </span>        leverage_passed = False
+<span class="ln"> 225 </span>    if leverage_passed:
+<span class="ln"> 226 </span>        print &#x27;PASS: Leverage range of %.2fx-%.2fx is between %.1fx-%.1fx.&#x27; % (
+<span class="ln"> 227 </span>            leverage_2,
+<span class="ln"> 228 </span>            leverage_98,
+<span class="ln"> 229 </span>            LEVERAGE_2ND_MIN,
+<span class="ln"> 230 </span>            LEVERAGE_98TH_MAX
+<span class="ln"> 231 </span>        )
+<span class="ln"> 232 </span>        constraints_met += 1
+<span class="ln"> 233 </span>      
+<span class="ln"> 234 </span>    # Turnover Constraint
+<span class="ln"> 235 </span>    print &#x27;&#x27;
+<span class="ln"> 236 </span>    print &#x27;Checking turnover limits...&#x27;
+<span class="ln"> 237 </span>    turnover = pf.txn.get_turnover(positions, transactions, denominator=&#x27;portfolio_value&#x27;)
+<span class="ln"> 238 </span>    # Compute mean rolling 63 trading day turnover.
+<span class="ln"> 239 </span>    rolling_mean_turnover = roll(
+<span class="ln"> 240 </span>        turnover, 
+<span class="ln"> 241 </span>        function=pd.Series.mean,
+<span class="ln"> 242 </span>        window=63)[62:]
+<span class="ln"> 243 </span>    rolling_mean_turnover_0 = rolling_mean_turnover.min()
+<span class="ln"> 244 </span>    rolling_mean_turnover_2 = rolling_mean_turnover.quantile(0.02)
+<span class="ln"> 245 </span>    rolling_mean_turnover_98 = rolling_mean_turnover.quantile(0.98)
+<span class="ln"> 246 </span>    rolling_mean_turnover_100 = rolling_mean_turnover.max()  
+<span class="ln"> 247 </span>    rolling_mean_turnover_passed = True
+<span class="ln"> 248 </span>    
+<span class="ln"> 249 </span>    if (rolling_mean_turnover_0 &lt; DAILY_TURNOVER_0TH_MIN):
+<span class="ln"> 250 </span>        print &#x27;FAIL: Minimum turnover of %.2f%% is below %.1f%%.&#x27; % (
+<span class="ln"> 251 </span>            rolling_mean_turnover_0*100,
+<span class="ln"> 252 </span>            DAILY_TURNOVER_0TH_MIN*100
+<span class="ln"> 253 </span>        )
+<span class="ln"> 254 </span>        rolling_mean_turnover_passed = False
+<span class="ln"> 255 </span>    if (rolling_mean_turnover_2 &lt; DAILY_TURNOVER_2ND_MIN):
+<span class="ln"> 256 </span>        print &#x27;FAIL: 2nd percentile turnover of %.2f%% is below %.1fx&#x27; % (
+<span class="ln"> 257 </span>            rolling_mean_turnover_2*100,
+<span class="ln"> 258 </span>            DAILY_TURNOVER_2ND_MIN*100
+<span class="ln"> 259 </span>        )
+<span class="ln"> 260 </span>        rolling_mean_turnover_passed = False
+<span class="ln"> 261 </span>    if (rolling_mean_turnover_98 &gt; DAILY_TURNOVER_98TH_MAX):
+<span class="ln"> 262 </span>        print &#x27;FAIL: 98th percentile turnover of %.2f%% is above %.1fx&#x27; % (
+<span class="ln"> 263 </span>            rolling_mean_turnover_98*100,
+<span class="ln"> 264 </span>            DAILY_TURNOVER_98TH_MAX*100
+<span class="ln"> 265 </span>        )
+<span class="ln"> 266 </span>        rolling_mean_turnover_passed = False
+<span class="ln"> 267 </span>    if (rolling_mean_turnover_100 &gt; DAILY_TURNOVER_100TH_MAX):
+<span class="ln"> 268 </span>        print &#x27;FAIL: Maximum turnover of %.2f%% is above %.1fx&#x27; % (
+<span class="ln"> 269 </span>            rolling_mean_turnover_100*100,
+<span class="ln"> 270 </span>            DAILY_TURNOVER_100TH_MAX*100
+<span class="ln"> 271 </span>        )
+<span class="ln"> 272 </span>        rolling_mean_turnover_passed = False
+<span class="ln"> 273 </span>    if rolling_mean_turnover_passed:
+<span class="ln"> 274 </span>        print &#x27;PASS: Mean turnover range of %.2f%%-%.2f%% is between %.1f%%-%.1f%%.&#x27; % (
+<span class="ln"> 275 </span>            rolling_mean_turnover_2*100,
+<span class="ln"> 276 </span>            rolling_mean_turnover_98*100,
+<span class="ln"> 277 </span>            DAILY_TURNOVER_2ND_MIN*100,
+<span class="ln"> 278 </span>            DAILY_TURNOVER_98TH_MAX*100
+<span class="ln"> 279 </span>        )
+<span class="ln"> 280 </span>        constraints_met += 1
+<span class="ln"> 281 </span>
+<span class="ln"> 282 </span>        
+<span class="ln"> 283 </span>    # Net Exposure Constraint
+<span class="ln"> 284 </span>    print &#x27;&#x27;
+<span class="ln"> 285 </span>    print &#x27;Checking net exposure limit...&#x27;
+<span class="ln"> 286 </span>    net_exposure = pf.pos.get_long_short_pos(positions[5:])[&#x27;net exposure&#x27;].abs()
+<span class="ln"> 287 </span>    net_exposure_98 = net_exposure.quantile(0.98)
+<span class="ln"> 288 </span>    net_exposure_100 = net_exposure.max()
+<span class="ln"> 289 </span>    
+<span class="ln"> 290 </span>    if (net_exposure_98 &gt; NET_EXPOSURE_LIMIT_98TH_MAX):
+<span class="ln"> 291 </span>        print &#x27;FAIL: 98th percentile net exposure (absolute value) of %.2f &gt; %.1f.&#x27; % (
+<span class="ln"> 292 </span>        net_exposure_98*100,
+<span class="ln"> 293 </span>        NET_EXPOSURE_LIMIT_98TH_MAX*100
+<span class="ln"> 294 </span>    )
+<span class="ln"> 295 </span>    elif (net_exposure_100 &gt; NET_EXPOSURE_LIMIT_100TH_MAX):
+<span class="ln"> 296 </span>        print &#x27;FAIL: 100th percentile net exposure (absolute value) of %.2f &gt; %.1f.&#x27; % (
+<span class="ln"> 297 </span>        net_exposure_100*100,
+<span class="ln"> 298 </span>        NET_EXPOSURE_LIMIT_100TH_MAX*100
+<span class="ln"> 299 </span>    )
+<span class="ln"> 300 </span>    else:
+<span class="ln"> 301 </span>        print &#x27;PASS: Net exposure (absolute value) of %.2f%% &lt;= %.1f%%.&#x27; % (
+<span class="ln"> 302 </span>            net_exposure_98*100,
+<span class="ln"> 303 </span>            NET_EXPOSURE_LIMIT_98TH_MAX*100
+<span class="ln"> 304 </span>        )
+<span class="ln"> 305 </span>        constraints_met += 1
+<span class="ln"> 306 </span>    
+<span class="ln"> 307 </span>        
+<span class="ln"> 308 </span>    # Beta Constraint
+<span class="ln"> 309 </span>    print &#x27;&#x27;
+<span class="ln"> 310 </span>    print &#x27;Checking beta-to-SPY limit...&#x27;
+<span class="ln"> 311 </span>    spy_returns = returns(
+<span class="ln"> 312 </span>        symbols(&#x27;SPY&#x27;),
+<span class="ln"> 313 </span>        algorithm_returns.index[0],
+<span class="ln"> 314 </span>        algorithm_returns.index[-1],
+<span class="ln"> 315 </span>    )
+<span class="ln"> 316 </span>    beta = roll(
+<span class="ln"> 317 </span>        algorithm_returns,
+<span class="ln"> 318 </span>        spy_returns,
+<span class="ln"> 319 </span>        function=ep.beta,
+<span class="ln"> 320 </span>        window=126
+<span class="ln"> 321 </span>    ).reindex_like(algorithm_returns).fillna(0).abs()
+<span class="ln"> 322 </span>    beta_98 = beta.quantile(0.98)
+<span class="ln"> 323 </span>    beta_100 = beta.max()
+<span class="ln"> 324 </span>    if (beta_98 &gt; BETA_TO_SPY_98TH_MAX):
+<span class="ln"> 325 </span>            print &#x27;FAIL: 98th percentile absolute beta of %.3f &gt; %.1f.&#x27; % (
+<span class="ln"> 326 </span>            beta_98,
+<span class="ln"> 327 </span>            BETA_TO_SPY_98TH_MAX
+<span class="ln"> 328 </span>        )
+<span class="ln"> 329 </span>    elif (beta_100 &gt; BETA_TO_SPY_100TH_MAX):
+<span class="ln"> 330 </span>        print &#x27;FAIL: 100th percentile absolute beta of %.3f &gt; %.1f.&#x27; % (
+<span class="ln"> 331 </span>            beta_100,
+<span class="ln"> 332 </span>            BETA_TO_SPY_100TH_MAX
+<span class="ln"> 333 </span>        )
+<span class="ln"> 334 </span>    else:
+<span class="ln"> 335 </span>        print &#x27;PASS: Max absolute beta of %.3f &lt;= %.1f.&#x27; % (
+<span class="ln"> 336 </span>            beta_98,
+<span class="ln"> 337 </span>            BETA_TO_SPY_98TH_MAX
+<span class="ln"> 338 </span>        )
+<span class="ln"> 339 </span>        constraints_met += 1
+<span class="ln"> 340 </span>        
+<span class="ln"> 341 </span>    # Risk Exposures
+<span class="ln"> 342 </span>    rolling_mean_risk_exposures = risk_exposures.rolling(63, axis=0).mean()[62:].fillna(0)
+<span class="ln"> 343 </span>    
+<span class="ln"> 344 </span>    # Sector Exposures
+<span class="ln"> 345 </span>    print &#x27;&#x27;
+<span class="ln"> 346 </span>    print &#x27;Checking sector exposure limits...&#x27;
+<span class="ln"> 347 </span>    for sector in SECTORS:
+<span class="ln"> 348 </span>        absolute_mean_sector_exposure = rolling_mean_risk_exposures[sector].abs()
+<span class="ln"> 349 </span>        abs_mean_sector_exposure_98 = absolute_mean_sector_exposure.quantile(0.98)
+<span class="ln"> 350 </span>        abs_mean_sector_exposure_100 = absolute_mean_sector_exposure.max()
+<span class="ln"> 351 </span>        if (abs_mean_sector_exposure_98 &gt; SECTOR_EXPOSURE_98TH_MAX):
+<span class="ln"> 352 </span>            print &#x27;FAIL: 98th percentile %s exposure of %.3f (absolute value) is greater than %.2f.&#x27; % (
+<span class="ln"> 353 </span>                sector,
+<span class="ln"> 354 </span>                abs_mean_sector_exposure_98,
+<span class="ln"> 355 </span>                SECTOR_EXPOSURE_98TH_MAX
+<span class="ln"> 356 </span>            )
+<span class="ln"> 357 </span>            sector_constraints = False
+<span class="ln"> 358 </span>        elif (abs_mean_sector_exposure_100 &gt; SECTOR_EXPOSURE_100TH_MAX):
+<span class="ln"> 359 </span>            max_sector_exposure_day = absolute_mean_sector_exposure.idxmax()
+<span class="ln"> 360 </span>            print &#x27;FAIL: Max %s exposure of %.3f (absolute value) on %s is greater than %.2f.&#x27; % (
+<span class="ln"> 361 </span>                sector,
+<span class="ln"> 362 </span>                abs_mean_sector_exposure_100,
+<span class="ln"> 363 </span>                max_sector_exposure_day,
+<span class="ln"> 364 </span>                SECTOR_EXPOSURE_100TH_MAX
+<span class="ln"> 365 </span>            )
+<span class="ln"> 366 </span>            sector_constraints = False
+<span class="ln"> 367 </span>    if sector_constraints:
+<span class="ln"> 368 </span>        print &#x27;PASS: All sector exposures were between +/-%.2f.&#x27; % SECTOR_EXPOSURE_98TH_MAX
+<span class="ln"> 369 </span>        constraints_met += 1
+<span class="ln"> 370 </span>        
+<span class="ln"> 371 </span>    # Style Exposures
+<span class="ln"> 372 </span>    print &#x27;&#x27;
+<span class="ln"> 373 </span>    print &#x27;Checking style exposure limits...&#x27;
+<span class="ln"> 374 </span>    for style in STYLES:
+<span class="ln"> 375 </span>        absolute_mean_style_exposure = rolling_mean_risk_exposures[style].abs()
+<span class="ln"> 376 </span>        abs_mean_style_exposure_98 = absolute_mean_style_exposure.quantile(0.98)
+<span class="ln"> 377 </span>        abs_mean_style_exposure_100 = absolute_mean_style_exposure.max()
+<span class="ln"> 378 </span>        if (abs_mean_style_exposure_98 &gt; STYLE_EXPOSURE_98TH_MAX):
+<span class="ln"> 379 </span>            print &#x27;FAIL: 98th percentile %s exposure of %.3f (absolute value) is greater than %.2f.&#x27; % (
+<span class="ln"> 380 </span>                style, 
+<span class="ln"> 381 </span>                abs_mean_style_exposure_98, 
+<span class="ln"> 382 </span>                STYLE_EXPOSURE_98TH_MAX
+<span class="ln"> 383 </span>            )
+<span class="ln"> 384 </span>            style_constraints = False
+<span class="ln"> 385 </span>        elif (abs_mean_style_exposure_100 &gt; STYLE_EXPOSURE_100TH_MAX):
+<span class="ln"> 386 </span>            max_style_exposure_day = absolute_mean_style_exposure.idxmax()
+<span class="ln"> 387 </span>            print &#x27;FAIL: Max %s exposure of %.3f (absolute value) on %s is greater than %.2f.&#x27; % (
+<span class="ln"> 388 </span>                style, 
+<span class="ln"> 389 </span>                abs_mean_style_exposure_100, 
+<span class="ln"> 390 </span>                max_style_exposure_day.date(),
+<span class="ln"> 391 </span>                STYLE_EXPOSURE_100TH_MAX
+<span class="ln"> 392 </span>            )
+<span class="ln"> 393 </span>            style_constraints = False
+<span class="ln"> 394 </span>    if style_constraints:
+<span class="ln"> 395 </span>        print &#x27;PASS: All style exposures were between +/-%.2f.&#x27; % STYLE_EXPOSURE_98TH_MAX
+<span class="ln"> 396 </span>        constraints_met += 1
+<span class="ln"> 397 </span>    
+<span class="ln"> 398 </span>    
+<span class="ln"> 399 </span>    # Tradable Universe
+<span class="ln"> 400 </span>    print &#x27;&#x27;
+<span class="ln"> 401 </span>    print &#x27;Checking investment in tradable universe...&#x27;
+<span class="ln"> 402 </span>    positions_wo_cash = positions.drop(&#x27;cash&#x27;, axis=1)
+<span class="ln"> 403 </span>    positions_wo_cash = positions_wo_cash.abs()
+<span class="ln"> 404 </span>    total_investment = positions_wo_cash.fillna(0).sum(axis=1)
+<span class="ln"> 405 </span>    daily_qtu_investment = universe.multiply(positions_wo_cash).fillna(0).sum(axis=1)
+<span class="ln"> 406 </span>    percent_in_qtu = daily_qtu_investment / total_investment
+<span class="ln"> 407 </span>    percent_in_qtu = percent_in_qtu[5:].fillna(0)
+<span class="ln"> 408 </span>    
+<span class="ln"> 409 </span>    percent_in_qtu_0 = percent_in_qtu.min()
+<span class="ln"> 410 </span>    percent_in_qtu_2 = percent_in_qtu.quantile(0.02)
+<span class="ln"> 411 </span>        
+<span class="ln"> 412 </span>    if percent_in_qtu_0 &lt; TRADABLE_UNIVERSE_0TH_MIN:
+<span class="ln"> 413 </span>        min_percent_in_qtu_date = percent_in_qtu.argmin()
+<span class="ln"> 414 </span>        print &#x27;FAIL: Minimum investment in QTradableStocksUS of %.2f%% on %s is &lt; %.1f%%.&#x27; % (
+<span class="ln"> 415 </span>            percent_in_qtu_0*100, 
+<span class="ln"> 416 </span>            min_percent_in_qtu_date.date(),
+<span class="ln"> 417 </span>            TRADABLE_UNIVERSE_0TH_MIN*100
+<span class="ln"> 418 </span>        )
+<span class="ln"> 419 </span>    elif percent_in_qtu_2 &lt; TRADABLE_UNIVERSE_2ND_MIN:
+<span class="ln"> 420 </span>        print &#x27;FAIL: Investment in QTradableStocksUS (2nd percentile) of %.2f%% is &lt; %.1f%%.&#x27; % (
+<span class="ln"> 421 </span>            percent_in_qtu_2*100, 
+<span class="ln"> 422 </span>            TRADABLE_UNIVERSE_2ND_MIN*100
+<span class="ln"> 423 </span>        )
+<span class="ln"> 424 </span>    else:
+<span class="ln"> 425 </span>        print &#x27;PASS: Investment in QTradableStocksUS is &gt;= %.1f%%.&#x27; % (
+<span class="ln"> 426 </span>            TRADABLE_UNIVERSE_2ND_MIN*100
+<span class="ln"> 427 </span>        )
+<span class="ln"> 428 </span>        constraints_met += 1
+<span class="ln"> 429 </span>        
+<span class="ln"> 430 </span>        
+<span class="ln"> 431 </span>    # Total algorithm_returns Constraint
+<span class="ln"> 432 </span>    print &#x27;&#x27;
+<span class="ln"> 433 </span>    print &#x27;Checking that algorithm has positive algorithm_returns...&#x27;
+<span class="ln"> 434 </span>    cumulative_algorithm_returns = ep.cum_returns_final(algorithm_returns)
+<span class="ln"> 435 </span>    if (cumulative_algorithm_returns &gt; 0):
+<span class="ln"> 436 </span>        print &#x27;PASS: Cumulative algorithm_returns of %.2f is positive.&#x27; % (
+<span class="ln"> 437 </span>            cumulative_algorithm_returns
+<span class="ln"> 438 </span>        )
+<span class="ln"> 439 </span>        constraints_met += 1
+<span class="ln"> 440 </span>    else:
+<span class="ln"> 441 </span>        print &#x27;FAIL: Cumulative algorithm_returns of %.2f is negative.&#x27; % (
+<span class="ln"> 442 </span>            cumulative_algorithm_returns
+<span class="ln"> 443 </span>        )
+<span class="ln"> 444 </span>    
+<span class="ln"> 445 </span>    print &#x27;&#x27;
+<span class="ln"> 446 </span>    print &#x27;Results:&#x27;
+<span class="ln"> 447 </span>    if constraints_met == num_constraints:
+<span class="ln"> 448 </span>        print &#x27;All constraints met!&#x27;
+<span class="ln"> 449 </span>    else:
+<span class="ln"> 450 </span>        print &#x27;%d/%d tests passed.&#x27; % (constraints_met, num_constraints)</pre></div>
+<div class="cell code"><div class="head">cell 9 · code · lines 451-456</div><pre><span class="ln"> 451 </span>def evaluate_backtest(positions, transactions, algorithm_returns, risk_exposures):
+<span class="ln"> 452 </span>    if len(positions.index) &gt; 504:
+<span class="ln"> 453 </span>        check_constraints(positions, transactions, algorithm_returns, risk_exposures)
+<span class="ln"> 454 </span>        score = compute_score(algorithm_returns[start:end])
+<span class="ln"> 455 </span>    else:
+<span class="ln"> 456 </span>        print &#x27;ERROR: Backtest must be longer than 2 years to be evaluated.&#x27;</pre></div>
+<div class="cell md"><div class="head">cell 10 · text</div><pre>#### Transform some of the data.</pre></div>
+<div class="cell code"><div class="head">cell 11 · code · lines 457-465</div><pre><span class="ln"> 457 </span>positions = bt.pyfolio_positions
+<span class="ln"> 458 </span>transactions = bt.pyfolio_transactions
+<span class="ln"> 459 </span>algorithm_returns = bt.daily_performance.returns
+<span class="ln"> 460 </span>factor_exposures = bt.factor_exposures
+<span class="ln"> 461 </span>
+<span class="ln"> 462 </span>start = positions.index[0]
+<span class="ln"> 463 </span>end = positions.index[-1]
+<span class="ln"> 464 </span>universe = get_tradable_universe(start, end)
+<span class="ln"> 465 </span>universe.columns = universe.columns.map(lambda x: &#x27;%s-%s&#x27; % (x.symbol, x.sid))</pre></div>
+<div class="cell md"><div class="head">cell 12 · text</div><pre>#### Run this to evaluate your algorithm. Note that the new contest will require all filters to pass before a submission is eligible to participate.</pre></div>
+<div class="cell code"><div class="head">cell 13 · code · lines 466-466</div><pre><span class="ln"> 466 </span>evaluate_backtest(positions, transactions, algorithm_returns, factor_exposures)</pre></div>
+<div class="cell out"><div class="head">cell 13 · saved output</div><pre>Checking positions concentration limit...
+PASS: Max position concentration of 1.34% &lt;= 5.0%.
+
+Checking leverage limits...
+PASS: Leverage range of 0.95x-1.05x is between 0.8x-1.1x.
+
+Checking turnover limits...
+PASS: Mean turnover range of 19.15%-28.04% is between 5.0%-65.0%.
+
+Checking net exposure limit...
+PASS: Net exposure (absolute value) of 1.29% &lt;= 10.0%.
+
+Checking beta-to-SPY limit...
+PASS: Max absolute beta of 0.151 &lt;= 0.3.
+
+Checking sector exposure limits...
+PASS: All sector exposures were between +/-0.20.
+
+Checking style exposure limits...
+PASS: All style exposures were between +/-0.40.
+
+Checking investment in tradable universe...
+PASS: Investment in QTradableStocksUS is &gt;= 95.0%.
+
+Checking that algorithm has positive algorithm_returns...
+PASS: Cumulative algorithm_returns of 0.38 is positive.
+
+Results:
+All constraints met!
+
+... (4 more lines)</pre></div>
+<div class="cell code"><div class="head">cell 14 · code · lines 467-467</div><pre><span class="ln"> 467 </span>bt.create_full_tear_sheet()</pre></div>
+<div class="cell out"><div class="head">cell 14 · saved output</div><pre>&lt;IPython.core.display.HTML object&gt;
+&lt;IPython.core.display.HTML object&gt;
+&lt;matplotlib.figure.Figure at 0x7feba8f55990&gt;
+/usr/local/lib/python2.7/dist-packages/numpy/lib/function_base.py:3834: RuntimeWarning: Invalid value encountered in percentile
+  RuntimeWarning)
+
+&lt;IPython.core.display.HTML object&gt;
+&lt;matplotlib.figure.Figure at 0x7feb9b626090&gt;
+&lt;IPython.core.display.HTML object&gt;
+&lt;IPython.core.display.HTML object&gt;
+&lt;IPython.core.display.HTML object&gt;
+&lt;IPython.core.display.HTML object&gt;
+&lt;matplotlib.figure.Figure at 0x7feb9e2803d0&gt;
+&lt;matplotlib.figure.Figure at 0x7feb94dac410&gt;
+&lt;IPython.core.display.Markdown object&gt;
+&lt;IPython.core.display.HTML object&gt;
+&lt;IPython.core.display.HTML object&gt;
+&lt;matplotlib.figure.Figure at 0x7febaef7cb50&gt;</pre></div>

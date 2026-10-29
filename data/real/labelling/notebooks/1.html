@@ -1,0 +1,293 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>1 Quick Start User Guide</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>1 · Quick Start User Guide</h1><div class='meta'><b>kernc/backtesting.py</b> · backtesting.py/doc/examples/Quick Start User Guide.ipynb<br>library <b>?</b> · platform <b>none</b> · data <b>?</b> · 12 code cells, 59 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre>_Backtesting.py_ Quick Start User Guide
+=======================
+
+This tutorial shows some of the features of *backtesting.py*, a Python framework for [backtesting](https://www.investopedia.com/terms/b/backtesting.asp) trading strategies.
+
+_Backtesting.py_ is a small and lightweight, blazing fast backtesting framework that uses state-of-the-art Python structures and procedures (Python 3.6+, Pandas, NumPy, Bokeh). It has a very small and simple API that is easy to remember and quickly shape towards meaningful results. The library _doesn&#x27;t_ really support stock picking or trading strategies that rely on arbitrage or multi-asset portfolio rebalancing; instead, it works with an individual tradeable asset at a time and is best suited for optimizing position entrance and exit signal strategies, decisions upon values of technical indicators, and it&#x27;s also a versatile interactive trade visualization and statistics tool.
+
+
+## Data
+
+_You bring your own data._ Backtesting ingests _all kinds of 
+[OHLC](https://en.wikipedia.org/wiki/Open-high-low-close_chart)
+data_ (stocks, forex, futures, crypto, ...) as a
+[pandas.DataFrame](https://pandas.pydata.org/pandas-docs/stable/10min.html)
+with columns `&#x27;Open&#x27;`, `&#x27;High&#x27;`, `&#x27;Low&#x27;`, `&#x27;Close&#x27;` and (optionally) `&#x27;Volume&#x27;`.
+Such data is widely obtainable, e.g. with packages:
+* [pandas-datareader](https://pandas-datareader.readthedocs.io/en/latest/),
+* [Quandl](https://www.quandl.com/tools/python),
+* [findatapy](https://github.com/cuemacro/findatapy),
+* [yFinance](https://github.com/ranaroussi/yfinance),
+* [investpy](https://investpy.readthedocs.io/),
+  etc.
+
+Besides these columns, **your data frames can have additional columns which are accessible in your strategies in a similar manner**.
+
+DataFrame should ideally be indexed with a _datetime index_ (convert it with [`pd.to_datetime()`](https://pandas.pydata.org/pandas-docs/stable/generated/pandas.to_datetime.html));
+otherwise a simple range index will do.</pre></div>
+<div class="cell code"><div class="head">cell 2 · code · lines 1-4</div><pre><span class="ln">   1 </span># Example OHLC daily data for Google Inc.
+<span class="ln">   2 </span>from backtesting.test import GOOG
+<span class="ln">   3 </span>
+<span class="ln">   4 </span>GOOG.tail()</pre></div>
+<div class="cell out"><div class="head">cell 2 · saved output</div><pre>             Open   High    Low  Close   Volume
+2013-02-25 802.30 808.41 790.49 790.77  2303900
+2013-02-26 795.00 795.95 784.40 790.13  2202500
+2013-02-27 794.80 804.75 791.11 799.78  2026100
+2013-02-28 801.10 806.99 801.03 801.20  2265800
+2013-03-01 797.80 807.14 796.15 806.19  2175400</pre></div>
+<div class="cell md"><div class="head">cell 3 · text</div><pre>## Strategy
+
+Let&#x27;s create our first strategy to backtest on these Google data, a simple [moving average (MA) cross-over strategy](https://en.wikipedia.org/wiki/Moving_average_crossover).
+
+_Backtesting.py_ doesn&#x27;t ship its own set of _technical analysis indicators_. Users favoring TA should probably refer to functions from proven indicator libraries, such as
+[TA-Lib](https://github.com/TA-Lib/ta-lib-python) or
+[Tulipy](https://tulipindicators.org),
+but for this example, we can define a simple helper moving average function ourselves:</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 5-13</div><pre><span class="ln">   5 </span>import pandas as pd
+<span class="ln">   6 </span>
+<span class="ln">   7 </span>
+<span class="ln">   8 </span>def SMA(values, n):
+<span class="ln">   9 </span>    &quot;&quot;&quot;
+<span class="ln">  10 </span>    Return simple moving average of `values`, at
+<span class="ln">  11 </span>    each step taking into account `n` previous values.
+<span class="ln">  12 </span>    &quot;&quot;&quot;
+<span class="ln">  13 </span>    return pd.Series(values).rolling(n).mean()</pre></div>
+<div class="cell md"><div class="head">cell 5 · text</div><pre>A new strategy needs to extend 
+[`Strategy`](https://kernc.github.io/backtesting.py/doc/backtesting/backtesting.html#backtesting.backtesting.Strategy)
+class and override its two abstract methods:
+[`init()`](https://kernc.github.io/backtesting.py/doc/backtesting/backtesting.html#backtesting.backtesting.Strategy.init) and
+[`next()`](https://kernc.github.io/backtesting.py/doc/backtesting/backtesting.html#backtesting.backtesting.Strategy.next).
+
+Method `init()` is invoked before the strategy is run. Within it, one ideally precomputes in efficient, vectorized manner whatever indicators and signals the strategy depends on.
+
+Method `next()` is then iteratively called by the
+[`Backtest`](https://kernc.github.io/backtesting.py/doc/backtesting/backtesting.html#backtesting.backtesting.Backtest)
+instance, once for each data point (data frame row), simulating the incremental availability of each new full candlestick bar.
+
+Note, _backtesting.py_ cannot make decisions / trades _within_ candlesticks — any new orders are executed on the next candle&#x27;s _open_ (or the current candle&#x27;s _close_ if
+[`trade_on_close=True`](https://kernc.github.io/backtesting.py/doc/backtesting/backtesting.html#backtesting.backtesting.Backtest.__init__)).
+If you find yourself wishing to trade within candlesticks (e.g. daytrading), you instead need to begin with more fine-grained (e.g. hourly) data.</pre></div>
+<div class="cell code"><div class="head">cell 6 · code · lines 14-40</div><pre><span class="ln">  14 </span>from backtesting import Strategy
+<span class="ln">  15 </span>from backtesting.lib import crossover
+<span class="ln">  16 </span>
+<span class="ln">  17 </span>
+<span class="ln">  18 </span>class SmaCross(Strategy):
+<span class="ln">  19 </span>    # Define the two MA lags as *class variables*
+<span class="ln">  20 </span>    # for later optimization
+<span class="ln">  21 </span>    n1 = 10
+<span class="ln">  22 </span>    n2 = 20
+<span class="ln">  23 </span>    
+<span class="ln">  24 </span>    def init(self):
+<span class="ln">  25 </span>        # Precompute the two moving averages
+<span class="ln">  26 </span>        self.sma1 = self.I(SMA, self.data.Close, self.n1)
+<span class="ln">  27 </span>        self.sma2 = self.I(SMA, self.data.Close, self.n2)
+<span class="ln">  28 </span>    
+<span class="ln">  29 </span>    def next(self):
+<span class="ln">  30 </span>        # If sma1 crosses above sma2, close any existing
+<span class="ln">  31 </span>        # short trades, and buy the asset
+<span class="ln">  32 </span>        if crossover(self.sma1, self.sma2):
+<span class="ln">  33 </span>            self.position.close()
+<span class="ln">  34 </span>            self.buy()
+<span class="ln">  35 </span>
+<span class="ln">  36 </span>        # Else, if sma1 crosses below sma2, close any existing
+<span class="ln">  37 </span>        # long trades, and sell the asset
+<span class="ln">  38 </span>        elif crossover(self.sma2, self.sma1):
+<span class="ln">  39 </span>            self.position.close()
+<span class="ln">  40 </span>            self.sell()</pre></div>
+<div class="cell md"><div class="head">cell 7 · text</div><pre>In `init()` as well as in `next()`, the data the strategy is simulated on is available as an instance variable
+[`self.data`](https://kernc.github.io/backtesting.py/doc/backtesting/backtesting.html#backtesting.backtesting.Strategy.data).
+
+In `init()`, we declare and **compute indicators indirectly by wrapping them in 
+[`self.I()`](https://kernc.github.io/backtesting.py/doc/backtesting/backtesting.html#backtesting.backtesting.Strategy.I)**.
+The wrapper is passed a function (our `SMA` function) along with any arguments to call it with (our _close_ values and the MA lag). Indicators wrapped in this way will be automatically plotted, and their legend strings will be intelligently inferred.
+
+In `next()`, we simply check if the faster moving average just crossed over the slower one. If it did and upwards, we close the possible short position and go long; if it did and downwards, we close the open long position and go short. Note, we don&#x27;t adjust order size, so _Backtesting.py_ assumes _maximal possible position_. We use
+[`backtesting.lib.crossover()`](https://kernc.github.io/backtesting.py/doc/backtesting/lib.html#backtesting.lib.crossover)
+function instead of writing more obscure and confusing conditions, such as:</pre></div>
+<div class="cell code"><div class="head">cell 8 · code · lines 41-41</div><pre><span class="ln">  41 </span></pre></div>
+<div class="cell out"><div class="head">cell 8 · saved output</div><pre></pre></div>
+<div class="cell md"><div class="head">cell 9 · text</div><pre>In `init()`, the whole series of points was available, whereas **in `next()`, the length of `self.data` and all declared indicators is adjusted** on each `next()` call so that `array[-1]` (e.g. `self.data.Close[-1]` or `self.sma1[-1]`) always contains the most recent value, `array[-2]` the previous value, etc. (ordinary Python indexing of ascending-sorted 1D arrays).
+
+**Note**: `self.data` and any indicators wrapped with `self.I` (e.g. `self.sma1`) are NumPy arrays for performance reasons. If you prefer pandas Series or DataFrame objects, use `Strategy.data.&lt;column&gt;.s` or `Strategy.data.df` accessors respectively. You could also construct the series manually, e.g. `pd.Series(self.data.Close, index=self.data.index)`.
+
+We might avoid `self.position.close()` calls if we primed the
+[`Backtest`](https://kernc.github.io/backtesting.py/doc/backtesting/backtesting.html#backtesting.backtesting.Backtest)
+instance with `Backtest(..., exclusive_orders=True)`.</pre></div>
+<div class="cell md"><div class="head">cell 10 · text</div><pre>## Backtesting
+
+Let&#x27;s see how our strategy performs on historical Google data. The
+[`Backtest`](https://kernc.github.io/backtesting.py/doc/backtesting/backtesting.html#backtesting.backtesting.Backtest)
+instance is initialized with OHLC data and a strategy _class_ (see API reference for additional options), and we begin with 10,000 units of cash and set broker&#x27;s commission to realistic 0.2%.</pre></div>
+<div class="cell code"><div class="head">cell 11 · code · lines 42-46</div><pre><span class="ln">  42 </span>from backtesting import Backtest
+<span class="ln">  43 </span>
+<span class="ln">  44 </span>bt = Backtest(GOOG, SmaCross, cash=10_000, commission=.002)
+<span class="ln">  45 </span>stats = bt.run()
+<span class="ln">  46 </span>stats</pre></div>
+<div class="cell out"><div class="head">cell 11 · saved output</div><pre>Start                     2004-08-19 00:00:00
+End                       2013-03-01 00:00:00
+Duration                   3116 days 00:00:00
+Exposure Time [%]                       94.27
+Equity Final [$]                     68935.12
+Equity Peak [$]                      68991.22
+Return [%]                             589.35
+Buy &amp; Hold Return [%]                  703.46
+Max. Drawdown [%]                      -33.08
+Avg. Drawdown [%]                       -5.58
+Max. Drawdown Duration      688 days 00:00:00
+Avg. Drawdown Duration       41 days 00:00:00
+# Trades                                   93
+Win Rate [%]                            53.76
+Best Trade [%]                          57.12
+Worst Trade [%]                        -16.63
+Avg. Trade [%]                           1.96
+Max. Trade Duration         121 days 00:00:00
+Avg. Trade Duration          32 days 00:00:00
+Profit Factor                            2.13
+Expectancy [%]                           6.91
+SQN                                      1.78
+Sharpe Ratio                             0.18
+Sortino Ratio                            0.44
+Calmar Ratio                             0.06
+_strategy                            SmaCross
+_equity_curve                          Equ...
+_trades                       Size  EntryB...
+dtype: object</pre></div>
+<div class="cell md"><div class="head">cell 12 · text</div><pre>[`Backtest.run()`](https://kernc.github.io/backtesting.py/doc/backtesting/backtesting.html#backtesting.backtesting.Backtest.run)
+method returns a pandas Series of simulation results and statistics associated with our strategy. We see that this simple strategy makes almost 600% return in the period of 9 years, with maximum drawdown 33%, and with longest drawdown period spanning almost two years ...
+
+[`Backtest.plot()`](https://kernc.github.io/backtesting.py/doc/backtesting/backtesting.html#backtesting.backtesting.Backtest.plot)
+method provides the same insights in a more visual form.</pre></div>
+<div class="cell code"><div class="head">cell 13 · code · lines 47-47</div><pre><span class="ln">  47 </span>bt.plot()</pre></div>
+<div class="cell md"><div class="head">cell 14 · text</div><pre>## Optimization
+
+We hard-coded the two lag parameters (`n1` and `n2`) into our strategy above. However, the strategy may work better with 15–30 or some other cross-over. **We declared the parameters as optimizable by making them [class variables](https://docs.python.org/3/tutorial/classes.html#class-and-instance-variables)**.
+
+We optimize the two parameters by calling
+[`Backtest.optimize()`](https://kernc.github.io/backtesting.py/doc/backtesting/backtesting.html#backtesting.backtesting.Backtest.optimize)
+method with each parameter a keyword argument pointing to its pool of possible values to test. Parameter `n1` is tested for values in range between 5 and 30 and parameter `n2` for values between 10 and 70, respectively. Some combinations of values of the two parameters are invalid, i.e. `n1` should not be _larger than_ or equal to `n2`. We limit admissible parameter combinations with an _ad hoc_ constraint function, which takes in the parameters and returns `True` (i.e. admissible) whenever `n1` is less than `n2`. Additionally, we search for such parameter combination that maximizes return over the observed period. We could instead choose to optimize any other key from the returned `stats` series.</pre></div>
+<div class="cell code"><div class="head">cell 15 · code · lines 48-54</div><pre><span class="ln">  48 </span>pass  # sandbox: removed IPython-only line
+<span class="ln">  49 </span>
+<span class="ln">  50 </span>stats = bt.optimize(n1=range(5, 30, 5),
+<span class="ln">  51 </span>                    n2=range(10, 70, 5),
+<span class="ln">  52 </span>                    maximize=&#x27;Equity Final [$]&#x27;,
+<span class="ln">  53 </span>                    constraint=lambda param: param.n1 &lt; param.n2)
+<span class="ln">  54 </span>stats</pre></div>
+<div class="cell out"><div class="head">cell 15 · saved output</div><pre>HBox(children=(IntProgress(value=0, max=9), HTML(value=&#x27;&#x27;)))
+
+CPU times: user 156 ms, sys: 52 ms, total: 208 ms
+Wall time: 1.55 s
+
+Start                     2004-08-19 00:00:00
+End                       2013-03-01 00:00:00
+Duration                   3116 days 00:00:00
+Exposure Time [%]                       98.14
+Equity Final [$]                    105040.13
+Equity Peak [$]                     108327.72
+Return [%]                             950.40
+Buy &amp; Hold Return [%]                  703.46
+Max. Drawdown [%]                      -44.00
+Avg. Drawdown [%]                       -6.14
+Max. Drawdown Duration      690 days 00:00:00
+Avg. Drawdown Duration       43 days 00:00:00
+# Trades                                  152
+Win Rate [%]                            51.32
+Best Trade [%]                          61.56
+Worst Trade [%]                        -19.78
+Avg. Trade [%]                           1.52
+Max. Trade Duration          83 days 00:00:00
+Avg. Trade Duration          21 days 00:00:00
+Profit Factor                            1.96
+Expectancy [%]                           6.00
+SQN                                      1.51
+Sharpe Ratio                             0.15
+Sortino Ratio                            0.39
+Calmar Ratio                             0.03
+... (4 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 16 · text</div><pre>We can look into `stats[&#x27;_strategy&#x27;]` to access the Strategy _instance_ and its optimal parameter values (10 and 15).</pre></div>
+<div class="cell code"><div class="head">cell 17 · code · lines 55-55</div><pre><span class="ln">  55 </span>stats._strategy</pre></div>
+<div class="cell out"><div class="head">cell 17 · saved output</div><pre>&lt;Strategy SmaCross(n1=10,n2=15)&gt;</pre></div>
+<div class="cell code"><div class="head">cell 18 · code · lines 56-56</div><pre><span class="ln">  56 </span>bt.plot(plot_volume=False, plot_pl=False)</pre></div>
+<div class="cell md"><div class="head">cell 19 · text</div><pre>Strategy optimization managed to up its initial performance _on in-sample data_ by almost 50% and even beat simple
+[buy &amp; hold](https://en.wikipedia.org/wiki/Buy_and_hold).
+In real life optimization, however, do **take steps to avoid
+[overfitting](https://en.wikipedia.org/wiki/Overfitting)**.</pre></div>
+<div class="cell md"><div class="head">cell 20 · text</div><pre>## Trade data
+
+In addition to backtest statistics returned by
+[`Backtest.run()`](https://kernc.github.io/backtesting.py/doc/backtesting/backtesting.html#backtesting.backtesting.Backtest.run)
+shown above, you can look into _individual trade returns_ and the changing _equity curve_ and _drawdown_ by inspecting the last few, internal keys in the result series.</pre></div>
+<div class="cell code"><div class="head">cell 21 · code · lines 57-57</div><pre><span class="ln">  57 </span>stats.tail()</pre></div>
+<div class="cell out"><div class="head">cell 21 · saved output</div><pre>Sortino Ratio                                                 0.39
+Calmar Ratio                                                  0.03
+_strategy                                    SmaCross(n1=10,n2=15)
+_equity_curve                  Equity  DrawdownPct DrawdownDura...
+_trades               Size  EntryBar  ExitBar  EntryPrice  Exit...
+dtype: object</pre></div>
+<div class="cell md"><div class="head">cell 22 · text</div><pre>The columns should be self-explanatory.</pre></div>
+<div class="cell code"><div class="head">cell 23 · code · lines 58-58</div><pre><span class="ln">  58 </span>stats[&#x27;_equity_curve&#x27;]  # Contains equity/drawdown curves. DrawdownDuration is only defined at ends of DD periods.</pre></div>
+<div class="cell out"><div class="head">cell 23 · saved output</div><pre>              Equity  DrawdownPct DrawdownDuration
+2004-08-19  10000.00         0.00              NaT
+2004-08-20  10000.00         0.00              NaT
+2004-08-23  10000.00         0.00              NaT
+2004-08-24  10000.00         0.00              NaT
+2004-08-25  10000.00         0.00              NaT
+...              ...          ...              ...
+2013-02-25 103035.53         0.05              NaT
+2013-02-26 102952.33         0.05              NaT
+2013-02-27 104206.83         0.04              NaT
+2013-02-28 104391.43         0.04              NaT
+2013-03-01 105040.13         0.03         533 days
+
+[2148 rows x 3 columns]</pre></div>
+<div class="cell code"><div class="head">cell 24 · code · lines 59-59</div><pre><span class="ln">  59 </span>stats[&#x27;_trades&#x27;]  # Contains individual trade data</pre></div>
+<div class="cell out"><div class="head">cell 24 · saved output</div><pre>     Size  EntryBar  ExitBar  EntryPrice  ExitPrice      PnL  ReturnPct  \
+0      87        20       60      114.65     185.23  6140.56       0.62   
+1     -87        60       69      184.86     175.80   788.18       0.05   
+2      96        69       71      176.15     180.71   437.61       0.03   
+3     -96        71       75      180.35     179.13   116.98       0.01   
+4      97        75       82      179.49     177.99  -145.33      -0.01   
+..    ...       ...      ...         ...        ...      ...        ...   
+147  -121      2056     2085      738.65     687.78  6155.24       0.07   
+148   139      2085     2111      689.16     735.54  6447.44       0.07   
+149  -139      2111     2113      734.07     742.83 -1217.79      -0.01   
+150   136      2113     2121      744.32     735.99 -1132.29      -0.01   
+151  -136      2121     2127      734.52     750.51 -2174.91      -0.02   
+
+     EntryTime   ExitTime Duration  
+0   2004-09-17 2004-11-12  56 days  
+1   2004-11-12 2004-11-26  14 days  
+2   2004-11-26 2004-11-30   4 days  
+3   2004-11-30 2004-12-06   6 days  
+4   2004-12-06 2004-12-15   9 days  
+..         ...        ...      ...  
+147 2012-10-16 2012-11-29  44 days  
+148 2012-11-29 2013-01-08  40 days  
+149 2013-01-08 2013-01-10   2 days  
+150 2013-01-10 2013-01-23  13 days  
+151 2013-01-23 2013-01-31   8 days  
+
+[152 rows x 10 columns]</pre></div>
+<div class="cell md"><div class="head">cell 25 · text</div><pre>Learn more by exploring further
+[examples](https://kernc.github.io/backtesting.py/doc/backtesting/index.html#tutorials)
+or find more framework options in the
+[full API reference](https://kernc.github.io/backtesting.py/doc/backtesting/index.html#header-submodules).</pre></div>

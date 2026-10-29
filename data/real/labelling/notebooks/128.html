@@ -1,0 +1,201 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>128 9. Rebalancing Positions</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>128 · 9. Rebalancing Positions</h1><div class='meta'><b>edtechre_pybroker</b> · edtechre_pybroker/docs/source/notebooks/9. Rebalancing Positions.ipynb<br>library <b>pybroker</b> · platform <b>none</b> · data <b>yfinance</b> · 8 code cells, 54 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># Rebalancing Positions
+
+**PyBroker** allows you to simulate portfolio rebalancing by adjusting your asset allocation to match a desired target. This notebook also demonstrates how to rebalance using [portfolio optimization](https://en.wikipedia.org/wiki/Portfolio_optimization).</pre></div>
+<div class="cell code"><div class="head">cell 2 · code · lines 1-4</div><pre><span class="ln">   1 </span>import pybroker
+<span class="ln">   2 </span>from pybroker import ExecContext, Strategy, YFinance
+<span class="ln">   3 </span>
+<span class="ln">   4 </span>pybroker.enable_data_source_cache(&quot;rebalancing&quot;)</pre></div>
+<div class="cell out"><div class="head">cell 2 · saved output</div><pre>&lt;pybroker.cache._L1Cache at 0x7f2c8c0cb530&gt;</pre></div>
+<div class="cell md"><div class="head">cell 3 · text</div><pre>## Equal Position Sizing
+
+Suppose we want to rebalance a long-only portfolio at the beginning of every month to maintain an equal allocation for each stock. 
+
+First, we write a helper function to detect when the current bar is the start of a new month:</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 5-10</div><pre><span class="ln">   5 </span>def start_of_month(ctxs: dict[str, ExecContext]) -&gt; bool:
+<span class="ln">   6 </span>    dt = tuple(ctxs.values())[0].dt
+<span class="ln">   7 </span>    if dt.month != pybroker.param(&quot;current_month&quot;):
+<span class="ln">   8 </span>        pybroker.param(&quot;current_month&quot;, dt.month)
+<span class="ln">   9 </span>        return True
+<span class="ln">  10 </span>    return False</pre></div>
+<div class="cell md"><div class="head">cell 5 · text</div><pre>Next, we write a `rebalance` function to set an equal target allocation for each asset at the beginning of every month:</pre></div>
+<div class="cell code"><div class="head">cell 6 · code · lines 11-15</div><pre><span class="ln">  11 </span>def rebalance(ctxs: dict[str, ExecContext]):
+<span class="ln">  12 </span>    if start_of_month(ctxs):
+<span class="ln">  13 </span>        target = 1 / len(ctxs)
+<span class="ln">  14 </span>        for ctx in ctxs.values():
+<span class="ln">  15 </span>            ctx.set_target_shares(target, dir=&quot;long&quot;)</pre></div>
+<div class="cell md"><div class="head">cell 7 · text</div><pre>With the `rebalance` function complete, we can backtest our strategy using a portfolio of five stocks. To process all stocks simultaneously on each bar of data, we use the [Strategy.set_after_exec](https://www.pybroker.com/en/latest/reference/pybroker.strategy.html#pybroker.strategy.Strategy.set_after_exec) method:</pre></div>
+<div class="cell code"><div class="head">cell 8 · code · lines 16-19</div><pre><span class="ln">  16 </span>strategy = Strategy(YFinance(), start_date=&quot;1/1/2018&quot;, end_date=&quot;1/1/2023&quot;)
+<span class="ln">  17 </span>strategy.add_execution(None, [&quot;TSLA&quot;, &quot;NFLX&quot;, &quot;AAPL&quot;, &quot;NVDA&quot;, &quot;AMZN&quot;])
+<span class="ln">  18 </span>strategy.set_after_exec(rebalance)
+<span class="ln">  19 </span>result = strategy.backtest()</pre></div>
+<div class="cell out"><div class="head">cell 8 · saved output</div><pre>Backtesting: 2018-01-01 00:00:00 to 2023-01-01 00:00:00
+
+
+Loading bar data...
+
+
+[                       0%                       ]
+
+[*******************   40%                       ]  2 of 5 completed
+
+[**********************60%****                   ]  3 of 5 completed
+
+[**********************80%*************          ]  4 of 5 completed
+
+[*********************100%***********************]  5 of 5 completed
+
+
+Loaded bar data: 0:00:00 
+
+
+Test split: 2018-01-02 00:00:00 to 2022-12-30 00:00:00
+
+
+[38;2;255;0;0m  0%[39m [38;2;255;0;0m(0 of 1259)[39m |                       | Elapsed Time: 0:00:00 ETA:  --:--:--
+
+[38;2;255;150;0m 34%[39m [38;2;255;150;0m(431 of 1259)[39m |#######              | Elapsed Time: 0:00:00 ETA:   0:00:00
+
+[38;2;243;255;0m 61%[39m [38;2;243;255;0m(771 of 1259)[39m |############         | Elapsed Time: 0:00:00 ETA:   0:00:00
+
+[38;2;183;255;0m 82%[39m [38;2;183;255;0m(1041 of 1259)[39m |################    | Elapsed Time: 0:00:00 ETA:   0:00:00
+... (7 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 9 · text</div><pre>The `set_after_exec` function runs after all executions added via `add_execution`. Since we passed `None` to `add_execution`, no execution logic runs prior to `after_exec`.</pre></div>
+<div class="cell code"><div class="head">cell 10 · code · lines 20-20</div><pre><span class="ln">  20 </span>result.orders</pre></div>
+<div class="cell out"><div class="head">cell 10 · saved output</div><pre>     type symbol       date    created order_type         intent  shares  \
+id                                                                         
+1     buy   AAPL 2018-01-03 2018-01-02     market    buy_to_open     464   
+2     buy   AMZN 2018-01-03 2018-01-02     market    buy_to_open     336   
+3     buy   NFLX 2018-01-03 2018-01-02     market    buy_to_open     994   
+4     buy   NVDA 2018-01-03 2018-01-02     market    buy_to_open    4013   
+5     buy   TSLA 2018-01-03 2018-01-02     market    buy_to_open     869   
+..    ...    ...        ...        ...        ...            ...     ...   
+293  sell   NFLX 2022-12-02 2022-12-01     market  sell_to_close     153   
+294  sell   NVDA 2022-12-02 2022-12-01     market  sell_to_close     974   
+295   buy   AAPL 2022-12-02 2022-12-01     market    buy_to_open      27   
+296   buy   AMZN 2022-12-02 2022-12-01     market    buy_to_open      41   
+297   buy   TSLA 2022-12-02 2022-12-01     market    buy_to_open      70   
+
+     limit_price  market_price  fill_price  fees  
+id                                                
+1            NaN         43.31       43.31   0.0  
+2            NaN         59.84       59.84   0.0  
+3            NaN         20.39       20.39   0.0  
+4            NaN          5.22        5.22   0.0  
+5            NaN         21.36       21.36   0.0  
+..           ...           ...         ...   ...  
+293          NaN         31.60       31.60   0.0  
+294          NaN         16.69       16.69   0.0  
+295          NaN        146.82      146.82   0.0  
+296          NaN         94.57       94.57   0.0  
+297          NaN        193.68      193.68   0.0  
+
+[297 rows x 11 columns]</pre></div>
+<div class="cell md"><div class="head">cell 11 · text</div><pre>## Portfolio Optimization
+
+[Portfolio optimization](https://en.wikipedia.org/wiki/Portfolio_optimization) guides rebalancing to meet specific objectives, such as allocating stocks to minimize risk.
+
+[Riskfolio-Lib](https://riskfolio-lib.readthedocs.io/) is a popular Python library for portfolio optimization. You can install it using `pip install riskfolio-lib`.
+
+The following example demonstrates how to construct a minimum risk portfolio by minimizing the [Conditional Value at Risk (CVaR)](https://www.investopedia.com/terms/c/conditional_value_at_risk.asp) based on the past year of returns:</pre></div>
+<div class="cell code"><div class="head">cell 12 · code · lines 21-51</div><pre><span class="ln">  21 </span>import pandas as pd
+<span class="ln">  22 </span>import riskfolio as rp
+<span class="ln">  23 </span>
+<span class="ln">  24 </span>pybroker.param(&quot;lookback&quot;, 252)  # Use past year of returns.
+<span class="ln">  25 </span>
+<span class="ln">  26 </span>
+<span class="ln">  27 </span>def calculate_returns(ctxs: dict[str, ExecContext], lookback: int):
+<span class="ln">  28 </span>    prices = {}
+<span class="ln">  29 </span>    for symbol, ctx in ctxs.items():
+<span class="ln">  30 </span>        prices[symbol] = ctx.adj_close[-lookback:]
+<span class="ln">  31 </span>    df = pd.DataFrame(prices)
+<span class="ln">  32 </span>    return df.pct_change().dropna()
+<span class="ln">  33 </span>
+<span class="ln">  34 </span>
+<span class="ln">  35 </span>def optimization(ctxs: dict[str, ExecContext]):
+<span class="ln">  36 </span>    lookback = pybroker.param(&quot;lookback&quot;)
+<span class="ln">  37 </span>    if start_of_month(ctxs):
+<span class="ln">  38 </span>        Y = calculate_returns(ctxs, lookback)
+<span class="ln">  39 </span>        port = rp.Portfolio(returns=Y)
+<span class="ln">  40 </span>        port.assets_stats(method_mu=&quot;hist&quot;, method_cov=&quot;hist&quot;)
+<span class="ln">  41 </span>        w = port.optimization(
+<span class="ln">  42 </span>            model=&quot;Classic&quot;,
+<span class="ln">  43 </span>            rm=&quot;CVaR&quot;,
+<span class="ln">  44 </span>            obj=&quot;MinRisk&quot;,
+<span class="ln">  45 </span>            rf=0,  # Risk free rate.
+<span class="ln">  46 </span>            l=0,  # Risk aversion factor.
+<span class="ln">  47 </span>            hist=True,  # Use historical scenarios.
+<span class="ln">  48 </span>        )
+<span class="ln">  49 </span>        for symbol, ctx in ctxs.items():
+<span class="ln">  50 </span>            target = w.T[symbol].values[0]
+<span class="ln">  51 </span>            ctx.set_target_shares(target, dir=&quot;long&quot;)</pre></div>
+<div class="cell md"><div class="head">cell 13 · text</div><pre>For more information and examples, see the [official Riskfolio-Lib documentation](https://riskfolio-lib.readthedocs.io/). Next, we backtest the strategy:</pre></div>
+<div class="cell code"><div class="head">cell 14 · code · lines 52-53</div><pre><span class="ln">  52 </span>strategy.set_after_exec(optimization)
+<span class="ln">  53 </span>result = strategy.backtest(warmup=pybroker.param(&quot;lookback&quot;))</pre></div>
+<div class="cell out"><div class="head">cell 14 · saved output</div><pre>Backtesting: 2018-01-01 00:00:00 to 2023-01-01 00:00:00
+
+
+Loaded cached bar data.
+
+
+Test split: 2018-01-02 00:00:00 to 2022-12-30 00:00:00
+
+
+[38;2;255;0;0m  0%[39m [38;2;255;0;0m(0 of 1259)[39m |                       | Elapsed Time: 0:00:00 ETA:  --:--:--
+
+[38;2;255;119;0m 23%[39m [38;2;255;119;0m(291 of 1259)[39m |####                 | Elapsed Time: 0:00:00 ETA:   0:00:00
+
+[38;2;255;130;0m 27%[39m [38;2;255;130;0m(341 of 1259)[39m |#####                | Elapsed Time: 0:00:00 ETA:   0:00:00
+
+[38;2;255;144;0m 31%[39m [38;2;255;144;0m(401 of 1259)[39m |######               | Elapsed Time: 0:00:00 ETA:   0:00:00
+
+[38;2;255;159;0m 37%[39m [38;2;255;159;0m(471 of 1259)[39m |#######              | Elapsed Time: 0:00:00 ETA:   0:00:00
+
+[38;2;255;171;0m 42%[39m [38;2;255;171;0m(531 of 1259)[39m |########             | Elapsed Time: 0:00:00 ETA:   0:00:00
+
+[38;2;255;197;0m 46%[39m [38;2;255;197;0m(591 of 1259)[39m |#########            | Elapsed Time: 0:00:00 ETA:   0:00:00
+
+[38;2;255;229;0m 52%[39m [38;2;255;229;0m(661 of 1259)[39m |###########          | Elapsed Time: 0:00:00 ETA:   0:00:00
+
+[38;2;255;255;0m 57%[39m [38;2;255;255;0m(721 of 1259)[39m |############         | Elapsed Time: 0:00:00 ETA:   0:00:00
+
+[38;2;241;255;0m 62%[39m [38;2;241;255;0m(781 of 1259)[39m |#############        | Elapsed Time: 0:00:00 ETA:   0:00:00
+
+[38;2;225;255;0m 67%[39m [38;2;225;255;0m(851 of 1259)[39m |##############       | Elapsed Time: 0:00:00 ETA:   0:00:00
+... (19 more lines)</pre></div>
+<div class="cell code"><div class="head">cell 15 · code · lines 54-54</div><pre><span class="ln">  54 </span>result.orders.head()</pre></div>
+<div class="cell out"><div class="head">cell 15 · saved output</div><pre>    type symbol       date    created order_type         intent  shares  \
+id                                                                        
+1    buy   AAPL 2019-01-04 2019-01-03     market    buy_to_open    1420   
+2    buy   AMZN 2019-01-04 2019-01-03     market    buy_to_open     347   
+3    buy   TSLA 2019-01-04 2019-01-03     market    buy_to_open    1020   
+4   sell   AAPL 2019-02-04 2019-02-01     market  sell_to_close     103   
+5    buy   AMZN 2019-02-04 2019-02-01     market    buy_to_open       1   
+
+    limit_price  market_price  fill_price  fees  
+id                                               
+1           NaN         36.54       36.54   0.0  
+2           NaN         77.81       77.81   0.0  
+3           NaN         20.69       20.69   0.0  
+4           NaN         42.37       42.37   0.0  
+5           NaN         81.58       81.58   0.0  </pre></div>
+<div class="cell md"><div class="head">cell 16 · text</div><pre>The portfolio optimization allocated the entire portfolio to `AAPL`, `AMZN`, and `TSLA` during the first month of the backtest.</pre></div>

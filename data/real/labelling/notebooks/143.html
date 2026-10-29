@@ -1,0 +1,2754 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>143 records</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>143 · records</h1><div class='meta'><b>polakowo_vectorbt</b> · polakowo_vectorbt/tests/notebooks/records.ipynb<br>library <b>vectorbt</b> · platform <b>none</b> · data <b>library/none</b> · 145 code cells, 914 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># records</pre></div>
+<div class="cell code"><div class="head">cell 2 · code · lines 1-1</div><pre><span class="ln">   1 </span>import vectorbt as vbt</pre></div>
+<div class="cell code"><div class="head">cell 3 · code · lines 2-6</div><pre><span class="ln">   2 </span>import numpy as np
+<span class="ln">   3 </span>import pandas as pd
+<span class="ln">   4 </span>from numba import njit
+<span class="ln">   5 </span>from collections import namedtuple
+<span class="ln">   6 </span>from datetime import datetime</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 7-10</div><pre><span class="ln">   7 </span># Disable caching for performance testing
+<span class="ln">   8 </span># NOTE: Expect waterfall of executions, since some attributes depend on other attributes 
+<span class="ln">   9 </span># that have to be calculated again and again
+<span class="ln">  10 </span>vbt.settings.caching[&#x27;enabled&#x27;] = False</pre></div>
+<div class="cell code"><div class="head">cell 5 · code · lines 11-17</div><pre><span class="ln">  11 </span>example_dt = np.dtype([
+<span class="ln">  12 </span>    (&#x27;id&#x27;, np.int64),
+<span class="ln">  13 </span>    (&#x27;idx&#x27;, np.int64),
+<span class="ln">  14 </span>    (&#x27;col&#x27;, np.int64),
+<span class="ln">  15 </span>    (&#x27;some_field1&#x27;, np.float64),
+<span class="ln">  16 </span>    (&#x27;some_field2&#x27;, np.float64)
+<span class="ln">  17 </span>], align=True)</pre></div>
+<div class="cell code"><div class="head">cell 6 · code · lines 18-36</div><pre><span class="ln">  18 </span>records_arr = np.asarray([
+<span class="ln">  19 </span>    (0, 0, 0, 10, 21),
+<span class="ln">  20 </span>    (1, 1, 0, 11, 20),
+<span class="ln">  21 </span>    (2, 2, 0, 12, 19),
+<span class="ln">  22 </span>    (3, 0, 1, 13, 18),
+<span class="ln">  23 </span>    (4, 1, 1, 14, 17),
+<span class="ln">  24 </span>    (5, 2, 1, 13, 18),
+<span class="ln">  25 </span>    (6, 0, 2, 12, 19),
+<span class="ln">  26 </span>    (7, 1, 2, 11, 20),
+<span class="ln">  27 </span>    (8, 2, 2, 10, 21)
+<span class="ln">  28 </span>], dtype=example_dt)
+<span class="ln">  29 </span>print(records_arr)
+<span class="ln">  30 </span>print(records_arr.shape)
+<span class="ln">  31 </span>
+<span class="ln">  32 </span>columns = pd.MultiIndex.from_arrays([[0, 1, 1, 1], [&#x27;a&#x27;, &#x27;b&#x27;, &#x27;c&#x27;, &#x27;d&#x27;]], names=[&#x27;lvl1&#x27;, &#x27;lvl2&#x27;])
+<span class="ln">  33 </span>wrapper = vbt.ArrayWrapper(index=[&#x27;x&#x27;, &#x27;y&#x27;, &#x27;z&#x27;], columns=columns, ndim=2, freq=&#x27;1 days&#x27;)
+<span class="ln">  34 </span>records = vbt.Records(wrapper, records_arr)
+<span class="ln">  35 </span>
+<span class="ln">  36 </span>records_grouped = vbt.Records(wrapper.copy(group_by=0), records_arr)</pre></div>
+<div class="cell out"><div class="head">cell 6 · saved output</div><pre>[(0, 0, 0, 10., 21.) (1, 1, 0, 11., 20.) (2, 2, 0, 12., 19.)
+ (3, 0, 1, 13., 18.) (4, 1, 1, 14., 17.) (5, 2, 1, 13., 18.)
+ (6, 0, 2, 12., 19.) (7, 1, 2, 11., 20.) (8, 2, 2, 10., 21.)]
+(9,)</pre></div>
+<div class="cell code"><div class="head">cell 7 · code · lines 37-49</div><pre><span class="ln">  37 </span>big_records_arr = np.asarray(list(zip(*(
+<span class="ln">  38 </span>    np.arange(1000000),
+<span class="ln">  39 </span>    np.tile(np.arange(1000), 1000),
+<span class="ln">  40 </span>    np.repeat(np.arange(1000), 1000),
+<span class="ln">  41 </span>    np.random.randint(0, 100, size=1000000),
+<span class="ln">  42 </span>    np.random.randint(0, 100, size=1000000)))), dtype=example_dt)
+<span class="ln">  43 </span>print(big_records_arr.shape)
+<span class="ln">  44 </span>
+<span class="ln">  45 </span>big_columns = pd.MultiIndex.from_arrays([np.repeat(np.array([0, 1]), 500), np.arange(1000)], names=[&#x27;lvl1&#x27;, &#x27;lvl2&#x27;])
+<span class="ln">  46 </span>big_wrapper = vbt.ArrayWrapper(index=np.arange(1000), columns=big_columns, ndim=2, freq=&#x27;1 days&#x27;)
+<span class="ln">  47 </span>big_records = vbt.Records(big_wrapper, big_records_arr)
+<span class="ln">  48 </span>
+<span class="ln">  49 </span>big_records_grouped = vbt.Records(big_wrapper.copy(group_by=0), big_records_arr)</pre></div>
+<div class="cell out"><div class="head">cell 7 · saved output</div><pre>(1000000,)</pre></div>
+<div class="cell code"><div class="head">cell 8 · code · lines 50-53</div><pre><span class="ln">  50 </span>records_nosort = records.copy(records_arr=records.records_arr[::-1])
+<span class="ln">  51 </span>print(records_nosort.records_arr)
+<span class="ln">  52 </span>
+<span class="ln">  53 </span>big_records_nosort = big_records.copy(records_arr=big_records.records_arr[::-1])</pre></div>
+<div class="cell out"><div class="head">cell 8 · saved output</div><pre>[(8, 2, 2, 10., 21.) (7, 1, 2, 11., 20.) (6, 0, 2, 12., 19.)
+ (5, 2, 1, 13., 18.) (4, 1, 1, 14., 17.) (3, 0, 1, 13., 18.)
+ (2, 2, 0, 12., 19.) (1, 1, 0, 11., 20.) (0, 0, 0, 10., 21.)]</pre></div>
+<div class="cell code"><div class="head">cell 9 · code · lines 54-55</div><pre><span class="ln">  54 </span>group_by = pd.Series([&#x27;first&#x27;, &#x27;first&#x27;, &#x27;second&#x27;, &#x27;second&#x27;], name=&#x27;group&#x27;)
+<span class="ln">  55 </span>big_group_by = pd.Series(np.repeat(np.array([0, 1]), 500))</pre></div>
+<div class="cell md"><div class="head">cell 10 · text</div><pre>## ColumnMapper</pre></div>
+<div class="cell code"><div class="head">cell 11 · code · lines 56-56</div><pre><span class="ln">  56 </span>print(records.col_mapper.col_arr)</pre></div>
+<div class="cell out"><div class="head">cell 11 · saved output</div><pre>[0 0 0 1 1 1 2 2 2]</pre></div>
+<div class="cell code"><div class="head">cell 12 · code · lines 57-60</div><pre><span class="ln">  57 </span>print(records.col_mapper.get_col_arr())
+<span class="ln">  58 </span>print(records_grouped.col_mapper.get_col_arr())
+<span class="ln">  59 </span>
+<span class="ln">  60 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 12 · saved output</div><pre>[0 0 0 1 1 1 2 2 2]
+[0 0 0 1 1 1 1 1 1]
+7.57 µs ± 81.5 ns per loop (mean ± std. dev. of 7 runs, 100000 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 13 · code · lines 61-63</div><pre><span class="ln">  61 </span>print(records.col_mapper.col_range)
+<span class="ln">  62 </span>
+<span class="ln">  63 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 13 · saved output</div><pre>[[ 0  3]
+ [ 3  6]
+ [ 6  9]
+ [-1 -1]]
+6.99 µs ± 73.1 ns per loop (mean ± std. dev. of 7 runs, 100000 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 14 · code · lines 64-67</div><pre><span class="ln">  64 </span>print(records.col_mapper.get_col_range())
+<span class="ln">  65 </span>print(records_grouped.col_mapper.get_col_range())
+<span class="ln">  66 </span>
+<span class="ln">  67 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 14 · saved output</div><pre>[[ 0  3]
+ [ 3  6]
+ [ 6  9]
+ [-1 -1]]
+[[0 3]
+ [3 9]]
+7.38 µs ± 56.5 ns per loop (mean ± std. dev. of 7 runs, 100000 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 15 · code · lines 68-70</div><pre><span class="ln">  68 </span>print(records.col_mapper.col_map)
+<span class="ln">  69 </span>
+<span class="ln">  70 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 15 · saved output</div><pre>(array([0, 1, 2, 3, 4, 5, 6, 7, 8]), array([3, 3, 3, 0]))
+7.03 µs ± 22.4 ns per loop (mean ± std. dev. of 7 runs, 100000 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 16 · code · lines 71-74</div><pre><span class="ln">  71 </span>print(records.col_mapper.get_col_map())
+<span class="ln">  72 </span>print(records_grouped.col_mapper.get_col_map())
+<span class="ln">  73 </span>
+<span class="ln">  74 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 16 · saved output</div><pre>(array([0, 1, 2, 3, 4, 5, 6, 7, 8]), array([3, 3, 3, 0]))
+(array([0, 1, 2, 3, 4, 5, 6, 7, 8]), array([3, 6]))
+7.43 µs ± 46.4 ns per loop (mean ± std. dev. of 7 runs, 100000 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 17 · code · lines 75-79</div><pre><span class="ln">  75 </span>print(records.col_mapper.is_sorted())
+<span class="ln">  76 </span>pass  # sandbox: removed IPython-only line
+<span class="ln">  77 </span>
+<span class="ln">  78 </span>print(records_nosort.col_mapper.is_sorted())
+<span class="ln">  79 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 17 · saved output</div><pre>True
+7.48 µs ± 48.2 ns per loop (mean ± std. dev. of 7 runs, 100000 loops each)
+False
+7.49 µs ± 8.8 ns per loop (mean ± std. dev. of 7 runs, 100000 loops each)</pre></div>
+<div class="cell md"><div class="head">cell 18 · text</div><pre>## MappedArray</pre></div>
+<div class="cell code"><div class="head">cell 19 · code · lines 80-87</div><pre><span class="ln">  80 </span>mapped_array = records.map_field(&#x27;some_field1&#x27;)
+<span class="ln">  81 </span>big_mapped_array = big_records.map_field(&#x27;some_field1&#x27;)
+<span class="ln">  82 </span>
+<span class="ln">  83 </span>mapped_array_nosort = records_nosort.map_field(&#x27;some_field1&#x27;)
+<span class="ln">  84 </span>big_mapped_array_nosort = big_records_nosort.map_field(&#x27;some_field1&#x27;)
+<span class="ln">  85 </span>
+<span class="ln">  86 </span>mapped_array_grouped = records_grouped.map_field(&#x27;some_field1&#x27;)
+<span class="ln">  87 </span>big_mapped_array_grouped = big_records_grouped.map_field(&#x27;some_field1&#x27;)</pre></div>
+<div class="cell code"><div class="head">cell 20 · code · lines 88-105</div><pre><span class="ln">  88 </span>print(mapped_array[(0, &#x27;a&#x27;)].values)
+<span class="ln">  89 </span>print(mapped_array[(0, &#x27;a&#x27;)].col_arr)
+<span class="ln">  90 </span>print(mapped_array[(0, &#x27;a&#x27;)].wrapper.columns)
+<span class="ln">  91 </span>
+<span class="ln">  92 </span>print(mapped_array[(1, &#x27;b&#x27;)].values)
+<span class="ln">  93 </span>print(mapped_array[(1, &#x27;b&#x27;)].col_arr)
+<span class="ln">  94 </span>print(mapped_array[(1, &#x27;b&#x27;)].wrapper.columns)
+<span class="ln">  95 </span>
+<span class="ln">  96 </span>print(mapped_array[[(0, &#x27;a&#x27;), (0, &#x27;a&#x27;)]].values)
+<span class="ln">  97 </span>print(mapped_array[[(0, &#x27;a&#x27;), (0, &#x27;a&#x27;)]].col_arr)
+<span class="ln">  98 </span>print(mapped_array[[(0, &#x27;a&#x27;), (0, &#x27;a&#x27;)]].wrapper.columns)
+<span class="ln">  99 </span>
+<span class="ln"> 100 </span>print(mapped_array[[(0, &#x27;a&#x27;), (1, &#x27;b&#x27;)]].values)
+<span class="ln"> 101 </span>print(mapped_array[[(0, &#x27;a&#x27;), (1, &#x27;b&#x27;)]].col_arr)
+<span class="ln"> 102 </span>print(mapped_array[[(0, &#x27;a&#x27;), (1, &#x27;b&#x27;)]].wrapper.columns)
+<span class="ln"> 103 </span>
+<span class="ln"> 104 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 105 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 20 · saved output</div><pre>[10. 11. 12.]
+[0 0 0]
+MultiIndex([(0, &#x27;a&#x27;)],
+           names=[&#x27;lvl1&#x27;, &#x27;lvl2&#x27;])
+[13. 14. 13.]
+[0 0 0]
+MultiIndex([(1, &#x27;b&#x27;)],
+           names=[&#x27;lvl1&#x27;, &#x27;lvl2&#x27;])
+[10. 11. 12. 10. 11. 12.]
+[0 0 0 1 1 1]
+MultiIndex([(0, &#x27;a&#x27;),
+            (0, &#x27;a&#x27;)],
+           names=[&#x27;lvl1&#x27;, &#x27;lvl2&#x27;])
+[10. 11. 12. 13. 14. 13.]
+[0 0 0 1 1 1]
+MultiIndex([(0, &#x27;a&#x27;),
+            (1, &#x27;b&#x27;)],
+           names=[&#x27;lvl1&#x27;, &#x27;lvl2&#x27;])
+954 µs ± 11.3 µs per loop (mean ± std. dev. of 7 runs, 1000 loops each)
+13.7 ms ± 1.09 ms per loop (mean ± std. dev. of 7 runs, 100 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 21 · code · lines 106-123</div><pre><span class="ln"> 106 </span>print(mapped_array_nosort[(0, &#x27;a&#x27;)].values)
+<span class="ln"> 107 </span>print(mapped_array_nosort[(0, &#x27;a&#x27;)].col_arr)
+<span class="ln"> 108 </span>print(mapped_array_nosort[(0, &#x27;a&#x27;)].wrapper.columns)
+<span class="ln"> 109 </span>
+<span class="ln"> 110 </span>print(mapped_array_nosort[(1, &#x27;b&#x27;)].values)
+<span class="ln"> 111 </span>print(mapped_array_nosort[(1, &#x27;b&#x27;)].col_arr)
+<span class="ln"> 112 </span>print(mapped_array_nosort[(1, &#x27;b&#x27;)].wrapper.columns)
+<span class="ln"> 113 </span>
+<span class="ln"> 114 </span>print(mapped_array_nosort[[(0, &#x27;a&#x27;), (0, &#x27;a&#x27;)]].values)
+<span class="ln"> 115 </span>print(mapped_array_nosort[[(0, &#x27;a&#x27;), (0, &#x27;a&#x27;)]].col_arr)
+<span class="ln"> 116 </span>print(mapped_array_nosort[[(0, &#x27;a&#x27;), (0, &#x27;a&#x27;)]].wrapper.columns)
+<span class="ln"> 117 </span>
+<span class="ln"> 118 </span>print(mapped_array_nosort[[(0, &#x27;a&#x27;), (1, &#x27;b&#x27;)]].values)
+<span class="ln"> 119 </span>print(mapped_array_nosort[[(0, &#x27;a&#x27;), (1, &#x27;b&#x27;)]].col_arr)
+<span class="ln"> 120 </span>print(mapped_array_nosort[[(0, &#x27;a&#x27;), (1, &#x27;b&#x27;)]].wrapper.columns)
+<span class="ln"> 121 </span>
+<span class="ln"> 122 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 123 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 21 · saved output</div><pre>[12. 11. 10.]
+[0 0 0]
+MultiIndex([(0, &#x27;a&#x27;)],
+           names=[&#x27;lvl1&#x27;, &#x27;lvl2&#x27;])
+[13. 14. 13.]
+[0 0 0]
+MultiIndex([(1, &#x27;b&#x27;)],
+           names=[&#x27;lvl1&#x27;, &#x27;lvl2&#x27;])
+[12. 11. 10. 12. 11. 10.]
+[0 0 0 1 1 1]
+MultiIndex([(0, &#x27;a&#x27;),
+            (0, &#x27;a&#x27;)],
+           names=[&#x27;lvl1&#x27;, &#x27;lvl2&#x27;])
+[12. 11. 10. 13. 14. 13.]
+[0 0 0 1 1 1]
+MultiIndex([(0, &#x27;a&#x27;),
+            (1, &#x27;b&#x27;)],
+           names=[&#x27;lvl1&#x27;, &#x27;lvl2&#x27;])
+954 µs ± 7.38 µs per loop (mean ± std. dev. of 7 runs, 1000 loops each)
+14.2 ms ± 448 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 22 · code · lines 124-145</div><pre><span class="ln"> 124 </span>print(mapped_array_grouped[0].wrapper.columns)  # indexing on groups, not columns!
+<span class="ln"> 125 </span>print(mapped_array_grouped[0].wrapper.ndim)
+<span class="ln"> 126 </span>print(mapped_array_grouped[0].wrapper.grouped_ndim)
+<span class="ln"> 127 </span>print(mapped_array_grouped[0].wrapper.grouper.group_by)
+<span class="ln"> 128 </span>
+<span class="ln"> 129 </span>print(mapped_array_grouped[1].wrapper.columns)
+<span class="ln"> 130 </span>print(mapped_array_grouped[1].wrapper.ndim)
+<span class="ln"> 131 </span>print(mapped_array_grouped[1].wrapper.grouped_ndim)
+<span class="ln"> 132 </span>print(mapped_array_grouped[1].wrapper.grouper.group_by)
+<span class="ln"> 133 </span>
+<span class="ln"> 134 </span>print(mapped_array_grouped[[0]].wrapper.columns)
+<span class="ln"> 135 </span>print(mapped_array_grouped[[0]].wrapper.ndim)
+<span class="ln"> 136 </span>print(mapped_array_grouped[[0]].wrapper.grouped_ndim)
+<span class="ln"> 137 </span>print(mapped_array_grouped[[0]].wrapper.grouper.group_by)
+<span class="ln"> 138 </span>
+<span class="ln"> 139 </span>print(mapped_array_grouped[[0, 1]].wrapper.columns)
+<span class="ln"> 140 </span>print(mapped_array_grouped[[0, 1]].wrapper.ndim)
+<span class="ln"> 141 </span>print(mapped_array_grouped[[0, 1]].wrapper.grouped_ndim)
+<span class="ln"> 142 </span>print(mapped_array_grouped[[0, 1]].wrapper.grouper.group_by)
+<span class="ln"> 143 </span>
+<span class="ln"> 144 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 145 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 22 · saved output</div><pre>MultiIndex([(0, &#x27;a&#x27;)],
+           names=[&#x27;lvl1&#x27;, &#x27;lvl2&#x27;])
+1
+1
+Index([0], dtype=&#x27;int64&#x27;, name=&#x27;lvl1&#x27;)
+MultiIndex([(1, &#x27;b&#x27;),
+            (1, &#x27;c&#x27;),
+            (1, &#x27;d&#x27;)],
+           names=[&#x27;lvl1&#x27;, &#x27;lvl2&#x27;])
+2
+1
+Index([1, 1, 1], dtype=&#x27;int64&#x27;, name=&#x27;lvl1&#x27;)
+MultiIndex([(0, &#x27;a&#x27;)],
+           names=[&#x27;lvl1&#x27;, &#x27;lvl2&#x27;])
+2
+2
+Index([0], dtype=&#x27;int64&#x27;, name=&#x27;lvl1&#x27;)
+MultiIndex([(0, &#x27;a&#x27;),
+            (1, &#x27;b&#x27;),
+            (1, &#x27;c&#x27;),
+            (1, &#x27;d&#x27;)],
+           names=[&#x27;lvl1&#x27;, &#x27;lvl2&#x27;])
+2
+2
+Index([0, 1, 1, 1], dtype=&#x27;int64&#x27;, name=&#x27;lvl1&#x27;)
+5.57 ms ± 375 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)
+12.1 ms ± 451 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 23 · code · lines 146-154</div><pre><span class="ln"> 146 </span>print(mapped_array.wrapper.index)
+<span class="ln"> 147 </span>print(mapped_array.wrapper.columns)
+<span class="ln"> 148 </span>print(mapped_array.wrapper.ndim)
+<span class="ln"> 149 </span>print(mapped_array.wrapper.grouper.group_by)
+<span class="ln"> 150 </span>
+<span class="ln"> 151 </span>print(mapped_array_grouped.wrapper.index)
+<span class="ln"> 152 </span>print(mapped_array_grouped.wrapper.columns)
+<span class="ln"> 153 </span>print(mapped_array_grouped.wrapper.ndim)
+<span class="ln"> 154 </span>print(mapped_array_grouped.wrapper.grouper.group_by)</pre></div>
+<div class="cell out"><div class="head">cell 23 · saved output</div><pre>Index([&#x27;x&#x27;, &#x27;y&#x27;, &#x27;z&#x27;], dtype=&#x27;object&#x27;)
+MultiIndex([(0, &#x27;a&#x27;),
+            (1, &#x27;b&#x27;),
+            (1, &#x27;c&#x27;),
+            (1, &#x27;d&#x27;)],
+           names=[&#x27;lvl1&#x27;, &#x27;lvl2&#x27;])
+2
+None
+Index([&#x27;x&#x27;, &#x27;y&#x27;, &#x27;z&#x27;], dtype=&#x27;object&#x27;)
+MultiIndex([(0, &#x27;a&#x27;),
+            (1, &#x27;b&#x27;),
+            (1, &#x27;c&#x27;),
+            (1, &#x27;d&#x27;)],
+           names=[&#x27;lvl1&#x27;, &#x27;lvl2&#x27;])
+2
+Index([0, 1, 1, 1], dtype=&#x27;int64&#x27;, name=&#x27;lvl1&#x27;)</pre></div>
+<div class="cell code"><div class="head">cell 24 · code · lines 155-155</div><pre><span class="ln"> 155 </span>print(mapped_array.values)</pre></div>
+<div class="cell out"><div class="head">cell 24 · saved output</div><pre>[10. 11. 12. 13. 14. 13. 12. 11. 10.]</pre></div>
+<div class="cell code"><div class="head">cell 25 · code · lines 156-156</div><pre><span class="ln"> 156 </span>print(mapped_array.col_arr)</pre></div>
+<div class="cell out"><div class="head">cell 25 · saved output</div><pre>[0 0 0 1 1 1 2 2 2]</pre></div>
+<div class="cell code"><div class="head">cell 26 · code · lines 157-157</div><pre><span class="ln"> 157 </span>print(mapped_array.id_arr)</pre></div>
+<div class="cell out"><div class="head">cell 26 · saved output</div><pre>[0 1 2 3 4 5 6 7 8]</pre></div>
+<div class="cell code"><div class="head">cell 27 · code · lines 158-158</div><pre><span class="ln"> 158 </span>print(mapped_array.idx_arr)</pre></div>
+<div class="cell out"><div class="head">cell 27 · saved output</div><pre>[0 1 2 0 1 2 0 1 2]</pre></div>
+<div class="cell code"><div class="head">cell 28 · code · lines 159-169</div><pre><span class="ln"> 159 </span>print(mapped_array.is_sorted())
+<span class="ln"> 160 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 161 </span>
+<span class="ln"> 162 </span>print(mapped_array_nosort.is_sorted())
+<span class="ln"> 163 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 164 </span>
+<span class="ln"> 165 </span>print(mapped_array.is_sorted(incl_id=True))
+<span class="ln"> 166 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 167 </span>
+<span class="ln"> 168 </span>print(mapped_array_nosort.is_sorted(incl_id=True))
+<span class="ln"> 169 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 28 · saved output</div><pre>True
+1.04 ms ± 7.48 µs per loop (mean ± std. dev. of 7 runs, 1000 loops each)
+False
+7.84 µs ± 31 ns per loop (mean ± std. dev. of 7 runs, 100000 loops each)
+True
+1.58 ms ± 65.5 µs per loop (mean ± std. dev. of 7 runs, 1000 loops each)
+False
+6.99 µs ± 20.4 ns per loop (mean ± std. dev. of 7 runs, 100000 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 29 · code · lines 170-184</div><pre><span class="ln"> 170 </span>print(mapped_array.sort().col_arr)
+<span class="ln"> 171 </span>print(mapped_array.sort().id_arr)
+<span class="ln"> 172 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 173 </span>
+<span class="ln"> 174 </span>print(mapped_array_nosort.sort().col_arr)
+<span class="ln"> 175 </span>print(mapped_array_nosort.sort().id_arr)
+<span class="ln"> 176 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 177 </span>
+<span class="ln"> 178 </span>print(mapped_array.sort(incl_id=True).col_arr)
+<span class="ln"> 179 </span>print(mapped_array.sort(incl_id=True).id_arr)
+<span class="ln"> 180 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 181 </span>
+<span class="ln"> 182 </span>print(mapped_array_nosort.sort(incl_id=True).col_arr)
+<span class="ln"> 183 </span>print(mapped_array_nosort.sort(incl_id=True).id_arr)
+<span class="ln"> 184 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 29 · saved output</div><pre>[0 0 0 1 1 1 2 2 2]
+[0 1 2 3 4 5 6 7 8]
+1.41 ms ± 48.7 µs per loop (mean ± std. dev. of 7 runs, 1000 loops each)
+[0 0 0 1 1 1 2 2 2]
+[2 1 0 5 4 3 8 7 6]
+20.1 ms ± 544 µs per loop (mean ± std. dev. of 7 runs, 10 loops each)
+[0 0 0 1 1 1 2 2 2]
+[0 1 2 3 4 5 6 7 8]
+1.91 ms ± 3.77 µs per loop (mean ± std. dev. of 7 runs, 1000 loops each)
+[0 0 0 1 1 1 2 2 2]
+[0 1 2 3 4 5 6 7 8]
+16.1 ms ± 1.42 ms per loop (mean ± std. dev. of 7 runs, 100 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 30 · code · lines 185-190</div><pre><span class="ln"> 185 </span>mask = mapped_array.values &gt;= mapped_array.values.mean()
+<span class="ln"> 186 </span>print(mapped_array.apply_mask(mask).values)
+<span class="ln"> 187 </span>
+<span class="ln"> 188 </span>big_mask = big_mapped_array.values &gt;= big_mapped_array.values.mean()
+<span class="ln"> 189 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 190 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 30 · saved output</div><pre>[12. 13. 14. 13. 12.]
+18.2 ms ± 487 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)
+17.9 ms ± 143 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 31 · code · lines 191-197</div><pre><span class="ln"> 191 </span>@njit
+<span class="ln"> 192 </span>def every_2_nb(inout, idxs, col, mapped_arr):
+<span class="ln"> 193 </span>    inout[idxs[::2]] = True
+<span class="ln"> 194 </span>
+<span class="ln"> 195 </span>print(mapped_array.map_to_mask(every_2_nb))
+<span class="ln"> 196 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 197 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 31 · saved output</div><pre>[ True False  True  True False  True  True False  True]
+1.11 ms ± 3.83 µs per loop (mean ± std. dev. of 7 runs, 1000 loops each)
+1.64 ms ± 43.2 µs per loop (mean ± std. dev. of 7 runs, 1000 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 32 · code · lines 198-204</div><pre><span class="ln"> 198 </span>print(mapped_array.values)
+<span class="ln"> 199 </span>
+<span class="ln"> 200 </span>print(mapped_array.top_n_mask(1))
+<span class="ln"> 201 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 202 </span>
+<span class="ln"> 203 </span>print(mapped_array.bottom_n_mask(1))
+<span class="ln"> 204 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 32 · saved output</div><pre>[10. 11. 12. 13. 14. 13. 12. 11. 10.]
+[False False  True False  True False  True False False]
+50.8 ms ± 76.3 µs per loop (mean ± std. dev. of 7 runs, 10 loops each)
+[ True False False  True False False False False  True]
+51.6 ms ± 358 µs per loop (mean ± std. dev. of 7 runs, 10 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 33 · code · lines 205-209</div><pre><span class="ln"> 205 </span>print(mapped_array.top_n(1).values)
+<span class="ln"> 206 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 207 </span>
+<span class="ln"> 208 </span>print(mapped_array.bottom_n(1).values)
+<span class="ln"> 209 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 33 · saved output</div><pre>[12. 14. 12.]
+61.2 ms ± 642 µs per loop (mean ± std. dev. of 7 runs, 10 loops each)
+[10. 13. 10.]
+59.6 ms ± 362 µs per loop (mean ± std. dev. of 7 runs, 10 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 34 · code · lines 210-212</div><pre><span class="ln"> 210 </span>print(mapped_array.is_expandable())
+<span class="ln"> 211 </span>
+<span class="ln"> 212 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 34 · saved output</div><pre>True
+2.44 ms ± 11.7 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 35 · code · lines 213-216</div><pre><span class="ln"> 213 </span>print(mapped_array.to_pd())
+<span class="ln"> 214 </span>print(mapped_array.to_pd(fill_value=0.))
+<span class="ln"> 215 </span>
+<span class="ln"> 216 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 35 · saved output</div><pre>lvl1     0     1          
+lvl2     a     b     c   d
+x     10.0  13.0  12.0 NaN
+y     11.0  14.0  11.0 NaN
+z     12.0  13.0  10.0 NaN
+lvl1     0     1           
+lvl2     a     b     c    d
+x     10.0  13.0  12.0  0.0
+y     11.0  14.0  11.0  0.0
+z     12.0  13.0  10.0  0.0
+5.41 ms ± 239 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 36 · code · lines 217-225</div><pre><span class="ln"> 217 </span>print(mapped_array[(0, &#x27;a&#x27;)].to_pd(ignore_index=True))
+<span class="ln"> 218 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 219 </span>
+<span class="ln"> 220 </span>print(mapped_array.to_pd(ignore_index=True))
+<span class="ln"> 221 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 222 </span>
+<span class="ln"> 223 </span>print(mapped_array_grouped.to_pd(ignore_index=True))
+<span class="ln"> 224 </span>print(mapped_array_grouped.to_pd(ignore_index=True, fill_value=0))
+<span class="ln"> 225 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 36 · saved output</div><pre>0    10.0
+1    11.0
+2    12.0
+Name: (0, a), dtype: float64
+8.29 ms ± 1.09 ms per loop (mean ± std. dev. of 7 runs, 1 loop each)
+lvl1     0     1          
+lvl2     a     b     c   d
+0     10.0  13.0  12.0 NaN
+1     11.0  14.0  11.0 NaN
+2     12.0  13.0  10.0 NaN
+3.48 ms ± 202 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)
+lvl1     0     1
+0     10.0  13.0
+1     11.0  14.0
+2     12.0  13.0
+3      NaN  12.0
+4      NaN  11.0
+5      NaN  10.0
+lvl1     0     1
+0     10.0  13.0
+1     11.0  14.0
+2     12.0  13.0
+3      0.0  12.0
+4      0.0  11.0
+5      0.0  10.0
+3.34 ms ± 79.2 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 37 · code · lines 226-238</div><pre><span class="ln"> 226 </span>@njit
+<span class="ln"> 227 </span>def mean_reduce_nb(col, a):
+<span class="ln"> 228 </span>    return np.mean(a)
+<span class="ln"> 229 </span>
+<span class="ln"> 230 </span>print(mapped_array[(0, &#x27;a&#x27;)].reduce(mean_reduce_nb))
+<span class="ln"> 231 </span>print(mapped_array[[(0, &#x27;a&#x27;), (1, &#x27;b&#x27;)]].reduce(mean_reduce_nb))
+<span class="ln"> 232 </span>print(mapped_array.reduce(mean_reduce_nb))
+<span class="ln"> 233 </span>print(mapped_array.reduce(mean_reduce_nb, fill_value=0.))
+<span class="ln"> 234 </span>print(mapped_array.reduce(mean_reduce_nb, fill_value=0., wrap_kwargs=dict(dtype=np.int64)))
+<span class="ln"> 235 </span>print(mapped_array.reduce(mean_reduce_nb, wrap_kwargs=dict(to_timedelta=True)))
+<span class="ln"> 236 </span>
+<span class="ln"> 237 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 238 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 37 · saved output</div><pre>11.0
+lvl1  lvl2
+0     a       11.000000
+1     b       13.333333
+Name: reduce, dtype: float64
+lvl1  lvl2
+0     a       11.000000
+1     b       13.333333
+      c       11.000000
+      d             NaN
+Name: reduce, dtype: float64
+lvl1  lvl2
+0     a       11.000000
+1     b       13.333333
+      c       11.000000
+      d        0.000000
+Name: reduce, dtype: float64
+lvl1  lvl2
+0     a       11.000000
+1     b       13.333333
+      c       11.000000
+      d        0.000000
+Name: reduce, dtype: float64
+lvl1  lvl2
+0     a      11 days 00:00:00
+1     b      13 days 08:00:00
+      c      11 days 00:00:00
+      d                   NaT
+Name: reduce, dtype: timedelta64[ns]
+2.07 ms ± 18.3 µs per loop (mean ± std. dev. of 7 runs, 1000 loops each)
+... (1 more lines)</pre></div>
+<div class="cell code"><div class="head">cell 38 · code · lines 239-244</div><pre><span class="ln"> 239 </span>print(mapped_array_grouped[0].reduce(mean_reduce_nb))
+<span class="ln"> 240 </span>print(mapped_array_grouped[[0]].reduce(mean_reduce_nb))
+<span class="ln"> 241 </span>print(mapped_array_grouped.reduce(mean_reduce_nb))
+<span class="ln"> 242 </span>print(mapped_array_grouped.reduce(mean_reduce_nb, group_by=False))
+<span class="ln"> 243 </span>
+<span class="ln"> 244 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 38 · saved output</div><pre>11.0
+lvl1
+0    11.0
+Name: reduce, dtype: float64
+lvl1
+0    11.000000
+1    12.166667
+Name: reduce, dtype: float64
+lvl1  lvl2
+0     a       11.000000
+1     b       13.333333
+      c       11.000000
+      d             NaN
+Name: reduce, dtype: float64
+2.13 ms ± 141 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 39 · code · lines 245-256</div><pre><span class="ln"> 245 </span>@njit
+<span class="ln"> 246 </span>def argmin_reduce_nb(col, a):
+<span class="ln"> 247 </span>    return np.argmin(a)
+<span class="ln"> 248 </span>
+<span class="ln"> 249 </span>print(mapped_array.reduce(argmin_reduce_nb, returns_idx=True))
+<span class="ln"> 250 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 251 </span>
+<span class="ln"> 252 </span>print(mapped_array.reduce(argmin_reduce_nb, returns_idx=True, to_index=False))
+<span class="ln"> 253 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 254 </span>
+<span class="ln"> 255 </span>print(mapped_array_grouped.reduce(argmin_reduce_nb, returns_idx=True))
+<span class="ln"> 256 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 39 · saved output</div><pre>lvl1  lvl2
+0     a         x
+1     b         x
+      c         z
+      d       NaN
+Name: reduce, dtype: object
+3.9 ms ± 76.7 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)
+lvl1  lvl2
+0     a       0
+1     b       0
+      c       2
+      d      -1
+Name: reduce, dtype: int64
+2.89 ms ± 113 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)
+lvl1
+0    x
+1    z
+Name: reduce, dtype: object
+3.15 ms ± 100 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 40 · code · lines 257-268</div><pre><span class="ln"> 257 </span>@njit
+<span class="ln"> 258 </span>def min_max_reduce_nb(col, a):
+<span class="ln"> 259 </span>    return np.array([np.min(a), np.max(a)])
+<span class="ln"> 260 </span>
+<span class="ln"> 261 </span>print(mapped_array[(0, &#x27;a&#x27;)].reduce(min_max_reduce_nb, returns_array=True))
+<span class="ln"> 262 </span>print(mapped_array[[(0, &#x27;a&#x27;), (1, &#x27;b&#x27;)]].reduce(min_max_reduce_nb, returns_array=True))
+<span class="ln"> 263 </span>print(mapped_array.reduce(min_max_reduce_nb, returns_array=True))
+<span class="ln"> 264 </span>print(mapped_array.reduce(min_max_reduce_nb, returns_array=True, wrap_kwargs=dict(name_or_index=[&#x27;min&#x27;, &#x27;max&#x27;])))
+<span class="ln"> 265 </span>print(mapped_array.reduce(min_max_reduce_nb, returns_array=True, wrap_kwargs=dict(name_or_index=[&#x27;min&#x27;, &#x27;max&#x27;]), fill_value=0.))
+<span class="ln"> 266 </span>print(mapped_array.reduce(min_max_reduce_nb, returns_array=True, wrap_kwargs=dict(to_timedelta=True)))
+<span class="ln"> 267 </span>
+<span class="ln"> 268 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 40 · saved output</div><pre>0    10.0
+1    12.0
+Name: (0, a), dtype: float64
+lvl1     0     1
+lvl2     a     b
+0     10.0  13.0
+1     12.0  14.0
+lvl1     0     1          
+lvl2     a     b     c   d
+0     10.0  13.0  10.0 NaN
+1     12.0  14.0  12.0 NaN
+lvl1     0     1          
+lvl2     a     b     c   d
+min   10.0  13.0  10.0 NaN
+max   12.0  14.0  12.0 NaN
+lvl1     0     1           
+lvl2     a     b     c    d
+min   10.0  13.0  10.0  0.0
+max   12.0  14.0  12.0  0.0
+lvl1       0       1            
+lvl2       a       b       c   d
+0    10 days 13 days 10 days NaT
+1    12 days 14 days 12 days NaT
+2.45 ms ± 12.1 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 41 · code · lines 269-274</div><pre><span class="ln"> 269 </span>print(mapped_array_grouped[0].reduce(min_max_reduce_nb, returns_array=True))
+<span class="ln"> 270 </span>print(mapped_array_grouped[[0]].reduce(min_max_reduce_nb, returns_array=True))
+<span class="ln"> 271 </span>print(mapped_array_grouped.reduce(min_max_reduce_nb, returns_array=True))
+<span class="ln"> 272 </span>print(mapped_array_grouped.reduce(min_max_reduce_nb, returns_array=True, group_by=False))
+<span class="ln"> 273 </span>
+<span class="ln"> 274 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 41 · saved output</div><pre>0    10.0
+1    12.0
+dtype: float64
+lvl1     0
+0     10.0
+1     12.0
+lvl1     0     1
+0     10.0  10.0
+1     12.0  14.0
+lvl1     0     1          
+lvl2     a     b     c   d
+0     10.0  13.0  10.0 NaN
+1     12.0  14.0  12.0 NaN
+2.38 ms ± 3.66 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 42 · code · lines 275-286</div><pre><span class="ln"> 275 </span>@njit
+<span class="ln"> 276 </span>def idxmin_idxmax_reduce_nb(col, a):
+<span class="ln"> 277 </span>    return np.array([np.argmin(a), np.argmax(a)])
+<span class="ln"> 278 </span>
+<span class="ln"> 279 </span>print(mapped_array.reduce(idxmin_idxmax_reduce_nb, returns_array=True, returns_idx=True))
+<span class="ln"> 280 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 281 </span>
+<span class="ln"> 282 </span>print(mapped_array.reduce(idxmin_idxmax_reduce_nb, returns_array=True, returns_idx=True, to_index=False))
+<span class="ln"> 283 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 284 </span>
+<span class="ln"> 285 </span>print(mapped_array_grouped.reduce(idxmin_idxmax_reduce_nb, returns_array=True, returns_idx=True))
+<span class="ln"> 286 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 42 · saved output</div><pre>lvl1  0  1       
+lvl2  a  b  c   d
+0     x  x  z NaN
+1     z  y  x NaN
+82.4 ms ± 388 µs per loop (mean ± std. dev. of 7 runs, 10 loops each)
+lvl1  0  1      
+lvl2  a  b  c  d
+0     0  0  2 -1
+1     2  1  0 -1
+4.04 ms ± 17.8 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)
+lvl1  0  1
+0     x  z
+1     z  y
+4.45 ms ± 3.78 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 43 · code · lines 287-292</div><pre><span class="ln"> 287 </span>print(mapped_array.nth(0))
+<span class="ln"> 288 </span>print(mapped_array.nth(-1))
+<span class="ln"> 289 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 290 </span>
+<span class="ln"> 291 </span>print(mapped_array_grouped.nth(0))
+<span class="ln"> 292 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 43 · saved output</div><pre>lvl1  lvl2
+0     a       10.0
+1     b       13.0
+      c       12.0
+      d        NaN
+Name: nth, dtype: float64
+lvl1  lvl2
+0     a       12.0
+1     b       13.0
+      c       10.0
+      d        NaN
+Name: nth, dtype: float64
+1.03 ms ± 1.44 µs per loop (mean ± std. dev. of 7 runs, 1000 loops each)
+lvl1
+0    10.0
+1    13.0
+Name: nth, dtype: float64
+1.11 ms ± 3.55 µs per loop (mean ± std. dev. of 7 runs, 1000 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 44 · code · lines 293-300</div><pre><span class="ln"> 293 </span>print(mapped_array.to_pd().vbt.min())
+<span class="ln"> 294 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 295 </span>
+<span class="ln"> 296 </span>print(mapped_array.min())
+<span class="ln"> 297 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 298 </span>
+<span class="ln"> 299 </span>print(mapped_array_grouped.min())
+<span class="ln"> 300 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 44 · saved output</div><pre>lvl1  lvl2
+0     a       10.0
+1     b       13.0
+      c       10.0
+      d        NaN
+Name: min, dtype: float64
+10.1 ms ± 458 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)
+lvl1  lvl2
+0     a       10.0
+1     b       13.0
+      c       10.0
+      d        NaN
+Name: min, dtype: float64
+2.98 ms ± 4.29 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)
+lvl1
+0    10.0
+1    10.0
+Name: min, dtype: float64
+3.02 ms ± 5.68 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 45 · code · lines 301-308</div><pre><span class="ln"> 301 </span>print(mapped_array.to_pd().vbt.max())
+<span class="ln"> 302 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 303 </span>
+<span class="ln"> 304 </span>print(mapped_array.max())
+<span class="ln"> 305 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 306 </span>
+<span class="ln"> 307 </span>print(mapped_array_grouped.max())
+<span class="ln"> 308 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 45 · saved output</div><pre>lvl1  lvl2
+0     a       12.0
+1     b       14.0
+      c       12.0
+      d        NaN
+Name: max, dtype: float64
+9.97 ms ± 92 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)
+lvl1  lvl2
+0     a       12.0
+1     b       14.0
+      c       12.0
+      d        NaN
+Name: max, dtype: float64
+2.98 ms ± 6.4 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)
+lvl1
+0    12.0
+1    14.0
+Name: max, dtype: float64
+3.03 ms ± 3.58 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 46 · code · lines 309-316</div><pre><span class="ln"> 309 </span>print(mapped_array.to_pd().vbt.mean())
+<span class="ln"> 310 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 311 </span>
+<span class="ln"> 312 </span>print(mapped_array.mean())
+<span class="ln"> 313 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 314 </span>
+<span class="ln"> 315 </span>print(mapped_array_grouped.mean())
+<span class="ln"> 316 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 46 · saved output</div><pre>lvl1  lvl2
+0     a       11.000000
+1     b       13.333333
+      c       11.000000
+      d             NaN
+Name: mean, dtype: float64
+8.4 ms ± 336 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)
+lvl1  lvl2
+0     a       11.000000
+1     b       13.333333
+      c       11.000000
+      d             NaN
+Name: mean, dtype: float64
+3.27 ms ± 10.9 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)
+lvl1
+0    11.000000
+1    12.166667
+Name: mean, dtype: float64
+3.32 ms ± 5.36 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 47 · code · lines 317-324</div><pre><span class="ln"> 317 </span>print(mapped_array.to_pd().vbt.median())
+<span class="ln"> 318 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 319 </span>
+<span class="ln"> 320 </span>print(mapped_array.median())
+<span class="ln"> 321 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 322 </span>
+<span class="ln"> 323 </span>print(mapped_array_grouped.median())
+<span class="ln"> 324 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 47 · saved output</div><pre>lvl1  lvl2
+0     a       11.0
+1     b       13.0
+      c       11.0
+      d        NaN
+Name: median, dtype: float64
+16.9 ms ± 151 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)
+lvl1  lvl2
+0     a       11.0
+1     b       13.0
+      c       11.0
+      d        NaN
+Name: median, dtype: float64
+12.5 ms ± 7.77 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)
+lvl1
+0    11.0
+1    12.5
+Name: median, dtype: float64
+11.7 ms ± 13.3 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 48 · code · lines 325-334</div><pre><span class="ln"> 325 </span>print(mapped_array.to_pd().vbt.std())
+<span class="ln"> 326 </span>print(mapped_array.to_pd().vbt.std(ddof=0))
+<span class="ln"> 327 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 328 </span>
+<span class="ln"> 329 </span>print(mapped_array.std())
+<span class="ln"> 330 </span>print(mapped_array.std(ddof=0))
+<span class="ln"> 331 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 332 </span>
+<span class="ln"> 333 </span>print(mapped_array_grouped.std())
+<span class="ln"> 334 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 48 · saved output</div><pre>lvl1  lvl2
+0     a       1.00000
+1     b       0.57735
+      c       1.00000
+      d           NaN
+Name: std, dtype: float64
+lvl1  lvl2
+0     a       0.816497
+1     b       0.471405
+      c       0.816497
+      d            NaN
+Name: std, dtype: float64
+8.7 ms ± 23.4 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)
+lvl1  lvl2
+0     a       1.00000
+1     b       0.57735
+      c       1.00000
+      d           NaN
+Name: std, dtype: float64
+lvl1  lvl2
+0     a       0.816497
+1     b       0.471405
+      c       0.816497
+      d            NaN
+Name: std, dtype: float64
+6.59 ms ± 134 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)
+lvl1
+0    1.00000
+1    1.47196
+Name: std, dtype: float64
+... (1 more lines)</pre></div>
+<div class="cell code"><div class="head">cell 49 · code · lines 335-342</div><pre><span class="ln"> 335 </span>print(mapped_array.to_pd().vbt.sum())
+<span class="ln"> 336 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 337 </span>
+<span class="ln"> 338 </span>print(mapped_array.sum())
+<span class="ln"> 339 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 340 </span>
+<span class="ln"> 341 </span>print(mapped_array_grouped.sum())
+<span class="ln"> 342 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 49 · saved output</div><pre>lvl1  lvl2
+0     a       33.0
+1     b       40.0
+      c       33.0
+      d        0.0
+Name: sum, dtype: float64
+8.63 ms ± 36.9 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)
+lvl1  lvl2
+0     a       33.0
+1     b       40.0
+      c       33.0
+      d        0.0
+Name: sum, dtype: float64
+3.26 ms ± 6.28 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)
+lvl1
+0    33.0
+1    73.0
+Name: sum, dtype: float64
+3.31 ms ± 3.33 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 50 · code · lines 343-350</div><pre><span class="ln"> 343 </span>print(mapped_array.to_pd().vbt.idxmin())
+<span class="ln"> 344 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 345 </span>
+<span class="ln"> 346 </span>print(mapped_array.idxmin())
+<span class="ln"> 347 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 348 </span>
+<span class="ln"> 349 </span>print(mapped_array_grouped.idxmin())
+<span class="ln"> 350 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 50 · saved output</div><pre>lvl1  lvl2
+0     a         x
+1     b         x
+      c         z
+      d       NaN
+Name: idxmin, dtype: object
+9.22 ms ± 130 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)
+lvl1  lvl2
+0     a         x
+1     b         x
+      c         z
+      d       NaN
+Name: idxmin, dtype: object
+4.86 ms ± 28.4 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)
+lvl1
+0    x
+1    z
+Name: idxmin, dtype: object
+4.21 ms ± 7.54 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 51 · code · lines 351-358</div><pre><span class="ln"> 351 </span>print(mapped_array.to_pd().vbt.idxmax())
+<span class="ln"> 352 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 353 </span>
+<span class="ln"> 354 </span>print(mapped_array.idxmax())
+<span class="ln"> 355 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 356 </span>
+<span class="ln"> 357 </span>print(mapped_array_grouped.idxmax())
+<span class="ln"> 358 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 51 · saved output</div><pre>lvl1  lvl2
+0     a         z
+1     b         y
+      c         x
+      d       NaN
+Name: idxmax, dtype: object
+9.4 ms ± 395 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)
+lvl1  lvl2
+0     a         z
+1     b         y
+      c         x
+      d       NaN
+Name: idxmax, dtype: object
+4.88 ms ± 41.7 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)
+lvl1
+0    z
+1    y
+Name: idxmax, dtype: object
+4.22 ms ± 7.03 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 52 · code · lines 359-368</div><pre><span class="ln"> 359 </span>print(mapped_array.to_pd().vbt.describe())
+<span class="ln"> 360 </span>print(mapped_array.to_pd().vbt.describe(percentiles=[0.3, 0.7]))
+<span class="ln"> 361 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 362 </span>
+<span class="ln"> 363 </span>print(mapped_array.describe())
+<span class="ln"> 364 </span>print(mapped_array.describe(percentiles=[0.3, 0.7]))
+<span class="ln"> 365 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 366 </span>
+<span class="ln"> 367 </span>print(mapped_array_grouped.describe())
+<span class="ln"> 368 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 52 · saved output</div><pre>lvl1      0          1           
+lvl2      a          b     c    d
+count   3.0   3.000000   3.0  0.0
+mean   11.0  13.333333  11.0  NaN
+std     1.0   0.577350   1.0  NaN
+min    10.0  13.000000  10.0  NaN
+25%    10.5  13.000000  10.5  NaN
+50%    11.0  13.000000  11.0  NaN
+75%    11.5  13.500000  11.5  NaN
+max    12.0  14.000000  12.0  NaN
+lvl1      0          1           
+lvl2      a          b     c    d
+count   3.0   3.000000   3.0  0.0
+mean   11.0  13.333333  11.0  NaN
+std     1.0   0.577350   1.0  NaN
+min    10.0  13.000000  10.0  NaN
+30%    10.6  13.000000  10.6  NaN
+50%    11.0  13.000000  11.0  NaN
+70%    11.4  13.400000  11.4  NaN
+max    12.0  14.000000  12.0  NaN
+41.4 ms ± 24.4 µs per loop (mean ± std. dev. of 7 runs, 10 loops each)
+lvl1      0          1           
+lvl2      a          b     c    d
+count   3.0   3.000000   3.0  0.0
+mean   11.0  13.333333  11.0  NaN
+std     1.0   0.577350   1.0  NaN
+min    10.0  13.000000  10.0  NaN
+25%    10.5  13.000000  10.5  NaN
+50%    11.0  13.000000  11.0  NaN
+75%    11.5  13.500000  11.5  NaN
+... (22 more lines)</pre></div>
+<div class="cell code"><div class="head">cell 53 · code · lines 369-376</div><pre><span class="ln"> 369 </span>print(mapped_array.to_pd().vbt.count())
+<span class="ln"> 370 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 371 </span>
+<span class="ln"> 372 </span>print(mapped_array.count())
+<span class="ln"> 373 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 374 </span>
+<span class="ln"> 375 </span>print(mapped_array_grouped.count())
+<span class="ln"> 376 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 53 · saved output</div><pre>lvl1  lvl2
+0     a       3
+1     b       3
+      c       3
+      d       0
+Name: count, dtype: int64
+7.45 ms ± 215 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)
+lvl1  lvl2
+0     a       3
+1     b       3
+      c       3
+      d       0
+Name: count, dtype: int64
+49.6 µs ± 200 ns per loop (mean ± std. dev. of 7 runs, 10000 loops each)
+lvl1
+0    3
+1    6
+Name: count, dtype: int64
+48.3 µs ± 83.7 ns per loop (mean ± std. dev. of 7 runs, 10000 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 54 · code · lines 377-378</div><pre><span class="ln"> 377 </span>mapping = {x: str(x) for x in np.unique(mapped_array.values)}
+<span class="ln"> 378 </span>big_mapping = {x: str(x) for x in np.unique(big_mapped_array.values)}</pre></div>
+<div class="cell code"><div class="head">cell 55 · code · lines 379-392</div><pre><span class="ln"> 379 </span>print(mapped_array[(0, &#x27;a&#x27;)].value_counts())
+<span class="ln"> 380 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 381 </span>
+<span class="ln"> 382 </span>print(mapped_array[(0, &#x27;a&#x27;)].value_counts(mapping=mapping))
+<span class="ln"> 383 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 384 </span>
+<span class="ln"> 385 </span>print(mapped_array.value_counts())
+<span class="ln"> 386 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 387 </span>
+<span class="ln"> 388 </span>print(mapped_array.value_counts(mapping=mapping))
+<span class="ln"> 389 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 390 </span>
+<span class="ln"> 391 </span>print(mapped_array_grouped.value_counts())
+<span class="ln"> 392 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 55 · saved output</div><pre>10.0    1
+11.0    1
+12.0    1
+Name: (0, a), dtype: int64
+13.4 ms ± 584 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)
+10.0    1
+11.0    1
+12.0    1
+Name: (0, a), dtype: int64
+12.9 ms ± 353 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)
+lvl1  0  1      
+lvl2  a  b  c  d
+10.0  1  0  1  0
+11.0  1  0  1  0
+12.0  1  0  1  0
+13.0  0  2  0  0
+14.0  0  1  0  0
+10.9 ms ± 23.5 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)
+lvl1  0  1      
+lvl2  a  b  c  d
+10.0  1  0  1  0
+11.0  1  0  1  0
+12.0  1  0  1  0
+13.0  0  2  0  0
+14.0  0  1  0  0
+11.2 ms ± 121 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)
+lvl1  0  1
+10.0  1  1
+11.0  1  1
+12.0  1  1
+... (3 more lines)</pre></div>
+<div class="cell code"><div class="head">cell 56 · code · lines 393-403</div><pre><span class="ln"> 393 </span>print(mapped_array[(0, &#x27;a&#x27;)].stats())
+<span class="ln"> 394 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 395 </span>
+<span class="ln"> 396 </span>print(mapped_array.stats(column=(0, &#x27;a&#x27;)))
+<span class="ln"> 397 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 398 </span>
+<span class="ln"> 399 </span>print(mapped_array.stats())
+<span class="ln"> 400 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 401 </span>
+<span class="ln"> 402 </span>print(mapped_array.copy(mapping=mapping).stats())
+<span class="ln"> 403 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 56 · saved output</div><pre>Start                      x
+End                        z
+Period       3 days 00:00:00
+Count                      3
+Mean                    11.0
+Std                      1.0
+Min                     10.0
+Median                  11.0
+Max                     12.0
+Min Index                  x
+Max Index                  z
+Name: (0, a), dtype: object
+29 ms ± 287 µs per loop (mean ± std. dev. of 7 runs, 10 loops each)
+Start                      x
+End                        z
+Period       3 days 00:00:00
+Count                      3
+Mean                    11.0
+Std                      1.0
+Min                     10.0
+Median                  11.0
+Max                     12.0
+Min Index                  x
+Max Index                  z
+Name: (0, a), dtype: object
+46 ms ± 1.01 ms per loop (mean ± std. dev. of 7 runs, 10 loops each)
+Start                   x
+End                     z
+Period    3 days 00:00:00
+Count                2.25
+... (30 more lines)</pre></div>
+<div class="cell code"><div class="head">cell 57 · code · lines 404-406</div><pre><span class="ln"> 404 </span>mapped_array[(0, &#x27;a&#x27;)].histplot().show_svg()
+<span class="ln"> 405 </span>mapped_array.histplot().show_svg()
+<span class="ln"> 406 </span>mapped_array_grouped.histplot().show_svg()</pre></div>
+<div class="cell out"><div class="head">cell 57 · saved output</div><pre>[figure]
+[figure]
+[figure]</pre></div>
+<div class="cell code"><div class="head">cell 58 · code · lines 407-409</div><pre><span class="ln"> 407 </span>mapped_array[(0, &#x27;a&#x27;)].boxplot().show_svg()
+<span class="ln"> 408 </span>mapped_array.boxplot().show_svg()
+<span class="ln"> 409 </span>mapped_array_grouped.boxplot().show_svg()</pre></div>
+<div class="cell out"><div class="head">cell 58 · saved output</div><pre>[figure]
+[figure]
+[figure]</pre></div>
+<div class="cell code"><div class="head">cell 59 · code · lines 410-411</div><pre><span class="ln"> 410 </span>mapped_array[(0, &#x27;a&#x27;)].plots().show_svg()
+<span class="ln"> 411 </span>mapped_array.plots().show_svg()</pre></div>
+<div class="cell out"><div class="head">cell 59 · saved output</div><pre>[figure]
+[figure]</pre></div>
+<div class="cell md"><div class="head">cell 60 · text</div><pre>## Records</pre></div>
+<div class="cell code"><div class="head">cell 61 · code · lines 412-425</div><pre><span class="ln"> 412 </span>print(records[(0, &#x27;a&#x27;)].values)
+<span class="ln"> 413 </span>print(records[(0, &#x27;a&#x27;)].wrapper.columns)
+<span class="ln"> 414 </span>
+<span class="ln"> 415 </span>print(records[(1, &#x27;b&#x27;)].values)
+<span class="ln"> 416 </span>print(records[(1, &#x27;b&#x27;)].wrapper.columns)
+<span class="ln"> 417 </span>
+<span class="ln"> 418 </span>print(records[[(0, &#x27;a&#x27;), (0, &#x27;a&#x27;)]].values)
+<span class="ln"> 419 </span>print(records[[(0, &#x27;a&#x27;), (0, &#x27;a&#x27;)]].wrapper.columns)
+<span class="ln"> 420 </span>
+<span class="ln"> 421 </span>print(records[[(0, &#x27;a&#x27;), (1, &#x27;b&#x27;)]].values)
+<span class="ln"> 422 </span>print(records[[(0, &#x27;a&#x27;), (1, &#x27;b&#x27;)]].wrapper.columns)
+<span class="ln"> 423 </span>
+<span class="ln"> 424 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 425 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 61 · saved output</div><pre>[(0, 0, 0, 10., 21.) (1, 1, 0, 11., 20.) (2, 2, 0, 12., 19.)]
+MultiIndex([(0, &#x27;a&#x27;)],
+           names=[&#x27;lvl1&#x27;, &#x27;lvl2&#x27;])
+[(3, 0, 0, 13., 18.) (4, 1, 0, 14., 17.) (5, 2, 0, 13., 18.)]
+MultiIndex([(1, &#x27;b&#x27;)],
+           names=[&#x27;lvl1&#x27;, &#x27;lvl2&#x27;])
+[(0, 0, 0, 10., 21.) (1, 1, 0, 11., 20.) (2, 2, 0, 12., 19.)
+ (0, 0, 1, 10., 21.) (1, 1, 1, 11., 20.) (2, 2, 1, 12., 19.)]
+MultiIndex([(0, &#x27;a&#x27;),
+            (0, &#x27;a&#x27;)],
+           names=[&#x27;lvl1&#x27;, &#x27;lvl2&#x27;])
+[(0, 0, 0, 10., 21.) (1, 1, 0, 11., 20.) (2, 2, 0, 12., 19.)
+ (3, 0, 1, 13., 18.) (4, 1, 1, 14., 17.) (5, 2, 1, 13., 18.)]
+MultiIndex([(0, &#x27;a&#x27;),
+            (1, &#x27;b&#x27;)],
+           names=[&#x27;lvl1&#x27;, &#x27;lvl2&#x27;])
+810 µs ± 9.11 µs per loop (mean ± std. dev. of 7 runs, 1000 loops each)
+13.7 ms ± 259 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 62 · code · lines 426-439</div><pre><span class="ln"> 426 </span>print(records_nosort[(0, &#x27;a&#x27;)].values)
+<span class="ln"> 427 </span>print(records_nosort[(0, &#x27;a&#x27;)].wrapper.columns)
+<span class="ln"> 428 </span>
+<span class="ln"> 429 </span>print(records_nosort[(1, &#x27;b&#x27;)].values)
+<span class="ln"> 430 </span>print(records_nosort[(1, &#x27;b&#x27;)].wrapper.columns)
+<span class="ln"> 431 </span>
+<span class="ln"> 432 </span>print(records_nosort[[(0, &#x27;a&#x27;), (0, &#x27;a&#x27;)]].values)
+<span class="ln"> 433 </span>print(records_nosort[[(0, &#x27;a&#x27;), (0, &#x27;a&#x27;)]].wrapper.columns)
+<span class="ln"> 434 </span>
+<span class="ln"> 435 </span>print(records_nosort[[(0, &#x27;a&#x27;), (1, &#x27;b&#x27;)]].values)
+<span class="ln"> 436 </span>print(records_nosort[[(0, &#x27;a&#x27;), (1, &#x27;b&#x27;)]].wrapper.columns)
+<span class="ln"> 437 </span>
+<span class="ln"> 438 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 439 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 62 · saved output</div><pre>[(2, 2, 0, 12., 19.) (1, 1, 0, 11., 20.) (0, 0, 0, 10., 21.)]
+MultiIndex([(0, &#x27;a&#x27;)],
+           names=[&#x27;lvl1&#x27;, &#x27;lvl2&#x27;])
+[(5, 2, 0, 13., 18.) (4, 1, 0, 14., 17.) (3, 0, 0, 13., 18.)]
+MultiIndex([(1, &#x27;b&#x27;)],
+           names=[&#x27;lvl1&#x27;, &#x27;lvl2&#x27;])
+[(2, 2, 0, 12., 19.) (1, 1, 0, 11., 20.) (0, 0, 0, 10., 21.)
+ (2, 2, 1, 12., 19.) (1, 1, 1, 11., 20.) (0, 0, 1, 10., 21.)]
+MultiIndex([(0, &#x27;a&#x27;),
+            (0, &#x27;a&#x27;)],
+           names=[&#x27;lvl1&#x27;, &#x27;lvl2&#x27;])
+[(2, 2, 0, 12., 19.) (1, 1, 0, 11., 20.) (0, 0, 0, 10., 21.)
+ (5, 2, 1, 13., 18.) (4, 1, 1, 14., 17.) (3, 0, 1, 13., 18.)]
+MultiIndex([(0, &#x27;a&#x27;),
+            (1, &#x27;b&#x27;)],
+           names=[&#x27;lvl1&#x27;, &#x27;lvl2&#x27;])
+842 µs ± 5.42 µs per loop (mean ± std. dev. of 7 runs, 1000 loops each)
+15.9 ms ± 678 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 63 · code · lines 440-461</div><pre><span class="ln"> 440 </span>print(records_grouped[0].wrapper.columns)  # indexing on groups, not columns!
+<span class="ln"> 441 </span>print(records_grouped[0].wrapper.ndim)
+<span class="ln"> 442 </span>print(records_grouped[0].wrapper.grouped_ndim)
+<span class="ln"> 443 </span>print(records_grouped[0].wrapper.grouper.group_by)
+<span class="ln"> 444 </span>
+<span class="ln"> 445 </span>print(records_grouped[1].wrapper.columns)
+<span class="ln"> 446 </span>print(records_grouped[1].wrapper.ndim)
+<span class="ln"> 447 </span>print(records_grouped[1].wrapper.grouped_ndim)
+<span class="ln"> 448 </span>print(records_grouped[1].wrapper.grouper.group_by)
+<span class="ln"> 449 </span>
+<span class="ln"> 450 </span>print(records_grouped[[0]].wrapper.columns)
+<span class="ln"> 451 </span>print(records_grouped[[0]].wrapper.ndim)
+<span class="ln"> 452 </span>print(records_grouped[[0]].wrapper.grouped_ndim)
+<span class="ln"> 453 </span>print(records_grouped[[0]].wrapper.grouper.group_by)
+<span class="ln"> 454 </span>
+<span class="ln"> 455 </span>print(records_grouped[[0, 1]].wrapper.columns)
+<span class="ln"> 456 </span>print(records_grouped[[0, 1]].wrapper.ndim)
+<span class="ln"> 457 </span>print(records_grouped[[0, 1]].wrapper.grouped_ndim)
+<span class="ln"> 458 </span>print(records_grouped[[0, 1]].wrapper.grouper.group_by)
+<span class="ln"> 459 </span>
+<span class="ln"> 460 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 461 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 63 · saved output</div><pre>MultiIndex([(0, &#x27;a&#x27;)],
+           names=[&#x27;lvl1&#x27;, &#x27;lvl2&#x27;])
+1
+1
+Index([0], dtype=&#x27;int64&#x27;, name=&#x27;lvl1&#x27;)
+MultiIndex([(1, &#x27;b&#x27;),
+            (1, &#x27;c&#x27;),
+            (1, &#x27;d&#x27;)],
+           names=[&#x27;lvl1&#x27;, &#x27;lvl2&#x27;])
+2
+1
+Index([1, 1, 1], dtype=&#x27;int64&#x27;, name=&#x27;lvl1&#x27;)
+MultiIndex([(0, &#x27;a&#x27;)],
+           names=[&#x27;lvl1&#x27;, &#x27;lvl2&#x27;])
+2
+2
+Index([0], dtype=&#x27;int64&#x27;, name=&#x27;lvl1&#x27;)
+MultiIndex([(0, &#x27;a&#x27;),
+            (1, &#x27;b&#x27;),
+            (1, &#x27;c&#x27;),
+            (1, &#x27;d&#x27;)],
+           names=[&#x27;lvl1&#x27;, &#x27;lvl2&#x27;])
+2
+2
+Index([0, 1, 1, 1], dtype=&#x27;int64&#x27;, name=&#x27;lvl1&#x27;)
+6.25 ms ± 70.1 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)
+13.9 ms ± 264 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 64 · code · lines 462-470</div><pre><span class="ln"> 462 </span>print(records.wrapper.index)
+<span class="ln"> 463 </span>print(records.wrapper.columns)
+<span class="ln"> 464 </span>print(records.wrapper.ndim)
+<span class="ln"> 465 </span>print(records.wrapper.grouper.group_by)
+<span class="ln"> 466 </span>
+<span class="ln"> 467 </span>print(records_grouped.wrapper.index)
+<span class="ln"> 468 </span>print(records_grouped.wrapper.columns)
+<span class="ln"> 469 </span>print(records_grouped.wrapper.ndim)
+<span class="ln"> 470 </span>print(records_grouped.wrapper.grouper.group_by)</pre></div>
+<div class="cell out"><div class="head">cell 64 · saved output</div><pre>Index([&#x27;x&#x27;, &#x27;y&#x27;, &#x27;z&#x27;], dtype=&#x27;object&#x27;)
+MultiIndex([(0, &#x27;a&#x27;),
+            (1, &#x27;b&#x27;),
+            (1, &#x27;c&#x27;),
+            (1, &#x27;d&#x27;)],
+           names=[&#x27;lvl1&#x27;, &#x27;lvl2&#x27;])
+2
+None
+Index([&#x27;x&#x27;, &#x27;y&#x27;, &#x27;z&#x27;], dtype=&#x27;object&#x27;)
+MultiIndex([(0, &#x27;a&#x27;),
+            (1, &#x27;b&#x27;),
+            (1, &#x27;c&#x27;),
+            (1, &#x27;d&#x27;)],
+           names=[&#x27;lvl1&#x27;, &#x27;lvl2&#x27;])
+2
+Index([0, 1, 1, 1], dtype=&#x27;int64&#x27;, name=&#x27;lvl1&#x27;)</pre></div>
+<div class="cell code"><div class="head">cell 65 · code · lines 471-474</div><pre><span class="ln"> 471 </span>print(records.values)
+<span class="ln"> 472 </span>
+<span class="ln"> 473 </span>print(records.recarray)
+<span class="ln"> 474 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 65 · saved output</div><pre>[(0, 0, 0, 10., 21.) (1, 1, 0, 11., 20.) (2, 2, 0, 12., 19.)
+ (3, 0, 1, 13., 18.) (4, 1, 1, 14., 17.) (5, 2, 1, 13., 18.)
+ (6, 0, 2, 12., 19.) (7, 1, 2, 11., 20.) (8, 2, 2, 10., 21.)]
+[(0, 0, 0, 10., 21.) (1, 1, 0, 11., 20.) (2, 2, 0, 12., 19.)
+ (3, 0, 1, 13., 18.) (4, 1, 1, 14., 17.) (5, 2, 1, 13., 18.)
+ (6, 0, 2, 12., 19.) (7, 1, 2, 11., 20.) (8, 2, 2, 10., 21.)]
+3.54 µs ± 13.6 ns per loop (mean ± std. dev. of 7 runs, 100000 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 66 · code · lines 475-475</div><pre><span class="ln"> 475 </span>print(records.records)</pre></div>
+<div class="cell out"><div class="head">cell 66 · saved output</div><pre>   id  idx  col  some_field1  some_field2
+0   0    0    0         10.0         21.0
+1   1    1    0         11.0         20.0
+2   2    2    0         12.0         19.0
+3   3    0    1         13.0         18.0
+4   4    1    1         14.0         17.0
+5   5    2    1         13.0         18.0
+6   6    0    2         12.0         19.0
+7   7    1    2         11.0         20.0
+8   8    2    2         10.0         21.0</pre></div>
+<div class="cell code"><div class="head">cell 67 · code · lines 476-486</div><pre><span class="ln"> 476 </span>print(records.is_sorted())
+<span class="ln"> 477 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 478 </span>
+<span class="ln"> 479 </span>print(records_nosort.is_sorted())
+<span class="ln"> 480 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 481 </span>
+<span class="ln"> 482 </span>print(records.is_sorted(incl_id=True))
+<span class="ln"> 483 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 484 </span>
+<span class="ln"> 485 </span>print(records_nosort.is_sorted(incl_id=True))
+<span class="ln"> 486 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 67 · saved output</div><pre>True
+1.06 ms ± 1.99 µs per loop (mean ± std. dev. of 7 runs, 1000 loops each)
+False
+8.89 µs ± 232 ns per loop (mean ± std. dev. of 7 runs, 100000 loops each)
+True
+1.56 ms ± 1.74 µs per loop (mean ± std. dev. of 7 runs, 1000 loops each)
+False
+8.41 µs ± 37.3 ns per loop (mean ± std. dev. of 7 runs, 100000 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 68 · code · lines 487-497</div><pre><span class="ln"> 487 </span>print(records.sort().records_arr)
+<span class="ln"> 488 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 489 </span>
+<span class="ln"> 490 </span>print(records_nosort.sort().records_arr)
+<span class="ln"> 491 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 492 </span>
+<span class="ln"> 493 </span>print(records.sort(incl_id=True).records_arr)
+<span class="ln"> 494 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 495 </span>
+<span class="ln"> 496 </span>print(records_nosort.sort(incl_id=True).records_arr)
+<span class="ln"> 497 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 68 · saved output</div><pre>[(0, 0, 0, 10., 21.) (1, 1, 0, 11., 20.) (2, 2, 0, 12., 19.)
+ (3, 0, 1, 13., 18.) (4, 1, 1, 14., 17.) (5, 2, 1, 13., 18.)
+ (6, 0, 2, 12., 19.) (7, 1, 2, 11., 20.) (8, 2, 2, 10., 21.)]
+1.3 ms ± 771 ns per loop (mean ± std. dev. of 7 runs, 1000 loops each)
+[(2, 2, 0, 12., 19.) (1, 1, 0, 11., 20.) (0, 0, 0, 10., 21.)
+ (5, 2, 1, 13., 18.) (4, 1, 1, 14., 17.) (3, 0, 1, 13., 18.)
+ (8, 2, 2, 10., 21.) (7, 1, 2, 11., 20.) (6, 0, 2, 12., 19.)]
+70.6 ms ± 1.59 ms per loop (mean ± std. dev. of 7 runs, 10 loops each)
+[(0, 0, 0, 10., 21.) (1, 1, 0, 11., 20.) (2, 2, 0, 12., 19.)
+ (3, 0, 1, 13., 18.) (4, 1, 1, 14., 17.) (5, 2, 1, 13., 18.)
+ (6, 0, 2, 12., 19.) (7, 1, 2, 11., 20.) (8, 2, 2, 10., 21.)]
+1.83 ms ± 12.4 µs per loop (mean ± std. dev. of 7 runs, 1000 loops each)
+[(0, 0, 0, 10., 21.) (1, 1, 0, 11., 20.) (2, 2, 0, 12., 19.)
+ (3, 0, 1, 13., 18.) (4, 1, 1, 14., 17.) (5, 2, 1, 13., 18.)
+ (6, 0, 2, 12., 19.) (7, 1, 2, 11., 20.) (8, 2, 2, 10., 21.)]
+66 ms ± 1.53 ms per loop (mean ± std. dev. of 7 runs, 10 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 69 · code · lines 498-502</div><pre><span class="ln"> 498 </span>mask = records.values[&#x27;some_field1&#x27;] &gt;= records.values[&#x27;some_field1&#x27;].mean()
+<span class="ln"> 499 </span>print(records.apply_mask(mask).values)
+<span class="ln"> 500 </span>
+<span class="ln"> 501 </span>big_mask = big_records.values[&#x27;some_field1&#x27;] &gt;= big_records.values[&#x27;some_field1&#x27;].mean()
+<span class="ln"> 502 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 69 · saved output</div><pre>[(2, 2, 0, 12., 19.) (3, 0, 1, 13., 18.) (4, 1, 1, 14., 17.)
+ (5, 2, 1, 13., 18.) (6, 0, 2, 12., 19.)]
+10.4 ms ± 232 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 70 · code · lines 503-516</div><pre><span class="ln"> 503 </span>@njit
+<span class="ln"> 504 </span>def map_nb(record):
+<span class="ln"> 505 </span>    return record.some_field1 + record.some_field2 * 2
+<span class="ln"> 506 </span>
+<span class="ln"> 507 </span>print(records.map(map_nb).sum())
+<span class="ln"> 508 </span>print(records_grouped.map(map_nb).sum())
+<span class="ln"> 509 </span>print(records_grouped.map(map_nb, group_by=False).sum())
+<span class="ln"> 510 </span>
+<span class="ln"> 511 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 512 </span>
+<span class="ln"> 513 </span>
+<span class="ln"> 514 </span>
+<span class="ln"> 515 </span>
+<span class="ln"> 516 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 70 · saved output</div><pre>lvl1  lvl2
+0     a       153.0
+1     b       146.0
+      c       153.0
+      d         0.0
+Name: sum, dtype: float64
+lvl1
+0    153.0
+1    299.0
+Name: sum, dtype: float64
+lvl1  lvl2
+0     a       153.0
+1     b       146.0
+      c       153.0
+      d         0.0
+Name: sum, dtype: float64
+3.25 ms ± 735 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)
+4.53 ms ± 278 µs per loop (mean ± std. dev. of 7 runs, 1000 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 71 · code · lines 517-526</div><pre><span class="ln"> 517 </span>print(records.map_field(&#x27;col&#x27;).values)
+<span class="ln"> 518 </span>print(records.map_field(&#x27;idx&#x27;).values)
+<span class="ln"> 519 </span>print(records.map_field(&#x27;some_field1&#x27;).values)
+<span class="ln"> 520 </span>print(records.map_field(&#x27;some_field2&#x27;).values)
+<span class="ln"> 521 </span>
+<span class="ln"> 522 </span>print(records.map_field(&#x27;some_field1&#x27;).sum())
+<span class="ln"> 523 </span>print(records_grouped.map_field(&#x27;some_field1&#x27;).sum())
+<span class="ln"> 524 </span>print(records_grouped.map_field(&#x27;some_field1&#x27;, group_by=False).sum())
+<span class="ln"> 525 </span>
+<span class="ln"> 526 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 71 · saved output</div><pre>[0 0 0 1 1 1 2 2 2]
+[0 1 2 0 1 2 0 1 2]
+[10. 11. 12. 13. 14. 13. 12. 11. 10.]
+[21. 20. 19. 18. 17. 18. 19. 20. 21.]
+lvl1  lvl2
+0     a       33.0
+1     b       40.0
+      c       33.0
+      d        0.0
+Name: sum, dtype: float64
+lvl1
+0    33.0
+1    73.0
+Name: sum, dtype: float64
+lvl1  lvl2
+0     a       33.0
+1     b       40.0
+      c       33.0
+      d        0.0
+Name: sum, dtype: float64
+293 µs ± 4.43 µs per loop (mean ± std. dev. of 7 runs, 1000 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 72 · code · lines 527-531</div><pre><span class="ln"> 527 </span>print(records.map_array(records_arr[&#x27;some_field1&#x27;] + records_arr[&#x27;some_field2&#x27;] * 2).values)
+<span class="ln"> 528 </span>print(records_grouped.map_array(records_arr[&#x27;some_field1&#x27;] + records_arr[&#x27;some_field2&#x27;] * 2).sum())
+<span class="ln"> 529 </span>print(records_grouped.map_array(records_arr[&#x27;some_field1&#x27;] + records_arr[&#x27;some_field2&#x27;] * 2, group_by=False).sum())
+<span class="ln"> 530 </span>
+<span class="ln"> 531 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 72 · saved output</div><pre>[52. 51. 50. 49. 48. 49. 50. 51. 52.]
+lvl1
+0    153.0
+1    299.0
+Name: sum, dtype: float64
+lvl1  lvl2
+0     a       153.0
+1     b       146.0
+      c       153.0
+      d         0.0
+Name: sum, dtype: float64
+2.55 ms ± 544 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 73 · code · lines 532-537</div><pre><span class="ln"> 532 </span>print(records.count())
+<span class="ln"> 533 </span>print(records_grouped.count())
+<span class="ln"> 534 </span>print(records_grouped.count(group_by=False))
+<span class="ln"> 535 </span>
+<span class="ln"> 536 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 537 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 73 · saved output</div><pre>lvl1  lvl2
+0     a       3
+1     b       3
+      c       3
+      d       0
+Name: count, dtype: int64
+lvl1
+0    3
+1    6
+Name: count, dtype: int64
+lvl1  lvl2
+0     a       3
+1     b       3
+      c       3
+      d       0
+Name: count, dtype: int64
+49.5 µs ± 133 ns per loop (mean ± std. dev. of 7 runs, 10000 loops each)
+48.5 µs ± 595 ns per loop (mean ± std. dev. of 7 runs, 10000 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 74 · code · lines 538-542</div><pre><span class="ln"> 538 </span>filter_mask = np.array([True, False, False, False, False, False, False, False, True])
+<span class="ln"> 539 </span>
+<span class="ln"> 540 </span>print(records.apply_mask(filter_mask).count())
+<span class="ln"> 541 </span>print(records_grouped.apply_mask(filter_mask).count())
+<span class="ln"> 542 </span>print(records_grouped.apply_mask(filter_mask, group_by=False).count())</pre></div>
+<div class="cell out"><div class="head">cell 74 · saved output</div><pre>lvl1  lvl2
+0     a       1
+1     b       0
+      c       1
+      d       0
+Name: count, dtype: int64
+lvl1
+0    1
+1    1
+Name: count, dtype: int64
+lvl1  lvl2
+0     a       1
+1     b       0
+      c       1
+      d       0
+Name: count, dtype: int64</pre></div>
+<div class="cell code"><div class="head">cell 75 · code · lines 543-544</div><pre><span class="ln"> 543 </span>filtered_records = records.apply_mask(filter_mask)
+<span class="ln"> 544 </span>print(filtered_records.records)</pre></div>
+<div class="cell out"><div class="head">cell 75 · saved output</div><pre>   id  idx  col  some_field1  some_field2
+0   0    0    0         10.0         21.0
+1   8    2    2         10.0         21.0</pre></div>
+<div class="cell code"><div class="head">cell 76 · code · lines 545-548</div><pre><span class="ln"> 545 </span>print(filtered_records[(0, &#x27;a&#x27;)].records)
+<span class="ln"> 546 </span>print(filtered_records[(0, &#x27;a&#x27;)].map_field(&#x27;some_field1&#x27;).values)
+<span class="ln"> 547 </span>print(filtered_records[(0, &#x27;a&#x27;)].map_field(&#x27;some_field1&#x27;).min())
+<span class="ln"> 548 </span>print(filtered_records[(0, &#x27;a&#x27;)].count())</pre></div>
+<div class="cell out"><div class="head">cell 76 · saved output</div><pre>   id  idx  col  some_field1  some_field2
+0   0    0    0         10.0         21.0
+[10.]
+10.0
+1</pre></div>
+<div class="cell code"><div class="head">cell 77 · code · lines 549-552</div><pre><span class="ln"> 549 </span>print(filtered_records[(1, &#x27;b&#x27;)].records)
+<span class="ln"> 550 </span>print(filtered_records[(1, &#x27;b&#x27;)].map_field(&#x27;some_field1&#x27;).values)
+<span class="ln"> 551 </span>print(filtered_records[(1, &#x27;b&#x27;)].map_field(&#x27;some_field1&#x27;).min())
+<span class="ln"> 552 </span>print(filtered_records[(1, &#x27;b&#x27;)].count())</pre></div>
+<div class="cell out"><div class="head">cell 77 · saved output</div><pre>Empty DataFrame
+Columns: [id, idx, col, some_field1, some_field2]
+Index: []
+[]
+nan
+0</pre></div>
+<div class="cell code"><div class="head">cell 78 · code · lines 553-556</div><pre><span class="ln"> 553 </span>print(filtered_records[(1, &#x27;c&#x27;)].records)
+<span class="ln"> 554 </span>print(filtered_records[(1, &#x27;c&#x27;)].map_field(&#x27;some_field1&#x27;).values)
+<span class="ln"> 555 </span>print(filtered_records[(1, &#x27;c&#x27;)].map_field(&#x27;some_field1&#x27;).min())
+<span class="ln"> 556 </span>print(filtered_records[(1, &#x27;c&#x27;)].count())</pre></div>
+<div class="cell out"><div class="head">cell 78 · saved output</div><pre>   id  idx  col  some_field1  some_field2
+0   8    2    0         10.0         21.0
+[10.]
+10.0
+1</pre></div>
+<div class="cell code"><div class="head">cell 79 · code · lines 557-560</div><pre><span class="ln"> 557 </span>print(filtered_records[(1, &#x27;d&#x27;)].records)
+<span class="ln"> 558 </span>print(filtered_records[(1, &#x27;d&#x27;)].map_field(&#x27;some_field1&#x27;).values)
+<span class="ln"> 559 </span>print(filtered_records[(1, &#x27;d&#x27;)].map_field(&#x27;some_field1&#x27;).min())
+<span class="ln"> 560 </span>print(filtered_records[(1, &#x27;d&#x27;)].count())</pre></div>
+<div class="cell out"><div class="head">cell 79 · saved output</div><pre>Empty DataFrame
+Columns: [id, idx, col, some_field1, some_field2]
+Index: []
+[]
+nan
+0</pre></div>
+<div class="cell code"><div class="head">cell 80 · code · lines 561-568</div><pre><span class="ln"> 561 </span>print(records[(0, &#x27;a&#x27;)].stats())
+<span class="ln"> 562 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 563 </span>
+<span class="ln"> 564 </span>print(records.stats(column=(0, &#x27;a&#x27;)))
+<span class="ln"> 565 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 566 </span>
+<span class="ln"> 567 </span>print(records.stats())
+<span class="ln"> 568 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 80 · saved output</div><pre>Start                   x
+End                     z
+Period    3 days 00:00:00
+Count                   3
+Name: (0, a), dtype: object
+12.7 ms ± 680 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)
+Start                   x
+End                     z
+Period    3 days 00:00:00
+Count                   3
+Name: (0, a), dtype: object
+2.18 ms ± 42.2 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)
+Start                   x
+End                     z
+Period    3 days 00:00:00
+Count                2.25
+Name: agg_func_mean, dtype: object
+2.1 ms ± 1.67 µs per loop (mean ± std. dev. of 7 runs, 1000 loops each)
+
+/Users/olegpolakow/miniconda3/lib/python3.7/site-packages/ipykernel_launcher.py:7: UserWarning:
+
+Object has multiple columns. Aggregating using &lt;function mean at 0x7fbd30c34598&gt;. Pass column to select a single column/group.
+</pre></div>
+<div class="cell code"><div class="head">cell 81 · code · lines 569-569</div><pre><span class="ln"> 569 </span>records[(0, &#x27;a&#x27;)].plots()</pre></div>
+<div class="cell out"><div class="head">cell 81 · saved output</div><pre>/Users/olegpolakow/miniconda3/lib/python3.7/site-packages/ipykernel_launcher.py:1: UserWarning:
+
+No subplots to plot
+</pre></div>
+<div class="cell md"><div class="head">cell 82 · text</div><pre>## Drawdowns</pre></div>
+<div class="cell code"><div class="head">cell 83 · code · lines 570-585</div><pre><span class="ln"> 570 </span>ts = pd.DataFrame({
+<span class="ln"> 571 </span>    &#x27;a&#x27;: [2, 1, 3, 1, 4, 1], 
+<span class="ln"> 572 </span>    &#x27;b&#x27;: [1, 2, 1, 3, 1, 4],
+<span class="ln"> 573 </span>    &#x27;c&#x27;: [1, 2, 3, 2, 1, 2],
+<span class="ln"> 574 </span>    &#x27;d&#x27;: [1, 2, 3, 4, 5, 6]
+<span class="ln"> 575 </span>}, index=[
+<span class="ln"> 576 </span>    datetime(2020, 1, 1),
+<span class="ln"> 577 </span>    datetime(2020, 1, 2),
+<span class="ln"> 578 </span>    datetime(2020, 1, 3),
+<span class="ln"> 579 </span>    datetime(2020, 1, 4),
+<span class="ln"> 580 </span>    datetime(2020, 1, 5),
+<span class="ln"> 581 </span>    datetime(2020, 1, 6)
+<span class="ln"> 582 </span>])
+<span class="ln"> 583 </span>
+<span class="ln"> 584 </span>np.random.seed(42)
+<span class="ln"> 585 </span>big_ts = pd.DataFrame(np.random.randint(1, 10, size=(1000, 1000)))</pre></div>
+<div class="cell code"><div class="head">cell 84 · code · lines 586-587</div><pre><span class="ln"> 586 </span>drawdowns = vbt.Drawdowns.from_ts(ts, freq=&#x27;1 days&#x27;)
+<span class="ln"> 587 </span>print(drawdowns.values.shape)</pre></div>
+<div class="cell out"><div class="head">cell 84 · saved output</div><pre>(6,)</pre></div>
+<div class="cell code"><div class="head">cell 85 · code · lines 588-589</div><pre><span class="ln"> 588 </span>big_drawdowns = vbt.Drawdowns.from_ts(big_ts, freq=&#x27;1 days&#x27;)
+<span class="ln"> 589 </span>print(big_drawdowns.values.shape)</pre></div>
+<div class="cell out"><div class="head">cell 85 · saved output</div><pre>(99845,)</pre></div>
+<div class="cell code"><div class="head">cell 86 · code · lines 590-590</div><pre><span class="ln"> 590 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 86 · saved output</div><pre>5.37 ms ± 57.5 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 87 · code · lines 591-598</div><pre><span class="ln"> 591 </span>print(drawdowns.records)
+<span class="ln"> 592 </span>print(drawdowns.ts)
+<span class="ln"> 593 </span>
+<span class="ln"> 594 </span>print(drawdowns[&#x27;a&#x27;].records)
+<span class="ln"> 595 </span>print(drawdowns[&#x27;a&#x27;].ts)
+<span class="ln"> 596 </span>
+<span class="ln"> 597 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 598 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 87 · saved output</div><pre>   id  col  peak_idx  start_idx  valley_idx  end_idx  peak_val  valley_val  \
+0   0    0         0          1           1        2       2.0         1.0   
+1   1    0         2          3           3        4       3.0         1.0   
+2   2    0         4          5           5        5       4.0         1.0   
+3   3    1         1          2           2        3       2.0         1.0   
+4   4    1         3          4           4        5       3.0         1.0   
+5   5    2         2          3           4        5       3.0         1.0   
+
+   end_val  status  
+0      2.0       1  
+1      3.0       1  
+2      1.0       0  
+3      2.0       1  
+4      3.0       1  
+5      2.0       0  
+            a  b  c  d
+2020-01-01  2  1  1  1
+2020-01-02  1  2  2  2
+2020-01-03  3  1  3  3
+2020-01-04  1  3  2  4
+2020-01-05  4  1  1  5
+2020-01-06  1  4  2  6
+   id  col  peak_idx  start_idx  valley_idx  end_idx  peak_val  valley_val  \
+0   0    0         0          1           1        2       2.0         1.0   
+1   1    0         2          3           3        4       3.0         1.0   
+2   2    0         4          5           5        5       4.0         1.0   
+
+   end_val  status  
+0      2.0       1  
+1      3.0       1  
+... (10 more lines)</pre></div>
+<div class="cell code"><div class="head">cell 88 · code · lines 599-599</div><pre><span class="ln"> 599 </span>print(drawdowns.records_readable)</pre></div>
+<div class="cell out"><div class="head">cell 88 · saved output</div><pre>   Drawdown Id Column Peak Timestamp Start Timestamp Valley Timestamp  \
+0            0      a     2020-01-01      2020-01-02       2020-01-02   
+1            1      a     2020-01-03      2020-01-04       2020-01-04   
+2            2      a     2020-01-05      2020-01-06       2020-01-06   
+3            3      b     2020-01-02      2020-01-03       2020-01-03   
+4            4      b     2020-01-04      2020-01-05       2020-01-05   
+5            5      c     2020-01-03      2020-01-04       2020-01-05   
+
+  End Timestamp  Peak Value  Valley Value  End Value     Status  
+0    2020-01-03         2.0           1.0        2.0  Recovered  
+1    2020-01-05         3.0           1.0        3.0  Recovered  
+2    2020-01-06         4.0           1.0        1.0     Active  
+3    2020-01-04         2.0           1.0        2.0  Recovered  
+4    2020-01-06         3.0           1.0        3.0  Recovered  
+5    2020-01-06         3.0           1.0        2.0     Active  </pre></div>
+<div class="cell code"><div class="head">cell 89 · code · lines 600-603</div><pre><span class="ln"> 600 </span>print(drawdowns[&#x27;a&#x27;].count())
+<span class="ln"> 601 </span>
+<span class="ln"> 602 </span>print(drawdowns.count())
+<span class="ln"> 603 </span>print(drawdowns.count(group_by=group_by))</pre></div>
+<div class="cell out"><div class="head">cell 89 · saved output</div><pre>3
+a    3
+b    2
+c    1
+d    0
+Name: count, dtype: int64
+group
+first     5
+second    1
+Name: count, dtype: int64</pre></div>
+<div class="cell code"><div class="head">cell 90 · code · lines 604-607</div><pre><span class="ln"> 604 </span>print(drawdowns[&#x27;a&#x27;].drawdown.to_pd())
+<span class="ln"> 605 </span>print(drawdowns.drawdown.to_pd())
+<span class="ln"> 606 </span>
+<span class="ln"> 607 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 90 · saved output</div><pre>2020-01-01         NaN
+2020-01-02         NaN
+2020-01-03   -0.500000
+2020-01-04         NaN
+2020-01-05   -0.666667
+2020-01-06   -0.750000
+Name: a, dtype: float64
+                   a         b         c   d
+2020-01-01       NaN       NaN       NaN NaN
+2020-01-02       NaN       NaN       NaN NaN
+2020-01-03 -0.500000       NaN       NaN NaN
+2020-01-04       NaN -0.500000       NaN NaN
+2020-01-05 -0.666667       NaN       NaN NaN
+2020-01-06 -0.750000 -0.666667 -0.666667 NaN
+463 µs ± 21.5 µs per loop (mean ± std. dev. of 7 runs, 1000 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 91 · code · lines 608-613</div><pre><span class="ln"> 608 </span>print(drawdowns[&#x27;a&#x27;].avg_drawdown())
+<span class="ln"> 609 </span>print(drawdowns.avg_drawdown())
+<span class="ln"> 610 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 611 </span>
+<span class="ln"> 612 </span>print(drawdowns.avg_drawdown(group_by=group_by))
+<span class="ln"> 613 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 91 · saved output</div><pre>-0.6388888888888888
+a   -0.638889
+b   -0.583333
+c   -0.666667
+d         NaN
+Name: avg_drawdown, dtype: float64
+1.12 ms ± 200 µs per loop (mean ± std. dev. of 7 runs, 1000 loops each)
+group
+first    -0.616667
+second   -0.666667
+Name: avg_drawdown, dtype: float64
+4.65 ms ± 1.91 ms per loop (mean ± std. dev. of 7 runs, 100 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 92 · code · lines 614-619</div><pre><span class="ln"> 614 </span>print(drawdowns[&#x27;a&#x27;].max_drawdown())
+<span class="ln"> 615 </span>print(drawdowns.max_drawdown())
+<span class="ln"> 616 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 617 </span>
+<span class="ln"> 618 </span>print(drawdowns.max_drawdown(group_by=group_by))
+<span class="ln"> 619 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 92 · saved output</div><pre>-0.75
+a   -0.750000
+b   -0.666667
+c   -0.666667
+d         NaN
+Name: max_drawdown, dtype: float64
+1.15 ms ± 214 µs per loop (mean ± std. dev. of 7 runs, 1000 loops each)
+group
+first    -0.750000
+second   -0.666667
+Name: max_drawdown, dtype: float64
+3.81 ms ± 652 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 93 · code · lines 620-623</div><pre><span class="ln"> 620 </span>print(drawdowns[&#x27;a&#x27;].recovery_return.to_pd())
+<span class="ln"> 621 </span>print(drawdowns.recovery_return.to_pd())
+<span class="ln"> 622 </span>
+<span class="ln"> 623 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 93 · saved output</div><pre>2020-01-01    NaN
+2020-01-02    NaN
+2020-01-03    1.0
+2020-01-04    NaN
+2020-01-05    2.0
+2020-01-06    0.0
+Name: a, dtype: float64
+              a    b    c   d
+2020-01-01  NaN  NaN  NaN NaN
+2020-01-02  NaN  NaN  NaN NaN
+2020-01-03  1.0  NaN  NaN NaN
+2020-01-04  NaN  1.0  NaN NaN
+2020-01-05  2.0  NaN  NaN NaN
+2020-01-06  0.0  2.0  1.0 NaN
+479 µs ± 45.9 µs per loop (mean ± std. dev. of 7 runs, 1000 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 94 · code · lines 624-629</div><pre><span class="ln"> 624 </span>print(drawdowns[&#x27;a&#x27;].avg_recovery_return())
+<span class="ln"> 625 </span>print(drawdowns.avg_recovery_return())
+<span class="ln"> 626 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 627 </span>
+<span class="ln"> 628 </span>print(drawdowns.avg_recovery_return(group_by=group_by))
+<span class="ln"> 629 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 94 · saved output</div><pre>1.0
+a    1.0
+b    1.5
+c    1.0
+d    NaN
+Name: avg_recovery_return, dtype: float64
+1.01 ms ± 8.88 µs per loop (mean ± std. dev. of 7 runs, 1000 loops each)
+group
+first     1.2
+second    1.0
+Name: avg_recovery_return, dtype: float64
+3.48 ms ± 80 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 95 · code · lines 630-635</div><pre><span class="ln"> 630 </span>print(drawdowns[&#x27;a&#x27;].max_recovery_return())
+<span class="ln"> 631 </span>print(drawdowns.max_recovery_return())
+<span class="ln"> 632 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 633 </span>
+<span class="ln"> 634 </span>print(drawdowns.max_recovery_return(group_by=group_by))
+<span class="ln"> 635 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 95 · saved output</div><pre>2.0
+a    2.0
+b    2.0
+c    1.0
+d    NaN
+Name: max_recovery_return, dtype: float64
+1.06 ms ± 35.7 µs per loop (mean ± std. dev. of 7 runs, 1000 loops each)
+group
+first     2.0
+second    1.0
+Name: max_recovery_return, dtype: float64
+3.72 ms ± 302 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 96 · code · lines 636-639</div><pre><span class="ln"> 636 </span>print(drawdowns[&#x27;a&#x27;].duration.to_pd())
+<span class="ln"> 637 </span>print(drawdowns.duration.to_pd())
+<span class="ln"> 638 </span>
+<span class="ln"> 639 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 96 · saved output</div><pre>2020-01-01    NaN
+2020-01-02    NaN
+2020-01-03    1.0
+2020-01-04    NaN
+2020-01-05    1.0
+2020-01-06    1.0
+Name: a, dtype: float64
+              a    b    c   d
+2020-01-01  NaN  NaN  NaN NaN
+2020-01-02  NaN  NaN  NaN NaN
+2020-01-03  1.0  NaN  NaN NaN
+2020-01-04  NaN  1.0  NaN NaN
+2020-01-05  1.0  NaN  NaN NaN
+2020-01-06  1.0  1.0  3.0 NaN
+483 µs ± 6.53 µs per loop (mean ± std. dev. of 7 runs, 1000 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 97 · code · lines 640-645</div><pre><span class="ln"> 640 </span>print(drawdowns[&#x27;a&#x27;].avg_duration())
+<span class="ln"> 641 </span>print(drawdowns.avg_duration())
+<span class="ln"> 642 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 643 </span>
+<span class="ln"> 644 </span>print(drawdowns.avg_duration(group_by=group_by))
+<span class="ln"> 645 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 97 · saved output</div><pre>1 days 00:00:00
+a   1 days
+b   1 days
+c   3 days
+d      NaT
+Name: avg_duration, dtype: timedelta64[ns]
+
+/Users/olegpolakow/Documents/SourceTree/vectorbt/vectorbt/base/array_wrapper.py:661: UserWarning:
+
+Couldn&#x27;t parse the frequency of index. Pass it as `freq` or define it globally under `settings.array_wrapper`.
+
+
+905 µs ± 3.32 µs per loop (mean ± std. dev. of 7 runs, 1000 loops each)
+group
+first    1 days
+second   3 days
+Name: avg_duration, dtype: timedelta64[ns]
+3.34 ms ± 35.3 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 98 · code · lines 646-651</div><pre><span class="ln"> 646 </span>print(drawdowns[&#x27;a&#x27;].max_duration())
+<span class="ln"> 647 </span>print(drawdowns.max_duration())
+<span class="ln"> 648 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 649 </span>
+<span class="ln"> 650 </span>print(drawdowns.max_duration(group_by=group_by))
+<span class="ln"> 651 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 98 · saved output</div><pre>1 days 00:00:00
+a   1 days
+b   1 days
+c   3 days
+d      NaT
+Name: max_duration, dtype: timedelta64[ns]
+
+/Users/olegpolakow/Documents/SourceTree/vectorbt/vectorbt/base/array_wrapper.py:661: UserWarning:
+
+Couldn&#x27;t parse the frequency of index. Pass it as `freq` or define it globally under `settings.array_wrapper`.
+
+
+992 µs ± 72.6 µs per loop (mean ± std. dev. of 7 runs, 1000 loops each)
+group
+first    1 days
+second   3 days
+Name: max_duration, dtype: timedelta64[ns]
+3.35 ms ± 18.6 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 99 · code · lines 652-657</div><pre><span class="ln"> 652 </span>print(drawdowns[&#x27;a&#x27;].coverage())
+<span class="ln"> 653 </span>print(drawdowns.coverage())
+<span class="ln"> 654 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 655 </span>
+<span class="ln"> 656 </span>print(drawdowns.coverage(group_by=group_by))
+<span class="ln"> 657 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 99 · saved output</div><pre>0.5
+a    0.500000
+b    0.333333
+c    0.500000
+d         NaN
+Name: coverage, dtype: float64
+13.8 ms ± 181 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)
+group
+first     0.416667
+second    0.250000
+Name: coverage, dtype: float64
+16.8 ms ± 164 µs per loop (mean ± std. dev. of 7 runs, 10 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 100 · code · lines 658-661</div><pre><span class="ln"> 658 </span>print(drawdowns[&#x27;a&#x27;].decline_duration.to_pd())
+<span class="ln"> 659 </span>print(drawdowns.decline_duration.to_pd())
+<span class="ln"> 660 </span>
+<span class="ln"> 661 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 100 · saved output</div><pre>2020-01-01    NaN
+2020-01-02    NaN
+2020-01-03    1.0
+2020-01-04    NaN
+2020-01-05    1.0
+2020-01-06    1.0
+Name: a, dtype: float64
+              a    b    c   d
+2020-01-01  NaN  NaN  NaN NaN
+2020-01-02  NaN  NaN  NaN NaN
+2020-01-03  1.0  NaN  NaN NaN
+2020-01-04  NaN  1.0  NaN NaN
+2020-01-05  1.0  NaN  NaN NaN
+2020-01-06  1.0  1.0  2.0 NaN
+518 µs ± 30.9 µs per loop (mean ± std. dev. of 7 runs, 1000 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 101 · code · lines 662-665</div><pre><span class="ln"> 662 </span>print(drawdowns[&#x27;a&#x27;].recovery_duration.to_pd())
+<span class="ln"> 663 </span>print(drawdowns.recovery_duration.to_pd())
+<span class="ln"> 664 </span>
+<span class="ln"> 665 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 101 · saved output</div><pre>2020-01-01    NaN
+2020-01-02    NaN
+2020-01-03    1.0
+2020-01-04    NaN
+2020-01-05    1.0
+2020-01-06    0.0
+Name: a, dtype: float64
+              a    b    c   d
+2020-01-01  NaN  NaN  NaN NaN
+2020-01-02  NaN  NaN  NaN NaN
+2020-01-03  1.0  NaN  NaN NaN
+2020-01-04  NaN  1.0  NaN NaN
+2020-01-05  1.0  NaN  NaN NaN
+2020-01-06  0.0  1.0  1.0 NaN
+479 µs ± 17.5 µs per loop (mean ± std. dev. of 7 runs, 1000 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 102 · code · lines 666-669</div><pre><span class="ln"> 666 </span>print(drawdowns[&#x27;a&#x27;].recovery_duration_ratio.to_pd())
+<span class="ln"> 667 </span>print(drawdowns.recovery_duration_ratio.to_pd())
+<span class="ln"> 668 </span>
+<span class="ln"> 669 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 102 · saved output</div><pre>2020-01-01    NaN
+2020-01-02    NaN
+2020-01-03    1.0
+2020-01-04    NaN
+2020-01-05    1.0
+2020-01-06    0.0
+Name: a, dtype: float64
+              a    b    c   d
+2020-01-01  NaN  NaN  NaN NaN
+2020-01-02  NaN  NaN  NaN NaN
+2020-01-03  1.0  NaN  NaN NaN
+2020-01-04  NaN  1.0  NaN NaN
+2020-01-05  1.0  NaN  NaN NaN
+2020-01-06  0.0  1.0  0.5 NaN
+699 µs ± 43.2 µs per loop (mean ± std. dev. of 7 runs, 1000 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 103 · code · lines 670-675</div><pre><span class="ln"> 670 </span>print(drawdowns.active)
+<span class="ln"> 671 </span>print(drawdowns[&#x27;a&#x27;].active.records)
+<span class="ln"> 672 </span>print(drawdowns.active[&#x27;a&#x27;].records)
+<span class="ln"> 673 </span>print(drawdowns.active.records)
+<span class="ln"> 674 </span>
+<span class="ln"> 675 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 103 · saved output</div><pre>Drawdowns(**Config({
+    &quot;wrapper&quot;: &quot;&lt;vectorbt.base.array_wrapper.ArrayWrapper object at 0x7fa004833748&gt; of shape (6, 4)&quot;,
+    &quot;records_arr&quot;: &quot;&lt;numpy.ndarray object at 0x7fa021f50870&gt; of shape (2,)&quot;,
+    &quot;col_mapper&quot;: null,
+    &quot;ts&quot;: &quot;&lt;pandas.core.frame.DataFrame object at 0x7f9ff803f898&gt; of shape (6, 4)&quot;,
+    &quot;freq&quot;: &quot;1 days&quot;
+}))
+   id  col  peak_idx  start_idx  valley_idx  end_idx  peak_val  valley_val  \
+0   2    0         4          5           5        5       4.0         1.0   
+
+   end_val  status  
+0      1.0       0  
+   id  col  peak_idx  start_idx  valley_idx  end_idx  peak_val  valley_val  \
+0   2    0         4          5           5        5       4.0         1.0   
+
+   end_val  status  
+0      1.0       0  
+   id  col  peak_idx  start_idx  valley_idx  end_idx  peak_val  valley_val  \
+0   2    0         4          5           5        5       4.0         1.0   
+1   5    2         2          3           4        5       3.0         1.0   
+
+   end_val  status  
+0      1.0       0  
+1      2.0       0  
+707 µs ± 42.7 µs per loop (mean ± std. dev. of 7 runs, 1000 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 104 · code · lines 676-681</div><pre><span class="ln"> 676 </span>print(drawdowns.recovered)
+<span class="ln"> 677 </span>print(drawdowns[&#x27;a&#x27;].recovered.records)
+<span class="ln"> 678 </span>print(drawdowns.recovered[&#x27;a&#x27;].records)
+<span class="ln"> 679 </span>print(drawdowns.recovered.records)
+<span class="ln"> 680 </span>
+<span class="ln"> 681 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 104 · saved output</div><pre>Drawdowns(**Config({
+    &quot;wrapper&quot;: &quot;&lt;vectorbt.base.array_wrapper.ArrayWrapper object at 0x7fa004833748&gt; of shape (6, 4)&quot;,
+    &quot;records_arr&quot;: &quot;&lt;numpy.ndarray object at 0x7fa021f4bad8&gt; of shape (4,)&quot;,
+    &quot;col_mapper&quot;: null,
+    &quot;ts&quot;: &quot;&lt;pandas.core.frame.DataFrame object at 0x7f9ff803f898&gt; of shape (6, 4)&quot;,
+    &quot;freq&quot;: &quot;1 days&quot;
+}))
+   id  col  peak_idx  start_idx  valley_idx  end_idx  peak_val  valley_val  \
+0   0    0         0          1           1        2       2.0         1.0   
+1   1    0         2          3           3        4       3.0         1.0   
+
+   end_val  status  
+0      2.0       1  
+1      3.0       1  
+   id  col  peak_idx  start_idx  valley_idx  end_idx  peak_val  valley_val  \
+0   0    0         0          1           1        2       2.0         1.0   
+1   1    0         2          3           3        4       3.0         1.0   
+
+   end_val  status  
+0      2.0       1  
+1      3.0       1  
+   id  col  peak_idx  start_idx  valley_idx  end_idx  peak_val  valley_val  \
+0   0    0         0          1           1        2       2.0         1.0   
+1   1    0         2          3           3        4       3.0         1.0   
+2   3    1         1          2           2        3       2.0         1.0   
+3   4    1         3          4           4        5       3.0         1.0   
+
+   end_val  status  
+0      2.0       1  
+1      3.0       1  
+... (3 more lines)</pre></div>
+<div class="cell code"><div class="head">cell 105 · code · lines 682-685</div><pre><span class="ln"> 682 </span>print(drawdowns[&#x27;a&#x27;].active_drawdown())
+<span class="ln"> 683 </span>print(drawdowns.active_drawdown())
+<span class="ln"> 684 </span>
+<span class="ln"> 685 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 105 · saved output</div><pre>-0.75
+a   -0.750000
+b         NaN
+c   -0.333333
+d         NaN
+Name: active_drawdown, dtype: float64
+2.03 ms ± 48.2 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 106 · code · lines 686-689</div><pre><span class="ln"> 686 </span>print(drawdowns[&#x27;a&#x27;].active_duration())
+<span class="ln"> 687 </span>print(drawdowns.active_duration())
+<span class="ln"> 688 </span>
+<span class="ln"> 689 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 106 · saved output</div><pre>1 days 00:00:00
+a   1 days
+b      NaT
+c   3 days
+d      NaT
+Name: active_duration, dtype: timedelta64[ns]
+
+/Users/olegpolakow/Documents/SourceTree/vectorbt/vectorbt/base/array_wrapper.py:661: UserWarning:
+
+Couldn&#x27;t parse the frequency of index. Pass it as `freq` or define it globally under `settings.array_wrapper`.
+
+
+1.41 ms ± 65.6 µs per loop (mean ± std. dev. of 7 runs, 1000 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 107 · code · lines 690-693</div><pre><span class="ln"> 690 </span>print(drawdowns[&#x27;a&#x27;].active_recovery_return())
+<span class="ln"> 691 </span>print(drawdowns.active_recovery_return())
+<span class="ln"> 692 </span>
+<span class="ln"> 693 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 107 · saved output</div><pre>0.0
+a    0.0
+b    NaN
+c    1.0
+d    NaN
+Name: active_recovery_return, dtype: float64
+1.43 ms ± 43.3 µs per loop (mean ± std. dev. of 7 runs, 1000 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 108 · code · lines 694-697</div><pre><span class="ln"> 694 </span>print(drawdowns[&#x27;a&#x27;].active_recovery_duration())
+<span class="ln"> 695 </span>print(drawdowns.active_recovery_duration())
+<span class="ln"> 696 </span>
+<span class="ln"> 697 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 108 · saved output</div><pre>0 days 00:00:00
+a   0 days
+b      NaT
+c   1 days
+d      NaT
+Name: active_recovery_duration, dtype: timedelta64[ns]
+1.41 ms ± 53.7 µs per loop (mean ± std. dev. of 7 runs, 1000 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 109 · code · lines 698-705</div><pre><span class="ln"> 698 </span>print(drawdowns[&#x27;a&#x27;].stats())
+<span class="ln"> 699 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 700 </span>
+<span class="ln"> 701 </span>print(drawdowns.stats(column=&#x27;a&#x27;))
+<span class="ln"> 702 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 703 </span>
+<span class="ln"> 704 </span>print(drawdowns.stats())
+<span class="ln"> 705 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 109 · saved output</div><pre>Start                          2020-01-01 00:00:00
+End                            2020-01-06 00:00:00
+Period                             6 days 00:00:00
+Coverage [%]                                  50.0
+Total Records                                    3
+Total Recovered Drawdowns                        2
+Total Active Drawdowns                           1
+Active Drawdown [%]                           75.0
+Active Duration                    1 days 00:00:00
+Active Recovery [%]                            0.0
+Active Recovery Return [%]                     0.0
+Active Recovery Duration           0 days 00:00:00
+Max Drawdown [%]                         66.666667
+Avg Drawdown [%]                         58.333333
+Max Drawdown Duration              1 days 00:00:00
+Avg Drawdown Duration              1 days 00:00:00
+Max Recovery Return [%]                      200.0
+Avg Recovery Return [%]                      150.0
+Max Recovery Duration              1 days 00:00:00
+Avg Recovery Duration              1 days 00:00:00
+Avg Recovery Duration Ratio                    1.0
+Name: a, dtype: object
+21.6 ms ± 115 µs per loop (mean ± std. dev. of 7 runs, 10 loops each)
+Start                          2020-01-01 00:00:00
+End                            2020-01-06 00:00:00
+Period                             6 days 00:00:00
+Coverage [%]                                  50.0
+Total Records                                    3
+Total Recovered Drawdowns                        2
+Total Active Drawdowns                           1
+... (43 more lines)</pre></div>
+<div class="cell code"><div class="head">cell 110 · code · lines 706-706</div><pre><span class="ln"> 706 </span>drawdowns[&#x27;a&#x27;].plot().show_svg()</pre></div>
+<div class="cell out"><div class="head">cell 110 · saved output</div><pre>[figure]</pre></div>
+<div class="cell code"><div class="head">cell 111 · code · lines 707-707</div><pre><span class="ln"> 707 </span>drawdowns.plot(column=&#x27;a&#x27;, top_n=1).show_svg()</pre></div>
+<div class="cell out"><div class="head">cell 111 · saved output</div><pre>[figure]</pre></div>
+<div class="cell code"><div class="head">cell 112 · code · lines 708-708</div><pre><span class="ln"> 708 </span>drawdowns[&#x27;a&#x27;].plots().show_svg()</pre></div>
+<div class="cell out"><div class="head">cell 112 · saved output</div><pre>[figure]</pre></div>
+<div class="cell md"><div class="head">cell 113 · text</div><pre>## Orders</pre></div>
+<div class="cell code"><div class="head">cell 114 · code · lines 709-721</div><pre><span class="ln"> 709 </span>close = pd.Series([1, 2, 3, 4, 5, 6, 7, 8], index=[
+<span class="ln"> 710 </span>    datetime(2020, 1, 1),
+<span class="ln"> 711 </span>    datetime(2020, 1, 2),
+<span class="ln"> 712 </span>    datetime(2020, 1, 3),
+<span class="ln"> 713 </span>    datetime(2020, 1, 4),
+<span class="ln"> 714 </span>    datetime(2020, 1, 5),
+<span class="ln"> 715 </span>    datetime(2020, 1, 6),
+<span class="ln"> 716 </span>    datetime(2020, 1, 7),
+<span class="ln"> 717 </span>    datetime(2020, 1, 8)
+<span class="ln"> 718 </span>]).vbt.tile(4, keys=[&#x27;a&#x27;, &#x27;b&#x27;, &#x27;c&#x27;, &#x27;d&#x27;])
+<span class="ln"> 719 </span>print(close)
+<span class="ln"> 720 </span>
+<span class="ln"> 721 </span>big_close = pd.DataFrame(np.random.uniform(1, 10, size=(1000, 1000)))</pre></div>
+<div class="cell out"><div class="head">cell 114 · saved output</div><pre>            a  b  c  d
+2020-01-01  1  1  1  1
+2020-01-02  2  2  2  2
+2020-01-03  3  3  3  3
+2020-01-04  4  4  4  4
+2020-01-05  5  5  5  5
+2020-01-06  6  6  6  6
+2020-01-07  7  7  7  7
+2020-01-08  8  8  8  8</pre></div>
+<div class="cell code"><div class="head">cell 115 · code · lines 722-741</div><pre><span class="ln"> 722 </span>from vectorbt.portfolio.enums import order_dt
+<span class="ln"> 723 </span>
+<span class="ln"> 724 </span>records_arr = np.asarray([
+<span class="ln"> 725 </span>    (0, 0, 0, 1. , 1., 0.01 , 0), (1, 0, 1, 0.1, 2., 0.002, 0),
+<span class="ln"> 726 </span>    (2, 0, 2, 1. , 3., 0.03 , 1), (3, 0, 3, 0.1, 4., 0.004, 1),
+<span class="ln"> 727 </span>    (4, 0, 5, 1. , 6., 0.06 , 0), (5, 0, 6, 1. , 7., 0.07 , 1),
+<span class="ln"> 728 </span>    (6, 0, 7, 2. , 8., 0.16 , 0), (7, 1, 0, 1. , 1., 0.01 , 1),
+<span class="ln"> 729 </span>    (8, 1, 1, 0.1, 2., 0.002, 1), (9, 1, 2, 1. , 3., 0.03 , 0),
+<span class="ln"> 730 </span>    (10, 1, 3, 0.1, 4., 0.004, 0), (11, 1, 5, 1. , 6., 0.06 , 1),
+<span class="ln"> 731 </span>    (12, 1, 6, 1. , 7., 0.07 , 0), (13, 1, 7, 2. , 8., 0.16 , 1),
+<span class="ln"> 732 </span>    (14, 2, 0, 1. , 1., 0.01 , 0), (15, 2, 1, 0.1, 2., 0.002, 0),
+<span class="ln"> 733 </span>    (16, 2, 2, 1. , 3., 0.03 , 1), (17, 2, 3, 0.1, 4., 0.004, 1),
+<span class="ln"> 734 </span>    (18, 2, 5, 1. , 6., 0.06 , 0), (19, 2, 6, 2. , 7., 0.14 , 1),
+<span class="ln"> 735 </span>    (20, 2, 7, 2. , 8., 0.16 , 0)
+<span class="ln"> 736 </span>], dtype=order_dt)
+<span class="ln"> 737 </span>print(records_arr.shape)
+<span class="ln"> 738 </span>
+<span class="ln"> 739 </span>wrapper = vbt.ArrayWrapper.from_obj(close, freq=&#x27;1 days&#x27;)
+<span class="ln"> 740 </span>orders = vbt.Orders(wrapper, records_arr, close)
+<span class="ln"> 741 </span>orders_grouped = vbt.Orders(wrapper.regroup(group_by), records_arr, close)</pre></div>
+<div class="cell out"><div class="head">cell 115 · saved output</div><pre>(21,)</pre></div>
+<div class="cell code"><div class="head">cell 116 · code · lines 742-756</div><pre><span class="ln"> 742 </span>big_records_arr = np.asarray(list(zip(*(
+<span class="ln"> 743 </span>    np.arange(1000000),
+<span class="ln"> 744 </span>    np.tile(np.arange(1000), 1000),
+<span class="ln"> 745 </span>    np.repeat(np.arange(1000), 1000),
+<span class="ln"> 746 </span>    np.full(1000000, 10),
+<span class="ln"> 747 </span>    np.random.uniform(1, 10, size=1000000),
+<span class="ln"> 748 </span>    np.full(1000000, 1),
+<span class="ln"> 749 </span>    np.full(1000000, 1)
+<span class="ln"> 750 </span>))), dtype=order_dt)
+<span class="ln"> 751 </span>big_records_arr[&#x27;side&#x27;][::2] = 0
+<span class="ln"> 752 </span>print(big_records_arr.shape)
+<span class="ln"> 753 </span>
+<span class="ln"> 754 </span>big_wrapper = vbt.ArrayWrapper.from_obj(big_close, freq=&#x27;1 days&#x27;)
+<span class="ln"> 755 </span>big_orders = vbt.Orders(big_wrapper, big_records_arr, big_close)
+<span class="ln"> 756 </span>big_orders_grouped = vbt.Orders(big_wrapper.copy(group_by=big_group_by), big_records_arr, big_close)</pre></div>
+<div class="cell out"><div class="head">cell 116 · saved output</div><pre>(1000000,)</pre></div>
+<div class="cell code"><div class="head">cell 117 · code · lines 757-767</div><pre><span class="ln"> 757 </span>print(orders.records)
+<span class="ln"> 758 </span>print(orders.close)
+<span class="ln"> 759 </span>
+<span class="ln"> 760 </span>print(orders[&#x27;a&#x27;].records)
+<span class="ln"> 761 </span>print(orders[&#x27;a&#x27;].close)
+<span class="ln"> 762 </span>
+<span class="ln"> 763 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 764 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 765 </span>
+<span class="ln"> 766 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 767 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 117 · saved output</div><pre>    id  col  idx  size  price   fees  side
+0    0    0    0   1.0    1.0  0.010     0
+1    1    0    1   0.1    2.0  0.002     0
+2    2    0    2   1.0    3.0  0.030     1
+3    3    0    3   0.1    4.0  0.004     1
+4    4    0    5   1.0    6.0  0.060     0
+5    5    0    6   1.0    7.0  0.070     1
+6    6    0    7   2.0    8.0  0.160     0
+7    7    1    0   1.0    1.0  0.010     1
+8    8    1    1   0.1    2.0  0.002     1
+9    9    1    2   1.0    3.0  0.030     0
+10  10    1    3   0.1    4.0  0.004     0
+11  11    1    5   1.0    6.0  0.060     1
+12  12    1    6   1.0    7.0  0.070     0
+13  13    1    7   2.0    8.0  0.160     1
+14  14    2    0   1.0    1.0  0.010     0
+15  15    2    1   0.1    2.0  0.002     0
+16  16    2    2   1.0    3.0  0.030     1
+17  17    2    3   0.1    4.0  0.004     1
+18  18    2    5   1.0    6.0  0.060     0
+19  19    2    6   2.0    7.0  0.140     1
+20  20    2    7   2.0    8.0  0.160     0
+            a  b  c  d
+2020-01-01  1  1  1  1
+2020-01-02  2  2  2  2
+2020-01-03  3  3  3  3
+2020-01-04  4  4  4  4
+2020-01-05  5  5  5  5
+2020-01-06  6  6  6  6
+2020-01-07  7  7  7  7
+... (22 more lines)</pre></div>
+<div class="cell code"><div class="head">cell 118 · code · lines 768-768</div><pre><span class="ln"> 768 </span>print(orders.records_readable)</pre></div>
+<div class="cell out"><div class="head">cell 118 · saved output</div><pre>    Order Id Column  Timestamp  Size  Price   Fees  Side
+0          0      a 2020-01-01   1.0    1.0  0.010   Buy
+1          1      a 2020-01-02   0.1    2.0  0.002   Buy
+2          2      a 2020-01-03   1.0    3.0  0.030  Sell
+3          3      a 2020-01-04   0.1    4.0  0.004  Sell
+4          4      a 2020-01-06   1.0    6.0  0.060   Buy
+5          5      a 2020-01-07   1.0    7.0  0.070  Sell
+6          6      a 2020-01-08   2.0    8.0  0.160   Buy
+7          7      b 2020-01-01   1.0    1.0  0.010  Sell
+8          8      b 2020-01-02   0.1    2.0  0.002  Sell
+9          9      b 2020-01-03   1.0    3.0  0.030   Buy
+10        10      b 2020-01-04   0.1    4.0  0.004   Buy
+11        11      b 2020-01-06   1.0    6.0  0.060  Sell
+12        12      b 2020-01-07   1.0    7.0  0.070   Buy
+13        13      b 2020-01-08   2.0    8.0  0.160  Sell
+14        14      c 2020-01-01   1.0    1.0  0.010   Buy
+15        15      c 2020-01-02   0.1    2.0  0.002   Buy
+16        16      c 2020-01-03   1.0    3.0  0.030  Sell
+17        17      c 2020-01-04   0.1    4.0  0.004  Sell
+18        18      c 2020-01-06   1.0    6.0  0.060   Buy
+19        19      c 2020-01-07   2.0    7.0  0.140  Sell
+20        20      c 2020-01-08   2.0    8.0  0.160   Buy</pre></div>
+<div class="cell code"><div class="head">cell 119 · code · lines 769-774</div><pre><span class="ln"> 769 </span>print(orders.buy)
+<span class="ln"> 770 </span>print(orders[&#x27;a&#x27;].buy.records)
+<span class="ln"> 771 </span>print(orders.buy[&#x27;a&#x27;].records)
+<span class="ln"> 772 </span>print(orders.buy.records)
+<span class="ln"> 773 </span>
+<span class="ln"> 774 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 119 · saved output</div><pre>Orders(**Config({
+    &quot;wrapper&quot;: &quot;&lt;vectorbt.base.array_wrapper.ArrayWrapper object at 0x7f9f78606d30&gt; of shape (8, 4)&quot;,
+    &quot;records_arr&quot;: &quot;&lt;numpy.ndarray object at 0x7f9f780709d0&gt; of shape (11,)&quot;,
+    &quot;col_mapper&quot;: null,
+    &quot;close&quot;: &quot;&lt;pandas.core.frame.DataFrame object at 0x7f9f782a4390&gt; of shape (8, 4)&quot;
+}))
+   id  col  idx  size  price   fees  side
+0   0    0    0   1.0    1.0  0.010     0
+1   1    0    1   0.1    2.0  0.002     0
+2   4    0    5   1.0    6.0  0.060     0
+3   6    0    7   2.0    8.0  0.160     0
+   id  col  idx  size  price   fees  side
+0   0    0    0   1.0    1.0  0.010     0
+1   1    0    1   0.1    2.0  0.002     0
+2   4    0    5   1.0    6.0  0.060     0
+3   6    0    7   2.0    8.0  0.160     0
+    id  col  idx  size  price   fees  side
+0    0    0    0   1.0    1.0  0.010     0
+1    1    0    1   0.1    2.0  0.002     0
+2    4    0    5   1.0    6.0  0.060     0
+3    6    0    7   2.0    8.0  0.160     0
+4    9    1    2   1.0    3.0  0.030     0
+5   10    1    3   0.1    4.0  0.004     0
+6   12    1    6   1.0    7.0  0.070     0
+7   14    2    0   1.0    1.0  0.010     0
+8   15    2    1   0.1    2.0  0.002     0
+9   18    2    5   1.0    6.0  0.060     0
+10  20    2    7   2.0    8.0  0.160     0
+11.1 ms ± 387 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 120 · code · lines 775-780</div><pre><span class="ln"> 775 </span>print(orders.sell)
+<span class="ln"> 776 </span>print(orders[&#x27;a&#x27;].sell.records)
+<span class="ln"> 777 </span>print(orders.sell[&#x27;a&#x27;].records)
+<span class="ln"> 778 </span>print(orders.sell.records)
+<span class="ln"> 779 </span>
+<span class="ln"> 780 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 120 · saved output</div><pre>Orders(**Config({
+    &quot;wrapper&quot;: &quot;&lt;vectorbt.base.array_wrapper.ArrayWrapper object at 0x7f9f78606d30&gt; of shape (8, 4)&quot;,
+    &quot;records_arr&quot;: &quot;&lt;numpy.ndarray object at 0x7fa0223c06b8&gt; of shape (10,)&quot;,
+    &quot;col_mapper&quot;: null,
+    &quot;close&quot;: &quot;&lt;pandas.core.frame.DataFrame object at 0x7f9f782a4390&gt; of shape (8, 4)&quot;
+}))
+   id  col  idx  size  price   fees  side
+0   2    0    2   1.0    3.0  0.030     1
+1   3    0    3   0.1    4.0  0.004     1
+2   5    0    6   1.0    7.0  0.070     1
+   id  col  idx  size  price   fees  side
+0   2    0    2   1.0    3.0  0.030     1
+1   3    0    3   0.1    4.0  0.004     1
+2   5    0    6   1.0    7.0  0.070     1
+   id  col  idx  size  price   fees  side
+0   2    0    2   1.0    3.0  0.030     1
+1   3    0    3   0.1    4.0  0.004     1
+2   5    0    6   1.0    7.0  0.070     1
+3   7    1    0   1.0    1.0  0.010     1
+4   8    1    1   0.1    2.0  0.002     1
+5  11    1    5   1.0    6.0  0.060     1
+6  13    1    7   2.0    8.0  0.160     1
+7  16    2    2   1.0    3.0  0.030     1
+8  17    2    3   0.1    4.0  0.004     1
+9  19    2    6   2.0    7.0  0.140     1
+10.7 ms ± 117 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 121 · code · lines 781-788</div><pre><span class="ln"> 781 </span>print(orders[&#x27;a&#x27;].stats())
+<span class="ln"> 782 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 783 </span>
+<span class="ln"> 784 </span>print(orders.stats(column=&#x27;a&#x27;))
+<span class="ln"> 785 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 786 </span>
+<span class="ln"> 787 </span>print(orders.stats())
+<span class="ln"> 788 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 121 · saved output</div><pre>Start                2020-01-01 00:00:00
+End                  2020-01-08 00:00:00
+Period                   8 days 00:00:00
+Total Records                          7
+Total Buy Orders                       4
+Total Sell Orders                      3
+Min Size                             0.1
+Max Size                             2.0
+Avg Size                        0.885714
+Avg Buy Size                       1.025
+Avg Sell Size                        0.7
+Avg Buy Price                       4.25
+Avg Sell Price                  4.666667
+Total Fees                         0.336
+Min Fees                           0.002
+Max Fees                            0.16
+Avg Fees                           0.048
+Avg Buy Fees                       0.058
+Avg Sell Fees                   0.034667
+Name: a, dtype: object
+14 ms ± 171 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)
+Start                2020-01-01 00:00:00
+End                  2020-01-08 00:00:00
+Period                   8 days 00:00:00
+Total Records                          7
+Total Buy Orders                       4
+Total Sell Orders                      3
+Min Size                             0.1
+Max Size                             2.0
+Avg Size                        0.885714
+... (37 more lines)</pre></div>
+<div class="cell code"><div class="head">cell 122 · code · lines 789-789</div><pre><span class="ln"> 789 </span>orders[&#x27;a&#x27;].plot().show_svg()</pre></div>
+<div class="cell out"><div class="head">cell 122 · saved output</div><pre>[figure]</pre></div>
+<div class="cell code"><div class="head">cell 123 · code · lines 790-790</div><pre><span class="ln"> 790 </span>orders.plot(column=&#x27;a&#x27;).show_svg()</pre></div>
+<div class="cell out"><div class="head">cell 123 · saved output</div><pre>[figure]</pre></div>
+<div class="cell code"><div class="head">cell 124 · code · lines 791-791</div><pre><span class="ln"> 791 </span>orders.plots(column=&#x27;a&#x27;).show_svg()</pre></div>
+<div class="cell out"><div class="head">cell 124 · saved output</div><pre>[figure]</pre></div>
+<div class="cell md"><div class="head">cell 125 · text</div><pre>## Trades</pre></div>
+<div class="cell code"><div class="head">cell 126 · code · lines 792-794</div><pre><span class="ln"> 792 </span>trades = vbt.ExitTrades.from_orders(orders)
+<span class="ln"> 793 </span>trades_grouped = vbt.ExitTrades.from_orders(orders_grouped)
+<span class="ln"> 794 </span>print(trades.values.shape)</pre></div>
+<div class="cell out"><div class="head">cell 126 · saved output</div><pre>(13,)</pre></div>
+<div class="cell code"><div class="head">cell 127 · code · lines 795-797</div><pre><span class="ln"> 795 </span>big_trades = vbt.ExitTrades.from_orders(big_orders)
+<span class="ln"> 796 </span>big_trades_grouped = vbt.ExitTrades.from_orders(big_orders_grouped)
+<span class="ln"> 797 </span>print(big_trades.values.shape)</pre></div>
+<div class="cell out"><div class="head">cell 127 · saved output</div><pre>(1000,)</pre></div>
+<div class="cell code"><div class="head">cell 128 · code · lines 798-798</div><pre><span class="ln"> 798 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 128 · saved output</div><pre>4.55 ms ± 46.1 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 129 · code · lines 799-809</div><pre><span class="ln"> 799 </span>print(trades.records)
+<span class="ln"> 800 </span>print(trades.close)
+<span class="ln"> 801 </span>
+<span class="ln"> 802 </span>print(trades[&#x27;a&#x27;].records)
+<span class="ln"> 803 </span>print(trades[&#x27;a&#x27;].close)
+<span class="ln"> 804 </span>
+<span class="ln"> 805 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 806 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 807 </span>
+<span class="ln"> 808 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 809 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 129 · saved output</div><pre>    id  col  size  entry_idx  entry_price  entry_fees  exit_idx  exit_price  \
+0    0    0   1.0          0     1.090909    0.010909         2         3.0   
+1    1    0   0.1          0     1.090909    0.001091         3         4.0   
+2    2    0   1.0          5     6.000000    0.060000         6         7.0   
+3    3    0   2.0          7     8.000000    0.160000         7         8.0   
+4    4    1   1.0          0     1.090909    0.010909         2         3.0   
+5    5    1   0.1          0     1.090909    0.001091         3         4.0   
+6    6    1   1.0          5     6.000000    0.060000         6         7.0   
+7    7    1   2.0          7     8.000000    0.160000         7         8.0   
+8    8    2   1.0          0     1.090909    0.010909         2         3.0   
+9    9    2   0.1          0     1.090909    0.001091         3         4.0   
+10  10    2   1.0          5     6.000000    0.060000         6         7.0   
+11  11    2   1.0          6     7.000000    0.070000         7         8.0   
+12  12    2   1.0          7     8.000000    0.080000         7         8.0   
+
+    exit_fees       pnl    return  direction  status  position_id  
+0       0.030  1.868182  1.712500          0       1            0  
+1       0.004  0.285818  2.620000          0       1            0  
+2       0.070  0.870000  0.145000          0       1            1  
+3       0.000 -0.160000 -0.010000          0       0            2  
+4       0.030 -1.950000 -1.787500          1       1            3  
+5       0.004 -0.296000 -2.713333          1       1            3  
+6       0.070 -1.130000 -0.188333          1       1            4  
+7       0.000 -0.160000 -0.010000          1       0            5  
+8       0.030  1.868182  1.712500          0       1            6  
+9       0.004  0.285818  2.620000          0       1            6  
+10      0.070  0.870000  0.145000          0       1            7  
+11      0.080 -1.150000 -0.164286          1       1            8  
+12      0.000 -0.080000 -0.010000          0       0            9  
+            a  b  c  d
+... (32 more lines)</pre></div>
+<div class="cell code"><div class="head">cell 130 · code · lines 810-810</div><pre><span class="ln"> 810 </span>print(trades.records_readable)</pre></div>
+<div class="cell out"><div class="head">cell 130 · saved output</div><pre>    Trade Id Column  Size Entry Timestamp  Avg Entry Price  Entry Fees  \
+0          0      a   1.0      2020-01-01         1.090909    0.010909   
+1          1      a   0.1      2020-01-01         1.090909    0.001091   
+2          2      a   1.0      2020-01-06         6.000000    0.060000   
+3          3      a   2.0      2020-01-08         8.000000    0.160000   
+4          4      b   1.0      2020-01-01         1.090909    0.010909   
+5          5      b   0.1      2020-01-01         1.090909    0.001091   
+6          6      b   1.0      2020-01-06         6.000000    0.060000   
+7          7      b   2.0      2020-01-08         8.000000    0.160000   
+8          8      c   1.0      2020-01-01         1.090909    0.010909   
+9          9      c   0.1      2020-01-01         1.090909    0.001091   
+10        10      c   1.0      2020-01-06         6.000000    0.060000   
+11        11      c   1.0      2020-01-07         7.000000    0.070000   
+12        12      c   1.0      2020-01-08         8.000000    0.080000   
+
+   Exit Timestamp  Avg Exit Price  Exit Fees       PnL    Return Direction  \
+0      2020-01-03             3.0      0.030  1.868182  1.712500      Long   
+1      2020-01-04             4.0      0.004  0.285818  2.620000      Long   
+2      2020-01-07             7.0      0.070  0.870000  0.145000      Long   
+3      2020-01-08             8.0      0.000 -0.160000 -0.010000      Long   
+4      2020-01-03             3.0      0.030 -1.950000 -1.787500     Short   
+5      2020-01-04             4.0      0.004 -0.296000 -2.713333     Short   
+6      2020-01-07             7.0      0.070 -1.130000 -0.188333     Short   
+7      2020-01-08             8.0      0.000 -0.160000 -0.010000     Short   
+8      2020-01-03             3.0      0.030  1.868182  1.712500      Long   
+9      2020-01-04             4.0      0.004  0.285818  2.620000      Long   
+10     2020-01-07             7.0      0.070  0.870000  0.145000      Long   
+11     2020-01-08             8.0      0.080 -1.150000 -0.164286     Short   
+12     2020-01-08             8.0      0.000 -0.080000 -0.010000      Long   
+
+... (14 more lines)</pre></div>
+<div class="cell code"><div class="head">cell 131 · code · lines 811-816</div><pre><span class="ln"> 811 </span>print(trades[&#x27;a&#x27;].count())
+<span class="ln"> 812 </span>print(trades.count())
+<span class="ln"> 813 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 814 </span>
+<span class="ln"> 815 </span>print(trades_grouped.count())
+<span class="ln"> 816 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 131 · saved output</div><pre>4
+a    4
+b    4
+c    5
+d    0
+Name: count, dtype: int64
+49.4 µs ± 504 ns per loop (mean ± std. dev. of 7 runs, 10000 loops each)
+group
+first     8
+second    5
+Name: count, dtype: int64
+49 µs ± 303 ns per loop (mean ± std. dev. of 7 runs, 10000 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 132 · code · lines 817-822</div><pre><span class="ln"> 817 </span>print(trades.winning)
+<span class="ln"> 818 </span>print(trades[&#x27;a&#x27;].winning.records)
+<span class="ln"> 819 </span>print(trades.winning[&#x27;a&#x27;].records)
+<span class="ln"> 820 </span>print(trades.winning.records)
+<span class="ln"> 821 </span>
+<span class="ln"> 822 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 132 · saved output</div><pre>Trades(**Config({
+    &quot;wrapper&quot;: &quot;&lt;vectorbt.base.array_wrapper.ArrayWrapper object at 0x7f9f78606d30&gt; of shape (8, 4)&quot;,
+    &quot;records_arr&quot;: &quot;&lt;numpy.ndarray object at 0x7f9f7cf155b0&gt; of shape (6,)&quot;,
+    &quot;col_mapper&quot;: null,
+    &quot;ts&quot;: null,
+    &quot;close&quot;: &quot;&lt;pandas.core.frame.DataFrame object at 0x7f9f782a4390&gt; of shape (8, 4)&quot;
+}))
+   id  col  size  entry_idx  entry_price  entry_fees  exit_idx  exit_price  \
+0   0    0   1.0          0     1.090909    0.010909         2         3.0   
+1   1    0   0.1          0     1.090909    0.001091         3         4.0   
+2   2    0   1.0          5     6.000000    0.060000         6         7.0   
+
+   exit_fees       pnl  return  direction  status  position_id  
+0      0.030  1.868182  1.7125          0       1            0  
+1      0.004  0.285818  2.6200          0       1            0  
+2      0.070  0.870000  0.1450          0       1            1  
+   id  col  size  entry_idx  entry_price  entry_fees  exit_idx  exit_price  \
+0   0    0   1.0          0     1.090909    0.010909         2         3.0   
+1   1    0   0.1          0     1.090909    0.001091         3         4.0   
+2   2    0   1.0          5     6.000000    0.060000         6         7.0   
+
+   exit_fees       pnl  return  direction  status  position_id  
+0      0.030  1.868182  1.7125          0       1            0  
+1      0.004  0.285818  2.6200          0       1            0  
+2      0.070  0.870000  0.1450          0       1            1  
+   id  col  size  entry_idx  entry_price  entry_fees  exit_idx  exit_price  \
+0   0    0   1.0          0     1.090909    0.010909         2         3.0   
+1   1    0   0.1          0     1.090909    0.001091         3         4.0   
+2   2    0   1.0          5     6.000000    0.060000         6         7.0   
+3   8    2   1.0          0     1.090909    0.010909         2         3.0   
+... (11 more lines)</pre></div>
+<div class="cell code"><div class="head">cell 133 · code · lines 823-828</div><pre><span class="ln"> 823 </span>print(trades.losing)
+<span class="ln"> 824 </span>print(trades[&#x27;a&#x27;].losing.records)
+<span class="ln"> 825 </span>print(trades.losing[&#x27;a&#x27;].records)
+<span class="ln"> 826 </span>print(trades.losing.records)
+<span class="ln"> 827 </span>
+<span class="ln"> 828 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 133 · saved output</div><pre>Trades(**Config({
+    &quot;wrapper&quot;: &quot;&lt;vectorbt.base.array_wrapper.ArrayWrapper object at 0x7f9f78606d30&gt; of shape (8, 4)&quot;,
+    &quot;records_arr&quot;: &quot;&lt;numpy.ndarray object at 0x7fa007ca3a28&gt; of shape (7,)&quot;,
+    &quot;col_mapper&quot;: null,
+    &quot;ts&quot;: null,
+    &quot;close&quot;: &quot;&lt;pandas.core.frame.DataFrame object at 0x7f9f782a4390&gt; of shape (8, 4)&quot;
+}))
+   id  col  size  entry_idx  entry_price  entry_fees  exit_idx  exit_price  \
+0   3    0   2.0          7          8.0        0.16         7         8.0   
+
+   exit_fees   pnl  return  direction  status  position_id  
+0        0.0 -0.16   -0.01          0       0            2  
+   id  col  size  entry_idx  entry_price  entry_fees  exit_idx  exit_price  \
+0   3    0   2.0          7          8.0        0.16         7         8.0   
+
+   exit_fees   pnl  return  direction  status  position_id  
+0        0.0 -0.16   -0.01          0       0            2  
+   id  col  size  entry_idx  entry_price  entry_fees  exit_idx  exit_price  \
+0   3    0   2.0          7     8.000000    0.160000         7         8.0   
+1   4    1   1.0          0     1.090909    0.010909         2         3.0   
+2   5    1   0.1          0     1.090909    0.001091         3         4.0   
+3   6    1   1.0          5     6.000000    0.060000         6         7.0   
+4   7    1   2.0          7     8.000000    0.160000         7         8.0   
+5  11    2   1.0          6     7.000000    0.070000         7         8.0   
+6  12    2   1.0          7     8.000000    0.080000         7         8.0   
+
+   exit_fees    pnl    return  direction  status  position_id  
+0      0.000 -0.160 -0.010000          0       0            2  
+1      0.030 -1.950 -1.787500          1       1            3  
+2      0.004 -0.296 -2.713333          1       1            3  
+... (5 more lines)</pre></div>
+<div class="cell code"><div class="head">cell 134 · code · lines 829-832</div><pre><span class="ln"> 829 </span>print(trades[&#x27;a&#x27;].winning_streak.to_pd(ignore_index=True))
+<span class="ln"> 830 </span>print(trades.winning_streak.to_pd(ignore_index=True))
+<span class="ln"> 831 </span>
+<span class="ln"> 832 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 134 · saved output</div><pre>0    1
+1    2
+2    3
+3    0
+Name: a, dtype: int64
+     a    b    c   d
+0  1.0  0.0  1.0 NaN
+1  2.0  0.0  2.0 NaN
+2  3.0  0.0  3.0 NaN
+3  0.0  0.0  0.0 NaN
+4  NaN  NaN  0.0 NaN
+565 µs ± 7.54 µs per loop (mean ± std. dev. of 7 runs, 1000 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 135 · code · lines 833-836</div><pre><span class="ln"> 833 </span>print(trades[&#x27;a&#x27;].losing_streak.to_pd(ignore_index=True))
+<span class="ln"> 834 </span>print(trades.losing_streak.to_pd(ignore_index=True))
+<span class="ln"> 835 </span>
+<span class="ln"> 836 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 135 · saved output</div><pre>0    0
+1    0
+2    0
+3    1
+Name: a, dtype: int64
+     a    b    c   d
+0  0.0  1.0  0.0 NaN
+1  0.0  2.0  0.0 NaN
+2  0.0  3.0  0.0 NaN
+3  1.0  4.0  1.0 NaN
+4  NaN  NaN  2.0 NaN
+551 µs ± 5.51 µs per loop (mean ± std. dev. of 7 runs, 1000 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 136 · code · lines 837-842</div><pre><span class="ln"> 837 </span>print(trades[&#x27;a&#x27;].win_rate())
+<span class="ln"> 838 </span>print(trades.win_rate())
+<span class="ln"> 839 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 840 </span>
+<span class="ln"> 841 </span>print(trades.win_rate(group_by=group_by))
+<span class="ln"> 842 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 136 · saved output</div><pre>0.75
+a    0.75
+b    0.00
+c    0.60
+d     NaN
+Name: win_rate, dtype: float64
+
+/Users/olegpolakow/Documents/SourceTree/vectorbt/vectorbt/portfolio/trades.py:530: RuntimeWarning:
+
+invalid value encountered in true_divide
+
+
+951 µs ± 3.9 µs per loop (mean ± std. dev. of 7 runs, 1000 loops each)
+group
+first     0.375
+second    0.600
+Name: win_rate, dtype: float64
+5.47 ms ± 21.8 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 137 · code · lines 843-848</div><pre><span class="ln"> 843 </span>print(trades[&#x27;a&#x27;].profit_factor())
+<span class="ln"> 844 </span>print(trades.profit_factor())
+<span class="ln"> 845 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 846 </span>
+<span class="ln"> 847 </span>print(trades_grouped.profit_factor())
+<span class="ln"> 848 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 137 · saved output</div><pre>18.9
+a    18.900000
+b     0.000000
+c     2.458537
+d          NaN
+Name: profit_factor, dtype: float64
+
+/Users/olegpolakow/Documents/SourceTree/vectorbt/vectorbt/portfolio/trades.py:544: RuntimeWarning:
+
+invalid value encountered in true_divide
+
+/Users/olegpolakow/Documents/SourceTree/vectorbt/vectorbt/portfolio/trades.py:544: RuntimeWarning:
+
+divide by zero encountered in true_divide
+
+
+2.65 ms ± 136 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)
+group
+first     0.818182
+second    2.458537
+Name: profit_factor, dtype: float64
+2.57 ms ± 65.5 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 138 · code · lines 849-854</div><pre><span class="ln"> 849 </span>print(trades[&#x27;a&#x27;].expectancy())
+<span class="ln"> 850 </span>print(trades.expectancy())
+<span class="ln"> 851 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 852 </span>
+<span class="ln"> 853 </span>print(trades_grouped.expectancy())
+<span class="ln"> 854 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 138 · saved output</div><pre>0.716
+a    0.7160
+b   -0.8840
+c    0.3588
+d       NaN
+Name: expectancy, dtype: float64
+
+/Users/olegpolakow/Documents/SourceTree/vectorbt/vectorbt/portfolio/trades.py:530: RuntimeWarning:
+
+invalid value encountered in true_divide
+
+
+3.55 ms ± 34.4 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)
+group
+first    -0.0840
+second    0.3588
+Name: expectancy, dtype: float64
+3.54 ms ± 37.8 µs per loop (mean ± std. dev. of 7 runs, 100 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 139 · code · lines 855-860</div><pre><span class="ln"> 855 </span>print(trades[&#x27;a&#x27;].sqn())
+<span class="ln"> 856 </span>print(trades.sqn())
+<span class="ln"> 857 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 858 </span>
+<span class="ln"> 859 </span>print(trades_grouped.sqn())
+<span class="ln"> 860 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 139 · saved output</div><pre>1.634155521947584
+a    1.634156
+b   -2.130073
+c    0.716604
+d         NaN
+Name: sqn, dtype: float64
+1.32 ms ± 11.9 µs per loop (mean ± std. dev. of 7 runs, 1000 loops each)
+group
+first    -0.204047
+second    0.716604
+Name: sqn, dtype: float64
+924 µs ± 9.78 µs per loop (mean ± std. dev. of 7 runs, 1000 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 140 · code · lines 861-866</div><pre><span class="ln"> 861 </span>print(trades.long)
+<span class="ln"> 862 </span>print(trades[&#x27;a&#x27;].long.records)
+<span class="ln"> 863 </span>print(trades.long[&#x27;a&#x27;].records)
+<span class="ln"> 864 </span>print(trades.long.records)
+<span class="ln"> 865 </span>
+<span class="ln"> 866 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 140 · saved output</div><pre>Trades(**Config({
+    &quot;wrapper&quot;: &quot;&lt;vectorbt.base.array_wrapper.ArrayWrapper object at 0x7f9f78606d30&gt; of shape (8, 4)&quot;,
+    &quot;records_arr&quot;: &quot;&lt;numpy.ndarray object at 0x7f9f68734be0&gt; of shape (8,)&quot;,
+    &quot;col_mapper&quot;: null,
+    &quot;ts&quot;: null,
+    &quot;close&quot;: &quot;&lt;pandas.core.frame.DataFrame object at 0x7f9f782a4390&gt; of shape (8, 4)&quot;
+}))
+   id  col  size  entry_idx  entry_price  entry_fees  exit_idx  exit_price  \
+0   0    0   1.0          0     1.090909    0.010909         2         3.0   
+1   1    0   0.1          0     1.090909    0.001091         3         4.0   
+2   2    0   1.0          5     6.000000    0.060000         6         7.0   
+3   3    0   2.0          7     8.000000    0.160000         7         8.0   
+
+   exit_fees       pnl  return  direction  status  position_id  
+0      0.030  1.868182  1.7125          0       1            0  
+1      0.004  0.285818  2.6200          0       1            0  
+2      0.070  0.870000  0.1450          0       1            1  
+3      0.000 -0.160000 -0.0100          0       0            2  
+   id  col  size  entry_idx  entry_price  entry_fees  exit_idx  exit_price  \
+0   0    0   1.0          0     1.090909    0.010909         2         3.0   
+1   1    0   0.1          0     1.090909    0.001091         3         4.0   
+2   2    0   1.0          5     6.000000    0.060000         6         7.0   
+3   3    0   2.0          7     8.000000    0.160000         7         8.0   
+
+   exit_fees       pnl  return  direction  status  position_id  
+0      0.030  1.868182  1.7125          0       1            0  
+1      0.004  0.285818  2.6200          0       1            0  
+2      0.070  0.870000  0.1450          0       1            1  
+3      0.000 -0.160000 -0.0100          0       0            2  
+   id  col  size  entry_idx  entry_price  entry_fees  exit_idx  exit_price  \
+... (19 more lines)</pre></div>
+<div class="cell code"><div class="head">cell 141 · code · lines 867-872</div><pre><span class="ln"> 867 </span>print(trades.short)
+<span class="ln"> 868 </span>print(trades[&#x27;a&#x27;].short.records)
+<span class="ln"> 869 </span>print(trades.short[&#x27;a&#x27;].records)
+<span class="ln"> 870 </span>print(trades.short.records)
+<span class="ln"> 871 </span>
+<span class="ln"> 872 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 141 · saved output</div><pre>Trades(**Config({
+    &quot;wrapper&quot;: &quot;&lt;vectorbt.base.array_wrapper.ArrayWrapper object at 0x7f9f78606d30&gt; of shape (8, 4)&quot;,
+    &quot;records_arr&quot;: &quot;&lt;numpy.ndarray object at 0x7f9f7a2d8608&gt; of shape (5,)&quot;,
+    &quot;col_mapper&quot;: null,
+    &quot;ts&quot;: null,
+    &quot;close&quot;: &quot;&lt;pandas.core.frame.DataFrame object at 0x7f9f782a4390&gt; of shape (8, 4)&quot;
+}))
+Empty DataFrame
+Columns: [id, col, size, entry_idx, entry_price, entry_fees, exit_idx, exit_price, exit_fees, pnl, return, direction, status, position_id]
+Index: []
+Empty DataFrame
+Columns: [id, col, size, entry_idx, entry_price, entry_fees, exit_idx, exit_price, exit_fees, pnl, return, direction, status, position_id]
+Index: []
+   id  col  size  entry_idx  entry_price  entry_fees  exit_idx  exit_price  \
+0   4    1   1.0          0     1.090909    0.010909         2         3.0   
+1   5    1   0.1          0     1.090909    0.001091         3         4.0   
+2   6    1   1.0          5     6.000000    0.060000         6         7.0   
+3   7    1   2.0          7     8.000000    0.160000         7         8.0   
+4  11    2   1.0          6     7.000000    0.070000         7         8.0   
+
+   exit_fees    pnl    return  direction  status  position_id  
+0      0.030 -1.950 -1.787500          1       1            3  
+1      0.004 -0.296 -2.713333          1       1            3  
+2      0.070 -1.130 -0.188333          1       1            4  
+3      0.000 -0.160 -0.010000          1       0            5  
+4      0.080 -1.150 -0.164286          1       1            8  
+762 µs ± 9.5 µs per loop (mean ± std. dev. of 7 runs, 1000 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 142 · code · lines 873-878</div><pre><span class="ln"> 873 </span>print(trades.open)
+<span class="ln"> 874 </span>print(trades[&#x27;a&#x27;].open.records)
+<span class="ln"> 875 </span>print(trades.open[&#x27;a&#x27;].records)
+<span class="ln"> 876 </span>print(trades.open.records)
+<span class="ln"> 877 </span>
+<span class="ln"> 878 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 142 · saved output</div><pre>Trades(**Config({
+    &quot;wrapper&quot;: &quot;&lt;vectorbt.base.array_wrapper.ArrayWrapper object at 0x7f9f78606d30&gt; of shape (8, 4)&quot;,
+    &quot;records_arr&quot;: &quot;&lt;numpy.ndarray object at 0x7f9f7cd48978&gt; of shape (3,)&quot;,
+    &quot;col_mapper&quot;: null,
+    &quot;ts&quot;: null,
+    &quot;close&quot;: &quot;&lt;pandas.core.frame.DataFrame object at 0x7f9f782a4390&gt; of shape (8, 4)&quot;
+}))
+   id  col  size  entry_idx  entry_price  entry_fees  exit_idx  exit_price  \
+0   3    0   2.0          7          8.0        0.16         7         8.0   
+
+   exit_fees   pnl  return  direction  status  position_id  
+0        0.0 -0.16   -0.01          0       0            2  
+   id  col  size  entry_idx  entry_price  entry_fees  exit_idx  exit_price  \
+0   3    0   2.0          7          8.0        0.16         7         8.0   
+
+   exit_fees   pnl  return  direction  status  position_id  
+0        0.0 -0.16   -0.01          0       0            2  
+   id  col  size  entry_idx  entry_price  entry_fees  exit_idx  exit_price  \
+0   3    0   2.0          7          8.0        0.16         7         8.0   
+1   7    1   2.0          7          8.0        0.16         7         8.0   
+2  12    2   1.0          7          8.0        0.08         7         8.0   
+
+   exit_fees   pnl  return  direction  status  position_id  
+0        0.0 -0.16   -0.01          0       0            2  
+1        0.0 -0.16   -0.01          1       0            5  
+2        0.0 -0.08   -0.01          0       0            9  
+777 µs ± 10.3 µs per loop (mean ± std. dev. of 7 runs, 1000 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 143 · code · lines 879-884</div><pre><span class="ln"> 879 </span>print(trades.closed)
+<span class="ln"> 880 </span>print(trades[&#x27;a&#x27;].closed.records)
+<span class="ln"> 881 </span>print(trades.closed[&#x27;a&#x27;].records)
+<span class="ln"> 882 </span>print(trades.closed.records)
+<span class="ln"> 883 </span>
+<span class="ln"> 884 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 143 · saved output</div><pre>Trades(**Config({
+    &quot;wrapper&quot;: &quot;&lt;vectorbt.base.array_wrapper.ArrayWrapper object at 0x7f9f78606d30&gt; of shape (8, 4)&quot;,
+    &quot;records_arr&quot;: &quot;&lt;numpy.ndarray object at 0x7f9f7a4e3608&gt; of shape (10,)&quot;,
+    &quot;col_mapper&quot;: null,
+    &quot;ts&quot;: null,
+    &quot;close&quot;: &quot;&lt;pandas.core.frame.DataFrame object at 0x7f9f782a4390&gt; of shape (8, 4)&quot;
+}))
+   id  col  size  entry_idx  entry_price  entry_fees  exit_idx  exit_price  \
+0   0    0   1.0          0     1.090909    0.010909         2         3.0   
+1   1    0   0.1          0     1.090909    0.001091         3         4.0   
+2   2    0   1.0          5     6.000000    0.060000         6         7.0   
+
+   exit_fees       pnl  return  direction  status  position_id  
+0      0.030  1.868182  1.7125          0       1            0  
+1      0.004  0.285818  2.6200          0       1            0  
+2      0.070  0.870000  0.1450          0       1            1  
+   id  col  size  entry_idx  entry_price  entry_fees  exit_idx  exit_price  \
+0   0    0   1.0          0     1.090909    0.010909         2         3.0   
+1   1    0   0.1          0     1.090909    0.001091         3         4.0   
+2   2    0   1.0          5     6.000000    0.060000         6         7.0   
+
+   exit_fees       pnl  return  direction  status  position_id  
+0      0.030  1.868182  1.7125          0       1            0  
+1      0.004  0.285818  2.6200          0       1            0  
+2      0.070  0.870000  0.1450          0       1            1  
+   id  col  size  entry_idx  entry_price  entry_fees  exit_idx  exit_price  \
+0   0    0   1.0          0     1.090909    0.010909         2         3.0   
+1   1    0   0.1          0     1.090909    0.001091         3         4.0   
+2   2    0   1.0          5     6.000000    0.060000         6         7.0   
+3   4    1   1.0          0     1.090909    0.010909         2         3.0   
+... (19 more lines)</pre></div>
+<div class="cell code"><div class="head">cell 144 · code · lines 885-892</div><pre><span class="ln"> 885 </span>print(trades[&#x27;a&#x27;].stats())
+<span class="ln"> 886 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 887 </span>
+<span class="ln"> 888 </span>print(trades.stats(column=&#x27;a&#x27;))
+<span class="ln"> 889 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 890 </span>
+<span class="ln"> 891 </span>print(trades.stats())
+<span class="ln"> 892 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 144 · saved output</div><pre>/Users/olegpolakow/Documents/SourceTree/vectorbt/vectorbt/portfolio/trades.py:544: RuntimeWarning:
+
+divide by zero encountered in true_divide
+
+
+Start                         2020-01-01 00:00:00
+End                           2020-01-08 00:00:00
+Period                            8 days 00:00:00
+First Trade Start             2020-01-01 00:00:00
+Last Trade End                2020-01-08 00:00:00
+Coverage                          5 days 00:00:00
+Overlap Coverage                  2 days 00:00:00
+Total Records                                   4
+Total Long Trades                               4
+Total Short Trades                              0
+Total Closed Trades                             3
+Total Open Trades                               1
+Open Trade PnL                              -0.16
+Win Rate [%]                                100.0
+Max Win Streak                                  3
+Max Loss Streak                                 0
+Best Trade [%]                              262.0
+Worst Trade [%]                              14.5
+Avg Winning Trade [%]                      149.25
+Avg Losing Trade [%]                          NaN
+Avg Winning Trade Duration        2 days 00:00:00
+Avg Losing Trade Duration                     NaT
+Profit Factor                                 inf
+Expectancy                                  1.008
+SQN                                      2.181955
+... (106 more lines)</pre></div>
+<div class="cell code"><div class="head">cell 145 · code · lines 893-893</div><pre><span class="ln"> 893 </span>trades[&#x27;c&#x27;].plot().show_svg()</pre></div>
+<div class="cell out"><div class="head">cell 145 · saved output</div><pre>[figure]</pre></div>
+<div class="cell code"><div class="head">cell 146 · code · lines 894-894</div><pre><span class="ln"> 894 </span>trades[&#x27;c&#x27;].plot_pnl().show_svg()</pre></div>
+<div class="cell out"><div class="head">cell 146 · saved output</div><pre>[figure]</pre></div>
+<div class="cell code"><div class="head">cell 147 · code · lines 895-895</div><pre><span class="ln"> 895 </span>trades.plots(column=&#x27;c&#x27;).show_svg()</pre></div>
+<div class="cell out"><div class="head">cell 147 · saved output</div><pre>[figure]</pre></div>
+<div class="cell md"><div class="head">cell 148 · text</div><pre>## Positions</pre></div>
+<div class="cell code"><div class="head">cell 149 · code · lines 896-898</div><pre><span class="ln"> 896 </span>positions = vbt.Positions.from_trades(trades)
+<span class="ln"> 897 </span>positions_grouped = vbt.Positions.from_trades(trades_grouped)
+<span class="ln"> 898 </span>print(positions.values.shape)</pre></div>
+<div class="cell out"><div class="head">cell 149 · saved output</div><pre>(10,)</pre></div>
+<div class="cell code"><div class="head">cell 150 · code · lines 899-901</div><pre><span class="ln"> 899 </span>big_positions = vbt.Positions.from_trades(big_trades)
+<span class="ln"> 900 </span>big_positions_grouped = vbt.Positions.from_trades(big_trades_grouped)
+<span class="ln"> 901 </span>print(big_positions.values.shape)</pre></div>
+<div class="cell out"><div class="head">cell 150 · saved output</div><pre>(1000,)</pre></div>
+<div class="cell code"><div class="head">cell 151 · code · lines 902-902</div><pre><span class="ln"> 902 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 151 · saved output</div><pre>724 µs ± 12.6 µs per loop (mean ± std. dev. of 7 runs, 1000 loops each)</pre></div>
+<div class="cell code"><div class="head">cell 152 · code · lines 903-913</div><pre><span class="ln"> 903 </span>print(positions.records)
+<span class="ln"> 904 </span>print(positions.close)
+<span class="ln"> 905 </span>
+<span class="ln"> 906 </span>print(positions[&#x27;a&#x27;].records)
+<span class="ln"> 907 </span>print(positions[&#x27;a&#x27;].close)
+<span class="ln"> 908 </span>
+<span class="ln"> 909 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 910 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 911 </span>
+<span class="ln"> 912 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 913 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 152 · saved output</div><pre>   id  col  size  entry_idx  entry_price  entry_fees  exit_idx  exit_price  \
+0   0    0   1.1          0     1.090909       0.012         3    3.090909   
+1   1    0   1.0          5     6.000000       0.060         6    7.000000   
+2   2    0   2.0          7     8.000000       0.160         7    8.000000   
+3   3    1   1.1          0     1.090909       0.012         3    3.090909   
+4   4    1   1.0          5     6.000000       0.060         6    7.000000   
+5   5    1   2.0          7     8.000000       0.160         7    8.000000   
+6   6    2   1.1          0     1.090909       0.012         3    3.090909   
+7   7    2   1.0          5     6.000000       0.060         6    7.000000   
+8   8    2   1.0          6     7.000000       0.070         7    8.000000   
+9   9    2   1.0          7     8.000000       0.080         7    8.000000   
+
+   exit_fees    pnl    return  direction  status  
+0      0.034  2.154  1.795000          0       1  
+1      0.070  0.870  0.145000          0       1  
+2      0.000 -0.160 -0.010000          0       0  
+3      0.034 -2.246 -1.871667          1       1  
+4      0.070 -1.130 -0.188333          1       1  
+5      0.000 -0.160 -0.010000          1       0  
+6      0.034  2.154  1.795000          0       1  
+7      0.070  0.870  0.145000          0       1  
+8      0.080 -1.150 -0.164286          1       1  
+9      0.000 -0.080 -0.010000          0       0  
+            a  b  c  d
+2020-01-01  1  1  1  1
+2020-01-02  2  2  2  2
+2020-01-03  3  3  3  3
+2020-01-04  4  4  4  4
+2020-01-05  5  5  5  5
+2020-01-06  6  6  6  6
+... (24 more lines)</pre></div>
+<div class="cell code"><div class="head">cell 153 · code · lines 914-914</div><pre><span class="ln"> 914 </span></pre></div>

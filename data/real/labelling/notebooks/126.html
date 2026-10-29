@@ -1,0 +1,170 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>126 7. Creating a Custom Data Source</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>126 · 7. Creating a Custom Data Source</h1><div class='meta'><b>edtechre_pybroker</b> · edtechre_pybroker/docs/source/notebooks/7. Creating a Custom Data Source.ipynb<br>library <b>pybroker</b> · platform <b>none</b> · data <b>local_file</b> · 4 code cells, 43 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># Creating a Custom Data Source
+
+**PyBroker** comes with pre-built [DataSources](https://www.pybroker.com/en/latest/reference/pybroker.data.html#pybroker.data.DataSource) for [Yahoo Finance](https://www.pybroker.com/en/latest/reference/pybroker.data.html#pybroker.data.YFinance), [Alpaca](https://www.pybroker.com/en/latest/reference/pybroker.data.html#pybroker.data.Alpaca), and [AKShare](https://github.com/akfamily/akshare) that you can use right away. If you have specific needs or want to use a different data provider, you can create your own `DataSource` class.
+
+## Extending DataSource
+
+The following example implements a custom `CSVDataSource` to load data from a CSV file. It reads a file named `prices.csv` into a [Pandas DataFrame](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html):</pre></div>
+<div class="cell code"><div class="head">cell 2 · code · lines 1-16</div><pre><span class="ln">   1 </span>import pandas as pd
+<span class="ln">   2 </span>import pybroker
+<span class="ln">   3 </span>from pybroker.data import DataSource
+<span class="ln">   4 </span>
+<span class="ln">   5 </span>
+<span class="ln">   6 </span>class CSVDataSource(DataSource):
+<span class="ln">   7 </span>    def __init__(self):
+<span class="ln">   8 </span>        super().__init__()
+<span class="ln">   9 </span>        # Register custom columns in the CSV.
+<span class="ln">  10 </span>        pybroker.register_columns(&quot;rsi&quot;)
+<span class="ln">  11 </span>
+<span class="ln">  12 </span>    def _fetch_data(self, symbols, start_date, end_date, _timeframe, _adjust):
+<span class="ln">  13 </span>        df = pd.read_csv(&quot;data/prices.csv&quot;)
+<span class="ln">  14 </span>        df = df[df[&quot;symbol&quot;].isin(symbols)]
+<span class="ln">  15 </span>        df[&quot;date&quot;] = pd.to_datetime(df[&quot;date&quot;])
+<span class="ln">  16 </span>        return df[(df[&quot;date&quot;] &gt;= start_date) &amp; (df[&quot;date&quot;] &lt;= end_date)]</pre></div>
+<div class="cell md"><div class="head">cell 3 · text</div><pre>To make the custom `&#x27;rsi&#x27;` column from the CSV file available to **PyBroker**, register it using [pybroker.register_columns](https://www.pybroker.com/en/latest/reference/pybroker.scope.html#pybroker.scope.register_columns). This allows **PyBroker** to use the custom column when processing the data.
+
+When returning data from your custom `DataSource`, it must include the columns expected by **PyBroker**: `symbol`, `date`, `open`, `high`, `low`, and `close`.
+
+Now we can query the CSV data from an instance of `CSVDataSource`:</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 17-19</div><pre><span class="ln">  17 </span>csv_data_source = CSVDataSource()
+<span class="ln">  18 </span>df = csv_data_source.query([&quot;MCD&quot;, &quot;NKE&quot;, &quot;DIS&quot;], &quot;6/1/2021&quot;, &quot;12/1/2021&quot;)
+<span class="ln">  19 </span>df</pre></div>
+<div class="cell out"><div class="head">cell 4 · saved output</div><pre>Loading bar data...
+
+Loaded bar data: 0:00:00 
+
+
+          date symbol        open        high         low       close  \
+0   2021-06-01    DIS  180.179993  181.009995  178.740005  178.839996   
+1   2021-06-01    MCD  235.979996  235.990005  232.740005  233.240005   
+2   2021-06-01    NKE  137.850006  138.050003  134.210007  134.509995   
+3   2021-06-02    DIS  179.039993  179.100006  176.929993  177.000000   
+4   2021-06-02    MCD  233.970001  234.330002  232.809998  233.779999   
+..         ...    ...         ...         ...         ...         ...   
+382 2021-11-30    MCD  247.380005  247.899994  243.949997  244.600006   
+383 2021-11-30    NKE  168.789993  171.550003  167.529999  169.240005   
+384 2021-12-01    DIS  146.699997  148.369995  142.039993  142.149994   
+385 2021-12-01    MCD  245.759995  250.899994  244.110001  244.179993   
+386 2021-12-01    NKE  170.889999  173.369995  166.679993  166.699997   
+
+           rsi  
+0    46.321532  
+1    46.522926  
+2    53.308085  
+3    42.635256  
+4    48.051484  
+..         ...  
+382  40.461178  
+383  51.505558  
+384  16.677555  
+385  39.853689  
+386  46.704527  
+... (2 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 5 · text</div><pre>To use ```CSVDataSource``` in a backtest, we create a new [Strategy](https://www.pybroker.com/en/latest/reference/pybroker.strategy.html#pybroker.strategy.Strategy) object and pass it the custom ```DataSource```:</pre></div>
+<div class="cell code"><div class="head">cell 6 · code · lines 20-34</div><pre><span class="ln">  20 </span>from pybroker import Strategy
+<span class="ln">  21 </span>
+<span class="ln">  22 </span>
+<span class="ln">  23 </span>def buy_low_sell_high_rsi(ctx):
+<span class="ln">  24 </span>    pos = ctx.long_pos()
+<span class="ln">  25 </span>    if not pos and ctx.rsi[-1] &lt; 30:
+<span class="ln">  26 </span>        ctx.buy_shares = 100
+<span class="ln">  27 </span>    elif pos and ctx.rsi[-1] &gt; 70:
+<span class="ln">  28 </span>        ctx.sell_shares = pos.shares
+<span class="ln">  29 </span>
+<span class="ln">  30 </span>
+<span class="ln">  31 </span>strategy = Strategy(csv_data_source, &quot;6/1/2021&quot;, &quot;12/1/2021&quot;)
+<span class="ln">  32 </span>strategy.add_execution(buy_low_sell_high_rsi, [&quot;MCD&quot;, &quot;NKE&quot;, &quot;DIS&quot;])
+<span class="ln">  33 </span>result = strategy.backtest()
+<span class="ln">  34 </span>result.orders</pre></div>
+<div class="cell out"><div class="head">cell 6 · saved output</div><pre>Backtesting: 2021-06-01 00:00:00 to 2021-12-01 00:00:00
+
+
+Loading bar data...
+
+Loaded bar data: 0:00:00 
+
+
+Test split: 2021-06-01 00:00:00 to 2021-12-01 00:00:00
+
+
+[38;2;255;0;0m  0%[39m [38;2;255;0;0m(0 of 129)[39m |                        | Elapsed Time: 0:00:00 ETA:  --:--:--
+
+[38;2;0;255;0m100%[39m [38;2;0;255;0m(129 of 129)[39m |######################| Elapsed Time: 0:00:00 Time:  0:00:00
+
+
+
+
+Finished backtest: 0:00:00
+
+    type symbol       date    created order_type         intent  shares  \
+id                                                                        
+1    buy    NKE 2021-09-21 2021-09-20     market    buy_to_open     100   
+2   sell    NKE 2021-11-04 2021-11-03     market  sell_to_close     100   
+3    buy    DIS 2021-11-16 2021-11-15     market    buy_to_open     100   
+
+    limit_price  market_price  fill_price  fees  
+id                                               
+1           NaN        154.86      154.86   0.0  
+2           NaN        173.82      173.82   0.0  
+... (1 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 7 · text</div><pre>Because we registered the custom `rsi` column with **PyBroker**, it can be accessed in the [ExecContext](https://www.pybroker.com/en/latest/reference/pybroker.context.html#pybroker.context.ExecContext) using `ctx.rsi`.</pre></div>
+<div class="cell md"><div class="head">cell 8 · text</div><pre>## Using a Pandas DataFrame
+
+If you do not need the flexibility of implementing your own [DataSource](https://www.pybroker.com/en/latest/reference/pybroker.data.html#pybroker.data.DataSource), you can pass a [Pandas DataFrame](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html) to a `Strategy` instead.
+
+The earlier example can be re-implemented as follows:</pre></div>
+<div class="cell code"><div class="head">cell 9 · code · lines 35-43</div><pre><span class="ln">  35 </span>df = pd.read_csv(&quot;data/prices.csv&quot;)
+<span class="ln">  36 </span>df[&quot;date&quot;] = pd.to_datetime(df[&quot;date&quot;])
+<span class="ln">  37 </span>
+<span class="ln">  38 </span>pybroker.register_columns(&quot;rsi&quot;)
+<span class="ln">  39 </span>
+<span class="ln">  40 </span>strategy = Strategy(df, &quot;6/1/2021&quot;, &quot;12/1/2021&quot;)
+<span class="ln">  41 </span>strategy.add_execution(buy_low_sell_high_rsi, [&quot;MCD&quot;, &quot;NKE&quot;, &quot;DIS&quot;])
+<span class="ln">  42 </span>result = strategy.backtest()
+<span class="ln">  43 </span>result.orders</pre></div>
+<div class="cell out"><div class="head">cell 9 · saved output</div><pre>Backtesting: 2021-06-01 00:00:00 to 2021-12-01 00:00:00
+
+
+Test split: 2021-06-01 00:00:00 to 2021-12-01 00:00:00
+
+
+[38;2;255;0;0m  0%[39m [38;2;255;0;0m(0 of 129)[39m |                        | Elapsed Time: 0:00:00 ETA:  --:--:--
+
+[38;2;0;255;0m100%[39m [38;2;0;255;0m(129 of 129)[39m |######################| Elapsed Time: 0:00:00 Time:  0:00:00
+
+
+
+
+Finished backtest: 0:00:00
+
+    type symbol       date    created order_type         intent  shares  \
+id                                                                        
+1    buy    NKE 2021-09-21 2021-09-20     market    buy_to_open     100   
+2   sell    NKE 2021-11-04 2021-11-03     market  sell_to_close     100   
+3    buy    DIS 2021-11-16 2021-11-15     market    buy_to_open     100   
+
+    limit_price  market_price  fill_price  fees  
+id                                               
+1           NaN        154.86      154.86   0.0  
+2           NaN        173.82      173.82   0.0  
+3           NaN        159.40      159.40   0.0  </pre></div>

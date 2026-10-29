@@ -1,0 +1,661 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>112 Optimization Analysis - Draft</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>112 · Optimization Analysis - Draft</h1><div class='meta'><b>QuantConnect_Research</b> · QuantConnect_Research/Scratch Notebooks/Optimization Analysis - Draft.ipynb<br>library <b>pandas</b> · platform <b>none</b> · data <b>library/none</b> · 24 code cells, 636 code lines</div><div class="cell code"><div class="head">cell 1 · code · lines 1-25</div><pre><span class="ln">   1 </span>import os
+<span class="ln">   2 </span>import json
+<span class="ln">   3 </span>import random
+<span class="ln">   4 </span>import imgkit
+<span class="ln">   5 </span>import tabulate
+<span class="ln">   6 </span>import numpy as np
+<span class="ln">   7 </span>import pandas as pd
+<span class="ln">   8 </span>import seaborn as sns
+<span class="ln">   9 </span>from scipy import stats
+<span class="ln">  10 </span>import statsmodels.api as sm
+<span class="ln">  11 </span>from itertools import compress
+<span class="ln">  12 </span>import matplotlib.pyplot as plt
+<span class="ln">  13 </span>from sklearn import preprocessing
+<span class="ln">  14 </span>from scipy.stats import ttest_ind
+<span class="ln">  15 </span>import matplotlib.gridspec as gridspec
+<span class="ln">  16 </span>from datetime import datetime, timedelta
+<span class="ln">  17 </span>from IPython.display import HTML, display
+<span class="ln">  18 </span>from pandas.io.json import json_normalize
+<span class="ln">  19 </span>import matplotlib.patheffects as path_effects
+<span class="ln">  20 </span>from matplotlib.font_manager import FontProperties
+<span class="ln">  21 </span>
+<span class="ln">  22 </span>from AlphaStream.Models import Symbol
+<span class="ln">  23 </span>
+<span class="ln">  24 </span>import warnings
+<span class="ln">  25 </span>warnings.filterwarnings(&#x27;ignore&#x27;)</pre></div>
+<div class="cell code"><div class="head">cell 2 · code · lines 26-113</div><pre><span class="ln">  26 </span># Basic data collection
+<span class="ln">  27 </span># Fetch backtest files and fetch statistics
+<span class="ln">  28 </span>
+<span class="ln">  29 </span>def CollectData(path):
+<span class="ln">  30 </span>    dirs = os.listdir(path)
+<span class="ln">  31 </span>    backtests = []
+<span class="ln">  32 </span>    for directory in dirs:
+<span class="ln">  33 </span>        for file in os.listdir(f&#x27;{path}/{directory}&#x27;):
+<span class="ln">  34 </span>            if file.endswith(&#x27;.json&#x27;):
+<span class="ln">  35 </span>                backtests.append(f&#x27;{path}/{directory}/{file}&#x27;)   
+<span class="ln">  36 </span>                
+<span class="ln">  37 </span>    drawdown = []
+<span class="ln">  38 </span>    sharpe = []
+<span class="ln">  39 </span>    alpha = []
+<span class="ln">  40 </span>    beta = []
+<span class="ln">  41 </span>    info_ratio = []
+<span class="ln">  42 </span>    tracking_error = []
+<span class="ln">  43 </span>    std_dev = []
+<span class="ln">  44 </span>    expectancy = []
+<span class="ln">  45 </span>    cagr = []
+<span class="ln">  46 </span>    treynor = []
+<span class="ln">  47 </span>    curves = []
+<span class="ln">  48 </span>    mean_returns = []
+<span class="ln">  49 </span>    profit_factor = []
+<span class="ln">  50 </span>    drawdown_duration = []
+<span class="ln">  51 </span>        
+<span class="ln">  52 </span>    for backtest in backtests:
+<span class="ln">  53 </span>        with open(backtest, &#x27;r&#x27;) as fp:
+<span class="ln">  54 </span>            data = json.load(fp)
+<span class="ln">  55 </span>            if not isinstance(data, dict):
+<span class="ln">  56 </span>                continue
+<span class="ln">  57 </span>            if data[&#x27;TotalPerformance&#x27;] is None:
+<span class="ln">  58 </span>                continue
+<span class="ln">  59 </span>            if data[&#x27;TotalPerformance&#x27;][&#x27;TradeStatistics&#x27;][&#x27;TotalNumberOfTrades&#x27;] is None:
+<span class="ln">  60 </span>                continue
+<span class="ln">  61 </span>            if data[&#x27;TotalPerformance&#x27;][&#x27;TradeStatistics&#x27;][&#x27;TotalNumberOfTrades&#x27;] == 0:
+<span class="ln">  62 </span>                continue
+<span class="ln">  63 </span>
+<span class="ln">  64 </span>            curve = pd.DataFrame(data[&#x27;Charts&#x27;][&#x27;Strategy Equity&#x27;][&#x27;Series&#x27;][&#x27;Equity&#x27;][&#x27;Values&#x27;]).set_index(&#x27;x&#x27;)
+<span class="ln">  65 </span>            curve.index = [datetime.utcfromtimestamp(j) for j in curve.index.values]
+<span class="ln">  66 </span>            curve = curve / curve.iloc[0]
+<span class="ln">  67 </span>            if curve.pct_change().dropna().abs().sum().values[0] == 0:
+<span class="ln">  68 </span>                continue
+<span class="ln">  69 </span>
+<span class="ln">  70 </span>            port_stats = data[&#x27;TotalPerformance&#x27;][&#x27;PortfolioStatistics&#x27;]
+<span class="ln">  71 </span>            drawdown.append(port_stats[&#x27;Drawdown&#x27;])
+<span class="ln">  72 </span>            alpha.append(port_stats[&#x27;Alpha&#x27;])
+<span class="ln">  73 </span>            beta.append(port_stats[&#x27;Beta&#x27;])
+<span class="ln">  74 </span>            info_ratio.append(port_stats[&#x27;InformationRatio&#x27;])
+<span class="ln">  75 </span>            tracking_error.append(port_stats[&#x27;TrackingError&#x27;])
+<span class="ln">  76 </span>            sharpe.append(port_stats[&#x27;SharpeRatio&#x27;])
+<span class="ln">  77 </span>            std_dev.append(port_stats[&#x27;AnnualStandardDeviation&#x27;])
+<span class="ln">  78 </span>            expectancy.append(port_stats[&#x27;Expectancy&#x27;])
+<span class="ln">  79 </span>            cagr.append(port_stats[&#x27;CompoundingAnnualReturn&#x27;])
+<span class="ln">  80 </span>            treynor.append(port_stats[&#x27;TreynorRatio&#x27;])
+<span class="ln">  81 </span>            profit_factor.append(data[&#x27;TotalPerformance&#x27;][&#x27;TradeStatistics&#x27;][&#x27;ProfitFactor&#x27;])
+<span class="ln">  82 </span>            times = data[&#x27;TotalPerformance&#x27;][&#x27;TradeStatistics&#x27;][&#x27;MaximumDrawdownDuration&#x27;].split(&quot;:&quot;)
+<span class="ln">  83 </span>            drawdown_duration.append(float(times[0]) + float(times[1])/60 + float(times[2])/3600)
+<span class="ln">  84 </span>
+<span class="ln">  85 </span>            mean_ret = curve.pct_change().mean()
+<span class="ln">  86 </span>            mean_returns.append(mean_ret.values[0])
+<span class="ln">  87 </span>            curves.append((mean_ret.values[0], curve))
+<span class="ln">  88 </span>            
+<span class="ln">  89 </span>            backtest_statistics.append({
+<span class="ln">  90 </span>                &#x27;Drawdown&#x27;: port_stats[&#x27;Drawdown&#x27;],
+<span class="ln">  91 </span>                &#x27;Drawdown Duration&#x27;: port_stats[&#x27;Drawdown Duration&#x27;]
+<span class="ln">  92 </span>            })
+<span class="ln">  93 </span>        
+<span class="ln">  94 </span>    return backtests, drawdown, sharpe, alpha, beta, info_ratio, tracking_error, std_dev, expectancy, cagr, treynor, profit_factor, drawdown_duration, curves, mean_returns
+<span class="ln">  95 </span>    
+<span class="ln">  96 </span>
+<span class="ln">  97 </span># Trim outlying data points
+<span class="ln">  98 </span>def TrimOutliers(dat):        
+<span class="ln">  99 </span>    q1 = np.quantile(dat, 0.25)
+<span class="ln"> 100 </span>    q3 = np.quantile(dat, 0.75)
+<span class="ln"> 101 </span>    iqr = q3-q1
+<span class="ln"> 102 </span>    outlier_above = q3 + (1.5*iqr)
+<span class="ln"> 103 </span>    outlier_below = q1 - (1.5*iqr)
+<span class="ln"> 104 </span>    return list(compress(dat,(dat &gt; outlier_below) &amp; (dat &lt; outlier_above)))
+<span class="ln"> 105 </span>
+<span class="ln"> 106 </span># Get percentiles
+<span class="ln"> 107 </span>def GetPercentiles(data):
+<span class="ln"> 108 </span>    quantiles = []
+<span class="ln"> 109 </span>    for i in np.linspace(10, 90, 9):
+<span class="ln"> 110 </span>        percentile = np.percentile(data, i, interpolation = &#x27;lower&#x27;)
+<span class="ln"> 111 </span>        idx = data.index(percentile)
+<span class="ln"> 112 </span>        quantiles.append(data[idx])
+<span class="ln"> 113 </span>    return quantiles</pre></div>
+<div class="cell code"><div class="head">cell 3 · code · lines 114-116</div><pre><span class="ln"> 114 </span># Get backtest data using local path
+<span class="ln"> 115 </span>path = &quot;PATH_TO_BACKTEST_FILES&quot;
+<span class="ln"> 116 </span>backtests, drawdown, sharpe, alpha, beta, info_ratio, tracking_error, std_dev, expectancy, cagr, treynor, profit_factor, drawdown_duration, curves, mean_returns = CollectData(path)</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 117-117</div><pre><span class="ln"> 117 </span></pre></div>
+<div class="cell code"><div class="head">cell 5 · code · lines 118-284</div><pre><span class="ln"> 118 </span># Get and clean Insight data
+<span class="ln"> 119 </span># This is a work in progress and will need some cleaning up
+<span class="ln"> 120 </span>def CleanInsightData(path):
+<span class="ln"> 121 </span>    dirs = os.listdir(path)
+<span class="ln"> 122 </span>    insight_files = []
+<span class="ln"> 123 </span>    backtest_files = []
+<span class="ln"> 124 </span>    for directory in dirs:
+<span class="ln"> 125 </span>        for file in os.listdir(f&#x27;{path}/{directory}&#x27;):
+<span class="ln"> 126 </span>            if file.endswith(&#x27;insights.json&#x27;):
+<span class="ln"> 127 </span>                insight_files.append(f&#x27;{path}/{directory}/{file}&#x27;)
+<span class="ln"> 128 </span>            elif file.endswith(&#x27;.json&#x27;) and not file.endswith(&#x27;events.json&#x27;):
+<span class="ln"> 129 </span>                backtest_files.append(f&#x27;{path}/{directory}/{file}&#x27;)
+<span class="ln"> 130 </span>
+<span class="ln"> 131 </span>    magnitude_score_mean = []
+<span class="ln"> 132 </span>    direction_score_mean = []
+<span class="ln"> 133 </span>    magnitude_accuracy_mean = []
+<span class="ln"> 134 </span>    correct_mag = []
+<span class="ln"> 135 </span>    incorrect_mag = []
+<span class="ln"> 136 </span>    drawdowns_correct = []
+<span class="ln"> 137 </span>    drawdowns_fail = []
+<span class="ln"> 138 </span>    drawdowns = []
+<span class="ln"> 139 </span>    sharpes_correct = []
+<span class="ln"> 140 </span>    sharpes_fail = []
+<span class="ln"> 141 </span>    sharpes = []
+<span class="ln"> 142 </span>    
+<span class="ln"> 143 </span>    magnitude_accuracy = pd.DataFrame()
+<span class="ln"> 144 </span>    magnitude_score = pd.DataFrame()
+<span class="ln"> 145 </span>    direction_score = pd.DataFrame()
+<span class="ln"> 146 </span>    
+<span class="ln"> 147 </span>    for i, b in zip(insight_files, backtest_files):
+<span class="ln"> 148 </span>        dat = json.load(open(i))
+<span class="ln"> 149 </span>        if len(dat) &lt; 1:
+<span class="ln"> 150 </span>            continue
+<span class="ln"> 151 </span>        if &#x27;reference-final&#x27; not in dat[0].keys():
+<span class="ln"> 152 </span>            continue
+<span class="ln"> 153 </span>        insights = json_normalize(dat).drop([&#x27;group-id&#x27;], axis=1)
+<span class="ln"> 154 </span>        insights = insights[insights[&#x27;score-final&#x27;]]
+<span class="ln"> 155 </span>        insights[&#x27;asset-class&#x27;] = [Symbol(x).SecurityType.lower() for x in insights[&#x27;symbol&#x27;]]
+<span class="ln"> 156 </span>        for col in [&#x27;close-time&#x27;, &#x27;created-time&#x27;, &#x27;generated-time&#x27;]:
+<span class="ln"> 157 </span>            insights[col] = [datetime.utcfromtimestamp(x) for x in insights[col].values]
+<span class="ln"> 158 </span>
+<span class="ln"> 159 </span>        insights[&#x27;magnitude&#x27;] = insights[&#x27;magnitude&#x27;].replace([None], np.nan)
+<span class="ln"> 160 </span>        insights[&#x27;magnitude&#x27;] = [row[&#x27;magnitude&#x27;] if row[&#x27;direction&#x27;] == &#x27;up&#x27; else -row[&#x27;magnitude&#x27;] for index, row in insights.iterrows()]
+<span class="ln"> 161 </span>
+<span class="ln"> 162 </span>        insights[&#x27;direction&#x27;] = insights[&#x27;direction&#x27;].replace([-1, 1, 0], [&#x27;down&#x27;, &#x27;up&#x27;, &#x27;flat&#x27;])
+<span class="ln"> 163 </span>        insights[&#x27;magnitude-prediction&#x27;] = insights[&#x27;reference&#x27;].mul(1 + insights[&#x27;magnitude&#x27;])
+<span class="ln"> 164 </span>        insights[&#x27;magnitude-accuracy&#x27;] = insights[&#x27;magnitude-prediction&#x27;].div(insights[&#x27;reference-final&#x27;])
+<span class="ln"> 165 </span>
+<span class="ln"> 166 </span>        correct_mag.append(
+<span class="ln"> 167 </span>            insights[&#x27;magnitude-accuracy&#x27;].loc[insights[&#x27;score-magnitude&#x27;] == 0].dropna().replace([np.inf, -np.inf],
+<span class="ln"> 168 </span>                                                                                                  np.nan))
+<span class="ln"> 169 </span>        incorrect_mag.append(
+<span class="ln"> 170 </span>            insights[&#x27;magnitude-accuracy&#x27;].loc[insights[&#x27;score-magnitude&#x27;] == 1].dropna().replace([np.inf, -np.inf],
+<span class="ln"> 171 </span>                                                                                                  np.nan))
+<span class="ln"> 172 </span>
+<span class="ln"> 173 </span>        portfolioValue = GetPortfolioValue(b)
+<span class="ln"> 174 </span>        if portfolioValue is None:
+<span class="ln"> 175 </span>            continue
+<span class="ln"> 176 </span>
+<span class="ln"> 177 </span>        ddc, ddf, dd, src, srf, sr = ProcessEquityCurve(insights, portfolioValue)
+<span class="ln"> 178 </span>        drawdowns_correct += ddc
+<span class="ln"> 179 </span>        drawdowns_fail += ddf
+<span class="ln"> 180 </span>        drawdowns += dd
+<span class="ln"> 181 </span>        sharpes_correct += src
+<span class="ln"> 182 </span>        sharpes_fail += srf
+<span class="ln"> 183 </span>        sharpes += sr
+<span class="ln"> 184 </span>        try:
+<span class="ln"> 185 </span>            magnitude_score_mean.append(insights[&#x27;score-magnitude&#x27;].mean())
+<span class="ln"> 186 </span>        except:
+<span class="ln"> 187 </span>            continue
+<span class="ln"> 188 </span>        try:
+<span class="ln"> 189 </span>            direction_score_mean.append(insights[&#x27;score-direction&#x27;].mean())
+<span class="ln"> 190 </span>        except:
+<span class="ln"> 191 </span>            continue
+<span class="ln"> 192 </span>        try:
+<span class="ln"> 193 </span>            magnitude_accuracy_mean.append(insights[&#x27;magnitude-accuracy&#x27;].mean())
+<span class="ln"> 194 </span>        except:
+<span class="ln"> 195 </span>            continue
+<span class="ln"> 196 </span>        
+<span class="ln"> 197 </span>        j = insights[&#x27;score-magnitude&#x27;].rolling(15).mean()
+<span class="ln"> 198 </span>        j.name = b[:-5]
+<span class="ln"> 199 </span>        k = insights[&#x27;score-direction&#x27;].rolling(15).mean()
+<span class="ln"> 200 </span>        k.name = b[:-5]
+<span class="ln"> 201 </span>        l = insights[&#x27;magnitude-accuracy&#x27;]
+<span class="ln"> 202 </span>        l.name = b[:-5]
+<span class="ln"> 203 </span>        magnitude_score = magnitude_score.join(j, how = &#x27;outer&#x27;)
+<span class="ln"> 204 </span>        direction_score = direction_score.join(k, how = &#x27;outer&#x27;)
+<span class="ln"> 205 </span>        magnitude_accuracy = magnitude_accuracy.join(l, how = &#x27;outer&#x27;)
+<span class="ln"> 206 </span>
+<span class="ln"> 207 </span>    return magnitude_score, direction_score, magnitude_accuracy, magnitude_score_mean, direction_score_mean, magnitude_accuracy_mean, drawdowns_correct, drawdowns_fail, drawdowns, sharpes_correct, sharpes_fail, sharpes
+<span class="ln"> 208 </span>
+<span class="ln"> 209 </span>
+<span class="ln"> 210 </span># Get equity curve from backtest to do drawdown/sharpe analysis
+<span class="ln"> 211 </span># Now unnecessary -- needs to be done based on Insight symbol price change
+<span class="ln"> 212 </span>def ProcessEquityCurve(insights, portfolioValue):
+<span class="ln"> 213 </span>    drawdowns_fail = []
+<span class="ln"> 214 </span>    drawdowns_correct = []
+<span class="ln"> 215 </span>    drawdowns = []
+<span class="ln"> 216 </span>    sharpes_correct = []
+<span class="ln"> 217 </span>    sharpes_fail = []
+<span class="ln"> 218 </span>    sharpes = []
+<span class="ln"> 219 </span>    for index, row in insights.iterrows():
+<span class="ln"> 220 </span>        end_time = row[&#x27;close-time&#x27;]
+<span class="ln"> 221 </span>        begin_time = row[&#x27;created-time&#x27;]
+<span class="ln"> 222 </span>        port_val = portfolioValue[begin_time:end_time]
+<span class="ln"> 223 </span>        if port_val.empty:
+<span class="ln"> 224 </span>            drawdowns += [0]
+<span class="ln"> 225 </span>            sharpes += [0]
+<span class="ln"> 226 </span>            if row[&#x27;score-magnitude&#x27;] == 0:
+<span class="ln"> 227 </span>                drawdowns_correct += [0]
+<span class="ln"> 228 </span>                sharpes_correct += [0]
+<span class="ln"> 229 </span>            elif row[&#x27;score-magnitude&#x27;] == 0:
+<span class="ln"> 230 </span>                drawdowns_fail += [0]
+<span class="ln"> 231 </span>                sharpes_fail += [0]
+<span class="ln"> 232 </span>            continue
+<span class="ln"> 233 </span>
+<span class="ln"> 234 </span>        sharpes.append((port_val.pct_change().mean() / port_val.pct_change().std()).values[0])
+<span class="ln"> 235 </span>        curve = port_val[&#x27;Equity&#x27;].values
+<span class="ln"> 236 </span>        i = np.argmax(np.maximum.accumulate(curve) - curve)
+<span class="ln"> 237 </span>        if i == 0:
+<span class="ln"> 238 </span>            drawdowns.append(0)
+<span class="ln"> 239 </span>            if row[&#x27;score-magnitude&#x27;] == 0:
+<span class="ln"> 240 </span>                drawdowns_correct += [0]
+<span class="ln"> 241 </span>                sharpes_correct += [0]
+<span class="ln"> 242 </span>            elif row[&#x27;score-magnitude&#x27;] == 0:
+<span class="ln"> 243 </span>                drawdowns_fail += [0]
+<span class="ln"> 244 </span>                sharpes_fail += [0]
+<span class="ln"> 245 </span>            continue
+<span class="ln"> 246 </span>        j = np.argmax(curve[:i])
+<span class="ln"> 247 </span>        drawdowns.append(round(abs((curve[i] / curve[j]) - 1), 3))
+<span class="ln"> 248 </span>        if row[&#x27;score-magnitude&#x27;] == 0:
+<span class="ln"> 249 </span>            drawdowns_correct.append(round(abs((curve[i] / curve[j]) - 1), 3))
+<span class="ln"> 250 </span>            sharpes_correct.append((port_val.pct_change().mean() / port_val.pct_change().std()).values[0])
+<span class="ln"> 251 </span>        elif row[&#x27;score-magnitude&#x27;] == 1:
+<span class="ln"> 252 </span>            drawdowns_fail.append(round(abs((curve[i] / curve[j]) - 1), 3))
+<span class="ln"> 253 </span>            sharpes_fail.append((port_val.pct_change().mean() / port_val.pct_change().std()).values[0])
+<span class="ln"> 254 </span>
+<span class="ln"> 255 </span>    return drawdowns_correct, drawdowns_fail, drawdowns, sharpes_correct, sharpes_fail, sharpes
+<span class="ln"> 256 </span>
+<span class="ln"> 257 </span>
+<span class="ln"> 258 </span>
+<span class="ln"> 259 </span>def GetPortfolioValue(b):
+<span class="ln"> 260 </span>    with open(b, &#x27;r&#x27;) as fp:
+<span class="ln"> 261 </span>        data = json.load(fp)
+<span class="ln"> 262 </span>    if data[&#x27;Charts&#x27;] is None:
+<span class="ln"> 263 </span>        return None
+<span class="ln"> 264 </span>    if data[&#x27;Charts&#x27;][&#x27;Strategy Equity&#x27;] is None:
+<span class="ln"> 265 </span>        return None
+<span class="ln"> 266 </span>    if data[&#x27;Charts&#x27;][&#x27;Strategy Equity&#x27;][&#x27;Series&#x27;] is None:
+<span class="ln"> 267 </span>        None
+<span class="ln"> 268 </span>    if data[&#x27;Charts&#x27;][&#x27;Strategy Equity&#x27;][&#x27;Series&#x27;][&#x27;Equity&#x27;] is None:
+<span class="ln"> 269 </span>        return None
+<span class="ln"> 270 </span>    strategy = data[&#x27;Charts&#x27;][&#x27;Strategy Equity&#x27;][&#x27;Series&#x27;][&#x27;Equity&#x27;]
+<span class="ln"> 271 </span>    if len(strategy[&#x27;Values&#x27;]) &lt; 2:
+<span class="ln"> 272 </span>        return None
+<span class="ln"> 273 </span>    strategy = pd.DataFrame(strategy[&#x27;Values&#x27;]).set_index(&#x27;x&#x27;)
+<span class="ln"> 274 </span>    strategy.index = [datetime.fromtimestamp(x) for x in strategy.index.values]
+<span class="ln"> 275 </span>    strategy.index.name = &quot;Time&quot;
+<span class="ln"> 276 </span>    strategy.columns = [&#x27;Equity&#x27;]
+<span class="ln"> 277 </span>    strategy = strategy.ffill()
+<span class="ln"> 278 </span>    dts = [x for x in strategy.index.values]
+<span class="ln"> 279 </span>    dts = (dts - np.datetime64(&#x27;1970-01-01T00:00:00Z&#x27;)) / np.timedelta64(1, &#x27;s&#x27;)
+<span class="ln"> 280 </span>    dts = [datetime.utcfromtimestamp(x) &gt;= datetime(2015, 1, 1) for x in dts]
+<span class="ln"> 281 </span>    strategy = strategy.loc[dts]
+<span class="ln"> 282 </span>    if strategy.empty:
+<span class="ln"> 283 </span>        return None
+<span class="ln"> 284 </span>    return strategy / strategy.iloc[0]</pre></div>
+<div class="cell code"><div class="head">cell 6 · code · lines 285-287</div><pre><span class="ln"> 285 </span># Get and clean Insight data
+<span class="ln"> 286 </span>path = &quot;DIR_PATH_TO_INSIGHT_PATHS&quot;
+<span class="ln"> 287 </span>magnitude_scores, direction_scores, magnitude_accuracy, magnitude_score_mean, direction_score_mean, magnitude_accuracy_mean, drawdowns_correct, drawdowns_fail, drawdowns, sharpes_correct, sharpes_fail, sharpes = CleanInsightData(path)</pre></div>
+<div class="cell code"><div class="head">cell 7 · code · lines 288-288</div><pre><span class="ln"> 288 </span></pre></div>
+<div class="cell code"><div class="head">cell 8 · code · lines 289-337</div><pre><span class="ln"> 289 </span># Needs serious modification
+<span class="ln"> 290 </span># 3D plots - alpha, universe, PCM
+<span class="ln"> 291 </span>
+<span class="ln"> 292 </span># Get data
+<span class="ln"> 293 </span>dat_insights = [magnitude_scores, direction_scores, magnitude_accuracy]
+<span class="ln"> 294 </span>
+<span class="ln"> 295 </span># Sort by mean
+<span class="ln"> 296 </span>magnitude_scores_sorted = sorted([(magnitude_scores[col], magnitude_scores[col].mean()) for col in magnitude_scores.columns], key = lambda k:k[1])
+<span class="ln"> 297 </span>direction_scores_sorted = sorted([(direction_scores[col], direction_scores[col].mean()) for col in direction_scores.columns], key = lambda k:k[1])
+<span class="ln"> 298 </span>magnitude_accuracy_sorted = sorted([(magnitude_accuracy[col], magnitude_accuracy[col].mean()) for col in magnitude_accuracy.columns], key = lambda k:k[1])
+<span class="ln"> 299 </span>
+<span class="ln"> 300 </span># Fetch curves
+<span class="ln"> 301 </span>mag_score = [x[0] for x in magnitude_scores_sorted]
+<span class="ln"> 302 </span>dir_score = [x[0] for x in direction_scores_sorted]
+<span class="ln"> 303 </span>acc_score = [x[0] for x in magnitude_accuracy_sorted]
+<span class="ln"> 304 </span>
+<span class="ln"> 305 </span>fig, axs = plt.subplots(3,1, constrained_layout=True, figsize = (10,24))
+<span class="ln"> 306 </span>
+<span class="ln"> 307 </span># Turn lists into DFs
+<span class="ln"> 308 </span>def GetDF(data):
+<span class="ln"> 309 </span>    df =pd.DataFrame()
+<span class="ln"> 310 </span>    for i,x in enumerate(data):
+<span class="ln"> 311 </span>        x.name = f&#x27;{i}&#x27;
+<span class="ln"> 312 </span>        df = df.join(x, how = &#x27;outer&#x27;)
+<span class="ln"> 313 </span>    return df
+<span class="ln"> 314 </span>
+<span class="ln"> 315 </span>
+<span class="ln"> 316 </span>
+<span class="ln"> 317 </span>mag_score_df = GetDF(mag_score)
+<span class="ln"> 318 </span>dir_score_df = GetDF(dir_score)
+<span class="ln"> 319 </span>acc_score_df = GetDF(acc_score)
+<span class="ln"> 320 </span>dat_insights = [mag_score_df, dir_score_df, acc_score_df]
+<span class="ln"> 321 </span>
+<span class="ln"> 322 </span>
+<span class="ln"> 323 </span>labels = [&quot;Magnitude Score&quot;, &#x27;Direction Score&#x27;, &#x27;Magnitude Accuracy&#x27;]
+<span class="ln"> 324 </span>
+<span class="ln"> 325 </span>fig.tight_layout()
+<span class="ln"> 326 </span>for i, ax in enumerate(axs):
+<span class="ln"> 327 </span>    dat_to_plot = pd.DataFrame()
+<span class="ln"> 328 </span>    curve = dat_insights[i]
+<span class="ln"> 329 </span>    means = curve.ffill().fillna(0).mean()
+<span class="ln"> 330 </span>    dat_to_plot = curve.ffill().fillna(0)    
+<span class="ln"> 331 </span>    ax.plot(range(len(means)), means, &#x27;--&#x27;, linewidth=2, color = &#x27;black&#x27;, zorder = 10, label = labels[i])
+<span class="ln"> 332 </span>    p = sns.stripplot(data = dat_to_plot, jitter=True, alpha = 0.25, size = 3, ax=ax)
+<span class="ln"> 333 </span>    p.set(xticklabels=[], xticks = [])#, ylim = (-0.05, 0.05))
+<span class="ln"> 334 </span>    sns.despine(fig=None, top=True, right=True, left=False, bottom=False, offset=None, trim=False)
+<span class="ln"> 335 </span>    ax.legend(frameon = False, loc = &#x27;upper left&#x27;)
+<span class="ln"> 336 </span>
+<span class="ln"> 337 </span>plt.show()</pre></div>
+<div class="cell out"><div class="head">cell 8 · saved output</div><pre>&lt;Figure size 720x1728 with 3 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 9 · code · lines 338-338</div><pre><span class="ln"> 338 </span></pre></div>
+<div class="cell code"><div class="head">cell 10 · code · lines 339-348</div><pre><span class="ln"> 339 </span># Clean Insight data -- needs to be done once a large sample is acquired
+<span class="ln"> 340 </span>cleaned_mag_score = magnitude_score_mean#TrimOutliers(magnitude_score_mean)
+<span class="ln"> 341 </span>cleaned_dir_score = direction_score_mean#TrimOutliers(direction_score_mean)
+<span class="ln"> 342 </span>cleaned_mag_accuracy = magnitude_accuracy_mean#TrimOutliers(magnitude_accuracy)
+<span class="ln"> 343 </span>cleaned_dd_correct = drawdowns_correct#TrimOutliers(drawdowns_correct)
+<span class="ln"> 344 </span>cleaned_dd_fail = drawdowns_fail#TrimOutliers(drawdowns_fail)
+<span class="ln"> 345 </span>cleaned_dd = drawdowns#TrimOutliers(drawdowns)
+<span class="ln"> 346 </span>cleaned_sr_correct = sharpes_correct#TrimOutliers(sharpes_correct)
+<span class="ln"> 347 </span>cleaned_sr_fail = sharpes_fail #TrimOutliers(sharpes_fail)
+<span class="ln"> 348 </span>cleaned_sr = sharpes #TrimOutliers(sharpes)</pre></div>
+<div class="cell code"><div class="head">cell 11 · code · lines 349-385</div><pre><span class="ln"> 349 </span># Plot distribution data
+<span class="ln"> 350 </span>
+<span class="ln"> 351 </span>dat = [[cleaned_mag_score, cleaned_mag_accuracy],
+<span class="ln"> 352 </span>       [cleaned_dd_correct, cleaned_dd_fail],
+<span class="ln"> 353 </span>       [cleaned_sr_correct, cleaned_sr_fail]
+<span class="ln"> 354 </span>      ]
+<span class="ln"> 355 </span>fig, axs = plt.subplots(3,2, constrained_layout=True, figsize = (10,24))
+<span class="ln"> 356 </span>
+<span class="ln"> 357 </span>fig.tight_layout()
+<span class="ln"> 358 </span>
+<span class="ln"> 359 </span>plt.subplots_adjust(left=None, bottom=None, right=None, top=None, wspace=None, hspace=0.3)
+<span class="ln"> 360 </span>
+<span class="ln"> 361 </span>labels = [[&quot;Magnitude Score&quot;, &quot;Magnitude Accuracy&quot;],
+<span class="ln"> 362 </span>          [&quot;Correct Magnitude Drawdown&quot;, &quot;Incorrect Magnitude Drawdown&quot;],
+<span class="ln"> 363 </span>          [&quot;Correct Sharpe Ratio&quot;, &quot;Incorrect Sharpe Ratio&quot;]
+<span class="ln"> 364 </span>         ]
+<span class="ln"> 365 </span>for i, ax in enumerate(axs):
+<span class="ln"> 366 </span>    ax[0].set_title(f&quot;{labels[i][0]} Distribution&quot;)
+<span class="ln"> 367 </span>    ax[0].text(0.5, 0.8, f&#x27;Mean {round(np.mean(pd.Series(dat[i][0]).dropna().values),4)}\nStd {round(np.std(pd.Series(dat[i][0]).dropna().values),2)}&#x27;, horizontalalignment=&#x27;center&#x27;,
+<span class="ln"> 368 </span>               verticalalignment=&#x27;center&#x27;, transform=ax[0].transAxes, bbox={&#x27;facecolor&#x27;:&#x27;white&#x27;, &#x27;edgecolor&#x27;:&#x27;none&#x27;, &#x27;pad&#x27;:10})
+<span class="ln"> 369 </span>    x = sns.distplot(pd.Series(dat[i][0]).dropna(), hist=True, kde=True, bins = 50, color = &#x27;darkblue&#x27;, 
+<span class="ln"> 370 </span>             hist_kws={&#x27;edgecolor&#x27;:&#x27;black&#x27;},
+<span class="ln"> 371 </span>             kde_kws={&#x27;linewidth&#x27;: 2}, ax = ax[0])
+<span class="ln"> 372 </span>    if all([j &gt;= 0 for j in dat[i][0]]):
+<span class="ln"> 373 </span>        x.set(xlim = (0))
+<span class="ln"> 374 </span>
+<span class="ln"> 375 </span>    ax[1].set_title(f&quot;{labels[i][1]} Distribution&quot;)
+<span class="ln"> 376 </span>    ax[1].text(0.5, 0.8, f&#x27;Mean {round(np.mean(pd.Series(dat[i][1]).dropna().values),4)}\nStd {round(np.std(pd.Series(dat[i][1]).dropna().values),2)}&#x27;, horizontalalignment=&#x27;center&#x27;,
+<span class="ln"> 377 </span>               verticalalignment=&#x27;center&#x27;, transform=ax[1].transAxes, bbox={&#x27;facecolor&#x27;:&#x27;white&#x27;, &#x27;edgecolor&#x27;:&#x27;none&#x27;, &#x27;pad&#x27;:10})
+<span class="ln"> 378 </span>    x = sns.distplot(pd.Series(dat[i][1]).dropna(), hist=True, kde=True, bins = 50, color = &#x27;darkblue&#x27;, 
+<span class="ln"> 379 </span>             hist_kws={&#x27;edgecolor&#x27;:&#x27;black&#x27;},
+<span class="ln"> 380 </span>             kde_kws={&#x27;linewidth&#x27;: 2}, ax = ax[1])
+<span class="ln"> 381 </span>    if all([j &gt;= 0 for j in dat[i][1]]):
+<span class="ln"> 382 </span>        x.set(xlim = (0))
+<span class="ln"> 383 </span># plt.savefig(&#x27;C:/Users/Jack Simonson/QuantConnect/AlphaModuleEvaluationFiles/InsightDistributionPlots.png&#x27;, dpi = 90, bbox_inches=&#x27;tight&#x27;)
+<span class="ln"> 384 </span># plt.close()
+<span class="ln"> 385 </span>plt.show()</pre></div>
+<div class="cell out"><div class="head">cell 11 · saved output</div><pre>&lt;Figure size 720x1728 with 6 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 12 · code · lines 386-386</div><pre><span class="ln"> 386 </span></pre></div>
+<div class="cell code"><div class="head">cell 13 · code · lines 387-400</div><pre><span class="ln"> 387 </span># Clean backtest data
+<span class="ln"> 388 </span>cleaned_drawdown = TrimOutliers(drawdown)
+<span class="ln"> 389 </span>cleaned_sharpe = TrimOutliers(sharpe)
+<span class="ln"> 390 </span>cleaned_beta = TrimOutliers(beta)
+<span class="ln"> 391 </span>cleaned_alpha = TrimOutliers(alpha)
+<span class="ln"> 392 </span>cleaned_info_ratio = TrimOutliers(info_ratio)
+<span class="ln"> 393 </span>cleaned_tracking_error = TrimOutliers(tracking_error)
+<span class="ln"> 394 </span>cleaned_std_dev = TrimOutliers(std_dev)
+<span class="ln"> 395 </span>cleaned_expectancy = TrimOutliers(expectancy)
+<span class="ln"> 396 </span>cleaned_cagr = TrimOutliers(cagr)
+<span class="ln"> 397 </span>cleaned_treynor = TrimOutliers(treynor)
+<span class="ln"> 398 </span>cleaned_profit_factor = TrimOutliers(profit_factor)
+<span class="ln"> 399 </span>cleaned_drawdown_duration = TrimOutliers(drawdown_duration)
+<span class="ln"> 400 </span>cleaned_mean_ret = TrimOutliers(mean_returns)</pre></div>
+<div class="cell code"><div class="head">cell 14 · code · lines 401-414</div><pre><span class="ln"> 401 </span># Get quantiles for cleaned data
+<span class="ln"> 402 </span>drawdown_q = sorted(GetPercentiles(cleaned_drawdown), reverse = True)
+<span class="ln"> 403 </span>sharpe_q = GetPercentiles(cleaned_sharpe)
+<span class="ln"> 404 </span>alpha_q = GetPercentiles(cleaned_alpha)
+<span class="ln"> 405 </span>beta_q = sorted(GetPercentiles(cleaned_beta), reverse = True)
+<span class="ln"> 406 </span>info_ratio_q = GetPercentiles(cleaned_info_ratio)
+<span class="ln"> 407 </span>tracking_error_q = GetPercentiles(cleaned_tracking_error)
+<span class="ln"> 408 </span>std_dev_q = sorted(GetPercentiles(cleaned_std_dev), reverse = True)
+<span class="ln"> 409 </span>expectancy_q = GetPercentiles(cleaned_expectancy)
+<span class="ln"> 410 </span>cagr_q = GetPercentiles(cleaned_cagr)
+<span class="ln"> 411 </span>treynor_q = GetPercentiles(cleaned_treynor)
+<span class="ln"> 412 </span>profit_factor_q = GetPercentiles(cleaned_profit_factor)
+<span class="ln"> 413 </span>drawdown_duration_q = GetPercentiles(cleaned_drawdown_duration)
+<span class="ln"> 414 </span>mean_ret_q = GetPercentiles(cleaned_mean_ret)</pre></div>
+<div class="cell code"><div class="head">cell 15 · code · lines 415-417</div><pre><span class="ln"> 415 </span># sort curves based on mean return
+<span class="ln"> 416 </span>cleaned_curves = sorted(curves, key=lambda k:k[0])
+<span class="ln"> 417 </span>cleaned_curves = [x for x in cleaned_curves if x[0] in cleaned_mean_ret]</pre></div>
+<div class="cell code"><div class="head">cell 16 · code · lines 418-468</div><pre><span class="ln"> 418 </span># Plot backtest returns
+<span class="ln"> 419 </span>def PlotAggregateBacktests(cleaned_curves = [], save = False):
+<span class="ln"> 420 </span>    curve_data_for_aggregate = pd.DataFrame()
+<span class="ln"> 421 </span>    for i, x in enumerate(cleaned_curves):
+<span class="ln"> 422 </span>        c = x[1]
+<span class="ln"> 423 </span>        if c[c.index &gt; datetime(2018, 1, 1)].dropna().empty:
+<span class="ln"> 424 </span>            continue
+<span class="ln"> 425 </span>        c.columns = [i+1]
+<span class="ln"> 426 </span>        c = c / c.iloc[0]
+<span class="ln"> 427 </span>        c = c.ffill()
+<span class="ln"> 428 </span>        if c.pct_change().mean().values[0] == 0:
+<span class="ln"> 429 </span>            continue
+<span class="ln"> 430 </span>        c = c.resample(&#x27;D&#x27;).mean()
+<span class="ln"> 431 </span>        curve_data_for_aggregate = curve_data_for_aggregate.join(c, how = &#x27;outer&#x27;)
+<span class="ln"> 432 </span>    curve_data_for_aggregate = curve_data_for_aggregate.ffill()
+<span class="ln"> 433 </span>    curve_data_for_aggregate = curve_data_for_aggregate[curve_data_for_aggregate.index &gt; datetime(2018, 1, 1)].ffill().dropna()
+<span class="ln"> 434 </span>
+<span class="ln"> 435 </span>    resorted_curves = []
+<span class="ln"> 436 </span>    for col in curve_data_for_aggregate.columns:
+<span class="ln"> 437 </span>        resorted_curves.append((curve_data_for_aggregate[col].pct_change().mean(), curve_data_for_aggregate[col]))
+<span class="ln"> 438 </span>    resorted_curves = sorted(resorted_curves, key=lambda k:k[0])
+<span class="ln"> 439 </span>    
+<span class="ln"> 440 </span>    curve_data_for_aggregate = pd.DataFrame()
+<span class="ln"> 441 </span>    for i, x in enumerate(resorted_curves):
+<span class="ln"> 442 </span>        c = x[1]
+<span class="ln"> 443 </span>        c.columns = [i+1]
+<span class="ln"> 444 </span>        if c.pct_change().mean() == 0:
+<span class="ln"> 445 </span>            continue
+<span class="ln"> 446 </span>        curve_data_for_aggregate = curve_data_for_aggregate.join(c, how = &#x27;outer&#x27;)
+<span class="ln"> 447 </span>    curve_data_for_aggregate = curve_data_for_aggregate.ffill()
+<span class="ln"> 448 </span>    
+<span class="ln"> 449 </span>    
+<span class="ln"> 450 </span>    returns = curve_data_for_aggregate.pct_change()
+<span class="ln"> 451 </span>    means = returns.mean().values
+<span class="ln"> 452 </span>    
+<span class="ln"> 453 </span>    
+<span class="ln"> 454 </span>    plt.figure(figsize = (12,8))
+<span class="ln"> 455 </span>
+<span class="ln"> 456 </span>    plt.plot(range(len(means)), means, &#x27;--&#x27;, linewidth=2, color = &#x27;black&#x27;, zorder = 10, label = &#x27;Mean Return&#x27;)
+<span class="ln"> 457 </span>    p = sns.stripplot(data = returns, jitter=True, alpha = 0.25, size = 3)
+<span class="ln"> 458 </span>    p.set(xticklabels=[], xticks = [])#, ylim = (-0.05, 0.05))
+<span class="ln"> 459 </span>    sns.despine(fig=None, top=True, right=True, left=False, bottom=False, offset=None, trim=False)
+<span class="ln"> 460 </span>    plt.legend(frameon = False, loc = &#x27;upper left&#x27;)
+<span class="ln"> 461 </span>    plt.ylabel(ylabel = &#x27;Returns&#x27;, fontsize = 10, weight = &#x27;bold&#x27;)
+<span class="ln"> 462 </span>    plt.title(&#x27;Backtest Daily Returns&#x27;, weight = &#x27;bold&#x27;)
+<span class="ln"> 463 </span>
+<span class="ln"> 464 </span>    if save:
+<span class="ln"> 465 </span>        plt.savefig(&#x27;C:/Users/Jack Simonson/QuantConnect/AlphaModuleEvaluationFiles/AggregateBacktestStatistics_discrete_analysis.png&#x27;, dpi = 90, bbox_inches=&#x27;tight&#x27;)
+<span class="ln"> 466 </span>        plt.close()
+<span class="ln"> 467 </span>    else:
+<span class="ln"> 468 </span>        plt.show()</pre></div>
+<div class="cell code"><div class="head">cell 17 · code · lines 469-469</div><pre><span class="ln"> 469 </span>PlotAggregateBacktests(cleaned_curves)</pre></div>
+<div class="cell out"><div class="head">cell 17 · saved output</div><pre>&lt;Figure size 864x576 with 1 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 18 · code · lines 470-470</div><pre><span class="ln"> 470 </span></pre></div>
+<div class="cell code"><div class="head">cell 19 · code · lines 471-587</div><pre><span class="ln"> 471 </span># Plot percentile plots
+<span class="ln"> 472 </span># Returns boxplots (bug)
+<span class="ln"> 473 </span># Bar plots of mean/std
+<span class="ln"> 474 </span># Cumulative returns
+<span class="ln"> 475 </span># Percentile data table
+<span class="ln"> 476 </span>def PlotPercentiles(cleaned_drawdown = [], cleaned_sharpe = [], cleaned_beta = [], cleaned_alpha = [],
+<span class="ln"> 477 </span>                    cleaned_info_ratio = [], cleaned_tracking_error = [], cleaned_std_dev = [],
+<span class="ln"> 478 </span>                    cleaned_expectancy = [], cleaned_cagr = [], cleaned_treynor = [], cleaned_mean_ret = [],
+<span class="ln"> 479 </span>                    cleaned_curves = pd.DataFrame(), save = False):
+<span class="ln"> 480 </span>    
+<span class="ln"> 481 </span>    quantiles = []
+<span class="ln"> 482 </span>    ret = [x[0] for x in cleaned_curves]
+<span class="ln"> 483 </span>    for i in range(1, 10):
+<span class="ln"> 484 </span>        percentile = np.percentile(ret, i*10, interpolation = &#x27;lower&#x27;)
+<span class="ln"> 485 </span>        idx = ret.index(percentile)
+<span class="ln"> 486 </span>        quantiles.append(cleaned_curves[idx])
+<span class="ln"> 487 </span>
+<span class="ln"> 488 </span>    curve_data_for_quantiles = pd.DataFrame()
+<span class="ln"> 489 </span>    for i, x in enumerate(quantiles):
+<span class="ln"> 490 </span>        c = x[1]
+<span class="ln"> 491 </span>        c.columns = [i+1]
+<span class="ln"> 492 </span>        c = c / c.iloc[0]
+<span class="ln"> 493 </span>        c = c.ffill()
+<span class="ln"> 494 </span>        c = c.resample(&#x27;D&#x27;).mean()
+<span class="ln"> 495 </span>        curve_data_for_quantiles = curve_data_for_quantiles.join(c, how = &#x27;outer&#x27;)
+<span class="ln"> 496 </span>    curve_data_for_quantiles = curve_data_for_quantiles.ffill()
+<span class="ln"> 497 </span>    curve_returns_for_quantiles = curve_data_for_quantiles.pct_change()
+<span class="ln"> 498 </span>    
+<span class="ln"> 499 </span>    
+<span class="ln"> 500 </span>    drawdown_q = sorted(GetPercentiles(cleaned_drawdown), reverse = True)
+<span class="ln"> 501 </span>    sharpe_q = GetPercentiles(cleaned_sharpe)
+<span class="ln"> 502 </span>    alpha_q = GetPercentiles(cleaned_alpha)
+<span class="ln"> 503 </span>    beta_q = sorted(GetPercentiles(cleaned_beta), reverse = True)
+<span class="ln"> 504 </span>    info_ratio_q = GetPercentiles(cleaned_info_ratio)
+<span class="ln"> 505 </span>    tracking_error_q = GetPercentiles(cleaned_tracking_error)
+<span class="ln"> 506 </span>    std_dev_q = sorted(GetPercentiles(cleaned_std_dev), reverse = True)
+<span class="ln"> 507 </span>    expectancy_q = GetPercentiles(cleaned_expectancy)
+<span class="ln"> 508 </span>    cagr_q = GetPercentiles(cleaned_cagr)
+<span class="ln"> 509 </span>    treynor_q = GetPercentiles(cleaned_treynor)
+<span class="ln"> 510 </span>    mean_ret_q = GetPercentiles(cleaned_mean_ret)
+<span class="ln"> 511 </span>    
+<span class="ln"> 512 </span>    
+<span class="ln"> 513 </span>    pctiles = [&#x27;10th&#x27;, &#x27;20th&#x27;, &#x27;30th&#x27;, &#x27;40th&#x27;, &#x27;50th&#x27;,
+<span class="ln"> 514 </span>               &#x27;60th&#x27;,&#x27;70th&#x27;, &#x27;80th&#x27;, &#x27;90th&#x27;]
+<span class="ln"> 515 </span>    table_data = pd.DataFrame([pctiles, drawdown_q, sharpe_q, beta_q, alpha_q, info_ratio_q,
+<span class="ln"> 516 </span>                               tracking_error_q, std_dev_q, expectancy_q, cagr_q, treynor_q],
+<span class="ln"> 517 </span>                              index = [&#x27;Percentile&#x27;,&quot;Drawdown&quot;, &quot;Sharpe Ratio&quot;, &quot;Beta&quot;, &quot;Alpha&quot;,
+<span class="ln"> 518 </span>                                             &quot;Information Ratio&quot;, &quot;Tracking Error&quot;,
+<span class="ln"> 519 </span>                                             &quot;Annual Volatility&quot;, &quot;Expectancy&quot;, &quot;CAGR&quot;, &quot;Treynor Ratio&quot;])
+<span class="ln"> 520 </span>    table = [list(table_data.index.values)]
+<span class="ln"> 521 </span>    for i, col in enumerate(table_data.columns):
+<span class="ln"> 522 </span>        table_data[col] = [round(x,3) if not isinstance(x, str) else x for x in table_data[col].values]
+<span class="ln"> 523 </span>        
+<span class="ln"> 524 </span>    print(curve_returns_for_quantiles)
+<span class="ln"> 525 </span>    
+<span class="ln"> 526 </span>    fig, axs = plt.subplots(4, 1, constrained_layout=True, figsize = (6,18))
+<span class="ln"> 527 </span>
+<span class="ln"> 528 </span>    fig.tight_layout()
+<span class="ln"> 529 </span>
+<span class="ln"> 530 </span>    flierprops = dict(markerfacecolor=&#x27;0.5&#x27;, markersize=2)
+<span class="ln"> 531 </span>    plt.subplots_adjust(left=None, bottom=None, right=None, top=None, wspace=None, hspace=0.4)
+<span class="ln"> 532 </span>    sns.boxplot(data = curve_returns_for_quantiles, ax = axs[0], showfliers = False)
+<span class="ln"> 533 </span>    axs[0].set_title(&#x27;Daily Returns&#x27;, fontweight=&#x27;bold&#x27;)
+<span class="ln"> 534 </span>    axs[0].set_xlabel(&#x27;Percentile&#x27;, fontsize = 16)
+<span class="ln"> 535 </span>    axs[0].set_xticklabels([&#x27;10th&#x27;, &#x27;20th&#x27;, &#x27;30th&#x27;, &#x27;40th&#x27;, &#x27;50th&#x27;, &#x27;60th&#x27;, &#x27;70th&#x27;, &#x27;80th&#x27;, &#x27;90th&#x27;])
+<span class="ln"> 536 </span>
+<span class="ln"> 537 </span>    mean_returns = ((curve_returns_for_quantiles.mean() + 1) ** 252) - 1
+<span class="ln"> 538 </span>    std_returns = curve_returns_for_quantiles.std() * np.sqrt(252)
+<span class="ln"> 539 </span>    ind = np.arange(len(mean_returns))
+<span class="ln"> 540 </span>
+<span class="ln"> 541 </span>    ## split bar plots
+<span class="ln"> 542 </span>
+<span class="ln"> 543 </span>    axs[1].bar(ind, mean_returns.values, 0.35, label = &#x27;Mean Daily Returns&#x27;)
+<span class="ln"> 544 </span>    axs[1].bar(ind + 0.35, std_returns.values, 0.35, label = &#x27;Std Dev Daily Returns&#x27;)
+<span class="ln"> 545 </span>    axs[1].legend(frameon = False, prop={&#x27;size&#x27;: 6})
+<span class="ln"> 546 </span>    axs[1].set_title(&#x27;Mean Return and Standard Deviation of Returns&#x27;, fontweight = &#x27;bold&#x27;)
+<span class="ln"> 547 </span>    axs[1].set_xlabel(&#x27;Percentile&#x27;, fontsize = 16)
+<span class="ln"> 548 </span>    plt.sca(axs[1])
+<span class="ln"> 549 </span>    plt.xticks([0.175, 1.175, 2.175, 3.175, 4.175, 5.175, 6.175, 7.175, 8.175, 9.175],
+<span class="ln"> 550 </span>               [&#x27;10th&#x27;, &#x27;20th&#x27;, &#x27;30th&#x27;, &#x27;40th&#x27;, &#x27;50th&#x27;, &#x27;60th&#x27;, &#x27;70th&#x27;, &#x27;80th&#x27;, &#x27;90th&#x27;])
+<span class="ln"> 551 </span>
+<span class="ln"> 552 </span>    cumulative_returns_for_quantiles = ((curve_returns_for_quantiles + 1).cumprod() - 1)*100
+<span class="ln"> 553 </span>    
+<span class="ln"> 554 </span>    cumulative_returns_for_quantiles.plot(ax = axs[2])
+<span class="ln"> 555 </span>    axs[2].set_title(&#x27;Cumulative Returns By Percentile&#x27;, fontweight=&#x27;bold&#x27;)
+<span class="ln"> 556 </span>    axs[2].set_xlabel(&#x27;&#x27;)
+<span class="ln"> 557 </span>    axs[2].legend(frameon = False, ncol = 3, labels = [&#x27;10th&#x27;, &#x27;20th&#x27;, &#x27;30th&#x27;,
+<span class="ln"> 558 </span>                                                       &#x27;40th&#x27;, &#x27;50th&#x27;, &#x27;60th&#x27;,
+<span class="ln"> 559 </span>                                                       &#x27;70th&#x27;, &#x27;80th&#x27;, &#x27;90th&#x27;],
+<span class="ln"> 560 </span>                 prop={&#x27;size&#x27;: 6})
+<span class="ln"> 561 </span>
+<span class="ln"> 562 </span>    row_labels = [&#x27;10th Percentile&#x27;, &#x27;20th Percentile&#x27;, &#x27;30th Percentile&#x27;,
+<span class="ln"> 563 </span>                              &#x27;40th Percentile&#x27;, &#x27;50th Percentile&#x27;, &#x27;60th Percentile&#x27;,
+<span class="ln"> 564 </span>                              &#x27;70th Percentile&#x27;, &#x27;80th Percentile&#x27;, &#x27;90th Percentile&#x27;]
+<span class="ln"> 565 </span>    axs[3].axis(&#x27;tight&#x27;)
+<span class="ln"> 566 </span>    axs[3].axis(&#x27;off&#x27;)
+<span class="ln"> 567 </span>    the_table = axs[3].table(cellText = table_data.transpose().values,
+<span class="ln"> 568 </span>                 rowLabels = None,
+<span class="ln"> 569 </span>                 colLabels = table_data.transpose().columns.values, loc = &#x27;upper center&#x27;,
+<span class="ln"> 570 </span>                 colLoc = &#x27;center&#x27;, rowLoc = &#x27;center&#x27;)
+<span class="ln"> 571 </span>    cells = the_table.properties()[&#x27;celld&#x27;]
+<span class="ln"> 572 </span>    the_table.auto_set_font_size(False)
+<span class="ln"> 573 </span>    for i in range(0, len(row_labels) + 1):
+<span class="ln"> 574 </span>        for j in range(0, len(table_data.transpose().columns)):
+<span class="ln"> 575 </span>            cells[i, j]._loc = &#x27;center&#x27;
+<span class="ln"> 576 </span>            cells[i, j]._width = 0.13
+<span class="ln"> 577 </span>            cells[i, j]._height = 0.13
+<span class="ln"> 578 </span>            cells[i, j].set_fontsize(8)
+<span class="ln"> 579 </span>            cells[0, j].set_text_props(wrap = True, weight=&#x27;bold&#x27;, size = 4.5)
+<span class="ln"> 580 </span>            cells[i, 0].set_text_props(wrap = True, weight=&#x27;bold&#x27;, size = 4.5)
+<span class="ln"> 581 </span>    the_table.scale(1, 1)
+<span class="ln"> 582 </span>    
+<span class="ln"> 583 </span>    if save:
+<span class="ln"> 584 </span>        plt.savefig(&#x27;C:/Users/Jack Simonson/QuantConnect/AlphaModuleEvaluationFiles/AggregateBacktestStatistics_summary_stats.png&#x27;, dpi = 90, bbox_inches=&#x27;tight&#x27;)
+<span class="ln"> 585 </span>        plt.close()
+<span class="ln"> 586 </span>    else:
+<span class="ln"> 587 </span>        plt.show()</pre></div>
+<div class="cell code"><div class="head">cell 20 · code · lines 588-591</div><pre><span class="ln"> 588 </span>x = PlotPercentiles(cleaned_drawdown, cleaned_drawdown_duration, cleaned_profit_factor, cleaned_sharpe, cleaned_beta, cleaned_alpha,
+<span class="ln"> 589 </span>                cleaned_info_ratio, cleaned_tracking_error, cleaned_std_dev,
+<span class="ln"> 590 </span>                cleaned_expectancy, cleaned_cagr, cleaned_treynor, cleaned_mean_ret,
+<span class="ln"> 591 </span>                cleaned_curves)</pre></div>
+<div class="cell out"><div class="head">cell 20 · saved output</div><pre>&lt;Figure size 432x1296 with 4 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 21 · code · lines 592-592</div><pre><span class="ln"> 592 </span></pre></div>
+<div class="cell code"><div class="head">cell 22 · code · lines 593-599</div><pre><span class="ln"> 593 </span># Get data for distribution plots
+<span class="ln"> 594 </span>data = [[cleaned_drawdown, cleaned_drawdown_duration],
+<span class="ln"> 595 </span>        [cleaned_profit_factor, cleaned_sharpe],
+<span class="ln"> 596 </span>        [cleaned_beta, cleaned_alpha],
+<span class="ln"> 597 </span>        [cleaned_info_ratio, cleaned_tracking_error],
+<span class="ln"> 598 </span>        [cleaned_std_dev, cleaned_expectancy],
+<span class="ln"> 599 </span>        [cleaned_cagr, cleaned_treynor]]</pre></div>
+<div class="cell code"><div class="head">cell 23 · code · lines 600-635</div><pre><span class="ln"> 600 </span>def PlotDistributions(data = [], save = False):
+<span class="ln"> 601 </span>
+<span class="ln"> 602 </span>    fig, axs = plt.subplots(len(data), 2, constrained_layout=True, figsize = (10,24))
+<span class="ln"> 603 </span>
+<span class="ln"> 604 </span>    fig.tight_layout()
+<span class="ln"> 605 </span>
+<span class="ln"> 606 </span>    plt.subplots_adjust(left=None, bottom=None, right=None, top=None, wspace=None, hspace=0.3)
+<span class="ln"> 607 </span>
+<span class="ln"> 608 </span>    labels = [[&quot;Drawdown&quot;, &quot;Drawdown Duration (Hours)&quot;], [&quot;Profit Factor&quot;, &quot;Sharpe Ratio&quot;], [&quot;Beta&quot;, &quot;Alpha&quot;], [&quot;Information Ratio&quot;, &quot;Tracking Error&quot;],
+<span class="ln"> 609 </span>              [&#x27;Annual Volatility&#x27;, &#x27;Expectancy&#x27;],[&#x27;Compounding Annual Gross Return&#x27;, &#x27;Treynor Ratio&#x27;]]
+<span class="ln"> 610 </span>
+<span class="ln"> 611 </span>    for i, ax in enumerate(axs):
+<span class="ln"> 612 </span>        ax[0].set_title(f&quot;{labels[i][0]} Distribution&quot;)
+<span class="ln"> 613 </span>        ax[0].text(0.8, 0.8, f&#x27;Mean {round(np.mean(data[i][0]),2)}\nStd {round(np.std(data[i][0]),2)}&#x27;, horizontalalignment=&#x27;center&#x27;,
+<span class="ln"> 614 </span>                   verticalalignment=&#x27;center&#x27;, transform=ax[0].transAxes, bbox={&#x27;facecolor&#x27;:&#x27;white&#x27;, &#x27;edgecolor&#x27;:&#x27;none&#x27;, &#x27;pad&#x27;:10})
+<span class="ln"> 615 </span>        x = sns.distplot(data[i][0], hist=True, kde=True, bins = 50, color = &#x27;darkblue&#x27;, 
+<span class="ln"> 616 </span>                 hist_kws={&#x27;edgecolor&#x27;:&#x27;black&#x27;},
+<span class="ln"> 617 </span>                 kde_kws={&#x27;linewidth&#x27;: 4}, ax = ax[0])
+<span class="ln"> 618 </span>        if all([j &gt;= 0 for j in data[i][0]]):
+<span class="ln"> 619 </span>            x.set(xlim = (0))
+<span class="ln"> 620 </span>
+<span class="ln"> 621 </span>        ax[1].set_title(f&quot;{labels[i][1]} Distribution&quot;)
+<span class="ln"> 622 </span>        ax[1].text(0.8, 0.8, f&#x27;Mean {round(np.mean(data[i][1]),2)}\nStd {round(np.std(data[i][1]),2)}&#x27;, horizontalalignment=&#x27;center&#x27;,
+<span class="ln"> 623 </span>                   verticalalignment=&#x27;center&#x27;, transform=ax[1].transAxes, bbox={&#x27;facecolor&#x27;:&#x27;white&#x27;, &#x27;edgecolor&#x27;:&#x27;none&#x27;, &#x27;pad&#x27;:10})
+<span class="ln"> 624 </span>        x = sns.distplot(data[i][1], hist=True, kde=True, bins = 50, color = &#x27;darkblue&#x27;, 
+<span class="ln"> 625 </span>                 hist_kws={&#x27;edgecolor&#x27;:&#x27;black&#x27;},
+<span class="ln"> 626 </span>                 kde_kws={&#x27;linewidth&#x27;: 4}, ax = ax[1])
+<span class="ln"> 627 </span>        if all([j &gt;= 0 for j in data[i][1]]):
+<span class="ln"> 628 </span>            x.set(xlim = (0))
+<span class="ln"> 629 </span>
+<span class="ln"> 630 </span>
+<span class="ln"> 631 </span>    if save:
+<span class="ln"> 632 </span>        plt.savefig(&#x27;C:/Users/Jack Simonson/QuantConnect/AlphaModuleEvaluationFiles/AggregateBacktestStatistics.png&#x27;, dpi = 90, bbox_inches=&#x27;tight&#x27;)
+<span class="ln"> 633 </span>        plt.close()
+<span class="ln"> 634 </span>    else:
+<span class="ln"> 635 </span>        plt.show()</pre></div>
+<div class="cell code"><div class="head">cell 24 · code · lines 636-636</div><pre><span class="ln"> 636 </span>PlotDistributions(data)</pre></div>
+<div class="cell out"><div class="head">cell 24 · saved output</div><pre>&lt;Figure size 720x1728 with 12 Axes&gt;</pre></div>

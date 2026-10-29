@@ -1,0 +1,122 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>123 3. Evaluating with Bootstrap Metrics</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>123 · 3. Evaluating with Bootstrap Metrics</h1><div class='meta'><b>edtechre_pybroker</b> · edtechre_pybroker/docs/source/notebooks/3. Evaluating with Bootstrap Metrics.ipynb<br>library <b>pybroker</b> · platform <b>none</b> · data <b>yfinance</b> · 5 code cells, 29 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># Evaluating with Bootstrap Metrics
+
+Bootstrap metrics provide a more thorough evaluation of a trading strategy by simulating a wide range of potential market outcomes. Instead of relying on a single historical path, this approach reveals how robust your edge is.
+
+[In the previous notebook](https://www.pybroker.com/en/latest/notebooks/2.%20Backtesting%20a%20Strategy.html), we implemented and backtested a trading strategy. Here is that implementation again:</pre></div>
+<div class="cell code"><div class="head">cell 2 · code · lines 1-21</div><pre><span class="ln">   1 </span>import pybroker
+<span class="ln">   2 </span>from pybroker import Strategy, StrategyConfig, YFinance
+<span class="ln">   3 </span>
+<span class="ln">   4 </span>pybroker.enable_data_source_cache(&quot;my_strategy&quot;)
+<span class="ln">   5 </span>
+<span class="ln">   6 </span>
+<span class="ln">   7 </span>def buy_low(ctx):
+<span class="ln">   8 </span>    if ctx.long_pos():
+<span class="ln">   9 </span>        return
+<span class="ln">  10 </span>    if ctx.bars &gt;= 2 and ctx.close[-1] &lt; ctx.low[-2]:
+<span class="ln">  11 </span>        ctx.buy_shares = ctx.calc_target_shares(0.25)
+<span class="ln">  12 </span>        ctx.buy_limit_price = ctx.close[-1] - 0.01
+<span class="ln">  13 </span>        ctx.hold_bars = 3
+<span class="ln">  14 </span>
+<span class="ln">  15 </span>
+<span class="ln">  16 </span>def short_high(ctx):
+<span class="ln">  17 </span>    if ctx.short_pos():
+<span class="ln">  18 </span>        return
+<span class="ln">  19 </span>    if ctx.bars &gt;= 2 and ctx.close[-1] &gt; ctx.high[-2]:
+<span class="ln">  20 </span>        ctx.sell_shares = 100
+<span class="ln">  21 </span>        ctx.hold_bars = 2</pre></div>
+<div class="cell md"><div class="head">cell 3 · text</div><pre>As before, we create a new [Strategy](https://www.pybroker.com/en/latest/reference/pybroker.strategy.html#pybroker.strategy.Strategy) instance with the given configurations:</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 22-25</div><pre><span class="ln">  22 </span>config = StrategyConfig(initial_cash=500_000)
+<span class="ln">  23 </span>strategy = Strategy(YFinance(), &quot;3/1/2017&quot;, &quot;3/1/2022&quot;, config)
+<span class="ln">  24 </span>strategy.add_execution(buy_low, [&quot;AAPL&quot;, &quot;MSFT&quot;])
+<span class="ln">  25 </span>strategy.add_execution(short_high, [&quot;TSLA&quot;])</pre></div>
+<div class="cell md"><div class="head">cell 5 · text</div><pre>Next, we run the backtest with bootstrap metrics enabled:</pre></div>
+<div class="cell code"><div class="head">cell 6 · code · lines 26-27</div><pre><span class="ln">  26 </span>result = strategy.backtest(calc_bootstrap=True)
+<span class="ln">  27 </span>result.metrics_df.head(20)</pre></div>
+<div class="cell out"><div class="head">cell 6 · saved output</div><pre>Backtesting: 2017-03-01 00:00:00 to 2022-03-01 00:00:00
+
+
+Loaded cached bar data.
+
+
+Test split: 2017-03-01 00:00:00 to 2022-02-28 00:00:00
+
+
+[38;2;255;0;0m  0%[39m [38;2;255;0;0m(0 of 1259)[39m |                       | Elapsed Time: 0:00:00 ETA:  --:--:--
+
+[38;2;201;255;0m 76%[39m [38;2;201;255;0m(961 of 1259)[39m |################     | Elapsed Time: 0:00:00 ETA:   0:00:00
+
+[38;2;0;255;0m100%[39m [38;2;0;255;0m(1259 of 1259)[39m |####################| Elapsed Time: 0:00:00 Time:  0:00:00
+
+
+
+
+Calculating bootstrap metrics: bars=1258, samples=10000...
+
+Calculated bootstrap metrics: 0:00:03 
+
+
+Finished backtest: 0:00:03
+
+                    name                value
+0            trade_count                  388
+1   initial_market_value             500000.0
+2       end_market_value            664961.55
+3              total_pnl            165782.88
+... (16 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 7 · text</div><pre>While the `total_pnl` metric above suggests a profitable strategy, these results could just be due to chance. To increase confidence in our evaluation, we can use the [bootstrap method](https://en.wikipedia.org/wiki/Bootstrapping_(statistics)) to compute metrics.
+
+Bootstrapping works by drawing thousands of random samples from the backtest&#x27;s returns, computing the metric for each sample, and averaging the results. This provides a more robust and accurate estimate of performance.
+
+## Confidence Intervals
+
+**PyBroker** applies the bootstrap method to calculate [confidence intervals](https://en.wikipedia.org/wiki/Confidence_interval) for two performance metrics: the [Profit Factor](https://www.pybroker.com/en/latest/reference/pybroker.eval.html#pybroker.eval.EvalMetrics.profit_factor) and the [Sharpe Ratio](https://en.wikipedia.org/wiki/Sharpe_ratio).</pre></div>
+<div class="cell code"><div class="head">cell 8 · code · lines 28-28</div><pre><span class="ln">  28 </span>result.bootstrap.conf_intervals</pre></div>
+<div class="cell out"><div class="head">cell 8 · saved output</div><pre>                        lower     upper
+name          conf                     
+Profit Factor 97.5%  1.000563  1.729250
+              95%    1.047317  1.655710
+              90%    1.102600  1.577968
+Sharpe Ratio  97.5%  0.002662  0.107693
+              95%    0.012395  0.100330
+              90%    0.022551  0.091530</pre></div>
+<div class="cell md"><div class="head">cell 9 · text</div><pre>**PyBroker** uses the [bias-corrected and accelerated (BCa) bootstrap method](https://en.wikipedia.org/wiki/Bootstrapping_(statistics)#Bias-corrected_and_accelerated_(BCa)_bootstrap) to calculate confidence intervals for these metrics. Returns are sampled per-bar rather than per-trade to capture more granular data.
+
+The resulting table displays the lower bound of the confidence interval at the specified confidence level, providing a more conservative estimate of the strategy&#x27;s performance. For example, we can be `97.5%` confident that the Sharpe Ratio is at or above a given value *x*. 
+
+In this example, the Sharpe Ratio has a negative lower bound, and the Profit Factor&#x27;s lower bound is less than 1, suggesting the strategy is unreliable.
+
+## Maximum Drawdown
+
+Next, we evaluate the maximum drawdown of the strategy using the bootstrap method. The probabilities of the drawdown not exceeding certain thresholds (represented in both cash and percentage of portfolio equity) are displayed below:</pre></div>
+<div class="cell code"><div class="head">cell 10 · code · lines 29-29</div><pre><span class="ln">  29 </span>result.bootstrap.drawdown_conf</pre></div>
+<div class="cell out"><div class="head">cell 10 · saved output</div><pre>          amount    percent
+conf                       
+99.9% -158296.67 -23.102260
+99%   -120473.80 -18.246816
+95%    -93497.76 -14.288488
+90%    -80211.20 -12.444896</pre></div>
+<div class="cell md"><div class="head">cell 11 · text</div><pre>These confidence levels were obtained using per-bar returns from the backtest&#x27;s out-of-sample results, similar to how the Profit Factor and Sharpe Ratio were calculated.
+
+We can observe that the bootstrapped max drawdown of ```-23.1%``` at a ```99.9%``` confidence level is worse than the ```-4.7%``` we saw in our original results. This highlights the importance of using randomized tests to evaluate the performance of your trading strategy.
+
+[In the next notebook, we will discuss how to incorporate ranking long and short signals in your trading strategies](https://www.pybroker.com/en/latest/notebooks/4.%20Ranking%20Long%20and%20Short%20Signals.html).</pre></div>

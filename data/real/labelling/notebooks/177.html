@@ -1,0 +1,805 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>177 commodity_crush_spread_stat_arb</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>177 · commodity_crush_spread_stat_arb</h1><div class='meta'><b>rolling-panda-san_notebooks</b> · rolling-panda-san_notebooks/commodity_crush_spread_stat_arb.ipynb<br>library <b>pandas</b> · platform <b>none</b> · data <b>library/none</b> · 93 code cells, 445 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># Commodity crush spread statistical arbitrage
+
+This notebook investigates the analysis done in Simon 1999 which is about the crush spread in soybean complex. The crush spread in soybean (soybean, soybean mean and soybeam oil) appears to be mean-reverting both in the short-term and long-term. The author suggests to employ a mean-reversion strategy to capture this price pattern.</pre></div>
+<div class="cell code"><div class="head">cell 2 · code · lines 1-17</div><pre><span class="ln">   1 </span>from datetime import datetime
+<span class="ln">   2 </span>import logging
+<span class="ln">   3 </span>import warnings
+<span class="ln">   4 </span>warnings.simplefilter(action=&#x27;ignore&#x27;, category=FutureWarning)
+<span class="ln">   5 </span>
+<span class="ln">   6 </span>import pandas as pd
+<span class="ln">   7 </span>import pytz
+<span class="ln">   8 </span>import statsmodels.api as sm
+<span class="ln">   9 </span>import matplotlib.pyplot as plt
+<span class="ln">  10 </span>plt.style.use(&#x27;bmh&#x27;)
+<span class="ln">  11 </span>
+<span class="ln">  12 </span>from vivace.backtest import signal
+<span class="ln">  13 </span>from vivace.backtest.analytics import rebase
+<span class="ln">  14 </span>from vivace.backtest.contract import InstrumentDef
+<span class="ln">  15 </span>from vivace.backtest.engine import BacktestEngine
+<span class="ln">  16 </span>from vivace.backtest.stats import Performance
+<span class="ln">  17 </span>from vivace.enums import Strategy, Weighting</pre></div>
+<div class="cell md"><div class="head">cell 3 · text</div><pre># The soybean crush spread</pre></div>
+<div class="cell md"><div class="head">cell 4 · text</div><pre>## USDA estimates 1988
+
+First we get the generic price time-series of the front contracts for soybean, meal and oil.</pre></div>
+<div class="cell code"><div class="head">cell 5 · code · lines 18-19</div><pre><span class="ln">  18 </span>soybean_1st = BacktestEngine(instrument=&#x27;S&#x27;, log_level=logging.WARN)
+<span class="ln">  19 </span>soybean_1st.run()</pre></div>
+<div class="cell code"><div class="head">cell 6 · code · lines 20-21</div><pre><span class="ln">  20 </span>soybean_meal_1st = BacktestEngine(instrument=&#x27;SM&#x27;, log_level=logging.WARN)
+<span class="ln">  21 </span>soybean_meal_1st.run()</pre></div>
+<div class="cell code"><div class="head">cell 7 · code · lines 22-23</div><pre><span class="ln">  22 </span>soybean_oil_1st = BacktestEngine(instrument=&#x27;BO&#x27;, log_level=logging.WARN)
+<span class="ln">  23 </span>soybean_oil_1st.run()</pre></div>
+<div class="cell code"><div class="head">cell 8 · code · lines 24-26</div><pre><span class="ln">  24 </span>soybean_price = soybean_1st.get_generic_price()
+<span class="ln">  25 </span>soybean_meal_price = soybean_meal_1st.get_generic_price()
+<span class="ln">  26 </span>soybean_oil_price = soybean_oil_1st.get_generic_price()</pre></div>
+<div class="cell md"><div class="head">cell 9 · text</div><pre>Note that each futures prices use different units. *Ignoreing the inherent leverage* in the futures contracts, they each are priced in the following units:
+- Soybean meal price is per 1 ton
+- Soybean oil price is per 100 pounds
+- Soybean price is per 100 bushels</pre></div>
+<div class="cell code"><div class="head">cell 10 · code · lines 27-29</div><pre><span class="ln">  27 </span>gcm = (soybean_meal_price.squeeze().div(2000).mul(48) + 
+<span class="ln">  28 </span>       soybean_oil_price.squeeze().div(100).mul(11) - 
+<span class="ln">  29 </span>       soybean_price.squeeze().div(100))</pre></div>
+<div class="cell md"><div class="head">cell 11 · text</div><pre>The chart below reproduces the gross crush margin estimated by USDA 1988.</pre></div>
+<div class="cell code"><div class="head">cell 12 · code · lines 30-33</div><pre><span class="ln">  30 </span>fig, ax = plt.subplots(figsize=(8, 5))
+<span class="ln">  31 </span>gcm[&#x27;1985&#x27;:&#x27;1995&#x27;].plot(ax=ax);
+<span class="ln">  32 </span>ax.set_ylabel(&#x27;Gross crush margin ($)&#x27;)
+<span class="ln">  33 </span>ax.set_title(&#x27;The soybean crush spread (USDA estimates 1988)&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 12 · saved output</div><pre>&lt;Figure size 800x500 with 1 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 13 · text</div><pre>The next chart shows a long-term perspective. As mentioned in Simon 1999, this spread does not necessarily represent a long-run equilibrium because the amount of mean and oil can vary depending on the growing condition.</pre></div>
+<div class="cell code"><div class="head">cell 14 · code · lines 34-37</div><pre><span class="ln">  34 </span>fig, ax = plt.subplots(figsize=(8, 5))
+<span class="ln">  35 </span>gcm.plot(ax=ax);
+<span class="ln">  36 </span>ax.set_ylabel(&#x27;Gross crush margin ($)&#x27;)
+<span class="ln">  37 </span>ax.set_title(&#x27;The soybean crush spread (USDA estimates 1988)&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 14 · saved output</div><pre>&lt;Figure size 800x500 with 1 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 15 · text</div><pre>## Long-run equilibrium</pre></div>
+<div class="cell code"><div class="head">cell 16 · code · lines 38-42</div><pre><span class="ln">  38 </span>price_concat = pd.concat((
+<span class="ln">  39 </span>    soybean_meal_price,
+<span class="ln">  40 </span>    soybean_oil_price,
+<span class="ln">  41 </span>    soybean_price.div(100),
+<span class="ln">  42 </span>), axis=1).ffill().dropna()</pre></div>
+<div class="cell out"><div class="head">cell 16 · saved output</div><pre>/tmp/ipykernel_24/2279330152.py:1: Pandas4Warning: Sorting by default when concatenating all DatetimeIndex is deprecated.  In the future, pandas will respect the default of `sort=False`. Specify `sort=True` or `sort=False` to silence this message. If you see this warnings when not directly calling concat, report a bug to pandas.
+  price_concat = pd.concat((</pre></div>
+<div class="cell code"><div class="head">cell 17 · code · lines 43-45</div><pre><span class="ln">  43 </span>month_dummies = pd.get_dummies(pd.Series(price_concat.index.month, index=price_concat.index))
+<span class="ln">  44 </span>month_dummies = month_dummies.drop(12, axis=1).add_prefix(&#x27;month_&#x27;).astype(int)
+<span class="ln">  45 </span>trend = pd.Series(range(len(price_concat)), index=price_concat.index, name=&#x27;trend&#x27;)</pre></div>
+<div class="cell code"><div class="head">cell 18 · code · lines 46-46</div><pre><span class="ln">  46 </span>ols_data = pd.concat((price_concat, trend, month_dummies), axis=1)</pre></div>
+<div class="cell code"><div class="head">cell 19 · code · lines 47-48</div><pre><span class="ln">  47 </span>ols_y = ols_data[&#x27;S&#x27;]
+<span class="ln">  48 </span>ols_x = sm.add_constant(ols_data.drop(&#x27;S&#x27;, axis=1))</pre></div>
+<div class="cell code"><div class="head">cell 20 · code · lines 49-51</div><pre><span class="ln">  49 </span>ols_model = sm.OLS(ols_y.loc[&#x27;1985&#x27;:&#x27;1995-02&#x27;], 
+<span class="ln">  50 </span>                   ols_x.loc[&#x27;1985&#x27;:&#x27;1995-02&#x27;])
+<span class="ln">  51 </span>ols_results = ols_model.fit()</pre></div>
+<div class="cell md"><div class="head">cell 21 · text</div><pre>The result below is broadly in line with the table 2 in Simon 1999. There is a strong seasonality in this result where the crush spread tends to be lower in the growing season from February to June, while it tends to be higher in September to November. This can be attributed to the relative scarcity in soybeans during the growing season.</pre></div>
+<div class="cell code"><div class="head">cell 22 · code · lines 52-52</div><pre><span class="ln">  52 </span>ols_results.summary()</pre></div>
+<div class="cell out"><div class="head">cell 22 · saved output</div><pre>&lt;class &#x27;statsmodels.iolib.summary.Summary&#x27;&gt;
+&quot;&quot;&quot;
+                            OLS Regression Results                            
+==============================================================================
+Dep. Variable:                      S   R-squared:                       0.975
+Model:                            OLS   Adj. R-squared:                  0.975
+Method:                 Least Squares   F-statistic:                     7218.
+Date:                Thu, 08 Oct 2026   Prob (F-statistic):               0.00
+Time:                        23:33:09   Log-Likelihood:                 1414.4
+No. Observations:                2565   AIC:                            -2799.
+Df Residuals:                    2550   BIC:                            -2711.
+Df Model:                          14                                         
+Covariance Type:            nonrobust                                         
+==============================================================================
+                 coef    std err          t      P&gt;|t|      [0.025      0.975]
+------------------------------------------------------------------------------
+const          1.6342      0.032     51.199      0.000       1.572       1.697
+SM             0.0237   9.37e-05    253.360      0.000       0.024       0.024
+BO             0.0880      0.001    115.074      0.000       0.087       0.090
+trend         -0.0002   4.05e-06    -60.761      0.000      -0.000      -0.000
+month_1        0.0669      0.013      5.027      0.000       0.041       0.093
+month_2        0.1375      0.014     10.067      0.000       0.111       0.164
+month_3        0.1551      0.014     11.457      0.000       0.129       0.182
+month_4        0.1762      0.014     12.806      0.000       0.149       0.203
+month_5        0.1766      0.014     12.911      0.000       0.150       0.203
+month_6        0.2092      0.014     15.363      0.000       0.182       0.236
+month_7        0.1252      0.014      9.194      0.000       0.098       0.152
+month_8        0.0224      0.013      1.668      0.096      -0.004       0.049
+month_9       -0.0155      0.014     -1.132      0.258      -0.042       0.011
+month_10      -0.0753      0.014     -5.570      0.000      -0.102      -0.049
+... (13 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 23 · text</div><pre>For fun, let&#x27;s run the same model but with more recent data of about the past 10 years.</pre></div>
+<div class="cell code"><div class="head">cell 24 · code · lines 53-55</div><pre><span class="ln">  53 </span>ols_model = sm.OLS(ols_y.loc[&#x27;2010&#x27;:], 
+<span class="ln">  54 </span>                   ols_x.loc[&#x27;2010&#x27;:])
+<span class="ln">  55 </span>ols_results = ols_model.fit()</pre></div>
+<div class="cell md"><div class="head">cell 25 · text</div><pre>This suggests that there is still some seasonality but it became much weaker compared to the result above.</pre></div>
+<div class="cell code"><div class="head">cell 26 · code · lines 56-56</div><pre><span class="ln">  56 </span>ols_results.summary()</pre></div>
+<div class="cell out"><div class="head">cell 26 · saved output</div><pre>&lt;class &#x27;statsmodels.iolib.summary.Summary&#x27;&gt;
+&quot;&quot;&quot;
+                            OLS Regression Results                            
+==============================================================================
+Dep. Variable:                      S   R-squared:                       0.969
+Model:                            OLS   Adj. R-squared:                  0.969
+Method:                 Least Squares   F-statistic:                     9456.
+Date:                Thu, 08 Oct 2026   Prob (F-statistic):               0.00
+Time:                        23:33:10   Log-Likelihood:                -2101.6
+No. Observations:                4222   AIC:                             4233.
+Df Residuals:                    4207   BIC:                             4328.
+Df Model:                          14                                         
+Covariance Type:            nonrobust                                         
+==============================================================================
+                 coef    std err          t      P&gt;|t|      [0.025      0.975]
+------------------------------------------------------------------------------
+const          3.6209      0.092     39.176      0.000       3.440       3.802
+SM             0.0229      0.000    188.033      0.000       0.023       0.023
+BO             0.0967      0.001    172.466      0.000       0.096       0.098
+trend         -0.0003   5.43e-06    -54.774      0.000      -0.000      -0.000
+month_1        0.0292      0.031      0.957      0.339      -0.031       0.089
+month_2        0.0327      0.031      1.058      0.290      -0.028       0.093
+month_3        0.0431      0.030      1.439      0.150      -0.016       0.102
+month_4        0.0598      0.030      1.970      0.049       0.000       0.119
+month_5        0.0187      0.030      0.617      0.537      -0.041       0.078
+month_6        0.0495      0.030      1.638      0.102      -0.010       0.109
+month_7       -0.1236      0.030     -4.087      0.000      -0.183      -0.064
+month_8       -0.1498      0.030     -5.006      0.000      -0.209      -0.091
+month_9       -0.0754      0.030     -2.474      0.013      -0.135      -0.016
+month_10      -0.1658      0.030     -5.482      0.000      -0.225      -0.106
+... (13 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 27 · text</div><pre># Trading strategy</pre></div>
+<div class="cell md"><div class="head">cell 28 · text</div><pre>## 1-1-1 crush spread
+
+As opposed to the one estimated by USDA, or the cointegratioin model estimated by the author, often in practice the crush spread is quoted and traded with 1-1-1 contract sizes. Simon 1999 uses the spread with 100 tons of meal, 60,000 pounds of oil and 5000 bushel of soybeans. 
+
+Incidentally this weighting is roughly equal to the one listed on CME (https://www.cmegroup.com/education/courses/introduction-to-agriculture/grains-oilseeds/understanding-soybean-crush.html), which is the spread with 4,400 pounds (2.2 ton) of meal, 1,100 pounds of oil and 100 bushel of soybeans. </pre></div>
+<div class="cell code"><div class="head">cell 29 · code · lines 57-59</div><pre><span class="ln">  57 </span>crush_spread = (soybean_meal_price.squeeze().mul(100) + 
+<span class="ln">  58 </span>                soybean_oil_price.squeeze().mul(600) - 
+<span class="ln">  59 </span>                soybean_price.squeeze().mul(50))</pre></div>
+<div class="cell code"><div class="head">cell 30 · code · lines 60-63</div><pre><span class="ln">  60 </span>fig, ax = plt.subplots(figsize=(8, 5))
+<span class="ln">  61 </span>crush_spread.plot();
+<span class="ln">  62 </span>ax.set_ylabel(&#x27;Crush spread ($)&#x27;)
+<span class="ln">  63 </span>ax.set_title(&#x27;1-1-1 soybean crush spread&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 30 · saved output</div><pre>&lt;Figure size 800x500 with 1 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 31 · text</div><pre>The spread appears mean-reverting around its 5-day moving average.</pre></div>
+<div class="cell code"><div class="head">cell 32 · code · lines 64-67</div><pre><span class="ln">  64 </span>fig, ax = plt.subplots(figsize=(8, 5))
+<span class="ln">  65 </span>(crush_spread - crush_spread.rolling(5).mean())[&#x27;1985-01&#x27;:&#x27;1995-02&#x27;].plot(ax=ax);
+<span class="ln">  66 </span>ax.set_ylabel(&#x27;Deviation from 5 day average&#x27;)
+<span class="ln">  67 </span>ax.set_title(&#x27;Deviation from 5 day average (1-1-1 crush spread)&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 32 · saved output</div><pre>&lt;Figure size 800x500 with 1 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 33 · text</div><pre>## Ref CME crush spread
+
+For reference, the crush spread defined by CME follows about the same trajectory.</pre></div>
+<div class="cell code"><div class="head">cell 34 · code · lines 68-70</div><pre><span class="ln">  68 </span>crush_spread_cme = (soybean_meal_price.squeeze().mul(2.2) + 
+<span class="ln">  69 </span>                    soybean_oil_price.squeeze().mul(11) - 
+<span class="ln">  70 </span>                    soybean_price.squeeze())</pre></div>
+<div class="cell code"><div class="head">cell 35 · code · lines 71-74</div><pre><span class="ln">  71 </span>fig, ax = plt.subplots(figsize=(8, 5))
+<span class="ln">  72 </span>crush_spread_cme.plot();
+<span class="ln">  73 </span>ax.set_ylabel(&#x27;Crush spread ($)&#x27;)
+<span class="ln">  74 </span>ax.set_title(&#x27;Soybean crush spread (CME)&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 35 · saved output</div><pre>&lt;Figure size 800x500 with 1 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 36 · text</div><pre>## Backtest
+
+In Simon 1999, the author mentions that the trading strategy is performed in-sample, which suggests that the long-run fair value model was fit with the entire data sample. Because of this, the strategy contains a look-ahead bias and **not a valid trading strategy**. A more appropriate simulation would be to use a walk-forward method such as rolling regression.</pre></div>
+<div class="cell md"><div class="head">cell 37 · text</div><pre>### Long-only without the fair value model</pre></div>
+<div class="cell md"><div class="head">cell 38 · text</div><pre>One minor but important thing is that in `vivace`, usually futures returns are computed as if they are fully-collateralised. This means effectively, return $r_t$ is computed in the form of 
+
+$$
+r_t = \frac{F_t - F_{t-1}}{F_{t-1}}
+$$
+
+where $F_t$ is the futures price at time $t$.
+This is useful when we want to allocate say an equal amount of dollars across different instruments. However in this notebook, we want to decide the allocation based on the nunmber of  lots for each instrument. This is achieved by calculating returns as follows:
+
+$$
+r_t = \frac{F_t - F_{t-1}}{c}
+$$
+
+where $c$ is the collateral amount. In the following, some arbitrary collateral of 10,000 is used. By doing this $r_t$ means the return relative to the collateral amount (10k).
+
+With this, let&#x27;s run the backtest with only long-positions on crush spread are taken, without the fair value model.</pre></div>
+<div class="cell code"><div class="head">cell 39 · code · lines 75-86</div><pre><span class="ln">  75 </span>common_kwargs = dict(
+<span class="ln">  76 </span>    start_date=datetime(1985, 1, 1),
+<span class="ln">  77 </span>    end_date=datetime(1995, 2, 28),
+<span class="ln">  78 </span>    strategy=Strategy.DELTA_ONE.value,
+<span class="ln">  79 </span>    instrument=[
+<span class="ln">  80 </span>        InstrumentDef(&#x27;S&#x27;, collateral=10000),
+<span class="ln">  81 </span>        InstrumentDef(&#x27;SM&#x27;, collateral=10000),
+<span class="ln">  82 </span>        InstrumentDef(&#x27;BO&#x27;, collateral=10000),
+<span class="ln">  83 </span>    ],
+<span class="ln">  84 </span>    weighting=Weighting.SUM.value,
+<span class="ln">  85 </span>    log_level=logging.WARN,
+<span class="ln">  86 </span>)</pre></div>
+<div class="cell code"><div class="head">cell 40 · code · lines 87-98</div><pre><span class="ln">  87 </span>engine = BacktestEngine(
+<span class="ln">  88 </span>    signal=signal.CrushSpreadSimon1999InSample(
+<span class="ln">  89 </span>        ma_lookback=5,
+<span class="ln">  90 </span>        ma_entry=100,
+<span class="ln">  91 </span>        ma_exit=100,
+<span class="ln">  92 </span>        fair_value=False,
+<span class="ln">  93 </span>        long_position=True,
+<span class="ln">  94 </span>        short_position=False,
+<span class="ln">  95 </span>    ),
+<span class="ln">  96 </span>    **common_kwargs,
+<span class="ln">  97 </span>)
+<span class="ln">  98 </span>engine.run()</pre></div>
+<div class="cell code"><div class="head">cell 41 · code · lines 99-99</div><pre><span class="ln">  99 </span>long_only_wo_fair_value = engine.calculate_equity_curve(calculate_net=False)</pre></div>
+<div class="cell md"><div class="head">cell 42 · text</div><pre>With more strict entry rule.</pre></div>
+<div class="cell code"><div class="head">cell 43 · code · lines 100-111</div><pre><span class="ln"> 100 </span>engine = BacktestEngine(
+<span class="ln"> 101 </span>    signal=signal.CrushSpreadSimon1999InSample(
+<span class="ln"> 102 </span>        ma_lookback=5,
+<span class="ln"> 103 </span>        ma_entry=300,
+<span class="ln"> 104 </span>        ma_exit=300,
+<span class="ln"> 105 </span>        fair_value=False,
+<span class="ln"> 106 </span>        long_position=True,
+<span class="ln"> 107 </span>        short_position=False,
+<span class="ln"> 108 </span>    ),
+<span class="ln"> 109 </span>    **common_kwargs,
+<span class="ln"> 110 </span>)
+<span class="ln"> 111 </span>engine.run()</pre></div>
+<div class="cell code"><div class="head">cell 44 · code · lines 112-112</div><pre><span class="ln"> 112 </span>long_only_wo_fair_value2 = engine.calculate_equity_curve(calculate_net=False)</pre></div>
+<div class="cell code"><div class="head">cell 45 · code · lines 113-114</div><pre><span class="ln"> 113 </span>levels1 = pd.concat((long_only_wo_fair_value.rename(&#x27;LO: Entry threshold = $100&#x27;), 
+<span class="ln"> 114 </span>                     long_only_wo_fair_value2.rename(&#x27;LO: Entry threshold = $300&#x27;)), axis=1)</pre></div>
+<div class="cell md"><div class="head">cell 46 · text</div><pre>As reported, having more strict entry rule seems to improve the risk-adjusted returns.</pre></div>
+<div class="cell code"><div class="head">cell 47 · code · lines 115-118</div><pre><span class="ln"> 115 </span>fig, ax = plt.subplots(figsize=(8, 5))
+<span class="ln"> 116 </span>levels1.plot(ax=ax, logy=True);
+<span class="ln"> 117 </span>ax.set_title(&#x27;Crush spread mean-reversion\n(Long-only, without fair value mode, Simon 1999)&#x27;)
+<span class="ln"> 118 </span>ax.set_ylabel(&#x27;Cumulative returns&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 47 · saved output</div><pre>&lt;Figure size 800x500 with 1 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 48 · code · lines 119-119</div><pre><span class="ln"> 119 </span>levels1.pipe(Performance).summary()</pre></div>
+<div class="cell out"><div class="head">cell 48 · saved output</div><pre>                 LO: Entry threshold = $100  LO: Entry threshold = $300
+CAGR                               0.071983                    0.051645
+Annualised vol                     0.156351                    0.159307
+Sharpe ratio                       0.460396                    0.324182
+Max drawdown                       0.267551                    0.243433
+Calmar ratio                       0.269045                    0.212151
+Skewness                          10.031211                    9.024905
+Kurtosis                         284.999818                  207.386493
+Worst return                      -0.087630                   -0.079292
+Worst 1d return                   -0.087630                   -0.079292
+Worst 1w return                   -0.111127                   -0.087580
+Worst 1m return                   -0.125925                   -0.096099</pre></div>
+<div class="cell md"><div class="head">cell 49 · text</div><pre>### Long-only with the fair value model</pre></div>
+<div class="cell code"><div class="head">cell 50 · code · lines 120-132</div><pre><span class="ln"> 120 </span>engine = BacktestEngine(
+<span class="ln"> 121 </span>    signal=signal.CrushSpreadSimon1999InSample(
+<span class="ln"> 122 </span>        ma_lookback=5,
+<span class="ln"> 123 </span>        ma_entry=100,
+<span class="ln"> 124 </span>        ma_exit=100,
+<span class="ln"> 125 </span>        fair_value=True,
+<span class="ln"> 126 </span>        fair_value_entry=0,
+<span class="ln"> 127 </span>        long_position=True,
+<span class="ln"> 128 </span>        short_position=False,
+<span class="ln"> 129 </span>    ),
+<span class="ln"> 130 </span>    **common_kwargs,
+<span class="ln"> 131 </span>)
+<span class="ln"> 132 </span>engine.run()</pre></div>
+<div class="cell code"><div class="head">cell 51 · code · lines 133-133</div><pre><span class="ln"> 133 </span>long_only_with_fair_value = engine.calculate_equity_curve(calculate_net=False)</pre></div>
+<div class="cell code"><div class="head">cell 52 · code · lines 134-146</div><pre><span class="ln"> 134 </span>engine = BacktestEngine(
+<span class="ln"> 135 </span>    signal=signal.CrushSpreadSimon1999InSample(
+<span class="ln"> 136 </span>        ma_lookback=5,
+<span class="ln"> 137 </span>        ma_entry=100,
+<span class="ln"> 138 </span>        ma_exit=100,
+<span class="ln"> 139 </span>        fair_value=True,
+<span class="ln"> 140 </span>        fair_value_entry=0.1,
+<span class="ln"> 141 </span>        long_position=True,
+<span class="ln"> 142 </span>        short_position=False,
+<span class="ln"> 143 </span>    ),
+<span class="ln"> 144 </span>    **common_kwargs,
+<span class="ln"> 145 </span>)
+<span class="ln"> 146 </span>engine.run()</pre></div>
+<div class="cell code"><div class="head">cell 53 · code · lines 147-147</div><pre><span class="ln"> 147 </span>long_only_with_fair_value2 = engine.calculate_equity_curve(calculate_net=False)</pre></div>
+<div class="cell code"><div class="head">cell 54 · code · lines 148-160</div><pre><span class="ln"> 148 </span>engine = BacktestEngine(
+<span class="ln"> 149 </span>    signal=signal.CrushSpreadSimon1999InSample(
+<span class="ln"> 150 </span>        ma_lookback=5,
+<span class="ln"> 151 </span>        ma_entry=100,
+<span class="ln"> 152 </span>        ma_exit=100,
+<span class="ln"> 153 </span>        fair_value=True,
+<span class="ln"> 154 </span>        fair_value_entry=0.2,
+<span class="ln"> 155 </span>        long_position=True,
+<span class="ln"> 156 </span>        short_position=False,
+<span class="ln"> 157 </span>    ),
+<span class="ln"> 158 </span>    **common_kwargs,
+<span class="ln"> 159 </span>)
+<span class="ln"> 160 </span>engine.run()</pre></div>
+<div class="cell code"><div class="head">cell 55 · code · lines 161-161</div><pre><span class="ln"> 161 </span>long_only_with_fair_value3 = engine.calculate_equity_curve(calculate_net=False)</pre></div>
+<div class="cell code"><div class="head">cell 56 · code · lines 162-164</div><pre><span class="ln"> 162 </span>levels2 = pd.concat((long_only_with_fair_value.rename(&#x27;LO: MA entry = $100, FV entry = 0.0&#x27;), 
+<span class="ln"> 163 </span>                     long_only_with_fair_value2.rename(&#x27;LO: MA entry = $100, FV entry = 0.1&#x27;),
+<span class="ln"> 164 </span>                     long_only_with_fair_value3.rename(&#x27;LO: MA entry = $100, FV entry = 0.2&#x27;),), axis=1)</pre></div>
+<div class="cell md"><div class="head">cell 57 · text</div><pre>The author tests the fair value threshold of 0.2, however in our analysis this appears to be too strict and the performance is mainly coming from the one-off event in 1988. This suggests that the strategy is sensitive to this parameter and needs to be chosen carefully.</pre></div>
+<div class="cell code"><div class="head">cell 58 · code · lines 165-168</div><pre><span class="ln"> 165 </span>fig, ax = plt.subplots(figsize=(8, 5))
+<span class="ln"> 166 </span>levels2.plot(ax=ax, logy=True);
+<span class="ln"> 167 </span>ax.set_title(&#x27;Crush spread mean-reversion\n(Long-only, with fair value mode, Simon 1999)&#x27;)
+<span class="ln"> 168 </span>ax.set_ylabel(&#x27;Cumulative returns&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 58 · saved output</div><pre>&lt;Figure size 800x500 with 1 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 59 · code · lines 169-169</div><pre><span class="ln"> 169 </span>levels2.pipe(Performance).summary()</pre></div>
+<div class="cell out"><div class="head">cell 59 · saved output</div><pre>                 LO: MA entry = $100, FV entry = 0.0  \
+CAGR                                        0.075673   
+Annualised vol                              0.122066   
+Sharpe ratio                                0.619937   
+Max drawdown                                0.170835   
+Calmar ratio                                0.442963   
+Skewness                                   13.290572   
+Kurtosis                                  400.525452   
+Worst return                               -0.075353   
+Worst 1d return                            -0.075353   
+Worst 1w return                            -0.050022   
+Worst 1m return                            -0.109894   
+
+                 LO: MA entry = $100, FV entry = 0.1  \
+CAGR                                        0.055167   
+Annualised vol                              0.129802   
+Sharpe ratio                                0.425010   
+Max drawdown                                0.167327   
+Calmar ratio                                0.329698   
+Skewness                                   18.447055   
+Kurtosis                                  610.745311   
+Worst return                               -0.087871   
+Worst 1d return                            -0.087871   
+Worst 1w return                            -0.055488   
+Worst 1m return                            -0.095747   
+
+                 LO: MA entry = $100, FV entry = 0.2  
+CAGR                                        0.038554  
+Annualised vol                              0.122662  
+Sharpe ratio                                0.314313  
+... (8 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 60 · text</div><pre>### Short-only without the fair value model
+
+Interestingly, the short-only strategy (short SM, BO and long S) shows better risk-adjusted performance during the same period.</pre></div>
+<div class="cell code"><div class="head">cell 61 · code · lines 170-181</div><pre><span class="ln"> 170 </span>engine = BacktestEngine(
+<span class="ln"> 171 </span>    signal=signal.CrushSpreadSimon1999InSample(
+<span class="ln"> 172 </span>        ma_lookback=5,
+<span class="ln"> 173 </span>        ma_entry=100,
+<span class="ln"> 174 </span>        ma_exit=100,
+<span class="ln"> 175 </span>        fair_value=False,
+<span class="ln"> 176 </span>        long_position=False,
+<span class="ln"> 177 </span>        short_position=True,
+<span class="ln"> 178 </span>    ),
+<span class="ln"> 179 </span>    **common_kwargs,
+<span class="ln"> 180 </span>)
+<span class="ln"> 181 </span>engine.run()</pre></div>
+<div class="cell code"><div class="head">cell 62 · code · lines 182-182</div><pre><span class="ln"> 182 </span>short_only_wo_fair_value = engine.calculate_equity_curve(calculate_net=False)</pre></div>
+<div class="cell code"><div class="head">cell 63 · code · lines 183-194</div><pre><span class="ln"> 183 </span>engine = BacktestEngine(
+<span class="ln"> 184 </span>    signal=signal.CrushSpreadSimon1999InSample(
+<span class="ln"> 185 </span>        ma_lookback=5,
+<span class="ln"> 186 </span>        ma_entry=300,
+<span class="ln"> 187 </span>        ma_exit=300,
+<span class="ln"> 188 </span>        fair_value=False,
+<span class="ln"> 189 </span>        long_position=False,
+<span class="ln"> 190 </span>        short_position=True,
+<span class="ln"> 191 </span>    ),
+<span class="ln"> 192 </span>    **common_kwargs,
+<span class="ln"> 193 </span>)
+<span class="ln"> 194 </span>engine.run()</pre></div>
+<div class="cell code"><div class="head">cell 64 · code · lines 195-195</div><pre><span class="ln"> 195 </span>short_only_wo_fair_value2 = engine.calculate_equity_curve(calculate_net=False)</pre></div>
+<div class="cell code"><div class="head">cell 65 · code · lines 196-197</div><pre><span class="ln"> 196 </span>levels3 = pd.concat((short_only_wo_fair_value.rename(&#x27;SO: Entry threshold = $100&#x27;), 
+<span class="ln"> 197 </span>                     short_only_wo_fair_value2.rename(&#x27;SO: Entry threshold = $300&#x27;)), axis=1)</pre></div>
+<div class="cell code"><div class="head">cell 66 · code · lines 198-201</div><pre><span class="ln"> 198 </span>fig, ax = plt.subplots(figsize=(8, 5))
+<span class="ln"> 199 </span>levels3.plot(ax=ax, logy=True);
+<span class="ln"> 200 </span>ax.set_title(&#x27;Crush spread mean-reversion\n(Short-only, without fair value mode, Simon 1999)&#x27;)
+<span class="ln"> 201 </span>ax.set_ylabel(&#x27;Cumulative returns&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 66 · saved output</div><pre>&lt;Figure size 800x500 with 1 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 67 · code · lines 202-202</div><pre><span class="ln"> 202 </span>levels3.pipe(Performance).summary()</pre></div>
+<div class="cell out"><div class="head">cell 67 · saved output</div><pre>                 SO: Entry threshold = $100  SO: Entry threshold = $300
+CAGR                               0.054269                    0.051012
+Annualised vol                     0.121673                    0.066294
+Sharpe ratio                       0.446019                    0.769483
+Max drawdown                       0.228745                    0.045664
+Calmar ratio                       0.237245                    1.117120
+Skewness                          -0.341875                   18.443326
+Kurtosis                         240.242537                  461.438773
+Worst return                      -0.186560                   -0.027590
+Worst 1d return                   -0.186560                   -0.027590
+Worst 1w return                   -0.117075                   -0.038042
+Worst 1m return                   -0.100725                   -0.038042</pre></div>
+<div class="cell md"><div class="head">cell 68 · text</div><pre>### Short-only with the fair value model</pre></div>
+<div class="cell code"><div class="head">cell 69 · code · lines 203-215</div><pre><span class="ln"> 203 </span>engine = BacktestEngine(
+<span class="ln"> 204 </span>    signal=signal.CrushSpreadSimon1999InSample(
+<span class="ln"> 205 </span>        ma_lookback=5,
+<span class="ln"> 206 </span>        ma_entry=100,
+<span class="ln"> 207 </span>        ma_exit=100,
+<span class="ln"> 208 </span>        fair_value=True,
+<span class="ln"> 209 </span>        fair_value_entry=0,
+<span class="ln"> 210 </span>        long_position=False,
+<span class="ln"> 211 </span>        short_position=True,
+<span class="ln"> 212 </span>    ),
+<span class="ln"> 213 </span>    **common_kwargs,
+<span class="ln"> 214 </span>)
+<span class="ln"> 215 </span>engine.run()</pre></div>
+<div class="cell code"><div class="head">cell 70 · code · lines 216-216</div><pre><span class="ln"> 216 </span>short_only_with_fair_value = engine.calculate_equity_curve(calculate_net=False)</pre></div>
+<div class="cell code"><div class="head">cell 71 · code · lines 217-229</div><pre><span class="ln"> 217 </span>engine = BacktestEngine(
+<span class="ln"> 218 </span>    signal=signal.CrushSpreadSimon1999InSample(
+<span class="ln"> 219 </span>        ma_lookback=5,
+<span class="ln"> 220 </span>        ma_entry=100,
+<span class="ln"> 221 </span>        ma_exit=100,
+<span class="ln"> 222 </span>        fair_value=True,
+<span class="ln"> 223 </span>        fair_value_entry=0.1,
+<span class="ln"> 224 </span>        long_position=False,
+<span class="ln"> 225 </span>        short_position=True,
+<span class="ln"> 226 </span>    ),
+<span class="ln"> 227 </span>    **common_kwargs,
+<span class="ln"> 228 </span>)
+<span class="ln"> 229 </span>engine.run()</pre></div>
+<div class="cell code"><div class="head">cell 72 · code · lines 230-230</div><pre><span class="ln"> 230 </span>short_only_with_fair_value2 = engine.calculate_equity_curve(calculate_net=False)</pre></div>
+<div class="cell code"><div class="head">cell 73 · code · lines 231-232</div><pre><span class="ln"> 231 </span>levels4 = pd.concat((short_only_with_fair_value.rename(&#x27;SO: MA entry = $100, FV entry = 0.0&#x27;), 
+<span class="ln"> 232 </span>                     short_only_with_fair_value2.rename(&#x27;SO: MA entry = $100, FV entry = 0.1&#x27;)), axis=1)</pre></div>
+<div class="cell code"><div class="head">cell 74 · code · lines 233-236</div><pre><span class="ln"> 233 </span>fig, ax = plt.subplots(figsize=(8, 5))
+<span class="ln"> 234 </span>levels4.plot(ax=ax, logy=True);
+<span class="ln"> 235 </span>ax.set_title(&#x27;Crush spread mean-reversion\n(Short-only, with fair value mode, Simon 1999)&#x27;)
+<span class="ln"> 236 </span>ax.set_ylabel(&#x27;Cumulative returns&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 74 · saved output</div><pre>&lt;Figure size 800x500 with 1 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 75 · code · lines 237-237</div><pre><span class="ln"> 237 </span>levels4.pipe(Performance).summary()</pre></div>
+<div class="cell out"><div class="head">cell 75 · saved output</div><pre>                 SO: MA entry = $100, FV entry = 0.0  \
+CAGR                                        0.025545   
+Annualised vol                              0.074679   
+Sharpe ratio                                0.342068   
+Max drawdown                                0.239363   
+Calmar ratio                                0.106722   
+Skewness                                    0.499456   
+Kurtosis                                   46.297481   
+Worst return                               -0.063592   
+Worst 1d return                            -0.063592   
+Worst 1w return                            -0.070740   
+Worst 1m return                            -0.101983   
+
+                 SO: MA entry = $100, FV entry = 0.1  
+CAGR                                        0.018642  
+Annualised vol                              0.051233  
+Sharpe ratio                                0.363873  
+Max drawdown                                0.156052  
+Calmar ratio                                0.119462  
+Skewness                                    5.146409  
+Kurtosis                                  116.334033  
+Worst return                               -0.028604  
+Worst 1d return                            -0.028604  
+Worst 1w return                            -0.057013  
+Worst 1m return                            -0.061091  </pre></div>
+<div class="cell md"><div class="head">cell 76 · text</div><pre>## Long-term performance
+
+In this section, out-of-sample performance is calculated. To be consistent with the previous section, the fair value model is fit using data up to Feb-1995.</pre></div>
+<div class="cell code"><div class="head">cell 77 · code · lines 238-248</div><pre><span class="ln"> 238 </span>common_kwargs = dict(
+<span class="ln"> 239 </span>    start_date=datetime(1985, 1, 1),
+<span class="ln"> 240 </span>    strategy=Strategy.DELTA_ONE.value,
+<span class="ln"> 241 </span>    instrument=[
+<span class="ln"> 242 </span>        InstrumentDef(&#x27;S&#x27;, collateral=10000),
+<span class="ln"> 243 </span>        InstrumentDef(&#x27;SM&#x27;, collateral=10000),
+<span class="ln"> 244 </span>        InstrumentDef(&#x27;BO&#x27;, collateral=10000),
+<span class="ln"> 245 </span>    ],
+<span class="ln"> 246 </span>    weighting=Weighting.SUM.value,
+<span class="ln"> 247 </span>    log_level=logging.WARN,
+<span class="ln"> 248 </span>)</pre></div>
+<div class="cell md"><div class="head">cell 78 · text</div><pre>### Long-only without the fair value model</pre></div>
+<div class="cell code"><div class="head">cell 79 · code · lines 249-260</div><pre><span class="ln"> 249 </span>engine = BacktestEngine(
+<span class="ln"> 250 </span>    signal=signal.CrushSpreadSimon1999InSample(
+<span class="ln"> 251 </span>        ma_lookback=5,
+<span class="ln"> 252 </span>        ma_entry=100,
+<span class="ln"> 253 </span>        ma_exit=100,
+<span class="ln"> 254 </span>        fair_value=False,
+<span class="ln"> 255 </span>        long_position=True,
+<span class="ln"> 256 </span>        short_position=False,
+<span class="ln"> 257 </span>    ),
+<span class="ln"> 258 </span>    **common_kwargs,
+<span class="ln"> 259 </span>)
+<span class="ln"> 260 </span>engine.run()</pre></div>
+<div class="cell code"><div class="head">cell 80 · code · lines 261-261</div><pre><span class="ln"> 261 </span>long_only_wo_fair_value = engine.calculate_equity_curve(calculate_net=False)</pre></div>
+<div class="cell code"><div class="head">cell 81 · code · lines 262-273</div><pre><span class="ln"> 262 </span>engine = BacktestEngine(
+<span class="ln"> 263 </span>    signal=signal.CrushSpreadSimon1999InSample(
+<span class="ln"> 264 </span>        ma_lookback=5,
+<span class="ln"> 265 </span>        ma_entry=300,
+<span class="ln"> 266 </span>        ma_exit=300,
+<span class="ln"> 267 </span>        fair_value=False,
+<span class="ln"> 268 </span>        long_position=True,
+<span class="ln"> 269 </span>        short_position=False,
+<span class="ln"> 270 </span>    ),
+<span class="ln"> 271 </span>    **common_kwargs,
+<span class="ln"> 272 </span>)
+<span class="ln"> 273 </span>engine.run()</pre></div>
+<div class="cell code"><div class="head">cell 82 · code · lines 274-274</div><pre><span class="ln"> 274 </span>long_only_wo_fair_value2 = engine.calculate_equity_curve(calculate_net=False)</pre></div>
+<div class="cell code"><div class="head">cell 83 · code · lines 275-276</div><pre><span class="ln"> 275 </span>levels1 = pd.concat((long_only_wo_fair_value.rename(&#x27;LO: Entry threshold = $100&#x27;), 
+<span class="ln"> 276 </span>                     long_only_wo_fair_value2.rename(&#x27;LO: Entry threshold = $300&#x27;)), axis=1)</pre></div>
+<div class="cell code"><div class="head">cell 84 · code · lines 277-280</div><pre><span class="ln"> 277 </span>fig, ax = plt.subplots(figsize=(8, 5))
+<span class="ln"> 278 </span>levels1.plot(ax=ax, logy=True);
+<span class="ln"> 279 </span>ax.set_title(&#x27;Crush spread mean-reversion\n(Long-only, without fair value mode, Simon 1999)&#x27;)
+<span class="ln"> 280 </span>ax.set_ylabel(&#x27;Cumulative returns&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 84 · saved output</div><pre>&lt;Figure size 800x500 with 1 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 85 · code · lines 281-281</div><pre><span class="ln"> 281 </span>levels1.pipe(Performance).summary()</pre></div>
+<div class="cell out"><div class="head">cell 85 · saved output</div><pre>                 LO: Entry threshold = $100  LO: Entry threshold = $300
+CAGR                               0.002446                   -0.030673
+Annualised vol                     0.171542                    0.566355
+Sharpe ratio                       0.014257                   -0.054158
+Max drawdown                       0.706971                    0.985286
+Calmar ratio                       0.003459                   -0.031131
+Skewness                           1.465537                   24.810730
+Kurtosis                          81.440625                 1246.089706
+Worst return                      -0.174846                   -0.605793
+Worst 1d return                   -0.174846                   -0.605793
+Worst 1w return                   -0.283373                   -0.685377
+Worst 1m return                   -0.361940                   -0.745461</pre></div>
+<div class="cell md"><div class="head">cell 86 · text</div><pre>### Long-only with the fair value model</pre></div>
+<div class="cell code"><div class="head">cell 87 · code · lines 282-295</div><pre><span class="ln"> 282 </span>engine = BacktestEngine(
+<span class="ln"> 283 </span>    signal=signal.CrushSpreadSimon1999InSample(
+<span class="ln"> 284 </span>        ma_lookback=5,
+<span class="ln"> 285 </span>        ma_entry=100,
+<span class="ln"> 286 </span>        ma_exit=100,
+<span class="ln"> 287 </span>        fair_value=True,
+<span class="ln"> 288 </span>        fair_value_entry=0,
+<span class="ln"> 289 </span>        fair_value_end_date=datetime(1995, 2, 28),
+<span class="ln"> 290 </span>        long_position=True,
+<span class="ln"> 291 </span>        short_position=False,
+<span class="ln"> 292 </span>    ),
+<span class="ln"> 293 </span>    **common_kwargs,
+<span class="ln"> 294 </span>)
+<span class="ln"> 295 </span>engine.run()</pre></div>
+<div class="cell code"><div class="head">cell 88 · code · lines 296-296</div><pre><span class="ln"> 296 </span>long_only_with_fair_value = engine.calculate_equity_curve(calculate_net=False)</pre></div>
+<div class="cell code"><div class="head">cell 89 · code · lines 297-310</div><pre><span class="ln"> 297 </span>engine = BacktestEngine(
+<span class="ln"> 298 </span>    signal=signal.CrushSpreadSimon1999InSample(
+<span class="ln"> 299 </span>        ma_lookback=5,
+<span class="ln"> 300 </span>        ma_entry=100,
+<span class="ln"> 301 </span>        ma_exit=100,
+<span class="ln"> 302 </span>        fair_value=True,
+<span class="ln"> 303 </span>        fair_value_entry=0.1,
+<span class="ln"> 304 </span>        fair_value_end_date=datetime(1995, 2, 28),
+<span class="ln"> 305 </span>        long_position=True,
+<span class="ln"> 306 </span>        short_position=False,
+<span class="ln"> 307 </span>    ),
+<span class="ln"> 308 </span>    **common_kwargs,
+<span class="ln"> 309 </span>)
+<span class="ln"> 310 </span>engine.run()</pre></div>
+<div class="cell code"><div class="head">cell 90 · code · lines 311-311</div><pre><span class="ln"> 311 </span>long_only_with_fair_value2 = engine.calculate_equity_curve(calculate_net=False)</pre></div>
+<div class="cell code"><div class="head">cell 91 · code · lines 312-313</div><pre><span class="ln"> 312 </span>levels2 = pd.concat((long_only_with_fair_value.rename(&#x27;LO: MA entry = $100, FV entry = 0.0&#x27;), 
+<span class="ln"> 313 </span>                     long_only_with_fair_value2.rename(&#x27;LO: MA entry = $100, FV entry = 0.1&#x27;)), axis=1)</pre></div>
+<div class="cell code"><div class="head">cell 92 · code · lines 314-317</div><pre><span class="ln"> 314 </span>fig, ax = plt.subplots(figsize=(8, 5))
+<span class="ln"> 315 </span>levels2.plot(ax=ax, logy=True);
+<span class="ln"> 316 </span>ax.set_title(&#x27;Crush spread mean-reversion\n(Long-only, with fair value mode, Simon 1999)&#x27;)
+<span class="ln"> 317 </span>ax.set_ylabel(&#x27;Cumulative returns&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 92 · saved output</div><pre>&lt;Figure size 800x500 with 1 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 93 · code · lines 318-318</div><pre><span class="ln"> 318 </span>levels2.pipe(Performance).summary()</pre></div>
+<div class="cell out"><div class="head">cell 93 · saved output</div><pre>                 LO: MA entry = $100, FV entry = 0.0  \
+CAGR                                        0.008486   
+Annualised vol                              0.159280   
+Sharpe ratio                                0.053277   
+Max drawdown                                0.637301   
+Calmar ratio                                0.013315   
+Skewness                                    0.859383   
+Kurtosis                                   67.713942   
+Worst return                               -0.178304   
+Worst 1d return                            -0.178304   
+Worst 1w return                            -0.287367   
+Worst 1m return                            -0.225857   
+
+                 LO: MA entry = $100, FV entry = 0.1  
+CAGR                                        0.005520  
+Annualised vol                              0.210317  
+Sharpe ratio                                0.026244  
+Max drawdown                                0.750867  
+Calmar ratio                                0.007351  
+Skewness                                    0.448485  
+Kurtosis                                   71.580911  
+Worst return                               -0.276053  
+Worst 1d return                            -0.276053  
+Worst 1w return                            -0.384355  
+Worst 1m return                            -0.316766  </pre></div>
+<div class="cell md"><div class="head">cell 94 · text</div><pre>### Short-only without the fair value model</pre></div>
+<div class="cell code"><div class="head">cell 95 · code · lines 319-330</div><pre><span class="ln"> 319 </span>engine = BacktestEngine(
+<span class="ln"> 320 </span>    signal=signal.CrushSpreadSimon1999InSample(
+<span class="ln"> 321 </span>        ma_lookback=5,
+<span class="ln"> 322 </span>        ma_entry=100,
+<span class="ln"> 323 </span>        ma_exit=100,
+<span class="ln"> 324 </span>        fair_value=False,
+<span class="ln"> 325 </span>        long_position=False,
+<span class="ln"> 326 </span>        short_position=True,
+<span class="ln"> 327 </span>    ),
+<span class="ln"> 328 </span>    **common_kwargs,
+<span class="ln"> 329 </span>)
+<span class="ln"> 330 </span>engine.run()</pre></div>
+<div class="cell code"><div class="head">cell 96 · code · lines 331-331</div><pre><span class="ln"> 331 </span>short_only_wo_fair_value = engine.calculate_equity_curve(calculate_net=False)</pre></div>
+<div class="cell code"><div class="head">cell 97 · code · lines 332-343</div><pre><span class="ln"> 332 </span>engine = BacktestEngine(
+<span class="ln"> 333 </span>    signal=signal.CrushSpreadSimon1999InSample(
+<span class="ln"> 334 </span>        ma_lookback=5,
+<span class="ln"> 335 </span>        ma_entry=300,
+<span class="ln"> 336 </span>        ma_exit=300,
+<span class="ln"> 337 </span>        fair_value=False,
+<span class="ln"> 338 </span>        long_position=False,
+<span class="ln"> 339 </span>        short_position=True,
+<span class="ln"> 340 </span>    ),
+<span class="ln"> 341 </span>    **common_kwargs,
+<span class="ln"> 342 </span>)
+<span class="ln"> 343 </span>engine.run()</pre></div>
+<div class="cell code"><div class="head">cell 98 · code · lines 344-344</div><pre><span class="ln"> 344 </span>short_only_wo_fair_value2 = engine.calculate_equity_curve(calculate_net=False)</pre></div>
+<div class="cell code"><div class="head">cell 99 · code · lines 345-346</div><pre><span class="ln"> 345 </span>levels3 = pd.concat((short_only_wo_fair_value.rename(&#x27;SO: Entry threshold = $100&#x27;), 
+<span class="ln"> 346 </span>                     short_only_wo_fair_value2.rename(&#x27;SO: Entry threshold = $300&#x27;)), axis=1)</pre></div>
+<div class="cell md"><div class="head">cell 100 · text</div><pre>Again, interestingly, short-only strategy performed well in the out-of-sample period. However it started to underperform since around 2013.</pre></div>
+<div class="cell code"><div class="head">cell 101 · code · lines 347-350</div><pre><span class="ln"> 347 </span>fig, ax = plt.subplots(figsize=(8, 5))
+<span class="ln"> 348 </span>levels3.plot(ax=ax, logy=True);
+<span class="ln"> 349 </span>ax.set_title(&#x27;Crush spread mean-reversion\n(Short-only, without fair value mode, Simon 1999)&#x27;)
+<span class="ln"> 350 </span>ax.set_ylabel(&#x27;Cumulative returns&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 101 · saved output</div><pre>&lt;Figure size 800x500 with 1 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 102 · code · lines 351-351</div><pre><span class="ln"> 351 </span>levels3.pipe(Performance).summary()</pre></div>
+<div class="cell out"><div class="head">cell 102 · saved output</div><pre>                 SO: Entry threshold = $100  SO: Entry threshold = $300
+CAGR                               0.016004                         NaN
+Annualised vol                     0.092055                    1.899557
+Sharpe ratio                       0.173851                         NaN
+Max drawdown                       0.725135                    1.143973
+Calmar ratio                       0.022070                         NaN
+Skewness                           0.253480                   55.174906
+Kurtosis                         201.199329                 5782.519334
+Worst return                      -0.186560                   -4.132106
+Worst 1d return                   -0.186560                   -4.132106
+Worst 1w return                   -0.117075                  -11.132200
+Worst 1m return                   -0.191545                   -1.945771</pre></div>
+<div class="cell md"><div class="head">cell 103 · text</div><pre>### Short-only with the fair value model</pre></div>
+<div class="cell code"><div class="head">cell 104 · code · lines 352-365</div><pre><span class="ln"> 352 </span>engine = BacktestEngine(
+<span class="ln"> 353 </span>    signal=signal.CrushSpreadSimon1999InSample(
+<span class="ln"> 354 </span>        ma_lookback=5,
+<span class="ln"> 355 </span>        ma_entry=100,
+<span class="ln"> 356 </span>        ma_exit=100,
+<span class="ln"> 357 </span>        fair_value=True,
+<span class="ln"> 358 </span>        fair_value_entry=0,
+<span class="ln"> 359 </span>        fair_value_end_date=datetime(1995, 2, 28),
+<span class="ln"> 360 </span>        long_position=False,
+<span class="ln"> 361 </span>        short_position=True,
+<span class="ln"> 362 </span>    ),
+<span class="ln"> 363 </span>    **common_kwargs,
+<span class="ln"> 364 </span>)
+<span class="ln"> 365 </span>engine.run()</pre></div>
+<div class="cell code"><div class="head">cell 105 · code · lines 366-366</div><pre><span class="ln"> 366 </span>short_only_with_fair_value = engine.calculate_equity_curve(calculate_net=False)</pre></div>
+<div class="cell code"><div class="head">cell 106 · code · lines 367-380</div><pre><span class="ln"> 367 </span>engine = BacktestEngine(
+<span class="ln"> 368 </span>    signal=signal.CrushSpreadSimon1999InSample(
+<span class="ln"> 369 </span>        ma_lookback=5,
+<span class="ln"> 370 </span>        ma_entry=100,
+<span class="ln"> 371 </span>        ma_exit=100,
+<span class="ln"> 372 </span>        fair_value=True,
+<span class="ln"> 373 </span>        fair_value_entry=0.1,
+<span class="ln"> 374 </span>        fair_value_end_date=datetime(1995, 2, 28),
+<span class="ln"> 375 </span>        long_position=False,
+<span class="ln"> 376 </span>        short_position=True,
+<span class="ln"> 377 </span>    ),
+<span class="ln"> 378 </span>    **common_kwargs,
+<span class="ln"> 379 </span>)
+<span class="ln"> 380 </span>engine.run()</pre></div>
+<div class="cell code"><div class="head">cell 107 · code · lines 381-381</div><pre><span class="ln"> 381 </span>short_only_with_fair_value2 = engine.calculate_equity_curve(calculate_net=False)</pre></div>
+<div class="cell code"><div class="head">cell 108 · code · lines 382-383</div><pre><span class="ln"> 382 </span>levels4 = pd.concat((short_only_with_fair_value.rename(&#x27;SO: MA entry = $100, FV entry = 0.0&#x27;), 
+<span class="ln"> 383 </span>                     short_only_with_fair_value2.rename(&#x27;SO: MA entry = $100, FV entry = 0.1&#x27;)), axis=1)</pre></div>
+<div class="cell md"><div class="head">cell 109 · text</div><pre>The fair value model almost stopped taking positions in the out-of-sample period because the regression redisual started to drift away from zero. This suggests that the model needs to be refit on a rolling basis.</pre></div>
+<div class="cell code"><div class="head">cell 110 · code · lines 384-387</div><pre><span class="ln"> 384 </span>fig, ax = plt.subplots(figsize=(8, 5))
+<span class="ln"> 385 </span>levels4.plot(ax=ax, logy=True);
+<span class="ln"> 386 </span>ax.set_title(&#x27;Crush spread mean-reversion\n(Short-only, with fair value mode, Simon 1999)&#x27;)
+<span class="ln"> 387 </span>ax.set_ylabel(&#x27;Cumulative returns&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 110 · saved output</div><pre>&lt;Figure size 800x500 with 1 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 111 · code · lines 388-388</div><pre><span class="ln"> 388 </span>levels4.pipe(Performance).summary()</pre></div>
+<div class="cell out"><div class="head">cell 111 · saved output</div><pre>                 SO: MA entry = $100, FV entry = 0.0  \
+CAGR                                        0.002486   
+Annualised vol                              0.051415   
+Sharpe ratio                                0.048345   
+Max drawdown                                0.381681   
+Calmar ratio                                0.006512   
+Skewness                                    1.283260   
+Kurtosis                                  221.555563   
+Worst return                               -0.066462   
+Worst 1d return                            -0.066462   
+Worst 1w return                            -0.149732   
+Worst 1m return                            -0.142821   
+
+                 SO: MA entry = $100, FV entry = 0.1  
+CAGR                                        0.002462  
+Annualised vol                              0.041160  
+Sharpe ratio                                0.059813  
+Max drawdown                                0.301250  
+Calmar ratio                                0.008172  
+Skewness                                    5.664342  
+Kurtosis                                  488.444110  
+Worst return                               -0.069007  
+Worst 1d return                            -0.069007  
+Worst 1w return                            -0.154580  
+Worst 1m return                            -0.147483  </pre></div>
+<div class="cell md"><div class="head">cell 112 · text</div><pre># Post publication</pre></div>
+<div class="cell code"><div class="head">cell 113 · code · lines 389-389</div><pre><span class="ln"> 389 </span>publication_date = datetime(1999, 4, 27)</pre></div>
+<div class="cell code"><div class="head">cell 114 · code · lines 390-398</div><pre><span class="ln"> 390 </span>fig, ax = plt.subplots(1, 2, figsize=(14, 4))
+<span class="ln"> 391 </span>levels1.plot(ax=ax[0], logy=True);
+<span class="ln"> 392 </span>ax[0].set_title(&#x27;Crush spread mean-reversion\n(Long-only, without fair value mode, Simon 1999)&#x27;)
+<span class="ln"> 393 </span>ax[0].set_ylabel(&#x27;Cumulative returns&#x27;);
+<span class="ln"> 394 </span>ax[0].axvline(publication_date, lw=1, ls=&#x27;--&#x27;, color=&#x27;black&#x27;)
+<span class="ln"> 395 </span>ax[0].text(publication_date, 100, &#x27;Publication date &#x27;, ha=&#x27;right&#x27;)
+<span class="ln"> 396 </span>
+<span class="ln"> 397 </span>levels1.loc[publication_date:].pipe(rebase).plot(ax=ax[1], logy=True);
+<span class="ln"> 398 </span>ax[1].set_title(&#x27;Post publication&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 114 · saved output</div><pre>&lt;Figure size 1400x400 with 2 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 115 · code · lines 399-407</div><pre><span class="ln"> 399 </span>fig, ax = plt.subplots(1, 2, figsize=(14, 4))
+<span class="ln"> 400 </span>levels3.plot(ax=ax[0], logy=True);
+<span class="ln"> 401 </span>ax[0].set_title(&#x27;Crush spread mean-reversion\n(Short-only, without fair value mode, Simon 1999)&#x27;)
+<span class="ln"> 402 </span>ax[0].set_ylabel(&#x27;Cumulative returns&#x27;);
+<span class="ln"> 403 </span>ax[0].axvline(publication_date, lw=1, ls=&#x27;--&#x27;, color=&#x27;black&#x27;)
+<span class="ln"> 404 </span>ax[0].text(publication_date, 100, &#x27;Publication date &#x27;, ha=&#x27;right&#x27;)
+<span class="ln"> 405 </span>
+<span class="ln"> 406 </span>levels3.loc[publication_date:].pipe(rebase).plot(ax=ax[1], logy=True);
+<span class="ln"> 407 </span>ax[1].set_title(&#x27;Post publication&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 115 · saved output</div><pre>&lt;Figure size 1400x400 with 2 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 116 · code · lines 408-416</div><pre><span class="ln"> 408 </span>fig, ax = plt.subplots(1, 2, figsize=(14, 4))
+<span class="ln"> 409 </span>levels4.plot(ax=ax[0], logy=True);
+<span class="ln"> 410 </span>ax[0].set_title(&#x27;Crush spread mean-reversion\n(Short-only, with fair value mode, Simon 1999)&#x27;)
+<span class="ln"> 411 </span>ax[0].set_ylabel(&#x27;Cumulative returns&#x27;);
+<span class="ln"> 412 </span>ax[0].axvline(publication_date, lw=1, ls=&#x27;--&#x27;, color=&#x27;black&#x27;)
+<span class="ln"> 413 </span>ax[0].text(publication_date, 100, &#x27;Publication date &#x27;, ha=&#x27;right&#x27;)
+<span class="ln"> 414 </span>
+<span class="ln"> 415 </span>levels4.loc[publication_date:].pipe(rebase).plot(ax=ax[1], logy=True);
+<span class="ln"> 416 </span>ax[1].set_title(&#x27;Post publication&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 116 · saved output</div><pre>&lt;Figure size 1400x400 with 2 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 117 · text</div><pre># Seasonality
+
+In the regression analysis, we saw that the crush spread tended to be higher in the growing season, and lower in winter. Let&#x27;s see if this pattern can be captured in a simple long/short strategy.</pre></div>
+<div class="cell code"><div class="head">cell 118 · code · lines 417-418</div><pre><span class="ln"> 417 </span>soybean_1st = BacktestEngine(instrument=InstrumentDef(&#x27;S&#x27;, collateral=10000), log_level=logging.WARN)
+<span class="ln"> 418 </span>soybean_1st.run()</pre></div>
+<div class="cell code"><div class="head">cell 119 · code · lines 419-420</div><pre><span class="ln"> 419 </span>soybean_meal_1st = BacktestEngine(instrument=InstrumentDef(&#x27;SM&#x27;, collateral=10000), log_level=logging.WARN)
+<span class="ln"> 420 </span>soybean_meal_1st.run()</pre></div>
+<div class="cell code"><div class="head">cell 120 · code · lines 421-422</div><pre><span class="ln"> 421 </span>soybean_oil_1st = BacktestEngine(instrument=InstrumentDef(&#x27;BO&#x27;, collateral=10000), log_level=logging.WARN)
+<span class="ln"> 422 </span>soybean_oil_1st.run()</pre></div>
+<div class="cell md"><div class="head">cell 121 · text</div><pre>`crush_spread_return` contains returns of a long position in the crush spread (1 lot each).</pre></div>
+<div class="cell code"><div class="head">cell 122 · code · lines 423-427</div><pre><span class="ln"> 423 </span>crush_spread_return = pd.concat((
+<span class="ln"> 424 </span>    soybean_meal_1st.get_return(calculate_net=False).mul(100),
+<span class="ln"> 425 </span>    soybean_oil_1st.get_return(calculate_net=False).mul(600),
+<span class="ln"> 426 </span>    soybean_1st.get_return(calculate_net=False).mul(-50),
+<span class="ln"> 427 </span>), axis=1).fillna(0).sum(axis=1)</pre></div>
+<div class="cell out"><div class="head">cell 122 · saved output</div><pre>/tmp/ipykernel_24/2548558579.py:1: Pandas4Warning: Sorting by default when concatenating all DatetimeIndex is deprecated.  In the future, pandas will respect the default of `sort=False`. Specify `sort=True` or `sort=False` to silence this message. If you see this warnings when not directly calling concat, report a bug to pandas.
+  crush_spread_return = pd.concat((</pre></div>
+<div class="cell code"><div class="head">cell 123 · code · lines 428-438</div><pre><span class="ln"> 428 </span>seasonality = crush_spread_return.to_frame(&#x27;return&#x27;).assign(
+<span class="ln"> 429 </span>    growing=lambda df: -1 * df[&#x27;return&#x27;].where((df.index.month &gt;= 2) &amp; (df.index.month &lt;= 6)),
+<span class="ln"> 430 </span>    winter=lambda df: df[&#x27;return&#x27;].where((df.index.month &gt;= 9) &amp; (df.index.month &lt;= 11)),
+<span class="ln"> 431 </span>).fillna(0).assign(
+<span class="ln"> 432 </span>    long_short=lambda df: df[&#x27;growing&#x27;] + df[&#x27;winter&#x27;]
+<span class="ln"> 433 </span>).add(1).cumprod().rename(columns={
+<span class="ln"> 434 </span>    &#x27;return&#x27;: &#x27;Unconditional long&#x27;,
+<span class="ln"> 435 </span>    &#x27;growing&#x27;: &#x27;Short growing season&#x27;,
+<span class="ln"> 436 </span>    &#x27;winter&#x27;: &#x27;Long winter&#x27;,
+<span class="ln"> 437 </span>    &#x27;long_short&#x27;: &#x27;Short growing season + long winter&#x27;,
+<span class="ln"> 438 </span>})</pre></div>
+<div class="cell md"><div class="head">cell 124 · text</div><pre>The result is consistent with the regression, however it doesn&#x27;t look a very attractive strategy.</pre></div>
+<div class="cell code"><div class="head">cell 125 · code · lines 439-443</div><pre><span class="ln"> 439 </span>fig, ax = plt.subplots(figsize=(8, 5))
+<span class="ln"> 440 </span>
+<span class="ln"> 441 </span>seasonality.plot(ax=ax, logy=True);
+<span class="ln"> 442 </span>ax.set_title(&#x27;Crush spread seasonality strategy&#x27;)
+<span class="ln"> 443 </span>ax.set_ylabel(&#x27;Cumulative returns&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 125 · saved output</div><pre>&lt;Figure size 800x500 with 1 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 126 · code · lines 444-444</div><pre><span class="ln"> 444 </span>seasonality.pipe(Performance).summary()</pre></div>
+<div class="cell out"><div class="head">cell 126 · saved output</div><pre>                 Unconditional long  Short growing season  Long winter  \
+CAGR                      -0.049332             -0.008297     0.023414   
+Annualised vol             0.352528              0.231060     0.156357   
+Sharpe ratio              -0.139939             -0.035908     0.149745   
+Max drawdown               0.995479              0.928923     0.535730   
+Calmar ratio              -0.049557             -0.008932     0.043704   
+Skewness                   0.562196             -0.575665     0.264268   
+Kurtosis                  37.503536             65.319685    56.800846   
+Worst return              -0.364000             -0.351800    -0.178450   
+Worst 1d return           -0.364000             -0.351800    -0.178450   
+Worst 1w return           -0.414468             -0.510224    -0.298939   
+Worst 1m return           -0.438666             -0.352454    -0.269012   
+
+                 Short growing season + long winter  
+CAGR                                       0.015116  
+Annualised vol                             0.278982  
+Sharpe ratio                               0.054183  
+Max drawdown                               0.950131  
+Calmar ratio                               0.015909  
+Skewness                                  -0.301085  
+Kurtosis                                  35.057010  
+Worst return                              -0.351800  
+Worst 1d return                           -0.351800  
+Worst 1w return                           -0.510224  
+Worst 1m return                           -0.352454  </pre></div>
+<div class="cell md"><div class="head">cell 127 · text</div><pre># Note
+- As mentioned above, the fair value model is fit using data until Feb-1995. This means the performance before this period is in-sample and hence not a valid trading strategy
+- The trading strategy appears to be highly sensitive to the threshold for the fair value model
+- The regression and backtest suggest that the fair value model is time-varying which means the model needs to be refit on a regular basis</pre></div>
+<div class="cell md"><div class="head">cell 128 · text</div><pre># Reference
+- Mitchell, J.B., 2010. Soybean futures crush spread arbitrage: Trading strategies and market efficiency. Journal of Risk and Financial Management, 3(1), pp.63-96.
+- Simon, D.P., 1999. The soybean crush spread: Empirical evidence and trading strategies. Journal of Futures Markets: Futures, Options, and Other Derivative Products, 19(3), pp.271-289.</pre></div>
+<div class="cell code"><div class="head">cell 129 · code · lines 445-445</div><pre><span class="ln"> 445 </span>print(f&#x27;Updated: {datetime.now(pytz.utc):%d-%b-%Y %H:%M}&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 129 · saved output</div><pre>Updated: 08-Oct-2026 23:39</pre></div>

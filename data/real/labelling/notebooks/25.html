@@ -1,0 +1,298 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>25 equity_short_term_trading_connors</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>25 · equity_short_term_trading_connors</h1><div class='meta'><b>rolling-panda-san/notebooks</b> · rolling-panda-san_notebooks/equity_short_term_trading_connors.ipynb<br>library <b>?</b> · platform <b>none</b> · data <b>?</b> · 23 code cells, 123 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># Short term trading strategies that work
+
+In this notebook, strategies mentioned in the book &#x27;Short term trading strategies that work&#x27; from Larry Connors are investigated. This book mainly focuses on short-term mean-reversion strategies in the US equity market.</pre></div>
+<div class="cell code"><div class="head">cell 2 · code · lines 1-14</div><pre><span class="ln">   1 </span>from datetime import datetime
+<span class="ln">   2 </span>import logging
+<span class="ln">   3 </span>import warnings
+<span class="ln">   4 </span>warnings.simplefilter(action=&#x27;ignore&#x27;, category=FutureWarning)
+<span class="ln">   5 </span>
+<span class="ln">   6 </span>import pandas as pd
+<span class="ln">   7 </span>import pytz
+<span class="ln">   8 </span>import matplotlib.pyplot as plt
+<span class="ln">   9 </span>plt.style.use(&#x27;bmh&#x27;)
+<span class="ln">  10 </span>
+<span class="ln">  11 </span>from vivace.backtest import (BacktestEngine, InstrumentDef,
+<span class="ln">  12 </span>                             Performance, signal, processing, rebase)
+<span class="ln">  13 </span>from vivace.backtest.engine import long_only_returns
+<span class="ln">  14 </span>from vivace.enums import Strategy, Weighting, PnLType</pre></div>
+<div class="cell md"><div class="head">cell 3 · text</div><pre># Strategy 1
+If the following conditions are met, go long the equity market for 5 days.
+- It went down 3 days in a row
+- Price is above 200 day MA. Rationale is to go long when long-term trend is up and capture temporal pullback.</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 15-15</div><pre><span class="ln">  15 </span>instruments = [&#x27;SPY&#x27;, &#x27;QQQ&#x27;, &#x27;^GDAXI&#x27;, &#x27;^N225&#x27;]</pre></div>
+<div class="cell code"><div class="head">cell 5 · code · lines 16-45</div><pre><span class="ln">  16 </span>def run_strat_1(instrument):
+<span class="ln">  17 </span>    engine = BacktestEngine(
+<span class="ln">  18 </span>        strategy=Strategy.DELTA_ONE.value,
+<span class="ln">  19 </span>        instrument=instrument,
+<span class="ln">  20 </span>        signal=signal.Pipeline([
+<span class="ln">  21 </span>            signal.ParallelSignal([
+<span class="ln">  22 </span>                signal.GreaterThanMA(lookback=200, shift=1),
+<span class="ln">  23 </span>                signal.ConsecutiveSign(n_consecutive=3, lookback_direction=-1, position=1)
+<span class="ln">  24 </span>            ], weighting=&#x27;product&#x27;, post_process=processing.CarryOver(5))
+<span class="ln">  25 </span>        ]),
+<span class="ln">  26 </span>        log_level=logging.WARNING,
+<span class="ln">  27 </span>    )
+<span class="ln">  28 </span>    engine.run()
+<span class="ln">  29 </span>    return engine
+<span class="ln">  30 </span>
+<span class="ln">  31 </span>
+<span class="ln">  32 </span>def run_backtests(backtest_func, instruments):
+<span class="ln">  33 </span>    result = []
+<span class="ln">  34 </span>
+<span class="ln">  35 </span>    for name in instruments:
+<span class="ln">  36 </span>        instrument = InstrumentDef(name, pnl_type=PnLType.ADJCLOSE_TO_ADJCLOSE.value)
+<span class="ln">  37 </span>        strat_engine = backtest_func(instrument)
+<span class="ln">  38 </span>        strat_equity_curve = strat_engine.calculate_equity_curve(calculate_net=False).rename(f&#x27;Strategy ({name})&#x27;)
+<span class="ln">  39 </span>        long_only = long_only_returns(instrument, strat_equity_curve.index[0], strat_equity_curve.index[-1])
+<span class="ln">  40 </span>        long_only_equity_curve = long_only.add(1).cumprod().rename(f&#x27;Long-only ({name})&#x27;)
+<span class="ln">  41 </span>
+<span class="ln">  42 </span>        result.append(
+<span class="ln">  43 </span>            pd.concat((long_only_equity_curve, strat_equity_curve), axis=1).pipe(rebase)
+<span class="ln">  44 </span>        )
+<span class="ln">  45 </span>    return result</pre></div>
+<div class="cell code"><div class="head">cell 6 · code · lines 46-46</div><pre><span class="ln">  46 </span>strategy_1_result = run_backtests(run_strat_1, instruments)</pre></div>
+<div class="cell code"><div class="head">cell 7 · code · lines 47-50</div><pre><span class="ln">  47 </span>fig, axes = plt.subplots(1, len(instruments), figsize=(14, 5), sharey=True)
+<span class="ln">  48 </span>
+<span class="ln">  49 </span>for ax, result in zip(axes, strategy_1_result):
+<span class="ln">  50 </span>    result.plot(ax=ax, logy=True)</pre></div>
+<div class="cell out"><div class="head">cell 7 · saved output</div><pre>&lt;Figure size 1400x500 with 4 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 8 · code · lines 51-51</div><pre><span class="ln">  51 </span>pd.concat([i.pipe(Performance).summary() for i in strategy_1_result], axis=1)</pre></div>
+<div class="cell out"><div class="head">cell 8 · saved output</div><pre>                 Long-only (SPY)  Strategy (SPY)  Long-only (QQQ)  \
+CAGR                    0.103313        0.049609         0.104263   
+Annualised vol          0.185248        0.071522         0.268820   
+Sharpe ratio            0.557702        0.693623         0.387855   
+Max drawdown            0.551894        0.140756         0.829639   
+Calmar ratio            0.187197        0.352448         0.125673   
+Skewness               -0.011149       -0.764585         0.226487   
+Kurtosis               11.865944       38.873651         7.142805   
+Worst return           -0.109424       -0.072473        -0.119788   
+Worst 1d return        -0.109424       -0.072473        -0.119788   
+Worst 1w return        -0.197934       -0.081137        -0.246190   
+Worst 1m return        -0.165187       -0.131988        -0.262053   
+
+                 Strategy (QQQ)  Long-only (^GDAXI)  Strategy (^GDAXI)  \
+CAGR                   0.047081            0.082450           0.040512   
+Annualised vol         0.098586            0.216258           0.081760   
+Sharpe ratio           0.477561            0.381258           0.495498   
+Max drawdown           0.265982            0.726848           0.233963   
+Calmar ratio           0.177008            0.113435           0.173156   
+Skewness               1.496615           -0.121749          -1.782202   
+Kurtosis              67.018144            6.637644          65.245340   
+Worst return          -0.086648           -0.131434          -0.131434   
+Worst 1d return       -0.086648           -0.131434          -0.131434   
+Worst 1w return       -0.246190           -0.216097          -0.128878   
+Worst 1m return       -0.134703           -0.254222          -0.128878   
+
+                 Long-only (^N225)  Strategy (^N225)  
+CAGR                      0.066497          0.027001  
+Annualised vol            0.204252          0.078128  
+Sharpe ratio              0.325565          0.345597  
+... (8 more lines)</pre></div>
+<div class="cell code"><div class="head">cell 9 · code · lines 52-55</div><pre><span class="ln">  52 </span>fig, axes = plt.subplots(1, len(instruments), figsize=(14, 5), sharey=True)
+<span class="ln">  53 </span>
+<span class="ln">  54 </span>for ax, result in zip(axes, strategy_1_result):
+<span class="ln">  55 </span>    result.tail(252 * 2).pipe(rebase).plot(ax=ax, logy=True)</pre></div>
+<div class="cell out"><div class="head">cell 9 · saved output</div><pre>&lt;Figure size 1400x500 with 4 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 10 · text</div><pre># Strategy 2
+
+If the following conditions are met, go long the equity market for 5 days.
+- It the market made new 10-day lows
+- Price is above 200 day MA. Rationale is to go long when long-term trend is up and capture temporal pullback.</pre></div>
+<div class="cell code"><div class="head">cell 11 · code · lines 56-69</div><pre><span class="ln">  56 </span>def run_strat_2(instrument):
+<span class="ln">  57 </span>    engine = BacktestEngine(
+<span class="ln">  58 </span>        strategy=Strategy.DELTA_ONE.value,
+<span class="ln">  59 </span>        instrument=instrument,
+<span class="ln">  60 </span>        signal=signal.Pipeline([
+<span class="ln">  61 </span>            signal.ParallelSignal([
+<span class="ln">  62 </span>                signal.GreaterThanMA(lookback=200, shift=1),
+<span class="ln">  63 </span>                signal.LocalMinimum(lookback=10, shift=1)
+<span class="ln">  64 </span>            ], weighting=&#x27;product&#x27;, post_process=processing.CarryOver(5))
+<span class="ln">  65 </span>        ]),
+<span class="ln">  66 </span>        log_level=logging.WARNING,
+<span class="ln">  67 </span>    )
+<span class="ln">  68 </span>    engine.run()
+<span class="ln">  69 </span>    return engine</pre></div>
+<div class="cell code"><div class="head">cell 12 · code · lines 70-70</div><pre><span class="ln">  70 </span>strategy_2_result = run_backtests(run_strat_2, instruments)</pre></div>
+<div class="cell code"><div class="head">cell 13 · code · lines 71-74</div><pre><span class="ln">  71 </span>fig, axes = plt.subplots(1, len(instruments), figsize=(14, 5), sharey=True)
+<span class="ln">  72 </span>
+<span class="ln">  73 </span>for ax, result in zip(axes, strategy_2_result):
+<span class="ln">  74 </span>    result.plot(ax=ax, logy=True)</pre></div>
+<div class="cell out"><div class="head">cell 13 · saved output</div><pre>&lt;Figure size 1400x500 with 4 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 14 · code · lines 75-75</div><pre><span class="ln">  75 </span>pd.concat([i.pipe(Performance).summary() for i in strategy_2_result], axis=1)</pre></div>
+<div class="cell out"><div class="head">cell 14 · saved output</div><pre>                 Long-only (SPY)  Strategy (SPY)  Long-only (QQQ)  \
+CAGR                    0.103313        0.061850         0.104263   
+Annualised vol          0.185248        0.081827         0.268820   
+Sharpe ratio            0.557702        0.755864         0.387855   
+Max drawdown            0.551894        0.163106         0.829639   
+Calmar ratio            0.187197        0.379205         0.125673   
+Skewness               -0.011149       -0.548177         0.226487   
+Kurtosis               11.865944       26.273853         7.142805   
+Worst return           -0.109424       -0.072473        -0.119788   
+Worst 1d return        -0.109424       -0.072473        -0.119788   
+Worst 1w return        -0.197934       -0.081137        -0.246190   
+Worst 1m return        -0.165187       -0.131988        -0.262053   
+
+                 Strategy (QQQ)  Long-only (^GDAXI)  Strategy (^GDAXI)  \
+CAGR                   0.061843            0.082450           0.036338   
+Annualised vol         0.113618            0.216258           0.088732   
+Sharpe ratio           0.544308            0.381258           0.409528   
+Max drawdown           0.282276            0.726848           0.256756   
+Calmar ratio           0.219087            0.113435           0.141528   
+Skewness               0.690680           -0.121749          -0.317154   
+Kurtosis              42.874311            6.637644          16.569338   
+Worst return          -0.086648           -0.131434          -0.058299   
+Worst 1d return       -0.086648           -0.131434          -0.058299   
+Worst 1w return       -0.246190           -0.216097          -0.087830   
+Worst 1m return       -0.226027           -0.254222          -0.114044   
+
+                 Long-only (^N225)  Strategy (^N225)  
+CAGR                      0.066497          0.030313  
+Annualised vol            0.204252          0.089552  
+Sharpe ratio              0.325565          0.338496  
+... (8 more lines)</pre></div>
+<div class="cell code"><div class="head">cell 15 · code · lines 76-79</div><pre><span class="ln">  76 </span>fig, axes = plt.subplots(1, len(instruments), figsize=(14, 5), sharey=True)
+<span class="ln">  77 </span>
+<span class="ln">  78 </span>for ax, result in zip(axes, strategy_2_result):
+<span class="ln">  79 </span>    result.tail(252 * 2).pipe(rebase).plot(ax=ax, logy=True)</pre></div>
+<div class="cell out"><div class="head">cell 15 · saved output</div><pre>&lt;Figure size 1400x500 with 4 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 16 · text</div><pre># Strategy 3
+
+This strategy is the so-called &quot;Double 7&#x27;s strategy&quot;.</pre></div>
+<div class="cell code"><div class="head">cell 17 · code · lines 80-88</div><pre><span class="ln">  80 </span>def run_strat_3(instrument):
+<span class="ln">  81 </span>    engine = BacktestEngine(
+<span class="ln">  82 </span>        strategy=Strategy.DELTA_ONE.value,
+<span class="ln">  83 </span>        instrument=instrument,
+<span class="ln">  84 </span>        signal=signal.Double7Connors(),
+<span class="ln">  85 </span>        log_level=logging.WARNING,
+<span class="ln">  86 </span>    )
+<span class="ln">  87 </span>    engine.run()
+<span class="ln">  88 </span>    return engine</pre></div>
+<div class="cell code"><div class="head">cell 18 · code · lines 89-89</div><pre><span class="ln">  89 </span>strategy_3_result = run_backtests(run_strat_3, instruments)</pre></div>
+<div class="cell code"><div class="head">cell 19 · code · lines 90-93</div><pre><span class="ln">  90 </span>fig, axes = plt.subplots(1, len(instruments), figsize=(14, 5), sharey=True)
+<span class="ln">  91 </span>
+<span class="ln">  92 </span>for ax, result in zip(axes, strategy_3_result):
+<span class="ln">  93 </span>    result.plot(ax=ax, logy=True)</pre></div>
+<div class="cell out"><div class="head">cell 19 · saved output</div><pre>&lt;Figure size 1400x500 with 4 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 20 · code · lines 94-94</div><pre><span class="ln">  94 </span>pd.concat([i.pipe(Performance).summary() for i in strategy_3_result], axis=1)</pre></div>
+<div class="cell out"><div class="head">cell 20 · saved output</div><pre>                 Long-only (SPY)  Strategy (SPY)  Long-only (QQQ)  \
+CAGR                    0.103313        0.074739         0.104263   
+Annualised vol          0.185248        0.097501         0.268820   
+Sharpe ratio            0.557702        0.766546         0.387855   
+Max drawdown            0.551894        0.153225         0.829639   
+Calmar ratio            0.187197        0.487773         0.125673   
+Skewness               -0.011149       -0.293226         0.226487   
+Kurtosis               11.865944       17.060772         7.142805   
+Worst return           -0.109424       -0.072473        -0.119788   
+Worst 1d return        -0.109424       -0.072473        -0.119788   
+Worst 1w return        -0.197934       -0.111611        -0.246190   
+Worst 1m return        -0.165187       -0.091371        -0.262053   
+
+                 Strategy (QQQ)  Long-only (^GDAXI)  Strategy (^GDAXI)  \
+CAGR                   0.059256            0.082450           0.032856   
+Annualised vol         0.141217            0.216258           0.116703   
+Sharpe ratio           0.419611            0.381258           0.281533   
+Max drawdown           0.480135            0.726848           0.382193   
+Calmar ratio           0.123415            0.113435           0.085966   
+Skewness               0.602443           -0.121749          -1.161106   
+Kurtosis              31.145099            6.637644          35.606683   
+Worst return          -0.089556           -0.131434          -0.131434   
+Worst 1d return       -0.089556           -0.131434          -0.131434   
+Worst 1w return       -0.246190           -0.216097          -0.200123   
+Worst 1m return       -0.156001           -0.254222          -0.191921   
+
+                 Long-only (^N225)  Strategy (^N225)  
+CAGR                      0.066497          0.013086  
+Annualised vol            0.204252          0.110329  
+Sharpe ratio              0.325565          0.118612  
+... (8 more lines)</pre></div>
+<div class="cell code"><div class="head">cell 21 · code · lines 95-98</div><pre><span class="ln">  95 </span>fig, axes = plt.subplots(1, len(instruments), figsize=(14, 5), sharey=True)
+<span class="ln">  96 </span>
+<span class="ln">  97 </span>for ax, result in zip(axes, strategy_3_result):
+<span class="ln">  98 </span>    result.tail(252 * 2).pipe(rebase).plot(ax=ax, logy=True)</pre></div>
+<div class="cell out"><div class="head">cell 21 · saved output</div><pre>&lt;Figure size 1400x500 with 4 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 22 · text</div><pre># Strategy 4
+Month-end strategy which goes long when the following conditions are met:
+- n days before month-end
+    - (optional) only do so when the previous day is down
+- The price is above 200 day MA</pre></div>
+<div class="cell code"><div class="head">cell 23 · code · lines 99-112</div><pre><span class="ln">  99 </span>def run_strat_4(instrument):
+<span class="ln"> 100 </span>    engine = BacktestEngine(
+<span class="ln"> 101 </span>        strategy=Strategy.DELTA_ONE.value,
+<span class="ln"> 102 </span>        instrument=instrument,
+<span class="ln"> 103 </span>        signal=signal.Pipeline([
+<span class="ln"> 104 </span>            signal.ParallelSignal([
+<span class="ln"> 105 </span>                signal.GreaterThanMA(lookback=200, shift=1),
+<span class="ln"> 106 </span>                signal.MonthEndLong(n_before=5, n_after=0, is_prev_neg=True),
+<span class="ln"> 107 </span>            ], weighting=&#x27;product&#x27;, post_process=processing.CarryOver(5))
+<span class="ln"> 108 </span>        ]),
+<span class="ln"> 109 </span>        log_level=logging.WARNING,
+<span class="ln"> 110 </span>    )
+<span class="ln"> 111 </span>    engine.run()
+<span class="ln"> 112 </span>    return engine</pre></div>
+<div class="cell code"><div class="head">cell 24 · code · lines 113-113</div><pre><span class="ln"> 113 </span>strategy_4_result = run_backtests(run_strat_4, instruments)</pre></div>
+<div class="cell code"><div class="head">cell 25 · code · lines 114-117</div><pre><span class="ln"> 114 </span>fig, axes = plt.subplots(1, len(instruments), figsize=(14, 5), sharey=True)
+<span class="ln"> 115 </span>
+<span class="ln"> 116 </span>for ax, result in zip(axes, strategy_4_result):
+<span class="ln"> 117 </span>    result.plot(ax=ax, logy=True)</pre></div>
+<div class="cell out"><div class="head">cell 25 · saved output</div><pre>&lt;Figure size 1400x500 with 4 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 26 · code · lines 118-118</div><pre><span class="ln"> 118 </span>pd.concat([i.pipe(Performance).summary() for i in strategy_4_result], axis=1)</pre></div>
+<div class="cell out"><div class="head">cell 26 · saved output</div><pre>                 Long-only (SPY)  Strategy (SPY)  Long-only (QQQ)  \
+CAGR                    0.103313        0.036768         0.104263   
+Annualised vol          0.185248        0.060681         0.268820   
+Sharpe ratio            0.557702        0.605921         0.387855   
+Max drawdown            0.551894        0.111611         0.829639   
+Calmar ratio            0.187197        0.329427         0.125673   
+Skewness               -0.011149       -0.769300         0.226487   
+Kurtosis               11.865944       46.687522         7.142805   
+Worst return           -0.109424       -0.072473        -0.119788   
+Worst 1d return        -0.109424       -0.072473        -0.119788   
+Worst 1w return        -0.197934       -0.111611        -0.246190   
+Worst 1m return        -0.165187       -0.077786        -0.262053   
+
+                 Strategy (QQQ)  Long-only (^GDAXI)  Strategy (^GDAXI)  \
+CAGR                   0.045206            0.082450           0.023612   
+Annualised vol         0.081073            0.216258           0.066784   
+Sharpe ratio           0.557597            0.381258           0.353558   
+Max drawdown           0.140946            0.726848           0.238856   
+Calmar ratio           0.320735            0.113435           0.098854   
+Skewness               0.492350           -0.121749          -0.412192   
+Kurtosis              38.088430            6.637644          28.233937   
+Worst return          -0.057517           -0.131434          -0.049530   
+Worst 1d return       -0.057517           -0.131434          -0.049530   
+Worst 1w return       -0.106267           -0.216097          -0.124379   
+Worst 1m return       -0.084241           -0.254222          -0.124379   
+
+                 Long-only (^N225)  Strategy (^N225)  
+CAGR                      0.066497          0.019541  
+Annualised vol            0.204252          0.064007  
+Sharpe ratio              0.325565          0.305291  
+... (8 more lines)</pre></div>
+<div class="cell code"><div class="head">cell 27 · code · lines 119-122</div><pre><span class="ln"> 119 </span>fig, axes = plt.subplots(1, len(instruments), figsize=(14, 5), sharey=True)
+<span class="ln"> 120 </span>
+<span class="ln"> 121 </span>for ax, result in zip(axes, strategy_4_result):
+<span class="ln"> 122 </span>    result.tail(252 * 2).pipe(rebase).plot(ax=ax, logy=True)</pre></div>
+<div class="cell out"><div class="head">cell 27 · saved output</div><pre>&lt;Figure size 1400x500 with 4 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 28 · text</div><pre># Reference
+- Connors, L.A. and Alvarez, C., 2009. Short Term Trading Strategies that Work: A Quantified Guide to Trading Stocks and ETFs. TradingMarkets Publishing Group.</pre></div>
+<div class="cell code"><div class="head">cell 29 · code · lines 123-123</div><pre><span class="ln"> 123 </span>print(f&#x27;Updated: {datetime.now(pytz.utc):%d-%b-%Y %H:%M}&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 29 · saved output</div><pre>Updated: 09-Oct-2026 00:24</pre></div>

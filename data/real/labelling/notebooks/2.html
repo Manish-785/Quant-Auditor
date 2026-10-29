@@ -1,0 +1,127 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>2 Strategies Library</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>2 · Strategies Library</h1><div class='meta'><b>kernc/backtesting.py</b> · backtesting.py/doc/examples/Strategies Library.ipynb<br>library <b>?</b> · platform <b>none</b> · data <b>?</b> · 3 code cells, 41 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre>Library of Composable Base Strategies
+======================
+
+This tutorial will show how to reuse composable base trading strategies that are part of _backtesting.py_ software distribution.
+It is, henceforth, assumed you&#x27;re already familiar with
+[basic package usage](https://kernc.github.io/backtesting.py/doc/examples/Quick%20Start%20User%20Guide.html).
+
+We&#x27;ll extend the same moving average cross-over strategy as in
+[Quick Start User Guide](https://kernc.github.io/backtesting.py/doc/examples/Quick%20Start%20User%20Guide.html),
+but we&#x27;ll rewrite it as a vectorized signal strategy and add trailing stop-loss.
+
+Again, we&#x27;ll use our helper moving average function.</pre></div>
+<div class="cell code"><div class="head">cell 2 · code · lines 1-1</div><pre><span class="ln">   1 </span>from backtesting.test import SMA</pre></div>
+<div class="cell md"><div class="head">cell 3 · text</div><pre>Part of this software distribution is
+[`backtesting.lib`](https://kernc.github.io/backtesting.py/doc/backtesting/lib.html)
+module that contains various reusable utilities for strategy development.
+Some of those utilities are composable base strategies we can extend and build upon.
+
+We import and extend two of those strategies here:
+* [`SignalStrategy`](https://kernc.github.io/backtesting.py/doc/backtesting/lib.html#backtesting.lib.SignalStrategy)
+  which decides upon a single signal vector whether to buy into a position, akin to
+  [vectorized backtesting](https://www.google.com/search?q=vectorized+backtesting)
+  engines, and
+* [`TrailingStrategy`](https://kernc.github.io/backtesting.py/doc/backtesting/lib.html#backtesting.lib.TrailingStrategy)
+  which automatically trails the current price with a stop-loss order some multiple of
+  [average true range](https://en.wikipedia.org/wiki/Average_true_range)
+  (ATR) away.</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 2-34</div><pre><span class="ln">   2 </span>import pandas as pd
+<span class="ln">   3 </span>from backtesting.lib import SignalStrategy, TrailingStrategy
+<span class="ln">   4 </span>
+<span class="ln">   5 </span>
+<span class="ln">   6 </span>class SmaCross(SignalStrategy,
+<span class="ln">   7 </span>               TrailingStrategy):
+<span class="ln">   8 </span>    n1 = 10
+<span class="ln">   9 </span>    n2 = 25
+<span class="ln">  10 </span>    
+<span class="ln">  11 </span>    def init(self):
+<span class="ln">  12 </span>        # In init() and in next() it is important to call the
+<span class="ln">  13 </span>        # super method to properly initialize the parent classes
+<span class="ln">  14 </span>        super().init()
+<span class="ln">  15 </span>        
+<span class="ln">  16 </span>        # Precompute the two moving averages
+<span class="ln">  17 </span>        sma1 = self.I(SMA, self.data.Close, self.n1)
+<span class="ln">  18 </span>        sma2 = self.I(SMA, self.data.Close, self.n2)
+<span class="ln">  19 </span>        
+<span class="ln">  20 </span>        # Where sma1 crosses sma2 upwards. Diff gives us [-1,0, *1*]
+<span class="ln">  21 </span>        signal = (pd.Series(sma1) &gt; sma2).astype(int).diff().fillna(0)
+<span class="ln">  22 </span>        signal = signal.replace(-1, 0)  # Upwards/long only
+<span class="ln">  23 </span>        
+<span class="ln">  24 </span>        # Use 95% of available liquidity (at the time) on each order.
+<span class="ln">  25 </span>        # (Leaving a value of 1. would instead buy a single share.)
+<span class="ln">  26 </span>        entry_size = signal * .95
+<span class="ln">  27 </span>                
+<span class="ln">  28 </span>        # Set order entry sizes using the method provided by 
+<span class="ln">  29 </span>        # `SignalStrategy`. See the docs.
+<span class="ln">  30 </span>        self.set_signal(entry_size=entry_size)
+<span class="ln">  31 </span>        
+<span class="ln">  32 </span>        # Set trailing stop-loss to 2x ATR using
+<span class="ln">  33 </span>        # the method provided by `TrailingStrategy`
+<span class="ln">  34 </span>        self.set_trailing_sl(2)</pre></div>
+<div class="cell md"><div class="head">cell 5 · text</div><pre>Note, since the strategies in `lib` may require their own intialization and next-tick logic, be sure to **always call `super().init()` and `super().next()` in your overridden methods**.
+
+Let&#x27;s see how the example strategy fares on historical Google data.</pre></div>
+<div class="cell code"><div class="head">cell 6 · code · lines 35-41</div><pre><span class="ln">  35 </span>from backtesting import Backtest
+<span class="ln">  36 </span>from backtesting.test import GOOG
+<span class="ln">  37 </span>
+<span class="ln">  38 </span>bt = Backtest(GOOG, SmaCross, commission=.002)
+<span class="ln">  39 </span>
+<span class="ln">  40 </span>bt.run()
+<span class="ln">  41 </span>bt.plot()</pre></div>
+<div class="cell out"><div class="head">cell 6 · saved output</div><pre>Start                     2004-08-19 00:00:00
+End                       2013-03-01 00:00:00
+Duration                   3116 days 00:00:00
+Exposure Time [%]                       46.69
+Equity Final [$]                     69390.94
+Equity Peak [$]                      71890.64
+Return [%]                             593.91
+Buy &amp; Hold Return [%]                  703.46
+Max. Drawdown [%]                      -22.49
+Avg. Drawdown [%]                       -3.45
+Max. Drawdown Duration      576 days 00:00:00
+Avg. Drawdown Duration       39 days 00:00:00
+# Trades                                   38
+Win Rate [%]                            60.53
+Best Trade [%]                          51.60
+Worst Trade [%]                         -7.89
+Avg. Trade [%]                           7.16
+Max. Trade Duration         183 days 00:00:00
+Avg. Trade Duration          46 days 00:00:00
+Profit Factor                            5.47
+Expectancy [%]                          11.86
+SQN                                      2.25
+Sharpe Ratio                             0.45
+Sortino Ratio                            3.19
+Calmar Ratio                             0.32
+_strategy                            SmaCross
+_equity_curve                          Equ...
+_trades                       Size  EntryB...
+dtype: object</pre></div>
+<div class="cell md"><div class="head">cell 7 · text</div><pre>Notice how managing risk with a trailing stop-loss secures our gains and limits our losses.
+
+For other strategies of the sort, and other reusable utilities in general, see
+[**_backtesting.lib_ module reference**](https://kernc.github.io/backtesting.py/doc/backtesting/lib.html).</pre></div>
+<div class="cell md"><div class="head">cell 8 · text</div><pre>Learn more by exploring further
+[examples](https://kernc.github.io/backtesting.py/doc/backtesting/index.html#tutorials)
+or find more framework options in the
+[full API reference](https://kernc.github.io/backtesting.py/doc/backtesting/index.html#header-submodules).</pre></div>

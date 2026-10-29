@@ -1,0 +1,304 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>159 notebook</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>159 · notebook</h1><div class='meta'><b>quantopian_research_public</b> · quantopian_research_public/notebooks/data/psychsignal.stocktwits/notebook.ipynb<br>library <b>pandas</b> · platform <b>quantopian</b> · data <b>library/none</b> · 13 code cells, 122 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># PsychSignal: StockTwits Trader Mood (All Fields)
+
+In this notebook, we&#x27;ll take a look at PsychSignal&#x27;s *StockTwits Trader Mood (All Fields)* dataset, available on the [Quantopian Store](https://www.quantopian.com/store). This dataset spans 2009 through the current day, and documents the mood of traders based on their messages.
+
+## Notebook Contents
+
+There are two ways to access the data and you&#x27;ll find both of them listed below. Just click on the section you&#x27;d like to read through.
+
+- &lt;a href=&#x27;#interactive&#x27;&gt;&lt;strong&gt;Interactive overview&lt;/strong&gt;&lt;/a&gt;: This is only available on Research and uses blaze to give you access to large amounts of data. Recommended for exploration and plotting.
+- &lt;a href=&#x27;#pipeline&#x27;&gt;&lt;strong&gt;Pipeline overview&lt;/strong&gt;&lt;/a&gt;: Data is made available through pipeline which is available on both the Research &amp; Backtesting environment. Recommended for custom factor development and moving back &amp; forth between research/backtesting.
+
+### Free samples and limits
+One key caveat: we limit the number of results returned from any given expression to 10,000 to protect against runaway memory usage. To be clear, you have access to all the data server side. We are limiting the size of the responses back from Blaze.
+
+There is a *free* version of this dataset as well as a paid one. The free sample includes data until 2 months prior to the current date.
+
+To access the most up-to-date values for this data set for trading a live algorithm (as with other partner sets), you need to purchase acess to the full set.
+
+With preamble in place, let&#x27;s get started:
+
+&lt;a id=&#x27;interactive&#x27;&gt;&lt;/a&gt;
+#Interactive Overview
+### Accessing the data with Blaze and Interactive on Research
+Partner datasets are available on Quantopian Research through an API service known as [Blaze](http://blaze.pydata.org). Blaze provides the Quantopian user with a convenient interface to access very large datasets, in an interactive, generic manner.
+
+Blaze provides an important function for accessing these datasets. Some of these sets are many millions of records. Bringing that data directly into Quantopian Research directly just is not viable. So Blaze allows us to provide a simple querying interface and shift the burden over to the server side.
+
+It is common to use Blaze to reduce your dataset in size, convert it over to Pandas and then to use Pandas for further computation, manipulation and visualization.
+
+Helpful links:
+* [Query building for Blaze](http://blaze.readthedocs.io/en/latest/queries.html)
+* [Pandas-to-Blaze dictionary](http://blaze.readthedocs.io/en/latest/rosetta-pandas.html)
+* [SQL-to-Blaze dictionary](http://blaze.readthedocs.io/en/latest/rosetta-sql.html).
+
+Once you&#x27;ve limited the size of your Blaze object, you can convert it to a Pandas DataFrames using:
+&gt; `from odo import odo`  
+&gt; `odo(expr, pandas.DataFrame)`
+
+
+###To see how this data can be used in your algorithm, search for the `Pipeline Overview` section of this notebook or head straight to &lt;a href=&#x27;#pipeline&#x27;&gt;Pipeline Overview&lt;/a&gt;</pre></div>
+<div class="cell code"><div class="head">cell 2 · code · lines 1-11</div><pre><span class="ln">   1 </span># import the free sample of the dataset
+<span class="ln">   2 </span>from quantopian.interactive.data.psychsignal import stocktwits_free  as dataset
+<span class="ln">   3 </span>
+<span class="ln">   4 </span># or if you want to import the full dataset, use:
+<span class="ln">   5 </span># from quantopian.interactive.data.psychsignal import stocktwits
+<span class="ln">   6 </span>
+<span class="ln">   7 </span># import data operations
+<span class="ln">   8 </span>from odo import odo
+<span class="ln">   9 </span># import other libraries we will use
+<span class="ln">  10 </span>import pandas as pd
+<span class="ln">  11 </span>import matplotlib.pyplot as plt</pre></div>
+<div class="cell code"><div class="head">cell 3 · code · lines 12-13</div><pre><span class="ln">  12 </span># Let&#x27;s use blaze to understand the data a bit using Blaze dshape()
+<span class="ln">  13 </span>dataset.dshape</pre></div>
+<div class="cell out"><div class="head">cell 3 · saved output</div><pre>dshape(&quot;&quot;&quot;var * {
+  source: ?string,
+  symbol: string,
+  bullish_intensity: float64,
+  bearish_intensity: float64,
+  bull_minus_bear: float64,
+  bull_scored_messages: float64,
+  bear_scored_messages: float64,
+  bull_bear_msg_ratio: float64,
+  total_scanned_messages: float64,
+  sid: int64,
+  asof_date: datetime,
+  timestamp: datetime
+  }&quot;&quot;&quot;)</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 14-16</div><pre><span class="ln">  14 </span># And how many rows are there?
+<span class="ln">  15 </span># N.B. we&#x27;re using a Blaze function to do this, not len()
+<span class="ln">  16 </span>dataset.count()</pre></div>
+<div class="cell out"><div class="head">cell 4 · saved output</div><pre>2993191</pre></div>
+<div class="cell code"><div class="head">cell 5 · code · lines 17-18</div><pre><span class="ln">  17 </span># Let&#x27;s see what the data looks like. We&#x27;ll grab the first three rows.
+<span class="ln">  18 </span>dataset[:3]</pre></div>
+<div class="cell out"><div class="head">cell 5 · saved output</div><pre>       source symbol  bullish_intensity  bearish_intensity  bull_minus_bear  \
+0  stocktwits     AA               1.19                0.0             1.19   
+1  stocktwits     AA               1.33                0.0             1.33   
+2  stocktwits     AA               2.50                2.3             0.20   
+
+   bull_scored_messages  bear_scored_messages  bull_bear_msg_ratio  \
+0                     1                     0                    0   
+1                     1                     0                    0   
+2                     1                     1                    1   
+
+   total_scanned_messages  sid           asof_date           timestamp  
+0                       2    2 2009-08-24 04:00:00 2009-08-25 04:00:00  
+1                       2    2 2009-09-03 04:00:00 2009-09-04 04:00:00  
+2                       2    2 2009-09-10 04:00:00 2009-09-11 04:00:00  </pre></div>
+<div class="cell md"><div class="head">cell 6 · text</div><pre>There are two versions of each data set from PsychSignal. A simple version with fewer fields and full version with more fields. This is an basic data set with fewer fields.
+
+Let&#x27;s go over the columns:
+- **asof_date**: The date to which this data applies.
+- **symbol**: stock ticker symbol of the affected company.
+- **source**: the same value for all records in this data set
+- **bull_scored_messages**: total count of bullish sentiment messages scored by PsychSignal&#x27;s algorithm
+- **bear_scored_messages**: total count of bearish sentiment messages scored by PsychSignal&#x27;s algorithm
+- **bullish_intensity**: score for each message&#x27;s language for the stength of the bullishness present in the messages on a 0-4 scale. 0 indicates no bullish sentiment measured, 4 indicates strongest bullish sentiment measured. 4 is rare
+- **bearish_intensity**: score for each message&#x27;s language for the stength of the bearish present in the messages on a 0-4 scale. 0 indicates no bearish sentiment measured, 4 indicates strongest bearish sentiment measured. 4 is rare
+- **total_scanned_messages**: number of messages coming through PsuchSignal&#x27;s feeds and attributable to a symbol regardless of whether the PsychSignal sentiment engine can score them for bullish or bearish intensity- **timestamp**: this is our timestamp on when we registered the data.
+- **bull_minus_bear**: subtracts the bearish intesity from the bullish intensity [BULL - BEAR] to rpovide an immediate net score.
+- **bull_bear_msg_ratio**: the ratio between bull scored messages and bear scored messages.
+- **sid**: the equity&#x27;s unique identifier. Use this instead of the symbol.
+
+We&#x27;ve done much of the data processing for you. Fields like `timestamp` and `sid` are standardized across all our Store Datasets, so the datasets are easy to combine. We have standardized the `sid` across all our equity databases.
+
+We can select columns and rows with ease. Below, we&#x27;ll fetch all rows for Apple (sid 24) and explore the scores a bit with a chart.</pre></div>
+<div class="cell code"><div class="head">cell 7 · code · lines 19-27</div><pre><span class="ln">  19 </span># Filtering for AAPL
+<span class="ln">  20 </span>aapl = dataset[dataset.sid == 24]
+<span class="ln">  21 </span>aapl_df = odo(aapl.sort(&#x27;asof_date&#x27;), pd.DataFrame)
+<span class="ln">  22 </span>plt.plot(aapl_df.asof_date, aapl_df.bull_scored_messages, marker=&#x27;.&#x27;, linestyle=&#x27;None&#x27;, color=&#x27;r&#x27;)
+<span class="ln">  23 </span>plt.plot(aapl_df.asof_date, pd.rolling_mean(aapl_df.bull_scored_messages, 30))
+<span class="ln">  24 </span>plt.xlabel(&quot;As Of Date (asof_date)&quot;)
+<span class="ln">  25 </span>plt.ylabel(&quot;Count of Bull Messages&quot;)
+<span class="ln">  26 </span>plt.title(&quot;Count of Bullish Messages for AAPL&quot;)
+<span class="ln">  27 </span>plt.legend([&quot;Bull Messages - Single Day&quot;, &quot;30 Day Rolling Average&quot;], loc=2)</pre></div>
+<div class="cell out"><div class="head">cell 7 · saved output</div><pre>&lt;matplotlib.legend.Legend at 0x7fb5059cee90&gt;
+&lt;matplotlib.figure.Figure at 0x7fb5059d3c90&gt;</pre></div>
+<div class="cell md"><div class="head">cell 8 · text</div><pre>&lt;a id=&#x27;pipeline&#x27;&gt;&lt;/a&gt;
+
+#Pipeline Overview
+
+### Accessing the data in your algorithms &amp; research
+The only method for accessing partner data within algorithms running on Quantopian is via the pipeline API. Different data sets work differently but in the case of this data, you can add this data to your pipeline as follows:
+
+Import the data set here
+&gt; `from quantopian.pipeline.data.psychsignal import (`
+&gt; `stocktwits_free `
+&gt; `)`
+
+Then in intialize() you could do something simple like adding the raw value of one of the fields to your pipeline:
+&gt; `pipe.add(stocktwits_free.total_scanned_messages.latest, &#x27;total_scanned_messages&#x27;)`</pre></div>
+<div class="cell code"><div class="head">cell 9 · code · lines 28-31</div><pre><span class="ln">  28 </span># Import necessary Pipeline modules
+<span class="ln">  29 </span>from quantopian.pipeline import Pipeline
+<span class="ln">  30 </span>from quantopian.research import run_pipeline
+<span class="ln">  31 </span>from quantopian.pipeline.factors import AverageDollarVolume</pre></div>
+<div class="cell code"><div class="head">cell 10 · code · lines 32-37</div><pre><span class="ln">  32 </span># For use in your algorithms
+<span class="ln">  33 </span># Using the full paid dataset in your pipeline algo
+<span class="ln">  34 </span># from quantopian.pipeline.data.psychsignal import stocktwits
+<span class="ln">  35 </span>
+<span class="ln">  36 </span># Using the free sample in your pipeline algo
+<span class="ln">  37 </span>from quantopian.pipeline.data.psychsignal import stocktwits_free </pre></div>
+<div class="cell md"><div class="head">cell 11 · text</div><pre>Now that we&#x27;ve imported the data, let&#x27;s take a look at which fields are available for each dataset.
+
+You&#x27;ll find the dataset, the available fields, and the datatypes for each of those fields.</pre></div>
+<div class="cell code"><div class="head">cell 12 · code · lines 38-52</div><pre><span class="ln">  38 </span>print &quot;Here are the list of available fields per dataset:&quot;
+<span class="ln">  39 </span>print &quot;---------------------------------------------------\n&quot;
+<span class="ln">  40 </span>
+<span class="ln">  41 </span>def _print_fields(dataset):
+<span class="ln">  42 </span>    print &quot;Dataset: %s\n&quot; % dataset.__name__
+<span class="ln">  43 </span>    print &quot;Fields:&quot;
+<span class="ln">  44 </span>    for field in list(dataset.columns):
+<span class="ln">  45 </span>        print &quot;%s - %s&quot; % (field.name, field.dtype)
+<span class="ln">  46 </span>    print &quot;\n&quot;
+<span class="ln">  47 </span>
+<span class="ln">  48 </span>for data in (stocktwits_free ,):
+<span class="ln">  49 </span>    _print_fields(data)
+<span class="ln">  50 </span>
+<span class="ln">  51 </span>
+<span class="ln">  52 </span>print &quot;---------------------------------------------------\n&quot;</pre></div>
+<div class="cell out"><div class="head">cell 12 · saved output</div><pre>Here are the list of available fields per dataset:
+---------------------------------------------------
+
+Dataset: stocktwits_free
+
+Fields:
+bull_minus_bear - float64
+bullish_intensity - float64
+bull_bear_msg_ratio - float64
+bearish_intensity - float64
+total_scanned_messages - float64
+bull_scored_messages - float64
+bear_scored_messages - float64
+
+
+---------------------------------------------------
+</pre></div>
+<div class="cell md"><div class="head">cell 13 · text</div><pre>Now that we know what fields we have access to, let&#x27;s see what this data looks like when we run it through Pipeline.
+
+
+This is constructed the same way as you would in the backtester. For more information on using Pipeline in Research view this thread:
+https://www.quantopian.com/posts/pipeline-in-research-build-test-and-visualize-your-factors-and-filters</pre></div>
+<div class="cell code"><div class="head">cell 14 · code · lines 53-66</div><pre><span class="ln">  53 </span># Let&#x27;s see what this data looks like when we run it through Pipeline
+<span class="ln">  54 </span># This is constructed the same way as you would in the backtester. For more information
+<span class="ln">  55 </span># on using Pipeline in Research view this thread:
+<span class="ln">  56 </span># https://www.quantopian.com/posts/pipeline-in-research-build-test-and-visualize-your-factors-and-filters
+<span class="ln">  57 </span>pipe = Pipeline()
+<span class="ln">  58 </span>       
+<span class="ln">  59 </span>pipe.add(stocktwits_free.total_scanned_messages.latest,
+<span class="ln">  60 </span>         &#x27;total_scanned_messages&#x27;)
+<span class="ln">  61 </span>pipe.add(stocktwits_free.bear_scored_messages .latest,
+<span class="ln">  62 </span>         &#x27;bear_scored_messages &#x27;)
+<span class="ln">  63 </span>pipe.add(stocktwits_free.bull_scored_messages .latest,
+<span class="ln">  64 </span>         &#x27;bull_scored_messages &#x27;)
+<span class="ln">  65 </span>pipe.add(stocktwits_free.bull_bear_msg_ratio .latest,
+<span class="ln">  66 </span>         &#x27;bull_bear_msg_ratio &#x27;)</pre></div>
+<div class="cell code"><div class="head">cell 15 · code · lines 67-72</div><pre><span class="ln">  67 </span># Setting some basic liquidity strings (just for good habit)
+<span class="ln">  68 </span>dollar_volume = AverageDollarVolume(window_length=20)
+<span class="ln">  69 </span>top_1000_most_liquid = dollar_volume.rank(ascending=False) &lt; 1000
+<span class="ln">  70 </span>
+<span class="ln">  71 </span>pipe.set_screen(top_1000_most_liquid &amp;
+<span class="ln">  72 </span>                (stocktwits_free.total_scanned_messages.latest&gt;20))</pre></div>
+<div class="cell code"><div class="head">cell 16 · code · lines 73-74</div><pre><span class="ln">  73 </span># The show_graph() method of pipeline objects produces a graph to show how it is being calculated.
+<span class="ln">  74 </span>pipe.show_graph(format=&#x27;png&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 16 · saved output</div><pre>&lt;IPython.core.display.Image object&gt;</pre></div>
+<div class="cell code"><div class="head">cell 17 · code · lines 75-77</div><pre><span class="ln">  75 </span># run_pipeline will show the output of your pipeline
+<span class="ln">  76 </span>pipe_output = run_pipeline(pipe, start_date=&#x27;2013-11-01&#x27;, end_date=&#x27;2013-11-25&#x27;)
+<span class="ln">  77 </span>pipe_output</pre></div>
+<div class="cell out"><div class="head">cell 17 · saved output</div><pre>                                             bear_scored_messages   \
+2013-11-01 00:00:00+00:00 Equity(21 [AAME])                      0   
+2013-11-04 00:00:00+00:00 Equity(21 [AAME])                      0   
+2013-11-05 00:00:00+00:00 Equity(21 [AAME])                      0   
+2013-11-06 00:00:00+00:00 Equity(21 [AAME])                      0   
+2013-11-07 00:00:00+00:00 Equity(21 [AAME])                      0   
+2013-11-08 00:00:00+00:00 Equity(21 [AAME])                      0   
+2013-11-11 00:00:00+00:00 Equity(21 [AAME])                      0   
+2013-11-12 00:00:00+00:00 Equity(21 [AAME])                      0   
+
+                                             bull_bear_msg_ratio   \
+2013-11-01 00:00:00+00:00 Equity(21 [AAME])                     0   
+2013-11-04 00:00:00+00:00 Equity(21 [AAME])                     0   
+2013-11-05 00:00:00+00:00 Equity(21 [AAME])                     0   
+2013-11-06 00:00:00+00:00 Equity(21 [AAME])                     0   
+2013-11-07 00:00:00+00:00 Equity(21 [AAME])                     0   
+2013-11-08 00:00:00+00:00 Equity(21 [AAME])                     0   
+2013-11-11 00:00:00+00:00 Equity(21 [AAME])                     0   
+2013-11-12 00:00:00+00:00 Equity(21 [AAME])                     0   
+
+                                             bull_scored_messages   \
+2013-11-01 00:00:00+00:00 Equity(21 [AAME])                      6   
+2013-11-04 00:00:00+00:00 Equity(21 [AAME])                      6   
+2013-11-05 00:00:00+00:00 Equity(21 [AAME])                      6   
+2013-11-06 00:00:00+00:00 Equity(21 [AAME])                      6   
+2013-11-07 00:00:00+00:00 Equity(21 [AAME])                      6   
+2013-11-08 00:00:00+00:00 Equity(21 [AAME])                      6   
+2013-11-11 00:00:00+00:00 Equity(21 [AAME])                      6   
+2013-11-12 00:00:00+00:00 Equity(21 [AAME])                      6   
+
+... (9 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 18 · text</div><pre>Taking what we&#x27;ve seen from above, let&#x27;s see how we&#x27;d move that into the backtester.</pre></div>
+<div class="cell code"><div class="head">cell 19 · code · lines 78-122</div><pre><span class="ln">  78 </span># This section is only importable in the backtester
+<span class="ln">  79 </span>from quantopian.algorithm import attach_pipeline, pipeline_output
+<span class="ln">  80 </span>
+<span class="ln">  81 </span># General pipeline imports
+<span class="ln">  82 </span>from quantopian.pipeline import Pipeline
+<span class="ln">  83 </span>from quantopian.pipeline.factors import AverageDollarVolume
+<span class="ln">  84 </span>
+<span class="ln">  85 </span># Import the datasets available
+<span class="ln">  86 </span># For use in your algorithms
+<span class="ln">  87 </span># Using the full paid dataset in your pipeline algo
+<span class="ln">  88 </span># from quantopian.pipeline.data.psychsignal import stocktwits
+<span class="ln">  89 </span>
+<span class="ln">  90 </span># Using the free sample in your pipeline algo
+<span class="ln">  91 </span>from quantopian.pipeline.data.psychsignal import stocktwits_free
+<span class="ln">  92 </span>
+<span class="ln">  93 </span>def make_pipeline():
+<span class="ln">  94 </span>    # Create our pipeline
+<span class="ln">  95 </span>    pipe = Pipeline()
+<span class="ln">  96 </span>    
+<span class="ln">  97 </span>    # Screen out penny stocks and low liquidity securities.
+<span class="ln">  98 </span>    dollar_volume = AverageDollarVolume(window_length=20)
+<span class="ln">  99 </span>    is_liquid = dollar_volume.rank(ascending=False) &lt; 1000
+<span class="ln"> 100 </span>    
+<span class="ln"> 101 </span>    # Create the mask that we will use for our percentile methods.
+<span class="ln"> 102 </span>    base_universe = (is_liquid)
+<span class="ln"> 103 </span>
+<span class="ln"> 104 </span>    # Add pipeline factors
+<span class="ln"> 105 </span>    pipe.add(stocktwits_free.total_scanned_messages.latest,
+<span class="ln"> 106 </span>             &#x27;total_scanned_messages&#x27;)
+<span class="ln"> 107 </span>    pipe.add(stocktwits_free.bear_scored_messages .latest,
+<span class="ln"> 108 </span>             &#x27;bear_scored_messages &#x27;)
+<span class="ln"> 109 </span>    pipe.add(stocktwits_free.bull_scored_messages .latest,
+<span class="ln"> 110 </span>             &#x27;bull_scored_messages &#x27;)
+<span class="ln"> 111 </span>    pipe.add(stocktwits_free.bull_bear_msg_ratio .latest,
+<span class="ln"> 112 </span>             &#x27;bull_bear_msg_ratio &#x27;)
+<span class="ln"> 113 </span>
+<span class="ln"> 114 </span>    # Set our pipeline screens
+<span class="ln"> 115 </span>    pipe.set_screen(is_liquid)
+<span class="ln"> 116 </span>    return pipe
+<span class="ln"> 117 </span>
+<span class="ln"> 118 </span>def initialize(context):
+<span class="ln"> 119 </span>    attach_pipeline(make_pipeline(), &quot;pipeline&quot;)
+<span class="ln"> 120 </span>    
+<span class="ln"> 121 </span>def before_trading_start(context, data):
+<span class="ln"> 122 </span>    results = pipeline_output(&#x27;pipeline&#x27;)</pre></div>
+<div class="cell md"><div class="head">cell 20 · text</div><pre>Now you can take that and begin to use it as a building block for your algorithms, for more examples on how to do that you can visit our &lt;a href=&#x27;https://www.quantopian.com/posts/pipeline-factor-library-for-data&#x27;&gt;data pipeline factor library&lt;/a&gt;</pre></div>

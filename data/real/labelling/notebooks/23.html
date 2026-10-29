@@ -1,0 +1,520 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>23 07_pairs_trading_backtest</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>23 · 07_pairs_trading_backtest</h1><div class='meta'><b>PacktPublishing/ML4T 2nd ed</b> · PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition/09_time_series_models/07_pairs_trading_backtest.ipynb<br>library <b>?</b> · platform <b>none</b> · data <b>?</b> · 27 code cells, 390 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># Pair Trading: Backtest with Backtrader</pre></div>
+<div class="cell md"><div class="head">cell 2 · text</div><pre>## Imports &amp; Settings</pre></div>
+<div class="cell code"><div class="head">cell 3 · code · lines 1-2</div><pre><span class="ln">   1 </span>import warnings
+<span class="ln">   2 </span>warnings.filterwarnings(&#x27;ignore&#x27;)</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 3-20</div><pre><span class="ln">   3 </span>import csv
+<span class="ln">   4 </span>from collections import defaultdict
+<span class="ln">   5 </span>from dataclasses import dataclass, asdict
+<span class="ln">   6 </span>from datetime import date
+<span class="ln">   7 </span>from pathlib import Path
+<span class="ln">   8 </span>from time import time
+<span class="ln">   9 </span>
+<span class="ln">  10 </span>import numpy as np
+<span class="ln">  11 </span>import pandas as pd
+<span class="ln">  12 </span>import pandas_datareader.data as web
+<span class="ln">  13 </span>
+<span class="ln">  14 </span>import matplotlib.pyplot as plt
+<span class="ln">  15 </span>import seaborn as sns
+<span class="ln">  16 </span>
+<span class="ln">  17 </span>import backtrader as bt
+<span class="ln">  18 </span>from backtrader.feeds import PandasData
+<span class="ln">  19 </span>
+<span class="ln">  20 </span>import pyfolio as pf</pre></div>
+<div class="cell code"><div class="head">cell 5 · code · lines 21-24</div><pre><span class="ln">  21 </span>
+<span class="ln">  22 </span>sns.set_style(&#x27;dark&#x27;)
+<span class="ln">  23 </span>pd.set_option(&#x27;display.float_format&#x27;, lambda x: f&#x27;{x:,.2f}&#x27;)
+<span class="ln">  24 </span>idx = pd.IndexSlice</pre></div>
+<div class="cell code"><div class="head">cell 6 · code · lines 25-25</div><pre><span class="ln">  25 </span>STORE = &#x27;backtest.h5&#x27;</pre></div>
+<div class="cell code"><div class="head">cell 7 · code · lines 26-29</div><pre><span class="ln">  26 </span>def format_time(t):
+<span class="ln">  27 </span>    m_, s = divmod(t, 60)
+<span class="ln">  28 </span>    h, m = divmod(m_, 60)
+<span class="ln">  29 </span>    return f&#x27;{h:&gt;02.0f}:{m:&gt;02.0f}:{s:&gt;02.0f}&#x27;</pre></div>
+<div class="cell md"><div class="head">cell 8 · text</div><pre>## Pairs Trading Backtest</pre></div>
+<div class="cell md"><div class="head">cell 9 · text</div><pre>### Pairs DataClass</pre></div>
+<div class="cell code"><div class="head">cell 10 · code · lines 30-69</div><pre><span class="ln">  30 </span>@dataclass
+<span class="ln">  31 </span>class Pair:
+<span class="ln">  32 </span>    period: int
+<span class="ln">  33 </span>    s1: str
+<span class="ln">  34 </span>    s2: str
+<span class="ln">  35 </span>    size1: float
+<span class="ln">  36 </span>    size2: float
+<span class="ln">  37 </span>    long: bool
+<span class="ln">  38 </span>    hr: float
+<span class="ln">  39 </span>    p1: float
+<span class="ln">  40 </span>    p2: float
+<span class="ln">  41 </span>    pos1: float
+<span class="ln">  42 </span>    pos2: float
+<span class="ln">  43 </span>    exec1: bool = False
+<span class="ln">  44 </span>    exec2: bool = False
+<span class="ln">  45 </span>    active: bool = False
+<span class="ln">  46 </span>    entry_date: date = None
+<span class="ln">  47 </span>    exit_date: date = None
+<span class="ln">  48 </span>    entry_spread: float = np.nan
+<span class="ln">  49 </span>    exit_spread: float = np.nan
+<span class="ln">  50 </span>
+<span class="ln">  51 </span>    def executed(self):
+<span class="ln">  52 </span>        return self.exec1 and self.exec2
+<span class="ln">  53 </span>
+<span class="ln">  54 </span>    def get_constituent(self, name):
+<span class="ln">  55 </span>        if name == self.s1:
+<span class="ln">  56 </span>            return 1
+<span class="ln">  57 </span>        elif name == self.s2:
+<span class="ln">  58 </span>            return 2
+<span class="ln">  59 </span>        else:
+<span class="ln">  60 </span>            return 0
+<span class="ln">  61 </span>
+<span class="ln">  62 </span>    def compute_spread(self, p1, p2):
+<span class="ln">  63 </span>        return p1 * self.size1 + p2 * self.size2
+<span class="ln">  64 </span>
+<span class="ln">  65 </span>    def compute_spread_return(self, p1, p2):
+<span class="ln">  66 </span>        current_spread = self.compute_spread(p1, p2)
+<span class="ln">  67 </span>        delta = self.entry_spread - current_spread
+<span class="ln">  68 </span>        return (delta / (np.sign(self.entry_spread) *
+<span class="ln">  69 </span>                         self.entry_spread))</pre></div>
+<div class="cell md"><div class="head">cell 11 · text</div><pre>### PandasData definition</pre></div>
+<div class="cell code"><div class="head">cell 12 · code · lines 70-82</div><pre><span class="ln">  70 </span>class CustomData(PandasData):
+<span class="ln">  71 </span>    &quot;&quot;&quot;
+<span class="ln">  72 </span>    Define pandas DataFrame structure
+<span class="ln">  73 </span>    &quot;&quot;&quot;
+<span class="ln">  74 </span>    cols = [&#x27;open&#x27;, &#x27;high&#x27;, &#x27;low&#x27;, &#x27;close&#x27;, &#x27;volume&#x27;]
+<span class="ln">  75 </span>
+<span class="ln">  76 </span>    # create lines
+<span class="ln">  77 </span>    lines = tuple(cols)
+<span class="ln">  78 </span>
+<span class="ln">  79 </span>    # define parameters
+<span class="ln">  80 </span>    params = {c: -1 for c in cols}
+<span class="ln">  81 </span>    params.update({&#x27;datetime&#x27;: None})
+<span class="ln">  82 </span>    params = tuple(params.items())</pre></div>
+<div class="cell md"><div class="head">cell 13 · text</div><pre>### Define Trading Strategy</pre></div>
+<div class="cell code"><div class="head">cell 14 · code · lines 83-319</div><pre><span class="ln">  83 </span>class StatisticalArbitrageCointegration(bt.Strategy):
+<span class="ln">  84 </span>    params = ((&#x27;trades&#x27;, None),
+<span class="ln">  85 </span>              (&#x27;risk_limit&#x27;, -.2),
+<span class="ln">  86 </span>              (&#x27;verbose&#x27;, True),
+<span class="ln">  87 </span>              (&#x27;log_file&#x27;, &#x27;backtest.csv&#x27;))
+<span class="ln">  88 </span>
+<span class="ln">  89 </span>    def __init__(self):
+<span class="ln">  90 </span>        self.active_pairs = {}
+<span class="ln">  91 </span>        self.closing_pairs = {}
+<span class="ln">  92 </span>        self.exposure = []
+<span class="ln">  93 </span>        self.metrics = []
+<span class="ln">  94 </span>        self.last_close = {}
+<span class="ln">  95 </span>        self.cnt = 0
+<span class="ln">  96 </span>        self.today = None
+<span class="ln">  97 </span>        self.clear_log()
+<span class="ln">  98 </span>        self.order_status = dict(enumerate([&#x27;Created&#x27;, &#x27;Submitted&#x27;, &#x27;Accepted&#x27;,
+<span class="ln">  99 </span>                                            &#x27;Partial&#x27;, &#x27;Completed&#x27;, &#x27;Canceled&#x27;,
+<span class="ln"> 100 </span>                                            &#x27;Expired&#x27;, &#x27;Margin&#x27;, &#x27;Rejected&#x27;]))
+<span class="ln"> 101 </span>
+<span class="ln"> 102 </span>    def clear_log(self):
+<span class="ln"> 103 </span>        if Path(self.p.log_file).exists():
+<span class="ln"> 104 </span>            Path(self.p.log_file).unlink()
+<span class="ln"> 105 </span>        with Path(self.p.log_file).open(&#x27;a&#x27;) as f:
+<span class="ln"> 106 </span>            log_writer = csv.writer(f)
+<span class="ln"> 107 </span>            log_writer.writerow(
+<span class="ln"> 108 </span>                    [&#x27;Date&#x27;, &#x27;Pair&#x27;, &#x27;Symbol&#x27;, &#x27;Order #&#x27;, &#x27;Reason&#x27;,
+<span class="ln"> 109 </span>                     &#x27;Status&#x27;, &#x27;Long&#x27;, &#x27;Price&#x27;, &#x27;Size&#x27;, &#x27;Position&#x27;])
+<span class="ln"> 110 </span>
+<span class="ln"> 111 </span>    def log(self, txt, dt=None):
+<span class="ln"> 112 </span>        &quot;&quot;&quot; Logger for the strategy&quot;&quot;&quot;
+<span class="ln"> 113 </span>        dt = dt or self.datas[0].datetime.datetime(0)
+<span class="ln"> 114 </span>        with Path(self.p.log_file).open(&#x27;a&#x27;) as f:
+<span class="ln"> 115 </span>            log_writer = csv.writer(f)
+<span class="ln"> 116 </span>            log_writer.writerow([dt.date()] + txt.split(&#x27;,&#x27;))
+<span class="ln"> 117 </span>
+<span class="ln"> 118 </span>    def get_pair_id(self, s1, s2, period):
+<span class="ln"> 119 </span>        return f&#x27;{s1}.{s2}.{period}&#x27;
+<span class="ln"> 120 </span>
+<span class="ln"> 121 </span>    def check_risk_limit(self):
+<span class="ln"> 122 </span>        for pair_id, pair in list(self.active_pairs.items()):
+<span class="ln"> 123 </span>            if pair.active:
+<span class="ln"> 124 </span>                p1 = self.last_close.get(pair.s1)
+<span class="ln"> 125 </span>                p2 = self.last_close.get(pair.s2)
+<span class="ln"> 126 </span>                ret = pair.compute_spread_return(p1, p2)
+<span class="ln"> 127 </span>                if ret &lt; self.p.risk_limit:
+<span class="ln"> 128 </span>                    self.log(f&#x27;{pair_id},{pair.s1},{pair.s2},Risk Limit,{ret},&#x27;)
+<span class="ln"> 129 </span>                    del self.active_pairs[pair_id]
+<span class="ln"> 130 </span>                    self.sell_pair(pair_id, pair)
+<span class="ln"> 131 </span>
+<span class="ln"> 132 </span>    def sell_pair(self, pair_id, pair, reason=&#x27;close&#x27;):
+<span class="ln"> 133 </span>        info = {&#x27;pair&#x27;: pair_id, &#x27;type&#x27;: reason}
+<span class="ln"> 134 </span>        if pair.long:
+<span class="ln"> 135 </span>            o1 = self.sell(data=pair.s1, size=abs(pair.size1), info=info)
+<span class="ln"> 136 </span>            o2 = self.buy(data=pair.s2, size=abs(pair.size2), info=info)
+<span class="ln"> 137 </span>        else:
+<span class="ln"> 138 </span>            o1 = self.buy(data=pair.s1, size=abs(pair.size1), info=info)
+<span class="ln"> 139 </span>            o2 = self.sell(data=pair.s2, size=abs(pair.size2), info=info)
+<span class="ln"> 140 </span>        pair.active = False
+<span class="ln"> 141 </span>        pair.exec1 = pair.exec2 = False
+<span class="ln"> 142 </span>        self.closing_pairs[pair_id] = pair
+<span class="ln"> 143 </span>
+<span class="ln"> 144 </span>        self.log(f&#x27;{pair_id},{pair.s1},{o1.ref},{reason},Created,{pair.long},,{pair.size1},&#x27;)
+<span class="ln"> 145 </span>        self.log(f&#x27;{pair_id},{pair.s2},{o2.ref},{reason},Created,{pair.long},,{pair.size2},&#x27;)
+<span class="ln"> 146 </span>
+<span class="ln"> 147 </span>    def notify_order(self, order):
+<span class="ln"> 148 </span>        symbol = order.data._name
+<span class="ln"> 149 </span>        if order.status in [order.Submitted, order.Accepted]:
+<span class="ln"> 150 </span>            return
+<span class="ln"> 151 </span>        if order.status in [order.Completed]:
+<span class="ln"> 152 </span>            p = order.executed.price
+<span class="ln"> 153 </span>            s = order.executed.size
+<span class="ln"> 154 </span>            order_type = order.info.info[&#x27;type&#x27;]
+<span class="ln"> 155 </span>            if order_type in [&#x27;open&#x27;, &#x27;close&#x27;]:
+<span class="ln"> 156 </span>                pair_id = order.info.info[&#x27;pair&#x27;]
+<span class="ln"> 157 </span>                if order_type == &#x27;open&#x27;:
+<span class="ln"> 158 </span>                    pair = self.active_pairs.get(pair_id)
+<span class="ln"> 159 </span>                else:
+<span class="ln"> 160 </span>                    pair = self.closing_pairs.get(pair_id)
+<span class="ln"> 161 </span>                if pair is None:
+<span class="ln"> 162 </span>                    self.log(f&#x27;{pair_id},{symbol},{order.ref},{order_type},Completed (missing),,{p},{s},{p * s}&#x27;)
+<span class="ln"> 163 </span>                    return
+<span class="ln"> 164 </span>                component = pair.get_constituent(symbol)
+<span class="ln"> 165 </span>                if component == 1:
+<span class="ln"> 166 </span>                    pair.p1 = p
+<span class="ln"> 167 </span>                    pair.exec1 = True
+<span class="ln"> 168 </span>                elif component == 2:
+<span class="ln"> 169 </span>                    pair.p2 = p
+<span class="ln"> 170 </span>                    pair.exec2 = True
+<span class="ln"> 171 </span>                if pair.executed():
+<span class="ln"> 172 </span>                    pair.exec1 = False
+<span class="ln"> 173 </span>                    pair.exec2 = False
+<span class="ln"> 174 </span>                    if order_type == &#x27;open&#x27;:
+<span class="ln"> 175 </span>                        pair.entry_spread = pair.compute_spread(p1=pair.p1, p2=pair.p2)
+<span class="ln"> 176 </span>                        pair.entry_date = self.today
+<span class="ln"> 177 </span>                        pair.active = True
+<span class="ln"> 178 </span>                    elif order_type == &#x27;close&#x27;:
+<span class="ln"> 179 </span>                        pair.exit_spread = pair.compute_spread(p1=pair.p1, p2=pair.p2)
+<span class="ln"> 180 </span>                        pair.exit_date = self.today
+<span class="ln"> 181 </span>                        pair.active = False
+<span class="ln"> 182 </span>                        self.closing_pairs.pop(pair_id)
+<span class="ln"> 183 </span>                self.log(f&#x27;{pair_id},{symbol},{order.ref},{order_type},Completed,{pair.long},{p},{s},{p * s}&#x27;)
+<span class="ln"> 184 </span>            else:
+<span class="ln"> 185 </span>                self.log(f&#x27;,{symbol},{order.ref},{order_type},Completed,,{p},{s},{p * s}&#x27;)
+<span class="ln"> 186 </span>
+<span class="ln"> 187 </span>        elif order.status in [order.Canceled, order.Margin, order.Rejected]:
+<span class="ln"> 188 </span>            order_type = order.info.info[&#x27;type&#x27;]
+<span class="ln"> 189 </span>            self.log(f&#x27;,{symbol},{order.ref},{order_type},{self.order_status[order.status]},,,,&#x27;)
+<span class="ln"> 190 </span>
+<span class="ln"> 191 </span>    def enter_pairs(self, df, long=True):
+<span class="ln"> 192 </span>        for s1, s2, hr, period in zip(df.s1, df.s2, df.hedge_ratio, df.period):
+<span class="ln"> 193 </span>            pair_id = self.get_pair_id(s1, s2, period)
+<span class="ln"> 194 </span>            if self.active_pairs.get(pair_id):
+<span class="ln"> 195 </span>                continue
+<span class="ln"> 196 </span>
+<span class="ln"> 197 </span>            p1 = self.last_close[s1]
+<span class="ln"> 198 </span>            p2 = self.last_close[s2]
+<span class="ln"> 199 </span>            if long:
+<span class="ln"> 200 </span>                size1 = self.target_value / p1
+<span class="ln"> 201 </span>                size2 = hr * size1
+<span class="ln"> 202 </span>            else:
+<span class="ln"> 203 </span>                size2 = self.target_value / p2
+<span class="ln"> 204 </span>                size1 = 1 / hr * size2
+<span class="ln"> 205 </span>
+<span class="ln"> 206 </span>            pair = Pair(s1=s1, s2=s2, period=period, size1=size1, size2=size2,
+<span class="ln"> 207 </span>                        pos1=p1 * size1, pos2=p2 * size2,
+<span class="ln"> 208 </span>                        hr=hr, long=long, p1=p1, p2=p2, entry_date=self.today)
+<span class="ln"> 209 </span>            info = {&#x27;pair&#x27;: pair_id, &#x27;type&#x27;: &#x27;open&#x27;}
+<span class="ln"> 210 </span>            if long:
+<span class="ln"> 211 </span>                o1 = self.buy(data=s1, size=size1, info=info)
+<span class="ln"> 212 </span>                o2 = self.sell(data=s2, size=abs(size2), info=info)
+<span class="ln"> 213 </span>            else:
+<span class="ln"> 214 </span>                o1 = self.sell(data=pair.s1, size=abs(pair.size1), info=info)
+<span class="ln"> 215 </span>                o2 = self.buy(data=pair.s2, size=abs(pair.size2), info=info)
+<span class="ln"> 216 </span>
+<span class="ln"> 217 </span>            self.active_pairs[pair_id] = pair
+<span class="ln"> 218 </span>
+<span class="ln"> 219 </span>            self.log(f&#x27;{pair_id},{s1},{o1.ref},Open,Created,{long},{p1},{size1},{pair.pos1}&#x27;)
+<span class="ln"> 220 </span>            self.log(f&#x27;{pair_id},{s2},{o2.ref},Open,Created,{long},{p2},{size2},{pair.pos2}&#x27;)
+<span class="ln"> 221 </span>
+<span class="ln"> 222 </span>    def adjust_pairs(self):
+<span class="ln"> 223 </span>        orders = defaultdict(float)
+<span class="ln"> 224 </span>        pairs = defaultdict(list)
+<span class="ln"> 225 </span>        for pair_id, pair in self.active_pairs.items():
+<span class="ln"> 226 </span>            p1, p2 = self.last_close[pair.s1], self.last_close[pair.s2]
+<span class="ln"> 227 </span>            pos1, pos2 = pair.size1 * p1, pair.size2 * p2
+<span class="ln"> 228 </span>
+<span class="ln"> 229 </span>            if pair.long:
+<span class="ln"> 230 </span>                target_size1 = self.target_value / p1
+<span class="ln"> 231 </span>                orders[pair.s1] += target_size1 - pair.size1
+<span class="ln"> 232 </span>                target_size2 = pos2 / pos1 * self.target_value / p2
+<span class="ln"> 233 </span>                orders[pair.s2] += target_size2 - pair.size2
+<span class="ln"> 234 </span>            else:
+<span class="ln"> 235 </span>                target_size2 = self.target_value / p2
+<span class="ln"> 236 </span>                orders[pair.s2] += target_size2 - pair.size2
+<span class="ln"> 237 </span>                target_size1 = pos1 / pos2 * self.target_value / p1
+<span class="ln"> 238 </span>                orders[pair.s1] += target_size1 - pair.size1
+<span class="ln"> 239 </span>            pair.size1 = target_size1
+<span class="ln"> 240 </span>            pair.size2 = target_size2
+<span class="ln"> 241 </span>            pairs[pair.s1].append(pair_id)
+<span class="ln"> 242 </span>            pairs[pair.s2].append(pair_id)
+<span class="ln"> 243 </span>
+<span class="ln"> 244 </span>        for symbol, size in orders.items():
+<span class="ln"> 245 </span>            info = {&#x27;pairs&#x27;: pairs[symbol], &#x27;type&#x27;: &#x27;adjust&#x27;}
+<span class="ln"> 246 </span>            if size &gt; 0:
+<span class="ln"> 247 </span>                order = self.buy(symbol, size=size, info=info)
+<span class="ln"> 248 </span>            elif size &lt; 0:
+<span class="ln"> 249 </span>                order = self.sell(symbol, size=abs(size), info=info)
+<span class="ln"> 250 </span>            else:
+<span class="ln"> 251 </span>                continue
+<span class="ln"> 252 </span>            self.log(f&#x27;,{symbol},{order.ref},Adjust,Created,{size}&#x27;)
+<span class="ln"> 253 </span>
+<span class="ln"> 254 </span>    def prenext(self):
+<span class="ln"> 255 </span>        self.next()
+<span class="ln"> 256 </span>
+<span class="ln"> 257 </span>    def next(self):
+<span class="ln"> 258 </span>        self.today = pd.Timestamp(self.datas[0].datetime.date())
+<span class="ln"> 259 </span>        if self.today not in self.p.trades.index:
+<span class="ln"> 260 </span>            return
+<span class="ln"> 261 </span>        self.cnt += 1
+<span class="ln"> 262 </span>
+<span class="ln"> 263 </span>        pf = self.broker.get_value()
+<span class="ln"> 264 </span>        cash = self.broker.get_cash()
+<span class="ln"> 265 </span>
+<span class="ln"> 266 </span>        exp = {d._name: pos.size for d, pos in self.getpositions().items() if pos}
+<span class="ln"> 267 </span>        self.last_close = {d._name: d.close[0] for d in self.datas}
+<span class="ln"> 268 </span>        exposure = pd.DataFrame({&#x27;price&#x27;   : pd.Series(self.last_close),
+<span class="ln"> 269 </span>                                 &#x27;position&#x27;: pd.Series(exp)}).replace(0, np.nan).dropna()
+<span class="ln"> 270 </span>        exposure[&#x27;value&#x27;] = exposure.price * exposure.position
+<span class="ln"> 271 </span>        positions = exposure.value.to_dict()
+<span class="ln"> 272 </span>        positions[&#x27;date&#x27;] = self.today
+<span class="ln"> 273 </span>        positions[&#x27;cash&#x27;] = cash
+<span class="ln"> 274 </span>        if not exposure.empty:
+<span class="ln"> 275 </span>            self.exposure.append(positions)
+<span class="ln"> 276 </span>            long_pos = exposure[exposure.value &gt; 0].value.sum()
+<span class="ln"> 277 </span>            short_pos = exposure[exposure.value &lt; 0].value.sum()
+<span class="ln"> 278 </span>            for symbol, row in exposure.iterrows():
+<span class="ln"> 279 </span>                self.log(f&#x27;,{symbol},,Positions,Log,,{row.price},{row.position},{row.value}&#x27;)
+<span class="ln"> 280 </span>        else:
+<span class="ln"> 281 </span>            long_pos = short_pos = 0
+<span class="ln"> 282 </span>
+<span class="ln"> 283 </span>        trades = self.p.trades.loc[self.today]
+<span class="ln"> 284 </span>        if isinstance(trades, pd.Series):
+<span class="ln"> 285 </span>            trades = trades.to_frame().T
+<span class="ln"> 286 </span>
+<span class="ln"> 287 </span>        close = trades[trades.side == 0].sort_values(&#x27;period&#x27;)
+<span class="ln"> 288 </span>        for s1, s2, period in zip(close.s1, close.s2, close.period):
+<span class="ln"> 289 </span>            pair_id = self.get_pair_id(s1, s2, period)
+<span class="ln"> 290 </span>            pair = self.active_pairs.pop(pair_id, None)
+<span class="ln"> 291 </span>            if pair is None:
+<span class="ln"> 292 </span>                self.log(f&#x27;{pair_id},,,Close Attempt,Failed,,,,&#x27;)
+<span class="ln"> 293 </span>                continue
+<span class="ln"> 294 </span>            self.sell_pair(pair_id, pair)
+<span class="ln"> 295 </span>
+<span class="ln"> 296 </span>        if len(self.active_pairs) &gt; 0:
+<span class="ln"> 297 </span>            self.check_risk_limit()
+<span class="ln"> 298 </span>
+<span class="ln"> 299 </span>        long = trades[trades.side == 1]
+<span class="ln"> 300 </span>        short = trades[trades.side == -1]
+<span class="ln"> 301 </span>        if long.empty and short.empty: return
+<span class="ln"> 302 </span>        target = 1 / (len(long) + len(short) + len(self.active_pairs))
+<span class="ln"> 303 </span>        self.target_value = pf * target
+<span class="ln"> 304 </span>        metrics = [self.today, pf, pf - cash, cash, len(exposure), len(self.active_pairs), long_pos, short_pos,
+<span class="ln"> 305 </span>                   target, self.target_value, len(long), len(short), len(close)]
+<span class="ln"> 306 </span>        self.metrics.append(metrics)
+<span class="ln"> 307 </span>        if self.cnt % 21 == 0:
+<span class="ln"> 308 </span>            holdings = pf - cash
+<span class="ln"> 309 </span>            msg = f&#x27;PF: {pf:11,.0f} | Net: {holdings: 11,.0f} | # Pos: {len(exposure):3,.0f} | # Pairs: {len(self.active_pairs):3,.0f} | &#x27;
+<span class="ln"> 310 </span>            msg += f&#x27;Long: {long_pos: 10,.0f} | Short: {short_pos: 10,.0f}&#x27;
+<span class="ln"> 311 </span>            print(self.today, msg)
+<span class="ln"> 312 </span>
+<span class="ln"> 313 </span>        self.adjust_pairs()
+<span class="ln"> 314 </span>
+<span class="ln"> 315 </span>        if not long.empty:
+<span class="ln"> 316 </span>            self.enter_pairs(long, long=True)
+<span class="ln"> 317 </span>
+<span class="ln"> 318 </span>        if not short.empty:
+<span class="ln"> 319 </span>            self.enter_pairs(short, long=False)</pre></div>
+<div class="cell md"><div class="head">cell 15 · text</div><pre>### Load Trades</pre></div>
+<div class="cell code"><div class="head">cell 16 · code · lines 320-321</div><pre><span class="ln"> 320 </span>trades = pd.read_hdf(STORE, &#x27;pair_trades&#x27;).sort_index()
+<span class="ln"> 321 </span>trades.info()</pre></div>
+<div class="cell out"><div class="head">cell 16 · saved output</div><pre>&lt;class &#x27;pandas.core.frame.DataFrame&#x27;&gt;
+DatetimeIndex: 134450 entries, 2017-01-03 to 2019-12-18
+Data columns (total 6 columns):
+ #   Column       Non-Null Count   Dtype  
+---  ------       --------------   -----  
+ 0   s1           134450 non-null  object 
+ 1   s2           134450 non-null  object 
+ 2   hedge_ratio  134450 non-null  float64
+ 3   period       134450 non-null  int64  
+ 4   pair         134450 non-null  int64  
+ 5   side         134450 non-null  int64  
+dtypes: float64(1), int64(3), object(2)
+memory usage: 7.2+ MB</pre></div>
+<div class="cell code"><div class="head">cell 17 · code · lines 322-325</div><pre><span class="ln"> 322 </span>trade_dates = np.unique(trades.index)
+<span class="ln"> 323 </span>start = trade_dates.min()
+<span class="ln"> 324 </span>end = trade_dates.max()
+<span class="ln"> 325 </span>traded_symbols = trades.s1.append(trades.s2).unique()</pre></div>
+<div class="cell md"><div class="head">cell 18 · text</div><pre>### Load Prices</pre></div>
+<div class="cell code"><div class="head">cell 19 · code · lines 326-328</div><pre><span class="ln"> 326 </span>prices = (pd.read_hdf(STORE, &#x27;prices&#x27;)
+<span class="ln"> 327 </span>          .sort_index()
+<span class="ln"> 328 </span>          .loc[idx[traded_symbols, str(start):str(end)], :])</pre></div>
+<div class="cell code"><div class="head">cell 20 · code · lines 329-329</div><pre><span class="ln"> 329 </span>prices.info(show_counts=True)</pre></div>
+<div class="cell out"><div class="head">cell 20 · saved output</div><pre>&lt;class &#x27;pandas.core.frame.DataFrame&#x27;&gt;
+MultiIndex: 232003 entries, (&#x27;AA.US&#x27;, Timestamp(&#x27;2017-01-03 00:00:00&#x27;)) to (&#x27;GS.US&#x27;, Timestamp(&#x27;2019-12-18 00:00:00&#x27;))
+Data columns (total 5 columns):
+ #   Column  Non-Null Count   Dtype  
+---  ------  --------------   -----  
+ 0   open    232003 non-null  float64
+ 1   high    232003 non-null  float64
+ 2   low     232003 non-null  float64
+ 3   close   232003 non-null  float64
+ 4   volume  232003 non-null  int64  
+dtypes: float64(4), int64(1)
+memory usage: 10.2+ MB</pre></div>
+<div class="cell md"><div class="head">cell 21 · text</div><pre>### Configure Cerebro</pre></div>
+<div class="cell code"><div class="head">cell 22 · code · lines 330-332</div><pre><span class="ln"> 330 </span>cerebro = bt.Cerebro()
+<span class="ln"> 331 </span>cash = 1000000
+<span class="ln"> 332 </span>cerebro.broker.setcash(cash)</pre></div>
+<div class="cell md"><div class="head">cell 23 · text</div><pre>### Add Data</pre></div>
+<div class="cell code"><div class="head">cell 24 · code · lines 333-337</div><pre><span class="ln"> 333 </span>for symbol in traded_symbols:
+<span class="ln"> 334 </span>    df = prices.loc[idx[symbol, :], :].droplevel(&#x27;ticker&#x27;, axis=0)
+<span class="ln"> 335 </span>    df.index.name = &#x27;datetime&#x27;
+<span class="ln"> 336 </span>    bt_data = CustomData(dataname=df)
+<span class="ln"> 337 </span>    cerebro.adddata(bt_data, name=symbol)</pre></div>
+<div class="cell md"><div class="head">cell 25 · text</div><pre>### Add Strategy &amp; Analyzer</pre></div>
+<div class="cell code"><div class="head">cell 26 · code · lines 338-342</div><pre><span class="ln"> 338 </span>cerebro.addstrategy(StatisticalArbitrageCointegration,
+<span class="ln"> 339 </span>                    trades=trades, verbose=True,
+<span class="ln"> 340 </span>                    log_file=&#x27;bt_log.csv&#x27;)
+<span class="ln"> 341 </span>
+<span class="ln"> 342 </span>cerebro.addanalyzer(bt.analyzers.PyFolio, _name=&#x27;pyfolio&#x27;)</pre></div>
+<div class="cell md"><div class="head">cell 27 · text</div><pre>### Run Strategy</pre></div>
+<div class="cell code"><div class="head">cell 28 · code · lines 343-349</div><pre><span class="ln"> 343 </span>start = time()
+<span class="ln"> 344 </span>results = cerebro.run()
+<span class="ln"> 345 </span>
+<span class="ln"> 346 </span>ending_value = cerebro.broker.getvalue()
+<span class="ln"> 347 </span>duration = time() - start
+<span class="ln"> 348 </span>
+<span class="ln"> 349 </span>print(f&#x27;Final Portfolio Value: {ending_value:,.2f} | Duration: {format_time(duration)}&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 28 · saved output</div><pre>2017-02-01 00:00:00 PF:   1,004,229 | Net:      33,384 | # Pos: 275 | # Pairs: 265 | Long:    780,496 | Short:   -747,113
+2017-03-03 00:00:00 PF:   1,028,845 | Net:      55,858 | # Pos: 280 | # Pairs: 235 | Long:    779,003 | Short:   -723,145
+2017-04-03 00:00:00 PF:   1,029,713 | Net:      64,817 | # Pos: 292 | # Pairs: 689 | Long:    813,349 | Short:   -748,532
+2017-05-03 00:00:00 PF:   1,036,655 | Net:      73,245 | # Pos: 299 | # Pairs: 263 | Long:    907,078 | Short:   -833,833
+2017-06-02 00:00:00 PF:   1,014,250 | Net:      80,586 | # Pos: 282 | # Pairs: 218 | Long:    844,852 | Short:   -764,266
+2017-07-03 00:00:00 PF:     997,286 | Net:      65,692 | # Pos: 284 | # Pairs: 161 | Long:    797,628 | Short:   -731,936
+2017-08-02 00:00:00 PF:   1,031,169 | Net:      41,116 | # Pos: 307 | # Pairs: 445 | Long:    719,039 | Short:   -677,923
+2017-08-31 00:00:00 PF:   1,048,305 | Net:      12,173 | # Pos: 297 | # Pairs: 123 | Long:    851,316 | Short:   -839,143
+2017-10-02 00:00:00 PF:   1,071,228 | Net:      57,038 | # Pos: 308 | # Pairs: 402 | Long:    841,222 | Short:   -784,183
+2017-10-31 00:00:00 PF:   1,073,403 | Net:      67,754 | # Pos: 302 | # Pairs: 308 | Long:    828,308 | Short:   -760,554
+2017-11-30 00:00:00 PF:   1,082,732 | Net:      67,242 | # Pos: 301 | # Pairs: 117 | Long:    902,876 | Short:   -835,634
+2018-01-02 00:00:00 PF:   1,091,401 | Net:      37,340 | # Pos: 299 | # Pairs:  76 | Long:    999,405 | Short:   -962,065
+2018-02-01 00:00:00 PF:   1,103,410 | Net:      49,068 | # Pos: 305 | # Pairs: 306 | Long:    868,493 | Short:   -819,425
+2018-03-05 00:00:00 PF:   1,107,687 | Net:      44,104 | # Pos: 302 | # Pairs:  96 | Long:    957,032 | Short:   -912,928
+2018-04-04 00:00:00 PF:   1,079,159 | Net:      22,311 | # Pos: 311 | # Pairs: 2,472 | Long:    555,688 | Short:   -533,376
+2018-05-03 00:00:00 PF:   1,088,873 | Net:      65,666 | # Pos: 308 | # Pairs: 518 | Long:    764,980 | Short:   -699,314
+2018-06-04 00:00:00 PF:   1,120,888 | Net:     135,075 | # Pos: 305 | # Pairs: 446 | Long:    931,262 | Short:   -796,187
+2018-08-02 00:00:00 PF:   1,070,713 | Net:      56,885 | # Pos: 305 | # Pairs: 365 | Long:    837,295 | Short:   -780,409
+2018-08-31 00:00:00 PF:   1,062,973 | Net:      40,063 | # Pos: 303 | # Pairs: 235 | Long:    828,683 | Short:   -788,621
+2018-10-31 00:00:00 PF:   1,093,611 | Net:      86,639 | # Pos: 306 | # Pairs: 427 | Long:    906,958 | Short:   -820,318
+2018-11-30 00:00:00 PF:   1,069,840 | Net:      45,130 | # Pos: 304 | # Pairs:  78 | Long:    936,790 | Short:   -891,661
+2019-02-04 00:00:00 PF:   1,109,595 | Net:      69,074 | # Pos: 302 | # Pairs: 187 | Long:    946,751 | Short:   -877,677
+2019-03-06 00:00:00 PF:   1,105,897 | Net:      78,295 | # Pos: 298 | # Pairs: 153 | Long:    919,108 | Short:   -840,812
+2019-04-04 00:00:00 PF:   1,064,659 | Net:      25,119 | # Pos: 311 | # Pairs: 732 | Long:    740,735 | Short:   -715,616
+2019-05-06 00:00:00 PF:   1,081,817 | Net:      98,903 | # Pos: 310 | # Pairs: 528 | Long:    831,293 | Short:   -732,390
+2019-06-05 00:00:00 PF:   1,140,606 | Net:      99,417 | # Pos: 308 | # Pairs: 371 | Long:  1,051,369 | Short:   -951,951
+2019-07-05 00:00:00 PF:   1,129,195 | Net:      21,267 | # Pos: 311 | # Pairs: 1,554 | Long:    475,318 | Short:   -454,052
+2019-08-05 00:00:00 PF:   1,124,039 | Net:      74,430 | # Pos: 309 | # Pairs: 258 | Long:    921,601 | Short:   -847,171
+2019-09-04 00:00:00 PF:   1,133,501 | Net:      62,659 | # Pos: 304 | # Pairs: 125 | Long:    967,723 | Short:   -905,064
+Final Portfolio Value: 1,079,614.04 | Duration: 00:07:22</pre></div>
+<div class="cell md"><div class="head">cell 29 · text</div><pre>### Get PyFolio Inputs</pre></div>
+<div class="cell code"><div class="head">cell 30 · code · lines 350-351</div><pre><span class="ln"> 350 </span>pyfolio_analyzer = results[0].analyzers.getbyname(&#x27;pyfolio&#x27;)
+<span class="ln"> 351 </span>returns, positions, transactions, gross_lev = pyfolio_analyzer.get_pf_items()</pre></div>
+<div class="cell code"><div class="head">cell 31 · code · lines 352-355</div><pre><span class="ln"> 352 </span>returns.to_hdf(STORE, &#x27;returns&#x27;)
+<span class="ln"> 353 </span>positions.to_hdf(STORE, &#x27;positions&#x27;)
+<span class="ln"> 354 </span>transactions.to_hdf(STORE, &#x27;transactions/&#x27;)
+<span class="ln"> 355 </span>gross_lev.to_hdf(STORE, &#x27;gross_lev&#x27;)</pre></div>
+<div class="cell md"><div class="head">cell 32 · text</div><pre>### Get Positions</pre></div>
+<div class="cell md"><div class="head">cell 33 · text</div><pre>The PyFolio integration is somewhat broken due to API changes after version 0.5.1 so we need to retrieve the positions manually.</pre></div>
+<div class="cell code"><div class="head">cell 34 · code · lines 356-360</div><pre><span class="ln"> 356 </span>traded_pairs = pd.DataFrame(results[0].exposure)
+<span class="ln"> 357 </span>traded_pairs.date = pd.to_datetime(traded_pairs.date)
+<span class="ln"> 358 </span>traded_pairs = traded_pairs.set_index(&#x27;date&#x27;).tz_localize(&#x27;UTC&#x27;)
+<span class="ln"> 359 </span>traded_pairs.to_hdf(STORE, &#x27;traded_pairs&#x27;)
+<span class="ln"> 360 </span>traded_pairs.info()</pre></div>
+<div class="cell out"><div class="head">cell 34 · saved output</div><pre>&lt;class &#x27;pandas.core.frame.DataFrame&#x27;&gt;
+DatetimeIndex: 736 entries, 2017-01-04 00:00:00+00:00 to 2019-12-18 00:00:00+00:00
+Columns: 312 entries, AA.US to cash
+dtypes: float64(312)
+memory usage: 1.8 MB</pre></div>
+<div class="cell md"><div class="head">cell 35 · text</div><pre>### Get Metrics</pre></div>
+<div class="cell code"><div class="head">cell 36 · code · lines 361-366</div><pre><span class="ln"> 361 </span>metrics = pd.DataFrame(results[0].metrics,
+<span class="ln"> 362 </span>                       columns=[&#x27;date&#x27;, &#x27;pf&#x27;, &#x27;net_holdings&#x27;, &#x27;cash&#x27;,
+<span class="ln"> 363 </span>                                &#x27;npositions&#x27;, &#x27;npairs&#x27;, &#x27;nlong_pos&#x27;, &#x27;nshort_pos&#x27;,
+<span class="ln"> 364 </span>                                &#x27;target&#x27;, &#x27;target_val&#x27;, &#x27;nlong_trades&#x27;,
+<span class="ln"> 365 </span>                                &#x27;nshort_trades&#x27;, &#x27;nclose_trades&#x27;])
+<span class="ln"> 366 </span>metrics.to_hdf(STORE, &#x27;metrics&#x27;)</pre></div>
+<div class="cell md"><div class="head">cell 37 · text</div><pre>## Run PyFolio Analysis</pre></div>
+<div class="cell code"><div class="head">cell 38 · code · lines 367-370</div><pre><span class="ln"> 367 </span>returns = pd.read_hdf(STORE, &#x27;returns&#x27;)
+<span class="ln"> 368 </span>transactions = pd.read_hdf(STORE, &#x27;transactions/&#x27;)
+<span class="ln"> 369 </span>gross_lev = pd.read_hdf(STORE, &#x27;gross_lev&#x27;)
+<span class="ln"> 370 </span>metrics = pd.read_hdf(STORE, &#x27;metrics&#x27;).set_index(&#x27;date&#x27;)</pre></div>
+<div class="cell code"><div class="head">cell 39 · code · lines 371-371</div><pre><span class="ln"> 371 </span>metrics.info()</pre></div>
+<div class="cell out"><div class="head">cell 39 · saved output</div><pre>&lt;class &#x27;pandas.core.frame.DataFrame&#x27;&gt;
+DatetimeIndex: 676 entries, 2017-01-03 to 2019-09-30
+Data columns (total 12 columns):
+ #   Column         Non-Null Count  Dtype  
+---  ------         --------------  -----  
+ 0   pf             676 non-null    float64
+ 1   net_holdings   676 non-null    float64
+ 2   cash           676 non-null    float64
+ 3   npositions     676 non-null    int64  
+ 4   npairs         676 non-null    int64  
+ 5   nlong_pos      676 non-null    float64
+ 6   nshort_pos     676 non-null    float64
+ 7   target         676 non-null    float64
+ 8   target_val     676 non-null    float64
+ 9   nlong_trades   676 non-null    int64  
+ 10  nshort_trades  676 non-null    int64  
+ 11  nclose_trades  676 non-null    int64  
+dtypes: float64(7), int64(5)
+memory usage: 68.7 KB</pre></div>
+<div class="cell code"><div class="head">cell 40 · code · lines 372-372</div><pre><span class="ln"> 372 </span>metrics[[&#x27;nlong_pos&#x27;, &#x27;nshort_pos&#x27;]].plot(figsize=(12, 4));</pre></div>
+<div class="cell out"><div class="head">cell 40 · saved output</div><pre>&lt;Figure size 864x288 with 1 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 41 · text</div><pre>### Get Benchmark</pre></div>
+<div class="cell code"><div class="head">cell 42 · code · lines 373-374</div><pre><span class="ln"> 373 </span>start = str(returns.index.min().year)
+<span class="ln"> 374 </span>end = str(returns.index.max().year + 1)</pre></div>
+<div class="cell code"><div class="head">cell 43 · code · lines 375-378</div><pre><span class="ln"> 375 </span>benchmark = web.DataReader(&#x27;SP500&#x27;, &#x27;fred&#x27;,
+<span class="ln"> 376 </span>                           start=start,
+<span class="ln"> 377 </span>                           end=end).squeeze()
+<span class="ln"> 378 </span>benchmark = benchmark.pct_change().tz_localize(&#x27;UTC&#x27;)</pre></div>
+<div class="cell code"><div class="head">cell 44 · code · lines 379-385</div><pre><span class="ln"> 379 </span>fig, axes = plt.subplots(ncols=3, figsize=(20,5))
+<span class="ln"> 380 </span>pf.plotting.plot_rolling_returns( returns, factor_returns=benchmark, ax=axes[0])
+<span class="ln"> 381 </span>axes[0].set_title(&#x27;Cumulative Returns&#x27;)
+<span class="ln"> 382 </span>pf.plotting.plot_rolling_sharpe(returns, ax=axes[1])
+<span class="ln"> 383 </span>pf.plotting.plot_rolling_beta(returns, benchmark, ax=axes[2])
+<span class="ln"> 384 </span>sns.despine()
+<span class="ln"> 385 </span>fig.tight_layout();</pre></div>
+<div class="cell out"><div class="head">cell 44 · saved output</div><pre>&lt;Figure size 1440x360 with 3 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 45 · text</div><pre>### Create full tearsheet</pre></div>
+<div class="cell code"><div class="head">cell 46 · code · lines 386-390</div><pre><span class="ln"> 386 </span>pf.create_full_tear_sheet(returns,
+<span class="ln"> 387 </span>                          positions=positions,
+<span class="ln"> 388 </span>                          transactions=transactions,
+<span class="ln"> 389 </span>                          benchmark_rets=benchmark.loc[returns.index],
+<span class="ln"> 390 </span>                          estimate_intraday=False)</pre></div>
+<div class="cell out"><div class="head">cell 46 · saved output</div><pre>&lt;IPython.core.display.HTML object&gt;
+&lt;IPython.core.display.HTML object&gt;
+&lt;IPython.core.display.HTML object&gt;
+&lt;IPython.core.display.HTML object&gt;
+&lt;IPython.core.display.HTML object&gt;
+&lt;IPython.core.display.HTML object&gt;
+&lt;Figure size 1008x5184 with 13 Axes&gt;
+&lt;Figure size 1008x432 with 1 Axes&gt;
+&lt;Figure size 1008x2592 with 6 Axes&gt;
+&lt;Figure size 1008x1728 with 4 Axes&gt;</pre></div>

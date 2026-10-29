@@ -1,0 +1,923 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>9 BitcoinDMAC</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>9 · BitcoinDMAC</h1><div class='meta'><b>polakowo/vectorbt</b> · polakowo_vectorbt/examples/BitcoinDMAC.ipynb<br>library <b>?</b> · platform <b>none</b> · data <b>?</b> · 54 code cells, 590 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre>In this example, we will use a simple Dual Moving Average Crossover (DMAC, not to be confused with MACD) indicator as our entry and exit strategy. We will start with analyzing a single fast and slow window combination, and then move on to some advanced analysis such as building 2D heatmaps to compare multiple combinations and 3D cubes to see how they perform against time. Finally, we will explore how our DMAC strategy compares to holding Bitcoin and trading randomly.</pre></div>
+<div class="cell code"><div class="head">cell 2 · code · lines 1-1</div><pre><span class="ln">   1 </span>import vectorbt as vbt</pre></div>
+<div class="cell code"><div class="head">cell 3 · code · lines 2-15</div><pre><span class="ln">   2 </span>import numpy as np
+<span class="ln">   3 </span>import pandas as pd
+<span class="ln">   4 </span>from datetime import datetime, timedelta
+<span class="ln">   5 </span>import pytz
+<span class="ln">   6 </span>from dateutil.parser import parse
+<span class="ln">   7 </span>import ipywidgets as widgets
+<span class="ln">   8 </span>from copy import deepcopy
+<span class="ln">   9 </span>from tqdm import tqdm
+<span class="ln">  10 </span>import imageio
+<span class="ln">  11 </span>from IPython import display
+<span class="ln">  12 </span>import plotly.graph_objects as go
+<span class="ln">  13 </span>import itertools
+<span class="ln">  14 </span>import dateparser
+<span class="ln">  15 </span>import gc</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 16-28</div><pre><span class="ln">  16 </span># Enter your parameters here
+<span class="ln">  17 </span>seed = 42
+<span class="ln">  18 </span>symbol = &#x27;BTC-USD&#x27;
+<span class="ln">  19 </span>metric = &#x27;total_return&#x27;
+<span class="ln">  20 </span>
+<span class="ln">  21 </span>start_date = datetime(2018, 1, 1, tzinfo=pytz.utc)  # time period for analysis, must be timezone-aware
+<span class="ln">  22 </span>end_date = datetime(2020, 1, 1, tzinfo=pytz.utc)
+<span class="ln">  23 </span>time_buffer = timedelta(days=100)  # buffer before to pre-calculate SMA/EMA, best to set to max window
+<span class="ln">  24 </span>freq = &#x27;1D&#x27;
+<span class="ln">  25 </span>
+<span class="ln">  26 </span>vbt.settings.portfolio[&#x27;init_cash&#x27;] = 100.  # 100$
+<span class="ln">  27 </span>vbt.settings.portfolio[&#x27;fees&#x27;] = 0.0025  # 0.25%
+<span class="ln">  28 </span>vbt.settings.portfolio[&#x27;slippage&#x27;] = 0.0025  # 0.25%</pre></div>
+<div class="cell code"><div class="head">cell 5 · code · lines 29-36</div><pre><span class="ln">  29 </span># Download data with time buffer
+<span class="ln">  30 </span>cols = [&#x27;Open&#x27;, &#x27;High&#x27;, &#x27;Low&#x27;, &#x27;Close&#x27;, &#x27;Volume&#x27;]
+<span class="ln">  31 </span>ohlcv_wbuf = vbt.YFData.download(symbol, start=start_date-time_buffer, end=end_date).get(cols)
+<span class="ln">  32 </span>
+<span class="ln">  33 </span>ohlcv_wbuf = ohlcv_wbuf.astype(np.float64)
+<span class="ln">  34 </span>    
+<span class="ln">  35 </span>print(ohlcv_wbuf.shape)
+<span class="ln">  36 </span>print(ohlcv_wbuf.columns)</pre></div>
+<div class="cell out"><div class="head">cell 5 · saved output</div><pre>(831, 5)
+Index([&#x27;Open&#x27;, &#x27;High&#x27;, &#x27;Low&#x27;, &#x27;Close&#x27;, &#x27;Volume&#x27;], dtype=&#x27;object&#x27;)</pre></div>
+<div class="cell code"><div class="head">cell 6 · code · lines 37-42</div><pre><span class="ln">  37 </span># Create a copy of data without time buffer
+<span class="ln">  38 </span>wobuf_mask = (ohlcv_wbuf.index &gt;= start_date) &amp; (ohlcv_wbuf.index &lt;= end_date) # mask without buffer
+<span class="ln">  39 </span>
+<span class="ln">  40 </span>ohlcv = ohlcv_wbuf.loc[wobuf_mask, :]
+<span class="ln">  41 </span>
+<span class="ln">  42 </span>print(ohlcv.shape)</pre></div>
+<div class="cell out"><div class="head">cell 6 · saved output</div><pre>(731, 5)</pre></div>
+<div class="cell code"><div class="head">cell 7 · code · lines 43-45</div><pre><span class="ln">  43 </span># Plot the OHLC data
+<span class="ln">  44 </span>ohlcv_wbuf.vbt.ohlcv.plot().show_svg() 
+<span class="ln">  45 </span># remove show_svg() to display interactive chart!</pre></div>
+<div class="cell out"><div class="head">cell 7 · saved output</div><pre>[figure]</pre></div>
+<div class="cell md"><div class="head">cell 8 · text</div><pre>## Single window combination
+
+Perform a single test to see how our DMAC strategy compares to the hold strategy.</pre></div>
+<div class="cell code"><div class="head">cell 9 · code · lines 46-47</div><pre><span class="ln">  46 </span>fast_window = 30
+<span class="ln">  47 </span>slow_window = 80</pre></div>
+<div class="cell code"><div class="head">cell 10 · code · lines 48-53</div><pre><span class="ln">  48 </span># Pre-calculate running windows on data with time buffer
+<span class="ln">  49 </span>fast_ma = vbt.MA.run(ohlcv_wbuf[&#x27;Open&#x27;], fast_window)
+<span class="ln">  50 </span>slow_ma = vbt.MA.run(ohlcv_wbuf[&#x27;Open&#x27;], slow_window)
+<span class="ln">  51 </span>
+<span class="ln">  52 </span>print(fast_ma.ma.shape)
+<span class="ln">  53 </span>print(slow_ma.ma.shape)</pre></div>
+<div class="cell out"><div class="head">cell 10 · saved output</div><pre>(831,)
+(831,)</pre></div>
+<div class="cell code"><div class="head">cell 11 · code · lines 54-63</div><pre><span class="ln">  54 </span># Remove time buffer
+<span class="ln">  55 </span>fast_ma = fast_ma[wobuf_mask]
+<span class="ln">  56 </span>slow_ma = slow_ma[wobuf_mask]
+<span class="ln">  57 </span>
+<span class="ln">  58 </span># there should be no nans after removing time buffer
+<span class="ln">  59 </span>assert(~fast_ma.ma.isnull().any()) 
+<span class="ln">  60 </span>assert(~slow_ma.ma.isnull().any())
+<span class="ln">  61 </span>
+<span class="ln">  62 </span>print(fast_ma.ma.shape)
+<span class="ln">  63 </span>print(slow_ma.ma.shape)</pre></div>
+<div class="cell out"><div class="head">cell 11 · saved output</div><pre>(731,)
+(731,)</pre></div>
+<div class="cell code"><div class="head">cell 12 · code · lines 64-66</div><pre><span class="ln">  64 </span># Generate crossover signals
+<span class="ln">  65 </span>dmac_entries = fast_ma.ma_crossed_above(slow_ma)
+<span class="ln">  66 </span>dmac_exits = fast_ma.ma_crossed_below(slow_ma)</pre></div>
+<div class="cell code"><div class="head">cell 13 · code · lines 67-73</div><pre><span class="ln">  67 </span>fig = ohlcv[&#x27;Open&#x27;].vbt.plot(trace_kwargs=dict(name=&#x27;Price&#x27;))
+<span class="ln">  68 </span>fig = fast_ma.ma.vbt.plot(trace_kwargs=dict(name=&#x27;Fast MA&#x27;), fig=fig)
+<span class="ln">  69 </span>fig = slow_ma.ma.vbt.plot(trace_kwargs=dict(name=&#x27;Slow MA&#x27;), fig=fig)
+<span class="ln">  70 </span>fig = dmac_entries.vbt.signals.plot_as_entry_markers(ohlcv[&#x27;Open&#x27;], fig=fig)
+<span class="ln">  71 </span>fig = dmac_exits.vbt.signals.plot_as_exit_markers(ohlcv[&#x27;Open&#x27;], fig=fig)
+<span class="ln">  72 </span>
+<span class="ln">  73 </span>fig.show_svg()</pre></div>
+<div class="cell out"><div class="head">cell 13 · saved output</div><pre>[figure]</pre></div>
+<div class="cell code"><div class="head">cell 14 · code · lines 74-75</div><pre><span class="ln">  74 </span># Signal stats
+<span class="ln">  75 </span>print(dmac_entries.vbt.signals.stats(settings=dict(other=dmac_exits)))</pre></div>
+<div class="cell out"><div class="head">cell 14 · saved output</div><pre>Start                        2018-01-01 00:00:00+00:00
+End                          2020-01-01 00:00:00+00:00
+Period                               731 days 00:00:00
+Total                                                3
+Rate [%]                                      0.410397
+Total Overlapping                                    0
+Overlapping Rate [%]                               0.0
+First Index                  2018-05-11 00:00:00+00:00
+Last Index                   2019-03-03 00:00:00+00:00
+Norm Avg Index [-1, 1]                       -0.297717
+Distance -&gt; Other: Min                25 days 00:00:00
+Distance -&gt; Other: Max               184 days 00:00:00
+Distance -&gt; Other: Mean               78 days 08:00:00
+Distance -&gt; Other: Std      91 days 12:16:23.545375334
+Total Partitions                                     3
+Partition Rate [%]                               100.0
+Partition Length: Min                  1 days 00:00:00
+Partition Length: Max                  1 days 00:00:00
+Partition Length: Mean                 1 days 00:00:00
+Partition Length: Std                  0 days 00:00:00
+Partition Distance: Min               83 days 00:00:00
+Partition Distance: Max              213 days 00:00:00
+Partition Distance: Mean             148 days 00:00:00
+Partition Distance: Std     91 days 22:10:23.366287302
+dtype: object</pre></div>
+<div class="cell code"><div class="head">cell 15 · code · lines 76-78</div><pre><span class="ln">  76 </span># Plot signals
+<span class="ln">  77 </span>fig = dmac_entries.vbt.signals.plot(trace_kwargs=dict(name=&#x27;Entries&#x27;))
+<span class="ln">  78 </span>dmac_exits.vbt.signals.plot(trace_kwargs=dict(name=&#x27;Exits&#x27;), fig=fig).show_svg()</pre></div>
+<div class="cell out"><div class="head">cell 15 · saved output</div><pre>[figure]</pre></div>
+<div class="cell code"><div class="head">cell 16 · code · lines 79-86</div><pre><span class="ln">  79 </span># Build partfolio, which internally calculates the equity curve
+<span class="ln">  80 </span>
+<span class="ln">  81 </span># Volume is set to np.inf by default to buy/sell everything
+<span class="ln">  82 </span># You don&#x27;t have to pass freq here because our data is already perfectly time-indexed
+<span class="ln">  83 </span>dmac_pf = vbt.Portfolio.from_signals(ohlcv[&#x27;Close&#x27;], dmac_entries, dmac_exits)
+<span class="ln">  84 </span>
+<span class="ln">  85 </span># Print stats
+<span class="ln">  86 </span>print(dmac_pf.stats())</pre></div>
+<div class="cell out"><div class="head">cell 16 · saved output</div><pre>Start                         2018-01-01 00:00:00+00:00
+End                           2020-01-01 00:00:00+00:00
+Period                                731 days 00:00:00
+Start Value                                       100.0
+End Value                                    227.256402
+Total Return [%]                             127.256402
+Benchmark Return [%]                          -47.27928
+Max Gross Exposure [%]                            100.0
+Total Fees Paid                                 1.68223
+Max Drawdown [%]                              29.194035
+Max Drawdown Duration                 323 days 00:00:00
+Total Trades                                          3
+Total Closed Trades                                   3
+Total Open Trades                                     0
+Open Trade PnL                                      0.0
+Win Rate [%]                                  33.333333
+Best Trade [%]                               173.824516
+Worst Trade [%]                              -10.494557
+Avg Winning Trade [%]                        173.824516
+Avg Losing Trade [%]                          -8.834053
+Avg Winning Trade Duration            184 days 00:00:00
+Avg Losing Trade Duration              25 days 12:00:00
+Profit Factor                                  8.541137
+Expectancy                                    42.418801
+Sharpe Ratio                                   1.177409
+Calmar Ratio                                   1.735479
+Omega Ratio                                     1.37092
+Sortino Ratio                                  1.869101
+dtype: object</pre></div>
+<div class="cell code"><div class="head">cell 17 · code · lines 87-89</div><pre><span class="ln">  87 </span># Plot trades
+<span class="ln">  88 </span>print(dmac_pf.trades.records)
+<span class="ln">  89 </span>dmac_pf.trades.plot().show_svg()</pre></div>
+<div class="cell out"><div class="head">cell 17 · saved output</div><pre>   id  col      size  entry_idx  entry_price  entry_fees  exit_idx  \
+0   0    0  0.011787        130  8462.593960    0.249377       155   
+1   1    0  0.011773        213  7586.067777    0.223271       239   
+2   2    0  0.021499        426  3856.793721    0.207294       610   
+
+     exit_price  exit_fees         pnl    return  direction  status  parent_id  
+0   7614.675366   0.224390  -10.468386 -0.104946          0       1          0  
+1   7078.539086   0.208333   -6.406577 -0.071735          0       1          1  
+2  10596.981189   0.569565  144.131365  1.738245          0       1          2  
+
+[figure]</pre></div>
+<div class="cell code"><div class="head">cell 18 · code · lines 90-96</div><pre><span class="ln">  90 </span># Now build portfolio for a &quot;Hold&quot; strategy
+<span class="ln">  91 </span># Here we buy once at the beginning and sell at the end
+<span class="ln">  92 </span>hold_entries = pd.Series.vbt.signals.empty_like(dmac_entries)
+<span class="ln">  93 </span>hold_entries.iloc[0] = True
+<span class="ln">  94 </span>hold_exits = pd.Series.vbt.signals.empty_like(hold_entries)
+<span class="ln">  95 </span>hold_exits.iloc[-1] = True
+<span class="ln">  96 </span>hold_pf = vbt.Portfolio.from_signals(ohlcv[&#x27;Close&#x27;], hold_entries, hold_exits)</pre></div>
+<div class="cell code"><div class="head">cell 19 · code · lines 97-99</div><pre><span class="ln">  97 </span># Equity
+<span class="ln">  98 </span>fig = dmac_pf.value().vbt.plot(trace_kwargs=dict(name=&#x27;Value (DMAC)&#x27;))
+<span class="ln">  99 </span>hold_pf.value().vbt.plot(trace_kwargs=dict(name=&#x27;Value (Hold)&#x27;), fig=fig).show_svg()</pre></div>
+<div class="cell out"><div class="head">cell 19 · saved output</div><pre>[figure]</pre></div>
+<div class="cell md"><div class="head">cell 20 · text</div><pre>Now we will implement an interactive window slider to easily compare windows by their performance.</pre></div>
+<div class="cell code"><div class="head">cell 21 · code · lines 100-101</div><pre><span class="ln"> 100 </span>min_window = 2
+<span class="ln"> 101 </span>max_window = 100</pre></div>
+<div class="cell code"><div class="head">cell 22 · code · lines 102-164</div><pre><span class="ln"> 102 </span>perf_metrics = [&#x27;total_return&#x27;, &#x27;positions.win_rate&#x27;, &#x27;positions.expectancy&#x27;, &#x27;max_drawdown&#x27;]
+<span class="ln"> 103 </span>perf_metric_names = [&#x27;Total return&#x27;, &#x27;Win rate&#x27;, &#x27;Expectancy&#x27;, &#x27;Max drawdown&#x27;]
+<span class="ln"> 104 </span>
+<span class="ln"> 105 </span>windows_slider = widgets.IntRangeSlider(
+<span class="ln"> 106 </span>    value=[fast_window, slow_window],
+<span class="ln"> 107 </span>    min=min_window,
+<span class="ln"> 108 </span>    max=max_window,
+<span class="ln"> 109 </span>    step=1,
+<span class="ln"> 110 </span>    layout=dict(width=&#x27;500px&#x27;),
+<span class="ln"> 111 </span>    continuous_update=True
+<span class="ln"> 112 </span>)
+<span class="ln"> 113 </span>dmac_fig = None
+<span class="ln"> 114 </span>dmac_img = widgets.Image(
+<span class="ln"> 115 </span>    format=&#x27;png&#x27;,
+<span class="ln"> 116 </span>    width=vbt.settings[&#x27;plotting&#x27;][&#x27;layout&#x27;][&#x27;width&#x27;],
+<span class="ln"> 117 </span>    height=vbt.settings[&#x27;plotting&#x27;][&#x27;layout&#x27;][&#x27;height&#x27;]
+<span class="ln"> 118 </span>)
+<span class="ln"> 119 </span>metrics_html = widgets.HTML()
+<span class="ln"> 120 </span>
+<span class="ln"> 121 </span>def on_value_change(value):
+<span class="ln"> 122 </span>    global dmac_fig
+<span class="ln"> 123 </span>    
+<span class="ln"> 124 </span>    # Calculate portfolio
+<span class="ln"> 125 </span>    fast_window, slow_window = value[&#x27;new&#x27;]
+<span class="ln"> 126 </span>    fast_ma = vbt.MA.run(ohlcv_wbuf[&#x27;Open&#x27;], fast_window)
+<span class="ln"> 127 </span>    slow_ma = vbt.MA.run(ohlcv_wbuf[&#x27;Open&#x27;], slow_window)
+<span class="ln"> 128 </span>    fast_ma = fast_ma[wobuf_mask]
+<span class="ln"> 129 </span>    slow_ma = slow_ma[wobuf_mask]
+<span class="ln"> 130 </span>    dmac_entries = fast_ma.ma_crossed_above(slow_ma)
+<span class="ln"> 131 </span>    dmac_exits = fast_ma.ma_crossed_below(slow_ma)
+<span class="ln"> 132 </span>    dmac_pf = vbt.Portfolio.from_signals(ohlcv[&#x27;Close&#x27;], dmac_entries, dmac_exits)
+<span class="ln"> 133 </span>
+<span class="ln"> 134 </span>    # Update figure
+<span class="ln"> 135 </span>    if dmac_fig is None:
+<span class="ln"> 136 </span>        dmac_fig = ohlcv[&#x27;Open&#x27;].vbt.plot(trace_kwargs=dict(name=&#x27;Price&#x27;))
+<span class="ln"> 137 </span>        fast_ma.ma.vbt.plot(trace_kwargs=dict(name=&#x27;Fast MA&#x27;), fig=dmac_fig)
+<span class="ln"> 138 </span>        slow_ma.ma.vbt.plot(trace_kwargs=dict(name=&#x27;Slow MA&#x27;), fig=dmac_fig)
+<span class="ln"> 139 </span>        dmac_entries.vbt.signals.plot_as_entry_markers(ohlcv[&#x27;Open&#x27;], fig=dmac_fig)
+<span class="ln"> 140 </span>        dmac_exits.vbt.signals.plot_as_exit_markers(ohlcv[&#x27;Open&#x27;], fig=dmac_fig)
+<span class="ln"> 141 </span>    else:
+<span class="ln"> 142 </span>        with dmac_fig.batch_update():
+<span class="ln"> 143 </span>            dmac_fig.data[1].y = fast_ma.ma
+<span class="ln"> 144 </span>            dmac_fig.data[2].y = slow_ma.ma
+<span class="ln"> 145 </span>            dmac_fig.data[3].x = ohlcv[&#x27;Open&#x27;].index[dmac_entries]
+<span class="ln"> 146 </span>            dmac_fig.data[3].y = ohlcv[&#x27;Open&#x27;][dmac_entries]
+<span class="ln"> 147 </span>            dmac_fig.data[4].x = ohlcv[&#x27;Open&#x27;].index[dmac_exits]
+<span class="ln"> 148 </span>            dmac_fig.data[4].y = ohlcv[&#x27;Open&#x27;][dmac_exits]
+<span class="ln"> 149 </span>    dmac_img.value = dmac_fig.to_image(format=&quot;png&quot;)
+<span class="ln"> 150 </span>    
+<span class="ln"> 151 </span>    # Update metrics table
+<span class="ln"> 152 </span>    sr = pd.Series([dmac_pf.deep_getattr(m) for m in perf_metrics], 
+<span class="ln"> 153 </span>                   index=perf_metric_names, name=&#x27;Performance&#x27;)
+<span class="ln"> 154 </span>    metrics_html.value = sr.to_frame().style.set_properties(**{&#x27;text-align&#x27;: &#x27;right&#x27;}).to_html()
+<span class="ln"> 155 </span>    
+<span class="ln"> 156 </span>windows_slider.observe(on_value_change, names=&#x27;value&#x27;)
+<span class="ln"> 157 </span>on_value_change({&#x27;new&#x27;: windows_slider.value})
+<span class="ln"> 158 </span>
+<span class="ln"> 159 </span>dashboard = widgets.VBox([
+<span class="ln"> 160 </span>    widgets.HBox([widgets.Label(&#x27;Fast and slow window:&#x27;), windows_slider]),
+<span class="ln"> 161 </span>    dmac_img,
+<span class="ln"> 162 </span>    metrics_html
+<span class="ln"> 163 </span>])
+<span class="ln"> 164 </span>dashboard</pre></div>
+<div class="cell out"><div class="head">cell 22 · saved output</div><pre>VBox(children=(HBox(children=(Label(value=&#x27;Fast and slow window:&#x27;), IntRangeSlider(value=(30, 80), layout=Layo…</pre></div>
+<div class="cell code"><div class="head">cell 23 · code · lines 165-165</div><pre><span class="ln"> 165 </span>dashboard.close() # after using, release memory and notebook metadata</pre></div>
+<div class="cell code"><div class="head">cell 24 · code · lines 166-166</div><pre><span class="ln"> 166 </span>gc.collect()</pre></div>
+<div class="cell out"><div class="head">cell 24 · saved output</div><pre>1660</pre></div>
+<div class="cell md"><div class="head">cell 25 · text</div><pre>## Multiple window combinations
+
+Calculate the performance of each window combination in a vectorized way and display the results as a heatmap.</pre></div>
+<div class="cell code"><div class="head">cell 26 · code · lines 167-175</div><pre><span class="ln"> 167 </span># Pre-calculate running windows on data with time buffer
+<span class="ln"> 168 </span>fast_ma, slow_ma = vbt.MA.run_combs(
+<span class="ln"> 169 </span>    ohlcv_wbuf[&#x27;Open&#x27;], np.arange(min_window, max_window+1), 
+<span class="ln"> 170 </span>    r=2, short_names=[&#x27;fast_ma&#x27;, &#x27;slow_ma&#x27;])
+<span class="ln"> 171 </span>
+<span class="ln"> 172 </span>print(fast_ma.ma.shape)
+<span class="ln"> 173 </span>print(slow_ma.ma.shape)
+<span class="ln"> 174 </span>print(fast_ma.ma.columns)
+<span class="ln"> 175 </span>print(slow_ma.ma.columns)</pre></div>
+<div class="cell out"><div class="head">cell 26 · saved output</div><pre>(831, 4851)
+(831, 4851)
+Int64Index([ 2,  2,  2,  2,  2,  2,  2,  2,  2,  2,
+            ...
+            96, 96, 96, 96, 97, 97, 97, 98, 98, 99],
+           dtype=&#x27;int64&#x27;, name=&#x27;fast_ma_window&#x27;, length=4851)
+Int64Index([  3,   4,   5,   6,   7,   8,   9,  10,  11,  12,
+            ...
+             97,  98,  99, 100,  98,  99, 100,  99, 100, 100],
+           dtype=&#x27;int64&#x27;, name=&#x27;slow_ma_window&#x27;, length=4851)</pre></div>
+<div class="cell code"><div class="head">cell 27 · code · lines 176-181</div><pre><span class="ln"> 176 </span># Remove time buffer
+<span class="ln"> 177 </span>fast_ma = fast_ma[wobuf_mask]
+<span class="ln"> 178 </span>slow_ma = slow_ma[wobuf_mask]
+<span class="ln"> 179 </span>
+<span class="ln"> 180 </span>print(fast_ma.ma.shape)
+<span class="ln"> 181 </span>print(slow_ma.ma.shape)</pre></div>
+<div class="cell out"><div class="head">cell 27 · saved output</div><pre>(731, 4851)
+(731, 4851)</pre></div>
+<div class="cell code"><div class="head">cell 28 · code · lines 182-188</div><pre><span class="ln"> 182 </span># We perform the same steps, but now we have 4851 columns instead of 1
+<span class="ln"> 183 </span># Each column corresponds to a pair of fast and slow windows
+<span class="ln"> 184 </span># Generate crossover signals
+<span class="ln"> 185 </span>dmac_entries = fast_ma.ma_crossed_above(slow_ma)
+<span class="ln"> 186 </span>dmac_exits = fast_ma.ma_crossed_below(slow_ma)
+<span class="ln"> 187 </span>
+<span class="ln"> 188 </span>print(dmac_entries.columns) # the same for dmac_exits</pre></div>
+<div class="cell out"><div class="head">cell 28 · saved output</div><pre>MultiIndex([( 2,   3),
+            ( 2,   4),
+            ( 2,   5),
+            ( 2,   6),
+            ( 2,   7),
+            ( 2,   8),
+            ( 2,   9),
+            ( 2,  10),
+            ( 2,  11),
+            ( 2,  12),
+            ...
+            (96,  97),
+            (96,  98),
+            (96,  99),
+            (96, 100),
+            (97,  98),
+            (97,  99),
+            (97, 100),
+            (98,  99),
+            (98, 100),
+            (99, 100)],
+           names=[&#x27;fast_ma_window&#x27;, &#x27;slow_ma_window&#x27;], length=4851)</pre></div>
+<div class="cell code"><div class="head">cell 29 · code · lines 189-190</div><pre><span class="ln"> 189 </span># Build portfolio
+<span class="ln"> 190 </span>dmac_pf = vbt.Portfolio.from_signals(ohlcv[&#x27;Close&#x27;], dmac_entries, dmac_exits)</pre></div>
+<div class="cell code"><div class="head">cell 30 · code · lines 191-195</div><pre><span class="ln"> 191 </span># Calculate performance of each window combination
+<span class="ln"> 192 </span>dmac_perf = dmac_pf.deep_getattr(metric)
+<span class="ln"> 193 </span>
+<span class="ln"> 194 </span>print(dmac_perf.shape)
+<span class="ln"> 195 </span>print(dmac_perf.index)</pre></div>
+<div class="cell out"><div class="head">cell 30 · saved output</div><pre>(4851,)
+MultiIndex([( 2,   3),
+            ( 2,   4),
+            ( 2,   5),
+            ( 2,   6),
+            ( 2,   7),
+            ( 2,   8),
+            ( 2,   9),
+            ( 2,  10),
+            ( 2,  11),
+            ( 2,  12),
+            ...
+            (96,  97),
+            (96,  98),
+            (96,  99),
+            (96, 100),
+            (97,  98),
+            (97,  99),
+            (97, 100),
+            (98,  99),
+            (98, 100),
+            (99, 100)],
+           names=[&#x27;fast_ma_window&#x27;, &#x27;slow_ma_window&#x27;], length=4851)</pre></div>
+<div class="cell code"><div class="head">cell 31 · code · lines 196-196</div><pre><span class="ln"> 196 </span>dmac_perf.idxmax() # your optimal window combination</pre></div>
+<div class="cell out"><div class="head">cell 31 · saved output</div><pre>(38, 96)</pre></div>
+<div class="cell code"><div class="head">cell 32 · code · lines 197-201</div><pre><span class="ln"> 197 </span># Convert this array into a matrix of shape (99, 99): 99 fast windows x 99 slow windows
+<span class="ln"> 198 </span>dmac_perf_matrix = dmac_perf.vbt.unstack_to_df(symmetric=True, 
+<span class="ln"> 199 </span>    index_levels=&#x27;fast_ma_window&#x27;, column_levels=&#x27;slow_ma_window&#x27;)
+<span class="ln"> 200 </span>
+<span class="ln"> 201 </span>print(dmac_perf_matrix.shape)</pre></div>
+<div class="cell out"><div class="head">cell 32 · saved output</div><pre>(99, 99)</pre></div>
+<div class="cell code"><div class="head">cell 33 · code · lines 202-205</div><pre><span class="ln"> 202 </span>dmac_perf_matrix.vbt.heatmap(
+<span class="ln"> 203 </span>    xaxis_title=&#x27;Slow window&#x27;, 
+<span class="ln"> 204 </span>    yaxis_title=&#x27;Fast window&#x27;).show_svg()
+<span class="ln"> 205 </span># remove show_svg() for interactivity</pre></div>
+<div class="cell out"><div class="head">cell 33 · saved output</div><pre>[figure]</pre></div>
+<div class="cell md"><div class="head">cell 34 · text</div><pre>Now we will implement an interactive date range slider to easily compare heatmaps over time.</pre></div>
+<div class="cell code"><div class="head">cell 35 · code · lines 206-214</div><pre><span class="ln"> 206 </span>def dmac_pf_from_date_range(from_date, to_date):
+<span class="ln"> 207 </span>    # Portfolio from MA crossover, filtered by time range
+<span class="ln"> 208 </span>    range_mask = (ohlcv.index &gt;= from_date) &amp; (ohlcv.index &lt;= to_date)
+<span class="ln"> 209 </span>    range_fast_ma = fast_ma[range_mask] # use our variables defined above
+<span class="ln"> 210 </span>    range_slow_ma = slow_ma[range_mask]
+<span class="ln"> 211 </span>    dmac_entries = range_fast_ma.ma_crossed_above(range_slow_ma)
+<span class="ln"> 212 </span>    dmac_exits = range_fast_ma.ma_crossed_below(range_slow_ma)
+<span class="ln"> 213 </span>    dmac_pf = vbt.Portfolio.from_signals(ohlcv.loc[range_mask, &#x27;Close&#x27;], dmac_entries, dmac_exits)
+<span class="ln"> 214 </span>    return dmac_pf</pre></div>
+<div class="cell code"><div class="head">cell 36 · code · lines 215-225</div><pre><span class="ln"> 215 </span>def rand_pf_from_date_range(from_date, to_date):
+<span class="ln"> 216 </span>    # Portfolio from random strategy, filtered by time range
+<span class="ln"> 217 </span>    range_mask = (ohlcv.index &gt;= from_date) &amp; (ohlcv.index &lt;= to_date)
+<span class="ln"> 218 </span>    range_fast_ma = fast_ma[range_mask] # use our variables defined above
+<span class="ln"> 219 </span>    range_slow_ma = slow_ma[range_mask]
+<span class="ln"> 220 </span>    dmac_entries = range_fast_ma.ma_crossed_above(range_slow_ma)
+<span class="ln"> 221 </span>    dmac_exits = range_fast_ma.ma_crossed_below(range_slow_ma)
+<span class="ln"> 222 </span>    rand_entries = dmac_entries.vbt.signals.shuffle(seed=seed) # same number of signals as in dmac
+<span class="ln"> 223 </span>    rand_exits = rand_entries.vbt.signals.generate_random_exits(seed=seed)
+<span class="ln"> 224 </span>    rand_pf = vbt.Portfolio.from_signals(ohlcv.loc[range_mask, &#x27;Close&#x27;], rand_entries, rand_exits)
+<span class="ln"> 225 </span>    return rand_pf</pre></div>
+<div class="cell code"><div class="head">cell 37 · code · lines 226-234</div><pre><span class="ln"> 226 </span>def hold_pf_from_date_range(from_date, to_date):
+<span class="ln"> 227 </span>    # Portfolio from holding strategy, filtered by time range
+<span class="ln"> 228 </span>    range_mask = (ohlcv.index &gt;= from_date) &amp; (ohlcv.index &lt;= to_date)
+<span class="ln"> 229 </span>    hold_entries = pd.Series.vbt.signals.empty(range_mask.sum(), index=ohlcv[range_mask].index)
+<span class="ln"> 230 </span>    hold_entries.iloc[0] = True
+<span class="ln"> 231 </span>    hold_exits = pd.Series.vbt.signals.empty_like(hold_entries)
+<span class="ln"> 232 </span>    hold_exits.iloc[-1] = True
+<span class="ln"> 233 </span>    hold_pf = vbt.Portfolio.from_signals(ohlcv.loc[range_mask, &#x27;Close&#x27;], hold_entries, hold_exits)
+<span class="ln"> 234 </span>    return hold_pf</pre></div>
+<div class="cell code"><div class="head">cell 38 · code · lines 235-379</div><pre><span class="ln"> 235 </span># TimeSeries (OHLC)
+<span class="ln"> 236 </span>ts_fig = ohlcv.vbt.ohlcv.plot(
+<span class="ln"> 237 </span>    title=symbol, 
+<span class="ln"> 238 </span>    show_volume=False,
+<span class="ln"> 239 </span>    annotations=[dict(
+<span class="ln"> 240 </span>        align=&#x27;left&#x27;,
+<span class="ln"> 241 </span>        showarrow=False,
+<span class="ln"> 242 </span>        xref=&#x27;paper&#x27;,
+<span class="ln"> 243 </span>        yref=&#x27;paper&#x27;,
+<span class="ln"> 244 </span>        x=0.5,
+<span class="ln"> 245 </span>        y=0.9,
+<span class="ln"> 246 </span>        font=dict(size=14),
+<span class="ln"> 247 </span>        bordercolor=&#x27;black&#x27;,
+<span class="ln"> 248 </span>        borderwidth=1,
+<span class="ln"> 249 </span>        bgcolor=&#x27;white&#x27;
+<span class="ln"> 250 </span>    )],
+<span class="ln"> 251 </span>    width=700, 
+<span class="ln"> 252 </span>    height=250)
+<span class="ln"> 253 </span>
+<span class="ln"> 254 </span># Histogram (DMAC vs Random)
+<span class="ln"> 255 </span>histogram = vbt.plotting.Histogram(
+<span class="ln"> 256 </span>    trace_names=[&#x27;Random strategy&#x27;, &#x27;DMAC strategy&#x27;],
+<span class="ln"> 257 </span>    title=&#x27;%s distribution&#x27; % metric,
+<span class="ln"> 258 </span>    xaxis_tickformat=&#x27;%&#x27;,
+<span class="ln"> 259 </span>    annotations=[dict(
+<span class="ln"> 260 </span>        y=0, 
+<span class="ln"> 261 </span>        xref=&#x27;x&#x27;, 
+<span class="ln"> 262 </span>        yref=&#x27;paper&#x27;, 
+<span class="ln"> 263 </span>        showarrow=True, 
+<span class="ln"> 264 </span>        arrowcolor=&quot;black&quot;,
+<span class="ln"> 265 </span>        arrowsize=1,
+<span class="ln"> 266 </span>        arrowwidth=1,
+<span class="ln"> 267 </span>        arrowhead=1,
+<span class="ln"> 268 </span>        xanchor=&#x27;left&#x27;, 
+<span class="ln"> 269 </span>        text=&#x27;Hold&#x27;, 
+<span class="ln"> 270 </span>        textangle=0,
+<span class="ln"> 271 </span>        font=dict(size=14),
+<span class="ln"> 272 </span>        bordercolor=&#x27;black&#x27;,
+<span class="ln"> 273 </span>        borderwidth=1,
+<span class="ln"> 274 </span>        bgcolor=&#x27;white&#x27;,
+<span class="ln"> 275 </span>        ax=0,
+<span class="ln"> 276 </span>        ay=-50,
+<span class="ln"> 277 </span>    )],
+<span class="ln"> 278 </span>    width=700,
+<span class="ln"> 279 </span>    height=250
+<span class="ln"> 280 </span>)
+<span class="ln"> 281 </span>
+<span class="ln"> 282 </span># Heatmap (DMAC vs Holding)
+<span class="ln"> 283 </span>heatmap = vbt.plotting.Heatmap(
+<span class="ln"> 284 </span>    x_labels=np.arange(min_window, max_window+1),
+<span class="ln"> 285 </span>    y_labels=np.arange(min_window, max_window+1),
+<span class="ln"> 286 </span>    trace_kwargs=dict(
+<span class="ln"> 287 </span>        colorbar=dict(
+<span class="ln"> 288 </span>            tickformat=&#x27;%&#x27;, 
+<span class="ln"> 289 </span>            ticks=&quot;outside&quot;
+<span class="ln"> 290 </span>        ), 
+<span class="ln"> 291 </span>        colorscale=&#x27;RdBu&#x27;),
+<span class="ln"> 292 </span>    title=&#x27;%s by window&#x27; % metric,
+<span class="ln"> 293 </span>    width=650,
+<span class="ln"> 294 </span>    height=420
+<span class="ln"> 295 </span>)
+<span class="ln"> 296 </span>
+<span class="ln"> 297 </span>dmac_perf_matrix = None
+<span class="ln"> 298 </span>rand_perf_matrix = None
+<span class="ln"> 299 </span>hold_value = None
+<span class="ln"> 300 </span>
+<span class="ln"> 301 </span>def update_heatmap_colorscale(perf_matrix):
+<span class="ln"> 302 </span>    # Update heatmap colorscale based on performance matrix
+<span class="ln"> 303 </span>    with heatmap.fig.batch_update():
+<span class="ln"> 304 </span>        heatmap.fig.data[0].zmid = hold_value
+<span class="ln"> 305 </span>        heatmap.fig.data[0].colorbar.tickvals = [
+<span class="ln"> 306 </span>            np.nanmin(perf_matrix), 
+<span class="ln"> 307 </span>            hold_value, 
+<span class="ln"> 308 </span>            np.nanmax(perf_matrix)
+<span class="ln"> 309 </span>        ]
+<span class="ln"> 310 </span>        heatmap.fig.data[0].colorbar.ticktext = [
+<span class="ln"> 311 </span>            &#x27;Min: {:.0%}&#x27;.format(np.nanmin(perf_matrix)).ljust(12), 
+<span class="ln"> 312 </span>            &#x27;Hold: {:.0%}&#x27;.format(hold_value).ljust(12), 
+<span class="ln"> 313 </span>            &#x27;Max: {:.0%}&#x27;.format(np.nanmax(perf_matrix)).ljust(12)
+<span class="ln"> 314 </span>        ]
+<span class="ln"> 315 </span>    
+<span class="ln"> 316 </span>def update_histogram(dmac_perf_matrix, rand_perf_matrix, hold_value):
+<span class="ln"> 317 </span>    # Update histogram figure
+<span class="ln"> 318 </span>    with histogram.fig.batch_update():
+<span class="ln"> 319 </span>        histogram.update(
+<span class="ln"> 320 </span>            np.asarray([
+<span class="ln"> 321 </span>                rand_perf_matrix.values.flatten(),
+<span class="ln"> 322 </span>                dmac_perf_matrix.values.flatten()
+<span class="ln"> 323 </span>            ]).transpose()
+<span class="ln"> 324 </span>        )
+<span class="ln"> 325 </span>        histogram.fig.layout.annotations[0].x = hold_value
+<span class="ln"> 326 </span>
+<span class="ln"> 327 </span>def update_figs(from_date, to_date):
+<span class="ln"> 328 </span>    global dmac_perf_matrix, rand_perf_matrix, hold_value # needed for on_heatmap_change
+<span class="ln"> 329 </span>    
+<span class="ln"> 330 </span>    # Build portfolios
+<span class="ln"> 331 </span>    dmac_pf = dmac_pf_from_date_range(from_date, to_date)
+<span class="ln"> 332 </span>    rand_pf = rand_pf_from_date_range(from_date, to_date)
+<span class="ln"> 333 </span>    hold_pf = hold_pf_from_date_range(from_date, to_date)
+<span class="ln"> 334 </span>
+<span class="ln"> 335 </span>    # Calculate performance
+<span class="ln"> 336 </span>    dmac_perf_matrix = dmac_pf.deep_getattr(metric)
+<span class="ln"> 337 </span>    dmac_perf_matrix = dmac_perf_matrix.vbt.unstack_to_df(
+<span class="ln"> 338 </span>        symmetric=True, index_levels=&#x27;fast_ma_window&#x27;, column_levels=&#x27;slow_ma_window&#x27;)
+<span class="ln"> 339 </span>    rand_perf_matrix = rand_pf.deep_getattr(metric)
+<span class="ln"> 340 </span>    rand_perf_matrix = rand_perf_matrix.vbt.unstack_to_df(
+<span class="ln"> 341 </span>        symmetric=True, index_levels=&#x27;fast_ma_window&#x27;, column_levels=&#x27;slow_ma_window&#x27;)
+<span class="ln"> 342 </span>    hold_value = hold_pf.deep_getattr(metric)
+<span class="ln"> 343 </span>
+<span class="ln"> 344 </span>    # Update figures
+<span class="ln"> 345 </span>    update_histogram(dmac_perf_matrix, rand_perf_matrix, hold_value)
+<span class="ln"> 346 </span>    with ts_fig.batch_update():
+<span class="ln"> 347 </span>        ts_fig.update_xaxes(range=(from_date, to_date))
+<span class="ln"> 348 </span>        ts_fig.layout.annotations[0].text = &#x27;Hold: %.f%%&#x27; % (hold_value * 100)
+<span class="ln"> 349 </span>    with heatmap.fig.batch_update():
+<span class="ln"> 350 </span>        heatmap.update(dmac_perf_matrix)
+<span class="ln"> 351 </span>        update_heatmap_colorscale(dmac_perf_matrix.values)
+<span class="ln"> 352 </span>
+<span class="ln"> 353 </span>def on_ts_change(layout, x_range):
+<span class="ln"> 354 </span>    global dmac_perf_matrix, rand_perf_matrix, hold_value # needed for on_heatmap_change
+<span class="ln"> 355 </span>    
+<span class="ln"> 356 </span>    if isinstance(x_range[0], str) and isinstance(x_range[1], str):
+<span class="ln"> 357 </span>        update_figs(x_range[0], x_range[1])
+<span class="ln"> 358 </span>
+<span class="ln"> 359 </span>ts_fig.layout.on_change(on_ts_change, &#x27;xaxis.range&#x27;)
+<span class="ln"> 360 </span>
+<span class="ln"> 361 </span>def on_heatmap_change(layout, x_range, y_range):
+<span class="ln"> 362 </span>    if dmac_perf_matrix is not None:
+<span class="ln"> 363 </span>        x_mask = (dmac_perf_matrix.columns &gt;= x_range[0]) &amp; (dmac_perf_matrix.columns &lt;= x_range[1])
+<span class="ln"> 364 </span>        y_mask = (dmac_perf_matrix.index &gt;= y_range[0]) &amp; (dmac_perf_matrix.index &lt;= y_range[1])
+<span class="ln"> 365 </span>        if x_mask.any() and y_mask.any():
+<span class="ln"> 366 </span>            # Update widgets
+<span class="ln"> 367 </span>            sub_dmac_perf_matrix = dmac_perf_matrix.loc[y_mask, x_mask] # y_mask is index, x_mask is columns
+<span class="ln"> 368 </span>            sub_rand_perf_matrix = rand_perf_matrix.loc[y_mask, x_mask]
+<span class="ln"> 369 </span>            update_histogram(sub_dmac_perf_matrix, sub_rand_perf_matrix, hold_value)
+<span class="ln"> 370 </span>            update_heatmap_colorscale(sub_dmac_perf_matrix.values)
+<span class="ln"> 371 </span>        
+<span class="ln"> 372 </span>heatmap.fig.layout.on_change(on_heatmap_change, &#x27;xaxis.range&#x27;, &#x27;yaxis.range&#x27;)
+<span class="ln"> 373 </span>
+<span class="ln"> 374 </span>dashboard = widgets.VBox([
+<span class="ln"> 375 </span>    ts_fig,
+<span class="ln"> 376 </span>    histogram.fig,
+<span class="ln"> 377 </span>    heatmap.fig
+<span class="ln"> 378 </span>])
+<span class="ln"> 379 </span>dashboard</pre></div>
+<div class="cell out"><div class="head">cell 38 · saved output</div><pre>VBox(children=(FigureWidget({
+    &#x27;data&#x27;: [{&#x27;close&#x27;: array([13657.20019531, 14982.09960938, 15201.        , ..…</pre></div>
+<div class="cell code"><div class="head">cell 39 · code · lines 380-380</div><pre><span class="ln"> 380 </span>dashboard.close() # after using, release memory and notebook metadata</pre></div>
+<div class="cell md"><div class="head">cell 40 · text</div><pre>Animate the whole thing as a GIF.</pre></div>
+<div class="cell code"><div class="head">cell 41 · code · lines 381-406</div><pre><span class="ln"> 381 </span>gif_date_delta = 365
+<span class="ln"> 382 </span>gif_step = 4
+<span class="ln"> 383 </span>gif_fps = 5
+<span class="ln"> 384 </span>gif_fname = &#x27;dmac_heatmap.gif&#x27;
+<span class="ln"> 385 </span>
+<span class="ln"> 386 </span>histogram.fig.update_xaxes(range=[-1, 5])
+<span class="ln"> 387 </span>
+<span class="ln"> 388 </span>def plot_func(index):
+<span class="ln"> 389 </span>    # Update figures
+<span class="ln"> 390 </span>    update_figs(index[0], index[-1])
+<span class="ln"> 391 </span>    # Convert them to png and then to numpy arrays
+<span class="ln"> 392 </span>    ts_np = imageio.imread(ts_fig.to_image(format=&quot;png&quot;))
+<span class="ln"> 393 </span>    histogram_np = imageio.imread(histogram.fig.to_image(format=&quot;png&quot;))
+<span class="ln"> 394 </span>    heatmap_np = imageio.imread(heatmap.fig.to_image(format=&quot;png&quot;))
+<span class="ln"> 395 </span>    img_np = vbt.utils.image_.vstack_image_arrays(
+<span class="ln"> 396 </span>        vbt.utils.image_.vstack_image_arrays(ts_np, histogram_np), heatmap_np)
+<span class="ln"> 397 </span>    return img_np
+<span class="ln"> 398 </span>
+<span class="ln"> 399 </span>vbt.save_animation(
+<span class="ln"> 400 </span>    gif_fname, 
+<span class="ln"> 401 </span>    ohlcv.index, 
+<span class="ln"> 402 </span>    plot_func, 
+<span class="ln"> 403 </span>    delta=gif_date_delta,
+<span class="ln"> 404 </span>    step=gif_step,
+<span class="ln"> 405 </span>    fps=gif_fps
+<span class="ln"> 406 </span>)</pre></div>
+<div class="cell out"><div class="head">cell 41 · saved output</div><pre>  0%|          | 0/92 [00:00&lt;?, ?it/s]</pre></div>
+<div class="cell code"><div class="head">cell 42 · code · lines 407-413</div><pre><span class="ln"> 407 </span>def display_gif(fn):
+<span class="ln"> 408 </span>    from IPython.display import Image, display
+<span class="ln"> 409 </span>    
+<span class="ln"> 410 </span>    with open(fn,&#x27;rb&#x27;) as f:
+<span class="ln"> 411 </span>        display(Image(data=f.read(), format=&#x27;png&#x27;))
+<span class="ln"> 412 </span>        
+<span class="ln"> 413 </span>display_gif(gif_fname)</pre></div>
+<div class="cell out"><div class="head">cell 42 · saved output</div><pre>&lt;IPython.core.display.Image object&gt;</pre></div>
+<div class="cell md"><div class="head">cell 43 · text</div><pre>## Strategy comparison
+
+To compare multiple strategies, we need to find out their performance over multiple time ranges. To do this, we will roll a fixed date range over price, and calculate the performance matrix (think of the heatmap we played with above) for each time range. We will then stack those matrices together to form a cube. You can then easily reduce this cube along the time range axis to compare window combinations or along the both combination axes to compare strategies. The more time ranges you include, the more statistically significant are your findings, but also the more memory the calculation will occupy.
+
+This is similar to a GIF animation (stacks heatmaps into a cube) but in raw form and a fully vectorized way!</pre></div>
+<div class="cell code"><div class="head">cell 44 · code · lines 414-415</div><pre><span class="ln"> 414 </span>ts_window = timedelta(days=365)
+<span class="ln"> 415 </span>ts_window_n = 50 # split the whole period into 50 (overlapping) time ranges</pre></div>
+<div class="cell code"><div class="head">cell 45 · code · lines 416-425</div><pre><span class="ln"> 416 </span># Roll a window over price
+<span class="ln"> 417 </span># Creates a matrix with columns being time series of length ts_window
+<span class="ln"> 418 </span># We need buffer here, otherwise first elements will be NaNs
+<span class="ln"> 419 </span>open_roll_wbuf, split_indexes = ohlcv_wbuf[&#x27;Open&#x27;].vbt.range_split(
+<span class="ln"> 420 </span>    range_len=(ts_window + time_buffer).days, n=ts_window_n)
+<span class="ln"> 421 </span>close_roll_wbuf, _ = ohlcv_wbuf[&#x27;Close&#x27;].vbt.range_split(
+<span class="ln"> 422 </span>    range_len=(ts_window + time_buffer).days, n=ts_window_n)
+<span class="ln"> 423 </span>
+<span class="ln"> 424 </span>print(open_roll_wbuf.shape)
+<span class="ln"> 425 </span>print(open_roll_wbuf.columns)</pre></div>
+<div class="cell out"><div class="head">cell 45 · saved output</div><pre>(465, 50)
+Int64Index([ 0,  1,  2,  3,  4,  5,  6,  7,  8,  9, 10, 11, 12, 13, 14, 15, 16,
+            17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33,
+            34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49],
+           dtype=&#x27;int64&#x27;, name=&#x27;split_idx&#x27;)</pre></div>
+<div class="cell code"><div class="head">cell 46 · code · lines 426-434</div><pre><span class="ln"> 426 </span># This will calculate moving averages for all date ranges and window combinations
+<span class="ln"> 427 </span>fast_ma_roll, slow_ma_roll = vbt.MA.run_combs(
+<span class="ln"> 428 </span>    open_roll_wbuf, np.arange(min_window, max_window+1),  
+<span class="ln"> 429 </span>    r=2, short_names=[&#x27;fast_ma&#x27;, &#x27;slow_ma&#x27;])
+<span class="ln"> 430 </span>
+<span class="ln"> 431 </span>print(fast_ma_roll.ma.shape)
+<span class="ln"> 432 </span>print(slow_ma_roll.ma.shape)
+<span class="ln"> 433 </span>print(fast_ma_roll.ma.columns)
+<span class="ln"> 434 </span>print(slow_ma_roll.ma.columns)</pre></div>
+<div class="cell out"><div class="head">cell 46 · saved output</div><pre>(465, 242550)
+(465, 242550)
+MultiIndex([( 2,  0),
+            ( 2,  1),
+            ( 2,  2),
+            ( 2,  3),
+            ( 2,  4),
+            ( 2,  5),
+            ( 2,  6),
+            ( 2,  7),
+            ( 2,  8),
+            ( 2,  9),
+            ...
+            (99, 40),
+            (99, 41),
+            (99, 42),
+            (99, 43),
+            (99, 44),
+            (99, 45),
+            (99, 46),
+            (99, 47),
+            (99, 48),
+            (99, 49)],
+           names=[&#x27;fast_ma_window&#x27;, &#x27;split_idx&#x27;], length=242550)
+MultiIndex([(  3,  0),
+            (  3,  1),
+            (  3,  2),
+            (  3,  3),
+            (  3,  4),
+            (  3,  5),
+... (16 more lines)</pre></div>
+<div class="cell code"><div class="head">cell 47 · code · lines 435-442</div><pre><span class="ln"> 435 </span># Remove time buffer
+<span class="ln"> 436 </span>close_roll = close_roll_wbuf.iloc[time_buffer.days:]
+<span class="ln"> 437 </span>fast_ma_roll = fast_ma_roll.iloc[time_buffer.days:]
+<span class="ln"> 438 </span>slow_ma_roll = slow_ma_roll.iloc[time_buffer.days:]
+<span class="ln"> 439 </span>
+<span class="ln"> 440 </span>print(close_roll.shape)
+<span class="ln"> 441 </span>print(fast_ma_roll.ma.shape)
+<span class="ln"> 442 </span>print(slow_ma_roll.ma.shape)</pre></div>
+<div class="cell out"><div class="head">cell 47 · saved output</div><pre>(365, 50)
+(365, 242550)
+(365, 242550)</pre></div>
+<div class="cell code"><div class="head">cell 48 · code · lines 443-449</div><pre><span class="ln"> 443 </span># Generate crossover signals
+<span class="ln"> 444 </span>dmac_entries_roll = fast_ma_roll.ma_crossed_above(slow_ma_roll)
+<span class="ln"> 445 </span>dmac_exits_roll = fast_ma_roll.ma_crossed_below(slow_ma_roll)
+<span class="ln"> 446 </span>
+<span class="ln"> 447 </span>print(dmac_entries_roll.shape)
+<span class="ln"> 448 </span>print(dmac_exits_roll.shape)
+<span class="ln"> 449 </span>print(dmac_entries_roll.columns)</pre></div>
+<div class="cell out"><div class="head">cell 48 · saved output</div><pre>(365, 242550)
+(365, 242550)
+MultiIndex([( 2,   3,  0),
+            ( 2,   3,  1),
+            ( 2,   3,  2),
+            ( 2,   3,  3),
+            ( 2,   3,  4),
+            ( 2,   3,  5),
+            ( 2,   3,  6),
+            ( 2,   3,  7),
+            ( 2,   3,  8),
+            ( 2,   3,  9),
+            ...
+            (99, 100, 40),
+            (99, 100, 41),
+            (99, 100, 42),
+            (99, 100, 43),
+            (99, 100, 44),
+            (99, 100, 45),
+            (99, 100, 46),
+            (99, 100, 47),
+            (99, 100, 48),
+            (99, 100, 49)],
+           names=[&#x27;fast_ma_window&#x27;, &#x27;slow_ma_window&#x27;, &#x27;split_idx&#x27;], length=242550)</pre></div>
+<div class="cell code"><div class="head">cell 49 · code · lines 450-457</div><pre><span class="ln"> 450 </span># Calculate the performance of the DMAC Strategy applied on rolled price
+<span class="ln"> 451 </span># We need to specify freq here since our dataframes are not more indexed by time
+<span class="ln"> 452 </span>dmac_roll_pf = vbt.Portfolio.from_signals(close_roll, dmac_entries_roll, dmac_exits_roll, freq=freq)
+<span class="ln"> 453 </span>
+<span class="ln"> 454 </span>dmac_roll_perf = dmac_roll_pf.deep_getattr(metric)
+<span class="ln"> 455 </span>
+<span class="ln"> 456 </span>print(dmac_roll_perf.shape)
+<span class="ln"> 457 </span>print(dmac_roll_perf.index)</pre></div>
+<div class="cell out"><div class="head">cell 49 · saved output</div><pre>(242550,)
+MultiIndex([( 2,   3,  0),
+            ( 2,   3,  1),
+            ( 2,   3,  2),
+            ( 2,   3,  3),
+            ( 2,   3,  4),
+            ( 2,   3,  5),
+            ( 2,   3,  6),
+            ( 2,   3,  7),
+            ( 2,   3,  8),
+            ( 2,   3,  9),
+            ...
+            (99, 100, 40),
+            (99, 100, 41),
+            (99, 100, 42),
+            (99, 100, 43),
+            (99, 100, 44),
+            (99, 100, 45),
+            (99, 100, 46),
+            (99, 100, 47),
+            (99, 100, 48),
+            (99, 100, 49)],
+           names=[&#x27;fast_ma_window&#x27;, &#x27;slow_ma_window&#x27;, &#x27;split_idx&#x27;], length=242550)</pre></div>
+<div class="cell code"><div class="head">cell 50 · code · lines 458-462</div><pre><span class="ln"> 458 </span># Unstack this array into a cube
+<span class="ln"> 459 </span>dmac_perf_cube = dmac_roll_perf.vbt.unstack_to_array(
+<span class="ln"> 460 </span>    levels=(&#x27;fast_ma_window&#x27;, &#x27;slow_ma_window&#x27;, &#x27;split_idx&#x27;))
+<span class="ln"> 461 </span>
+<span class="ln"> 462 </span>print(dmac_perf_cube.shape)</pre></div>
+<div class="cell out"><div class="head">cell 50 · saved output</div><pre>(98, 98, 50)</pre></div>
+<div class="cell md"><div class="head">cell 51 · text</div><pre>Apply your reducer on the cube.</pre></div>
+<div class="cell code"><div class="head">cell 52 · code · lines 463-472</div><pre><span class="ln"> 463 </span># For example, get mean performance for each window combination over all date ranges
+<span class="ln"> 464 </span>heatmap_index = dmac_roll_perf.index.levels[0]
+<span class="ln"> 465 </span>heatmap_columns = dmac_roll_perf.index.levels[1]
+<span class="ln"> 466 </span>heatmap_df = pd.DataFrame(np.nanmean(dmac_perf_cube, axis=2), index=heatmap_index, columns=heatmap_columns)
+<span class="ln"> 467 </span>heatmap_df = heatmap_df.vbt.make_symmetric()
+<span class="ln"> 468 </span>
+<span class="ln"> 469 </span>heatmap_df.vbt.heatmap(
+<span class="ln"> 470 </span>    xaxis_title=&#x27;Slow window&#x27;, 
+<span class="ln"> 471 </span>    yaxis_title=&#x27;Fast window&#x27;, 
+<span class="ln"> 472 </span>    trace_kwargs=dict(zmid=0, colorscale=&#x27;RdBu&#x27;)).show_svg()</pre></div>
+<div class="cell out"><div class="head">cell 52 · saved output</div><pre>/Users/olegpolakow/miniconda3/lib/python3.7/site-packages/ipykernel_launcher.py:4: RuntimeWarning:
+
+Mean of empty slice
+
+
+[figure]</pre></div>
+<div class="cell md"><div class="head">cell 53 · text</div><pre>This image alone tells much more than the net profit heatmaps we plotted above!</pre></div>
+<div class="cell code"><div class="head">cell 54 · code · lines 473-488</div><pre><span class="ln"> 473 </span># Or for example, compare a pair of window combinations using a histogram
+<span class="ln"> 474 </span>window_comb1 = (10, 22)
+<span class="ln"> 475 </span>window_comb2 = (73, 77)
+<span class="ln"> 476 </span>
+<span class="ln"> 477 </span># Get index of each window in strat_cube
+<span class="ln"> 478 </span>fast1_idx = np.where(heatmap_df.index == window_comb1[0])[0][0]
+<span class="ln"> 479 </span>slow1_idx = np.where(heatmap_df.columns == window_comb1[1])[0][0]
+<span class="ln"> 480 </span>fast2_idx = np.where(heatmap_df.index == window_comb2[0])[0][0]
+<span class="ln"> 481 </span>slow2_idx = np.where(heatmap_df.columns == window_comb2[1])[0][0]
+<span class="ln"> 482 </span>
+<span class="ln"> 483 </span>print(fast1_idx, slow1_idx, fast2_idx, slow2_idx)
+<span class="ln"> 484 </span>
+<span class="ln"> 485 </span>dmac_comb1_perf = dmac_perf_cube[fast1_idx, slow1_idx, :]
+<span class="ln"> 486 </span>dmac_comb2_perf = dmac_perf_cube[fast2_idx, slow2_idx, :]
+<span class="ln"> 487 </span>
+<span class="ln"> 488 </span>pd.DataFrame({str(window_comb1): dmac_comb1_perf, str(window_comb2): dmac_comb2_perf}).vbt.histplot().show_svg()</pre></div>
+<div class="cell out"><div class="head">cell 54 · saved output</div><pre>8 20 71 75
+
+[figure]</pre></div>
+<div class="cell md"><div class="head">cell 55 · text</div><pre>Now the fun part.
+
+Is our DMAC strategy really better than a simple random or hold strategy? To make any conclusions, we need to perform multiple tests over multiple time ranges (similar to how we compared window combinations earlier). And to make this experiment fair, all strategies must have the same number of tests. Moreover, the random strategy must have the same number of entry and exit signals as in our DMAC strategy.</pre></div>
+<div class="cell code"><div class="head">cell 56 · code · lines 489-501</div><pre><span class="ln"> 489 </span># Hold strategy applied on rolled price
+<span class="ln"> 490 </span># Entry at the beginning, no exit
+<span class="ln"> 491 </span>hold_entries_roll = pd.DataFrame.vbt.signals.empty_like(dmac_entries_roll)
+<span class="ln"> 492 </span>hold_entries_roll.iloc[0] = True
+<span class="ln"> 493 </span>hold_exits_roll = pd.DataFrame.vbt.signals.empty_like(hold_entries_roll)
+<span class="ln"> 494 </span>hold_exits_roll.iloc[-1] = True
+<span class="ln"> 495 </span>
+<span class="ln"> 496 </span>hold_roll_pf = vbt.Portfolio.from_signals(close_roll, hold_entries_roll, hold_exits_roll, freq=freq)
+<span class="ln"> 497 </span>
+<span class="ln"> 498 </span>hold_roll_perf = hold_roll_pf.deep_getattr(metric)
+<span class="ln"> 499 </span>
+<span class="ln"> 500 </span>print(hold_roll_perf.shape)
+<span class="ln"> 501 </span>print(hold_roll_perf.index)</pre></div>
+<div class="cell out"><div class="head">cell 56 · saved output</div><pre>(242550,)
+MultiIndex([( 2,   3,  0),
+            ( 2,   3,  1),
+            ( 2,   3,  2),
+            ( 2,   3,  3),
+            ( 2,   3,  4),
+            ( 2,   3,  5),
+            ( 2,   3,  6),
+            ( 2,   3,  7),
+            ( 2,   3,  8),
+            ( 2,   3,  9),
+            ...
+            (99, 100, 40),
+            (99, 100, 41),
+            (99, 100, 42),
+            (99, 100, 43),
+            (99, 100, 44),
+            (99, 100, 45),
+            (99, 100, 46),
+            (99, 100, 47),
+            (99, 100, 48),
+            (99, 100, 49)],
+           names=[&#x27;fast_ma_window&#x27;, &#x27;slow_ma_window&#x27;, &#x27;split_idx&#x27;], length=242550)</pre></div>
+<div class="cell code"><div class="head">cell 57 · code · lines 502-518</div><pre><span class="ln"> 502 </span># Random strategy applied on rolled price
+<span class="ln"> 503 </span># Shuffle entries to get random entry signals of the same shape and cardinality
+<span class="ln"> 504 </span>rand_entries_roll = dmac_entries_roll.vbt.signals.shuffle(seed=seed)
+<span class="ln"> 505 </span>
+<span class="ln"> 506 </span># Must have the same number of signals
+<span class="ln"> 507 </span>pd.testing.assert_series_equal(rand_entries_roll.sum(axis=0), dmac_entries_roll.sum(axis=0))
+<span class="ln"> 508 </span>
+<span class="ln"> 509 </span># If we generate exits the same way as entries, we will get multiple exits between entries
+<span class="ln"> 510 </span># This is the correct way to generate ONLY ONE exit between two entries
+<span class="ln"> 511 </span>rand_exits_roll = rand_entries_roll.vbt.signals.generate_random_exits(seed=seed)
+<span class="ln"> 512 </span>
+<span class="ln"> 513 </span>rand_roll_pf = vbt.Portfolio.from_signals(close_roll, rand_entries_roll, rand_exits_roll, freq=freq)
+<span class="ln"> 514 </span>
+<span class="ln"> 515 </span>rand_roll_perf = rand_roll_pf.deep_getattr(metric)
+<span class="ln"> 516 </span>
+<span class="ln"> 517 </span>print(rand_roll_perf.shape)
+<span class="ln"> 518 </span>print(rand_roll_perf.index)</pre></div>
+<div class="cell out"><div class="head">cell 57 · saved output</div><pre>(242550,)
+MultiIndex([( 2,   3,  0),
+            ( 2,   3,  1),
+            ( 2,   3,  2),
+            ( 2,   3,  3),
+            ( 2,   3,  4),
+            ( 2,   3,  5),
+            ( 2,   3,  6),
+            ( 2,   3,  7),
+            ( 2,   3,  8),
+            ( 2,   3,  9),
+            ...
+            (99, 100, 40),
+            (99, 100, 41),
+            (99, 100, 42),
+            (99, 100, 43),
+            (99, 100, 44),
+            (99, 100, 45),
+            (99, 100, 46),
+            (99, 100, 47),
+            (99, 100, 48),
+            (99, 100, 49)],
+           names=[&#x27;fast_ma_window&#x27;, &#x27;slow_ma_window&#x27;, &#x27;split_idx&#x27;], length=242550)</pre></div>
+<div class="cell code"><div class="head">cell 58 · code · lines 519-519</div><pre><span class="ln"> 519 </span>dmac_roll_perf.mean(), hold_roll_perf.mean(), rand_roll_perf.mean()</pre></div>
+<div class="cell out"><div class="head">cell 58 · saved output</div><pre>(0.6553703828556747, 0.12563595094523475, 0.09655358843403498)</pre></div>
+<div class="cell code"><div class="head">cell 59 · code · lines 520-527</div><pre><span class="ln"> 520 </span>pd.DataFrame({
+<span class="ln"> 521 </span>    &#x27;Random Strategy&#x27;: rand_roll_perf, 
+<span class="ln"> 522 </span>    &#x27;Hold Strategy&#x27;: hold_roll_perf,
+<span class="ln"> 523 </span>    &#x27;DMAC Strategy&#x27;: dmac_roll_perf, 
+<span class="ln"> 524 </span>}).vbt.histplot(
+<span class="ln"> 525 </span>    xaxis_title=metric,
+<span class="ln"> 526 </span>    yaxis_title=&#x27;Cumulative # of tests&#x27;,
+<span class="ln"> 527 </span>    trace_kwargs=dict(cumulative_enabled=True)).show_svg()</pre></div>
+<div class="cell out"><div class="head">cell 59 · saved output</div><pre>[figure]</pre></div>
+<div class="cell md"><div class="head">cell 60 · text</div><pre>The lower the curve, the better.
+
+To get more insights, we should compare them over time.</pre></div>
+<div class="cell code"><div class="head">cell 61 · code · lines 528-534</div><pre><span class="ln"> 528 </span>pd.DataFrame({
+<span class="ln"> 529 </span>    &#x27;Random strategy&#x27;: rand_roll_perf.groupby(&#x27;split_idx&#x27;).mean(), 
+<span class="ln"> 530 </span>    &#x27;Hold strategy&#x27;: hold_roll_perf.groupby(&#x27;split_idx&#x27;).mean(),
+<span class="ln"> 531 </span>    &#x27;DMAC strategy&#x27;: dmac_roll_perf.groupby(&#x27;split_idx&#x27;).mean()
+<span class="ln"> 532 </span>}).vbt.plot(
+<span class="ln"> 533 </span>    xaxis_title=&#x27;Split index&#x27;,
+<span class="ln"> 534 </span>    yaxis_title=&#x27;Mean %s&#x27; % metric).show_svg()</pre></div>
+<div class="cell out"><div class="head">cell 61 · saved output</div><pre>[figure]</pre></div>
+<div class="cell md"><div class="head">cell 62 · text</div><pre>You can go further and plot the above graph for each window combination.</pre></div>
+<div class="cell code"><div class="head">cell 63 · code · lines 535-585</div><pre><span class="ln"> 535 </span>windows_slider = widgets.IntRangeSlider(
+<span class="ln"> 536 </span>    value=(fast_window, slow_window),
+<span class="ln"> 537 </span>    min=min_window,
+<span class="ln"> 538 </span>    max=max_window,
+<span class="ln"> 539 </span>    step=1,
+<span class="ln"> 540 </span>    layout=dict(width=&#x27;500px&#x27;),
+<span class="ln"> 541 </span>    continuous_update=True
+<span class="ln"> 542 </span>)
+<span class="ln"> 543 </span>
+<span class="ln"> 544 </span>scatter = vbt.plotting.Scatter(
+<span class="ln"> 545 </span>    trace_names=[&#x27;Random strategy&#x27;, &#x27;Hold strategy&#x27;, &#x27;DMAC strategy&#x27;],
+<span class="ln"> 546 </span>    x_labels=dmac_roll_perf.index.get_level_values(&#x27;split_idx&#x27;).unique(),
+<span class="ln"> 547 </span>    xaxis_title=&#x27;Split index&#x27;,
+<span class="ln"> 548 </span>    yaxis_title=&#x27;Mean %s&#x27; % metric
+<span class="ln"> 549 </span>)
+<span class="ln"> 550 </span>scatter_img = widgets.Image(
+<span class="ln"> 551 </span>    format=&#x27;png&#x27;,
+<span class="ln"> 552 </span>    width=scatter.fig.layout.width,
+<span class="ln"> 553 </span>    height=scatter.fig.layout.height
+<span class="ln"> 554 </span>)
+<span class="ln"> 555 </span>
+<span class="ln"> 556 </span>def on_value_change(value):
+<span class="ln"> 557 </span>    fast_window, slow_window = value[&#x27;new&#x27;]
+<span class="ln"> 558 </span>    
+<span class="ln"> 559 </span>    # Build boolean mask that acts like a filter
+<span class="ln"> 560 </span>    fast_windows = dmac_roll_perf.index.get_level_values(&#x27;fast_ma_window&#x27;)
+<span class="ln"> 561 </span>    slow_windows = dmac_roll_perf.index.get_level_values(&#x27;slow_ma_window&#x27;)
+<span class="ln"> 562 </span>    mask = (fast_windows == fast_window) &amp; (slow_windows == slow_window)
+<span class="ln"> 563 </span>    
+<span class="ln"> 564 </span>    # Return raw data
+<span class="ln"> 565 </span>    new_data = np.asarray([
+<span class="ln"> 566 </span>        rand_roll_perf[mask].groupby(&#x27;split_idx&#x27;).mean(),
+<span class="ln"> 567 </span>        hold_roll_perf[mask].groupby(&#x27;split_idx&#x27;).mean(),
+<span class="ln"> 568 </span>        dmac_roll_perf[mask].groupby(&#x27;split_idx&#x27;).mean()
+<span class="ln"> 569 </span>    ]).transpose()
+<span class="ln"> 570 </span>
+<span class="ln"> 571 </span>    # Update figures
+<span class="ln"> 572 </span>    scatter.update(new_data)
+<span class="ln"> 573 </span>    scatter_img.value = scatter.fig.to_image(format=&quot;png&quot;)
+<span class="ln"> 574 </span>    
+<span class="ln"> 575 </span>windows_slider.observe(on_value_change, names=&#x27;value&#x27;)
+<span class="ln"> 576 </span>on_value_change({&#x27;new&#x27;: windows_slider.value}) # default range
+<span class="ln"> 577 </span>
+<span class="ln"> 578 </span>dashboard = widgets.VBox([
+<span class="ln"> 579 </span>    widgets.HBox([
+<span class="ln"> 580 </span>        widgets.Label(&#x27;Fast and slow window:&#x27;), 
+<span class="ln"> 581 </span>        windows_slider
+<span class="ln"> 582 </span>    ]), 
+<span class="ln"> 583 </span>    scatter_img
+<span class="ln"> 584 </span>])
+<span class="ln"> 585 </span>dashboard</pre></div>
+<div class="cell out"><div class="head">cell 63 · saved output</div><pre>VBox(children=(HBox(children=(Label(value=&#x27;Fast and slow window:&#x27;), IntRangeSlider(value=(30, 80), layout=Layo…</pre></div>
+<div class="cell code"><div class="head">cell 64 · code · lines 586-586</div><pre><span class="ln"> 586 </span>dashboard.close() # after using, release memory and notebook metadata</pre></div>
+<div class="cell code"><div class="head">cell 65 · code · lines 587-589</div><pre><span class="ln"> 587 </span>import gc
+<span class="ln"> 588 </span>
+<span class="ln"> 589 </span>gc.collect()</pre></div>
+<div class="cell out"><div class="head">cell 65 · saved output</div><pre>1405</pre></div>
+<div class="cell code"><div class="head">cell 66 · code · lines 590-590</div><pre><span class="ln"> 590 </span></pre></div>

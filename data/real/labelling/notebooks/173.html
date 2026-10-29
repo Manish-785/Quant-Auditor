@@ -1,0 +1,1049 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>173 dfs_quant_finance</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>173 · dfs_quant_finance</h1><div class='meta'><b>quantopian_research_public</b> · quantopian_research_public/videos/miscellaneous/dfs/dfs_quant_finance.ipynb<br>library <b>pandas</b> · platform <b>quantopian</b> · data <b>library/none</b> · 55 code cells, 793 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre>** Before running this notebook, run the 2 cells containing supporting functions at the bottom. **</pre></div>
+<div class="cell md"><div class="head">cell 2 · text</div><pre># Daily Fantasy Sports and Quantitative Finance
+### A case study on using quantitative finance tools to build daily fantasy sports lineups.
+
+
+Daily fantasy sports (DFS) have emerged in recent years as a popular skill game. Usually, games challenge participants to pick a team of players (called a &#x27;lineup&#x27;) in a particular sport on a given day with the objective of getting the most game points on that day. In the classic DFS format, players are assigned a fictional &#x27;salary&#x27; or cost and the DFS participant has to pick a roster of players who fit under a total cost constraint, commonly referred to as a &#x27;salary cap&#x27;. Players are ranked at the end of the day based on a sport-dependent scoring function.
+
+In this notebook, we will take a look at how quantitative finance tools can be used to study daily fantasy sports data and build an optimal lineup using convex optimization. Specifically, we will take a look at the NBA (basketball) game on DraftKings. The data used in this notebooks is obtained from https://stats.nba.com and [DraftKings](https://www.draftkings.com) (DK). The tools used are a mix of tools from the Quantopian API as well as other Python libraries.</pre></div>
+<div class="cell md"><div class="head">cell 3 · text</div><pre>## Load and Format Data
+The first step to most quantitative problems is to get data. In this study, the data was collected and uploaded to the Quantopian research environment as a .csv file. Let&#x27;s load it into a [pandas DataFrame](http://pandas.pydata.org/pandas-docs/stable/generated/pandas.DataFrame.html) using [local_csv](https://www.quantopian.com/help#quantopian_research_local_csv) (a Quantopian-specific function).</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 1-1</div><pre><span class="ln">   1 </span>import pandas as pd</pre></div>
+<div class="cell code"><div class="head">cell 5 · code · lines 2-2</div><pre><span class="ln">   2 </span>df = local_csv(&#x27;nba_data.csv&#x27;)</pre></div>
+<div class="cell code"><div class="head">cell 6 · code · lines 3-3</div><pre><span class="ln">   3 </span>df[&#x27;game_datetime&#x27;] = pd.to_datetime(df[&#x27;game_date&#x27;])</pre></div>
+<div class="cell code"><div class="head">cell 7 · code · lines 4-4</div><pre><span class="ln">   4 </span>df = df.set_index([&#x27;game_datetime&#x27;, &#x27;player_id&#x27;])</pre></div>
+<div class="cell md"><div class="head">cell 8 · text</div><pre>It is important to know what our data looks like, so here is a preview of the first few rows of our DataFrame.</pre></div>
+<div class="cell code"><div class="head">cell 9 · code · lines 5-5</div><pre><span class="ln">   5 </span>df.head(3)</pre></div>
+<div class="cell out"><div class="head">cell 9 · saved output</div><pre>                          game_id  season_id   game_date      matchup wl  min  \
+game_datetime player_id                                                         
+2018-04-11    1713       21701230      22017  2018-04-11  SAC vs. HOU  W   25   
+2018-04-09    1713       21701210      22017  2018-04-09    SAC @ SAS  L   17   
+2018-04-06    1713       21701188      22017  2018-04-06    SAC @ MEM  W   13   
+
+                         fgm  fga  fg_pct  fg3m            ...             \
+game_datetime player_id                                    ...              
+2018-04-11    1713         5    8   0.625     2            ...              
+2018-04-09    1713         1    2   0.500     1            ...              
+2018-04-06    1713         0    4   0.000     0            ...              
+
+                         height  weight    birth_date   age  exp  \
+game_datetime player_id                                            
+2018-04-11    1713          6-6     220  JAN 26, 1977  41.0   19   
+2018-04-09    1713          6-6     220  JAN 26, 1977  41.0   19   
+2018-04-06    1713          6-6     220  JAN 26, 1977  41.0   19   
+
+                                 school  dk_score  dk_salary  dk_position  \
+game_datetime player_id                                                     
+2018-04-11    1713       North Carolina     17.75        NaN          NaN   
+2018-04-09    1713       North Carolina     14.50        NaN          NaN   
+2018-04-06    1713       North Carolina      9.75     3400.0        SG/SF   
+
+                                dk_position_codes  
+game_datetime player_id                            
+2018-04-11    1713                            NaN  
+2018-04-09    1713                            NaN  
+2018-04-06    1713       [0, 1, 0, 1, 0, 1, 1, 1]  
+
+... (1 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 10 · text</div><pre>And here is a look at a single row where we can see all of the columns.</pre></div>
+<div class="cell code"><div class="head">cell 11 · code · lines 6-6</div><pre><span class="ln">   6 </span>df.iloc[10]</pre></div>
+<div class="cell out"><div class="head">cell 11 · saved output</div><pre>game_id                              21701057
+season_id                               22017
+game_date                          2018-03-19
+matchup                           SAC vs. DET
+wl                                          L
+min                                        17
+fgm                                         3
+fga                                         6
+fg_pct                                    0.5
+fg3m                                        1
+fg3a                                        4
+fg3_pct                                  0.25
+ftm                                         0
+fta                                         0
+ft_pct                                      0
+oreb                                        1
+dreb                                        0
+reb                                         1
+ast                                         0
+stl                                         2
+blk                                         1
+tov                                         2
+pf                                          3
+pts                                         7
+plus_minus                                 -3
+video_available                             1
+team_id                            1610612758
+season                                   2017
+league_id                                   0
+player                           Vince Carter
+... (13 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 12 · text</div><pre>## Alphalens (Factor Analysis)
+[Alphalens](https://github.com/quantopian/alphalens) is a tool on Quantopian for analyzing the predictve ability of a factor. In this notebook, we will use Alphalens to analyze the predictive ability of a **fantasy points per game** factor.
+
+The first step to analzing our factor is to define it. Here, we will define the fantasy points per game factor, `trailing_20_dk_score` to be the rolling mean fantasy points per game (using DK scoring rules) over the last 20 days.</pre></div>
+<div class="cell code"><div class="head">cell 13 · code · lines 7-8</div><pre><span class="ln">   7 </span># Rolling 20 day mean fantasy score per game.
+<span class="ln">   8 </span>trailing_20_dk_score = df[&#x27;dk_score&#x27;].unstack().shift(1).rolling(20, min_periods=5).mean().stack()</pre></div>
+<div class="cell code"><div class="head">cell 14 · code · lines 9-9</div><pre><span class="ln">   9 </span>trailing_20_dk_score.head()</pre></div>
+<div class="cell out"><div class="head">cell 14 · saved output</div><pre>game_datetime  player_id
+2017-10-26     1717         20.10
+               2037         20.70
+               2199         22.40
+               2207         15.50
+               2544         55.95
+dtype: float64</pre></div>
+<div class="cell md"><div class="head">cell 15 · text</div><pre>And then we need to define our objective metric, or &#x27;what we want to maximize&#x27;. In finance, we want to maximize portfolio returns. In DraftKings DFS, we want to maximize our DraftKings score for the current day.</pre></div>
+<div class="cell code"><div class="head">cell 16 · code · lines 10-11</div><pre><span class="ln">  10 </span># DK scores.
+<span class="ln">  11 </span>scores = df[&#x27;dk_score&#x27;].unstack()</pre></div>
+<div class="cell md"><div class="head">cell 17 · text</div><pre>Next, we need to import Alphalens so that we can use it to analyze our factors.</pre></div>
+<div class="cell code"><div class="head">cell 18 · code · lines 12-12</div><pre><span class="ln">  12 </span>import alphalens as al</pre></div>
+<div class="cell md"><div class="head">cell 19 · text</div><pre>Before using Alphalens, we need to format our data in a way that it expects. Let&#x27;s start with our points factor. The below function creates a DataFrame using our points factor and our DK scores. It also specifies `periods` to be 1, meaning we only care about the performance of the player on one day. The data will be categorized into 5 &#x27;quantiles&#x27; to remove some of the noise from the relationship.</pre></div>
+<div class="cell md"><div class="head">cell 20 · text</div><pre>Now, let&#x27;s plot the relationship between each of our points per game factor quantiles and see how strongly they predict DK points on a given day.</pre></div>
+<div class="cell code"><div class="head">cell 21 · code · lines 13-18</div><pre><span class="ln">  13 </span># Format rolling fantasy points per game data for use in Alphalens.
+<span class="ln">  14 </span>factor_data = get_clean_factor_and_forward_scores(
+<span class="ln">  15 </span>    factor=trailing_20_dk_score,
+<span class="ln">  16 </span>    scores=scores.loc[&#x27;2017-11-09&#x27;:],
+<span class="ln">  17 </span>    periods=[1],
+<span class="ln">  18 </span>)</pre></div>
+<div class="cell code"><div class="head">cell 22 · code · lines 19-21</div><pre><span class="ln">  19 </span>mean_by_q_daily, std_err_by_q_daily = al.performance.mean_return_by_quantile(factor_data,
+<span class="ln">  20 </span>                                                                                       by_date=True,
+<span class="ln">  21 </span>                                                                                       demeaned=False)</pre></div>
+<div class="cell code"><div class="head">cell 23 · code · lines 22-22</div><pre><span class="ln">  22 </span>al.plotting.plot_quantile_returns_violin(mean_by_q_daily/10000);</pre></div>
+<div class="cell out"><div class="head">cell 23 · saved output</div><pre>&lt;matplotlib.figure.Figure at 0x7f7a55848b90&gt;</pre></div>
+<div class="cell md"><div class="head">cell 24 · text</div><pre>It looks like our fantasy points per game factor is a strong predictor. We see a  narrow and distinct distribution around each quantile&#x27;s mean DK points (y axis).
+
+Let&#x27;s look at another visualization of the points per game factor and plot out the daily mean of each quantile.</pre></div>
+<div class="cell code"><div class="head">cell 25 · code · lines 23-26</div><pre><span class="ln">  23 </span>quant_spread, std_err_spread = al.performance.compute_mean_returns_spread(mean_by_q_daily,
+<span class="ln">  24 </span>                                                                                 upper_quant=5,
+<span class="ln">  25 </span>                                                                                 lower_quant=1,
+<span class="ln">  26 </span>                                                                                 std_err=std_err_by_q_daily)</pre></div>
+<div class="cell code"><div class="head">cell 26 · code · lines 27-43</div><pre><span class="ln">  27 </span>import matplotlib.cm as cm
+<span class="ln">  28 </span>import matplotlib.pyplot as plt
+<span class="ln">  29 </span>
+<span class="ln">  30 </span>plt.figure(figsize=(14,8))
+<span class="ln">  31 </span>quantiles = mean_by_q_daily.index.get_level_values(0)
+<span class="ln">  32 </span>colors = cm.rainbow(np.linspace(0, 1, len(quantiles.unique())))
+<span class="ln">  33 </span>for quantile in quantiles.unique():
+<span class="ln">  34 </span>    x = mean_by_q_daily[quantiles == quantile].index.get_level_values(1)
+<span class="ln">  35 </span>    y = mean_by_q_daily[quantiles == quantile]
+<span class="ln">  36 </span>    plt.plot(x, y, color=colors[quantile-1])
+<span class="ln">  37 </span>    
+<span class="ln">  38 </span>ax = plt.gca()
+<span class="ln">  39 </span>ax.legend(quantiles.unique())
+<span class="ln">  40 </span>ax.set_ylabel(&#x27;DK Points&#x27;)
+<span class="ln">  41 </span>ax.set_xlabel(&#x27;Date&#x27;)
+<span class="ln">  42 </span>
+<span class="ln">  43 </span>plt.title(&#x27;Daily Mean DK Points Per Quantile (Points Per Game Factor)&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 26 · saved output</div><pre>&lt;matplotlib.text.Text at 0x7f7a398f2a90&gt;
+&lt;matplotlib.figure.Figure at 0x7f7a51798290&gt;</pre></div>
+<div class="cell md"><div class="head">cell 27 · text</div><pre>## Optimize (Portfolio Optimization)
+Now that we have identified some strong predictors of fantasy points, let&#x27;s use the data to build an optimal portfolio each day. Specifically, we will pick a team of players (construct a portfolio) based on their mean points per game over the last 20 days.
+
+On Quantopian, we can use the [Optimize API](https://www.quantopian.com/help#optimize-title) to help us calculate an optimal &#x27;portfolio&#x27; each day. In finance, this means picking the stocks that we should hold each day based on an objective function and a set of constraints. In daily fantasy sports, the problem is the same: we want to pick a lineup based on an objective function (maximize DK points) subject to a series of constraints (based on the rules of the game).
+
+Generally speaking, constraints are the easy part. The rules are set before every game and we know that our lineup has to follow these rules. Specifically, the NBA game at DraftKings has the following [rules](https://www.draftkings.com/help/rules/4):
+- The lineup must be composed of exactly 8 players.
+- The sum of the fictional player salaries in a lineup must be less than 50,000.
+- A lineup must include players from at least two NBA games.
+- A lineup must include at least one player classified in each of the following positions:
+    - PG
+    - SG
+    - PF
+    - SF
+    - C
+    - G (PG or SG, in addition to the other PG and SG slots)
+    - F (PF or SF, in addition to the other PF and SF slots)
+    - U (the last spot can be occupied by a player of any position).
+    
+The challenging part is creating an objective function. We know that we want to maximize the number of DK points that we get on a given day, but without time travel, it&#x27;s difficult to know exactly what the function looks like. In practice, this means we need to define an &#x27;expected value&#x27; objective that represents our expected performance of each player. Earlier, we saw that our trailing points per game factor was a good predictor of DK points, so let&#x27;s use that as our objective function.
+
+As an optimization problem, this means that we want to pick a team of players subject to the DK rules (salary cap, positions, etc.) that maximizes the total trailing points per game factor.
+
+Let&#x27;s define our problem using the Optimize API.</pre></div>
+<div class="cell code"><div class="head">cell 28 · code · lines 44-45</div><pre><span class="ln">  44 </span># Import the Optimize namespace.
+<span class="ln">  45 </span>import quantopian.optimize as opt</pre></div>
+<div class="cell md"><div class="head">cell 29 · text</div><pre>Let&#x27;s start by assembling and formatting the player salaries and positions so that we can use them as constraints in our optimization problem.</pre></div>
+<div class="cell code"><div class="head">cell 30 · code · lines 46-50</div><pre><span class="ln">  46 </span># Player costs.
+<span class="ln">  47 </span>player_costs = pd.DataFrame(df[&#x27;dk_salary&#x27;]).dropna().sort_index(level=[&#x27;game_datetime&#x27;, &#x27;player_id&#x27;])
+<span class="ln">  48 </span>
+<span class="ln">  49 </span># Player positions.
+<span class="ln">  50 </span>player_positions = df[&#x27;dk_position_codes&#x27;].dropna().apply((lambda x: [int(y) for y in x[1:-1].split(&#x27;,&#x27;)]))</pre></div>
+<div class="cell md"><div class="head">cell 31 · text</div><pre>Then, let&#x27;s restructure our (`trailing_20_dk_score`) so that we can use it as an objective function in Optimize. We&#x27;ll define it to be parametric on the date so that we can play around with the date later on.</pre></div>
+<div class="cell code"><div class="head">cell 32 · code · lines 51-53</div><pre><span class="ln">  51 </span># Define the game date that we want to test. Change this and re-run 
+<span class="ln">  52 </span># cells below to build a lineup for another date.
+<span class="ln">  53 </span>TEST_DATE = &#x27;2017-12-01&#x27;</pre></div>
+<div class="cell code"><div class="head">cell 33 · code · lines 54-56</div><pre><span class="ln">  54 </span># Format our expected value factor (trailing_20_dk_score) for use in Optimize.
+<span class="ln">  55 </span>expected_value = trailing_20_dk_score[player_costs.index].dropna()
+<span class="ln">  56 </span>expected_value = expected_value[expected_value.index.get_level_values(0) == TEST_DATE]</pre></div>
+<div class="cell md"><div class="head">cell 34 · text</div><pre>### Objective
+Next, let&#x27;s define our objective function using [optimize.MaximizeAlpha](https://www.quantopian.com/help#quantopian_optimize_MaximizeAlpha), which will try to maximize the value of our lineup based on our `expected_value` factor.</pre></div>
+<div class="cell code"><div class="head">cell 35 · code · lines 57-58</div><pre><span class="ln">  57 </span># Objective function to be fed into Optimize later on.
+<span class="ln">  58 </span>obj = opt.MaximizeAlpha(expected_value)</pre></div>
+<div class="cell md"><div class="head">cell 36 · text</div><pre>### Constraints
+Many of the built-in constraints are centered around finance problems, so we will have to make some simplifying assumptions in order to use them to build our lineup. Later in the notebook, we will build our own optimizer to build a lineup that strictly follows the DK rules.
+
+Let&#x27;s start by defining our salary cap constraint:</pre></div>
+<div class="cell code"><div class="head">cell 37 · code · lines 59-65</div><pre><span class="ln">  59 </span># Salary cap constraint. The total cost of our lineup has to be less than 50,000.
+<span class="ln">  60 </span># We will define this as a FactorExposure constraint.
+<span class="ln">  61 </span>cost_limit = opt.FactorExposure(
+<span class="ln">  62 </span>    player_costs, 
+<span class="ln">  63 </span>    min_exposures={&#x27;dk_salary&#x27;: 0}, 
+<span class="ln">  64 </span>    max_exposures={&#x27;dk_salary&#x27;: 50000}
+<span class="ln">  65 </span>)</pre></div>
+<div class="cell md"><div class="head">cell 38 · text</div><pre>Next, we&#x27;ll define a position constraint. To simplify things, we&#x27;ll use more generic positions, and limit ourselves to a maximum of 4 forwards (`F`), 4 guards (`G`), and 2 centers (`C`), with a minimum of 3 `F`, 3 `G`, and 1 `C`.</pre></div>
+<div class="cell code"><div class="head">cell 39 · code · lines 66-73</div><pre><span class="ln">  66 </span># Map from each player to its position.
+<span class="ln">  67 </span>labels = df[&#x27;position&#x27;].apply(lambda x: x[0])
+<span class="ln">  68 </span>
+<span class="ln">  69 </span># # Maps from each position to its min/max exposure.
+<span class="ln">  70 </span>min_exposures = {&#x27;F&#x27;: 3, &#x27;G&#x27;: 3, &#x27;C&#x27;: 1}
+<span class="ln">  71 </span>max_exposures = {&#x27;F&#x27;: 4, &#x27;G&#x27;: 4, &#x27;C&#x27;: 2}
+<span class="ln">  72 </span>
+<span class="ln">  73 </span>player_position_constraint = opt.NetGroupExposure(labels, min_exposures, max_exposures)</pre></div>
+<div class="cell md"><div class="head">cell 40 · text</div><pre>At this point, it&#x27;s worth noting that Optimize operates in weight space, meaning it chooses a percentage (not bounded by a total of 100%, can also be positive or negative) of the overall lineup to allocate to each asset/player. In an attempt to get around that, the next constraint we define will specify that we can hold no more than 1 of each player, and no fewer than 0 of each player (you can&#x27;t [short sell](https://www.investopedia.com/terms/s/shortselling.asp) a player... yet).</pre></div>
+<div class="cell code"><div class="head">cell 41 · code · lines 74-80</div><pre><span class="ln">  74 </span># This constraints tells the Optimizer than we can hold at most 1 of each player
+<span class="ln">  75 </span>discretize_players = opt.PositionConcentration(
+<span class="ln">  76 </span>    pd.Series([]),
+<span class="ln">  77 </span>    pd.Series([]),
+<span class="ln">  78 </span>    default_min_weight=0,
+<span class="ln">  79 </span>    default_max_weight=1,
+<span class="ln">  80 </span>)</pre></div>
+<div class="cell md"><div class="head">cell 42 · text</div><pre>Lastly, let&#x27;s define a constraint for our total number of players.</pre></div>
+<div class="cell code"><div class="head">cell 43 · code · lines 81-81</div><pre><span class="ln">  81 </span>max_players = opt.MaxGrossExposure(8)</pre></div>
+<div class="cell md"><div class="head">cell 44 · text</div><pre>### Calculate Optimal Portfolio (Build Lineup)
+The next step is to calculate our optimal portfolio for the day using our objective and constraints.</pre></div>
+<div class="cell code"><div class="head">cell 45 · code · lines 82-90</div><pre><span class="ln">  82 </span>result = opt.calculate_optimal_portfolio(
+<span class="ln">  83 </span>    objective=obj,
+<span class="ln">  84 </span>    constraints=[
+<span class="ln">  85 </span>        discretize_players,
+<span class="ln">  86 </span>        player_position_constraint,
+<span class="ln">  87 </span>        max_players,
+<span class="ln">  88 </span>        cost_limit,
+<span class="ln">  89 </span>    ]
+<span class="ln">  90 </span>)</pre></div>
+<div class="cell md"><div class="head">cell 46 · text</div><pre>And here are the resulting weights:</pre></div>
+<div class="cell code"><div class="head">cell 47 · code · lines 91-92</div><pre><span class="ln">  91 </span>resulting_picks = result[(result.index.get_level_values(0) == TEST_DATE)]
+<span class="ln">  92 </span>player_weights = resulting_picks[resulting_picks&gt;0]</pre></div>
+<div class="cell code"><div class="head">cell 48 · code · lines 93-93</div><pre><span class="ln">  93 </span>lineup_info = df.loc[player_weights.index][[&#x27;matchup&#x27;, &#x27;player&#x27;, &#x27;position&#x27;, &#x27;dk_salary&#x27;]]</pre></div>
+<div class="cell code"><div class="head">cell 49 · code · lines 94-94</div><pre><span class="ln">  94 </span>lineup_info[&#x27;weight&#x27;] = player_weights</pre></div>
+<div class="cell code"><div class="head">cell 50 · code · lines 95-95</div><pre><span class="ln">  95 </span>lineup_info</pre></div>
+<div class="cell out"><div class="head">cell 50 · saved output</div><pre>                             matchup            player position  dk_salary  \
+game_datetime player_id                                                      
+2017-12-01    200768     TOR vs. IND        Kyle Lowry        G     8100.0   
+              201188     MEM vs. SAS        Marc Gasol        C     7800.0   
+              201988       SAS @ MEM       Patty Mills        G     4100.0   
+              202331     OKC vs. MIN       Paul George        F     8200.0   
+              202692     UTA vs. NOP        Alec Burks        G     3600.0   
+              202710       MIN @ OKC      Jimmy Butler        G     7300.0   
+              202711       IND @ TOR  Bojan Bogdanovic        F     4600.0   
+              202734       NOP @ UTA     E&#x27;Twaun Moore      F-G     3600.0   
+              203506       IND @ TOR    Victor Oladipo        G     8000.0   
+
+                           weight  
+game_datetime player_id            
+2017-12-01    200768     1.000000  
+              201188     1.000000  
+              201988     1.000000  
+              202331     1.000000  
+              202692     0.459459  
+              202710     0.540541  
+              202711     1.000000  
+              202734     1.000000  
+              203506     1.000000  </pre></div>
+<div class="cell md"><div class="head">cell 51 · text</div><pre>Something that immediately pops out is the non-binary weight assigned to Kemba Walker. Obviously, it&#x27;s not possible to pick 0.55% of a player in DFS, so this lineup won&#x27;t be eligible to enter. Unfortunately, it&#x27;s not currently possible to binarize the outputs of Optimize on Quantopian (since it&#x27;s not a helpful feature in quantitative finance).
+
+# CVXPY
+To get around the limits of Optimize, we can take a similar approach and use [cvxpy](http://www.cvxpy.org/en/latest/), a Python library for solving convex optimization problems (and the library on top of which Optimize was built), to build our own objective and constraints. In this version, we will follow the exact rules of the DraftKings NBA game (8 players, \$50k salary cap, players in at least two games, and one player in each of the following positions: [&#x27;PG&#x27;, &#x27;SG&#x27;, &#x27;PF&#x27;, &#x27;SF&#x27;, &#x27;C&#x27;, &#x27;G&#x27;, &#x27;F&#x27;, &#x27;U&#x27;]. The following cells build constraints to enforce these rules.</pre></div>
+<div class="cell code"><div class="head">cell 52 · code · lines 96-97</div><pre><span class="ln">  96 </span># List of DK positions.
+<span class="ln">  97 </span>DK_POSITION_LIST = [&#x27;PG&#x27;, &#x27;SG&#x27;, &#x27;PF&#x27;, &#x27;SF&#x27;, &#x27;C&#x27;, &#x27;G&#x27;, &#x27;F&#x27;, &#x27;U&#x27;]</pre></div>
+<div class="cell code"><div class="head">cell 53 · code · lines 98-100</div><pre><span class="ln">  98 </span># Get the average play time for all players over the last 20 games. We will use this to
+<span class="ln">  99 </span># filter out players with skewed stats due to playing very little.
+<span class="ln"> 100 </span>trailing_20_mins = df[&#x27;min&#x27;].unstack().shift(1).rolling(20, min_periods=5).mean().stack()</pre></div>
+<div class="cell code"><div class="head">cell 54 · code · lines 101-121</div><pre><span class="ln"> 101 </span># Players with non-null salary on TEST_DATE.
+<span class="ln"> 102 </span>have_salary = player_costs[player_costs.index.get_level_values(0) == TEST_DATE].dropna().index
+<span class="ln"> 103 </span>
+<span class="ln"> 104 </span># Values from our factor for TEST_DATE.
+<span class="ln"> 105 </span>trailing_dk_score_today = trailing_20_dk_score[
+<span class="ln"> 106 </span>    (trailing_20_dk_score.index.get_level_values(0) == TEST_DATE)
+<span class="ln"> 107 </span>]
+<span class="ln"> 108 </span>
+<span class="ln"> 109 </span># Players with at least 5 minutes per game on average over the last 20 days.
+<span class="ln"> 110 </span>trailing_mins_today = trailing_20_mins[(trailing_20_mins.index.get_level_values(0) == TEST_DATE)]
+<span class="ln"> 111 </span>have_play_time = trailing_mins_today[trailing_mins_today &gt;= 5].index
+<span class="ln"> 112 </span>
+<span class="ln"> 113 </span># Eligible players for us to pick have a non-null salary and at least 5 minutes
+<span class="ln"> 114 </span># played per game over the last 20 days.
+<span class="ln"> 115 </span>eligible_players_today = have_salary.intersection(have_play_time)
+<span class="ln"> 116 </span>
+<span class="ln"> 117 </span># The game ID in which each player is playing.
+<span class="ln"> 118 </span>player_games = df.loc[eligible_players_today].game_id
+<span class="ln"> 119 </span>
+<span class="ln"> 120 </span># The set of all game IDs on TEST_DATE
+<span class="ln"> 121 </span>todays_games = df.loc[eligible_players_today].game_id.unique().tolist()</pre></div>
+<div class="cell md"><div class="head">cell 55 · text</div><pre>Next, we will import cvxpy and define our objective and constraints.</pre></div>
+<div class="cell code"><div class="head">cell 56 · code · lines 122-122</div><pre><span class="ln"> 122 </span>import cvxpy as cvx</pre></div>
+<div class="cell code"><div class="head">cell 57 · code · lines 123-173</div><pre><span class="ln"> 123 </span># Player salaries and expected values.
+<span class="ln"> 124 </span>salaries = np.squeeze(np.array(player_costs.loc[eligible_players_today]))
+<span class="ln"> 125 </span>values = np.array(expected_value[eligible_players_today])
+<span class="ln"> 126 </span>
+<span class="ln"> 127 </span># The variable we are solving for. We define our output variable as a Bool
+<span class="ln"> 128 </span># since we have to make a binary decision on each player (pick or don&#x27;t pick).
+<span class="ln"> 129 </span>selection = cvx.Bool(len(salaries))
+<span class="ln"> 130 </span>selection.is_positive = new_is_positive
+<span class="ln"> 131 </span>
+<span class="ln"> 132 </span># Our lineup&#x27;s total salary must be less than 50,000.
+<span class="ln"> 133 </span>salary_cap = 50000
+<span class="ln"> 134 </span>cost_constraint = salaries * selection &lt;= salary_cap
+<span class="ln"> 135 </span>
+<span class="ln"> 136 </span># Our lineup must be composed of exactly 8 players.
+<span class="ln"> 137 </span>player_constraint = np.ones(len(salaries)) * selection == 8
+<span class="ln"> 138 </span>
+<span class="ln"> 139 </span># Our total expected value is the sum of the value of each player in
+<span class="ln"> 140 </span># the lineup. We define our objective to maximize the total expected
+<span class="ln"> 141 </span># value.
+<span class="ln"> 142 </span>total_expected_value = values * selection
+<span class="ln"> 143 </span>objective = cvx.Maximize(total_expected_value)
+<span class="ln"> 144 </span>
+<span class="ln"> 145 </span># Put our cost and player count constraints in a list.
+<span class="ln"> 146 </span>constraints = [cost_constraint, player_constraint]
+<span class="ln"> 147 </span>
+<span class="ln"> 148 </span># Define our position constraints. Positions are represented along an 8-element
+<span class="ln"> 149 </span># array corresponding to the positions in DK_POSITION_LIST.
+<span class="ln"> 150 </span>position_min = np.array([1, 1, 1, 1, 1, 3, 3, 8])
+<span class="ln"> 151 </span>pos_limits = {}
+<span class="ln"> 152 </span>i = 0
+<span class="ln"> 153 </span>for pos in DK_POSITION_LIST:
+<span class="ln"> 154 </span>    pos_limits[pos] = np.array(player_positions[eligible_players_today].apply(lambda x: x[i]))
+<span class="ln"> 155 </span>    constraints.append((pos_limits[pos] * selection) &gt;= position_min[i])
+<span class="ln"> 156 </span>    i += 1
+<span class="ln"> 157 </span>
+<span class="ln"> 158 </span># Define our game constraints. We rephrase the rule as &#x27;you cannot pick more than
+<span class="ln"> 159 </span># 7 players from any one game&#x27;.
+<span class="ln"> 160 </span>for gid in todays_games:
+<span class="ln"> 161 </span>    game_limit = np.array(player_games == gid)
+<span class="ln"> 162 </span>    constraints.append((game_limit * selection) &lt;= 7)
+<span class="ln"> 163 </span>    
+<span class="ln"> 164 </span>    
+<span class="ln"> 165 </span>
+<span class="ln"> 166 </span># We tell cvxpy that we want maximize our expected value, subject to all
+<span class="ln"> 167 </span># of our constraints.
+<span class="ln"> 168 </span>optimization_problem = cvx.Problem(objective, constraints)
+<span class="ln"> 169 </span>
+<span class="ln"> 170 </span>print &quot;Our total expected value from today&#x27;s lineup is:&quot;
+<span class="ln"> 171 </span>
+<span class="ln"> 172 </span># Solving the problem.
+<span class="ln"> 173 </span>optimization_problem.solve(solver=cvx.ECOS_BB)</pre></div>
+<div class="cell out"><div class="head">cell 57 · saved output</div><pre>Our total expected value from today&#x27;s lineup is:
+
+273.37121208187256</pre></div>
+<div class="cell md"><div class="head">cell 58 · text</div><pre>Based on our player-by-player expected values and the constraints we supplied to `cvxpy`, our optimal lineup has a total expected value of 273.37.
+
+Let&#x27;s take a look at who is in this lineup to make sure that we implemented the rules properly:</pre></div>
+<div class="cell code"><div class="head">cell 59 · code · lines 174-176</div><pre><span class="ln"> 174 </span># Format output and get relevant player info for display.
+<span class="ln"> 175 </span>dk_team = pd.Series(np.squeeze(selection.value).tolist()[0])
+<span class="ln"> 176 </span>player_info = df.loc[player_costs.loc[eligible_players_today].iloc[dk_team[dk_team &gt; 0.1].index.values].index][[&#x27;matchup&#x27;, &#x27;player&#x27;, &#x27;dk_position&#x27;, &#x27;dk_salary&#x27;, &#x27;dk_score&#x27;]]</pre></div>
+<div class="cell code"><div class="head">cell 60 · code · lines 177-177</div><pre><span class="ln"> 177 </span>player_info</pre></div>
+<div class="cell out"><div class="head">cell 60 · saved output</div><pre>                             matchup          player dk_position  dk_salary  \
+game_datetime player_id                                                       
+2017-12-01    200768     TOR vs. IND      Kyle Lowry          PG     8100.0   
+              201959       MIN @ OKC      Taj Gibson        PF/C     5700.0   
+              202331     OKC vs. MIN     Paul George          SF     8200.0   
+              202692     UTA vs. NOP      Alec Burks       PG/SG     3600.0   
+              202710       MIN @ OKC    Jimmy Butler          SG     7300.0   
+              203087       CHA @ MIA     Jeremy Lamb       SG/SF     5700.0   
+              203506       IND @ TOR  Victor Oladipo       PG/SG     8000.0   
+              1627832    TOR vs. IND   Fred VanVleet          PG     3400.0   
+
+                         dk_score  
+game_datetime player_id            
+2017-12-01    200768        31.75  
+              201959        16.00  
+              202331        62.00  
+              202692        35.75  
+              202710        45.25  
+              203087        24.50  
+              203506        66.25  
+              1627832       27.50  </pre></div>
+<div class="cell code"><div class="head">cell 61 · code · lines 178-179</div><pre><span class="ln"> 178 </span>print &quot;Total lineup salary: %d&quot; % player_info[&#x27;dk_salary&#x27;].sum()
+<span class="ln"> 179 </span>print &quot;Total actual score: %d&quot; % player_info[&#x27;dk_score&#x27;].sum()</pre></div>
+<div class="cell out"><div class="head">cell 61 · saved output</div><pre>Total lineup salary: 50000
+Total actual score: 309</pre></div>
+<div class="cell md"><div class="head">cell 62 · text</div><pre>Our roster appears to satisfy the rules!</pre></div>
+<div class="cell md"><div class="head">cell 63 · text</div><pre># Backtest (a.k.a. run the above code over several consecutive days)</pre></div>
+<div class="cell code"><div class="head">cell 64 · code · lines 180-257</div><pre><span class="ln"> 180 </span>def backtest(factor, dates, filters, df, player_costs, player_positions):
+<span class="ln"> 181 </span>    historical_results = {}
+<span class="ln"> 182 </span>    
+<span class="ln"> 183 </span>    daily_expected_value = factor[filters].dropna()
+<span class="ln"> 184 </span>    
+<span class="ln"> 185 </span>    for _date in dates:
+<span class="ln"> 186 </span>        try:
+<span class="ln"> 187 </span>            print _date
+<span class="ln"> 188 </span>            daily_filter = filters[filters.get_level_values(0) == _date]
+<span class="ln"> 189 </span>            expected_value_today = daily_expected_value[daily_expected_value.index.get_level_values(0) == _date]
+<span class="ln"> 190 </span>
+<span class="ln"> 191 </span>            # The game ID in which each player is playing.
+<span class="ln"> 192 </span>            player_games = df.loc[daily_filter].game_id
+<span class="ln"> 193 </span>
+<span class="ln"> 194 </span>            # The set of all game IDs on the current date.
+<span class="ln"> 195 </span>            todays_games = df.loc[daily_filter].game_id.unique().tolist()
+<span class="ln"> 196 </span>
+<span class="ln"> 197 </span>            # Player salaries and expected values.
+<span class="ln"> 198 </span>            salaries = np.squeeze(np.array(player_costs.loc[daily_filter]))
+<span class="ln"> 199 </span>            values = np.array(expected_value_today[daily_filter])
+<span class="ln"> 200 </span>
+<span class="ln"> 201 </span>            # The variable we are solving for. We define our output variable as a Bool
+<span class="ln"> 202 </span>            # since we have to make a binary decision on each player (pick or don&#x27;t pick).
+<span class="ln"> 203 </span>            selection = cvx.Bool(len(salaries))
+<span class="ln"> 204 </span>            selection.is_positive = new_is_positive
+<span class="ln"> 205 </span>
+<span class="ln"> 206 </span>            # Our lineup&#x27;s total salary must be less than 50,000.
+<span class="ln"> 207 </span>            salary_cap = 50000
+<span class="ln"> 208 </span>            cost_constraint = salaries * selection &lt;= salary_cap
+<span class="ln"> 209 </span>
+<span class="ln"> 210 </span>            # Our lineup must be composed of exactly 8 players.
+<span class="ln"> 211 </span>            player_constraint = np.ones(len(salaries)) * selection == 8
+<span class="ln"> 212 </span>
+<span class="ln"> 213 </span>            # Our total expected value is the sum of the value of each player in
+<span class="ln"> 214 </span>            # the lineup. We define our objective to maximize the total expected
+<span class="ln"> 215 </span>            # value.
+<span class="ln"> 216 </span>            total_expected_value = values * selection
+<span class="ln"> 217 </span>            objective = cvx.Maximize(total_expected_value)
+<span class="ln"> 218 </span>
+<span class="ln"> 219 </span>            # Put our cost and player count constraints in a list.
+<span class="ln"> 220 </span>            constraints = [cost_constraint, player_constraint]
+<span class="ln"> 221 </span>
+<span class="ln"> 222 </span>            # Define our position constraints. Positions are represented along an 8-element
+<span class="ln"> 223 </span>            # array corresponding to the positions in DK_POSITION_LIST.
+<span class="ln"> 224 </span>            position_min = np.array([1, 1, 1, 1, 1, 3, 3, 8])
+<span class="ln"> 225 </span>            pos_limits = {}
+<span class="ln"> 226 </span>            i = 0
+<span class="ln"> 227 </span>            for pos in DK_POSITION_LIST:
+<span class="ln"> 228 </span>                pos_limits[pos] = np.array(player_positions[daily_filter].apply(lambda x: x[i]))
+<span class="ln"> 229 </span>                constraints.append((pos_limits[pos] * selection) &gt;= position_min[i])
+<span class="ln"> 230 </span>                i += 1
+<span class="ln"> 231 </span>
+<span class="ln"> 232 </span>            # Define our game constraints. We rephrase the rule as &#x27;you cannot pick more than
+<span class="ln"> 233 </span>            # 7 players from any one game&#x27;.
+<span class="ln"> 234 </span>            for gid in todays_games:
+<span class="ln"> 235 </span>                game_limit = np.array(player_games == gid)
+<span class="ln"> 236 </span>                constraints.append((game_limit * selection) &lt;= 7)
+<span class="ln"> 237 </span>
+<span class="ln"> 238 </span>
+<span class="ln"> 239 </span>            # We tell cvxpy that we want maximize our expected value, subject to all
+<span class="ln"> 240 </span>            # of our constraints.
+<span class="ln"> 241 </span>            knapsack_problem = cvx.Problem(objective, constraints)
+<span class="ln"> 242 </span>
+<span class="ln"> 243 </span>            # Solving the problem.
+<span class="ln"> 244 </span>            predicted_value = knapsack_problem.solve(solver=cvx.ECOS_BB)
+<span class="ln"> 245 </span>
+<span class="ln"> 246 </span>            dk_team = pd.Series(np.squeeze(selection.value).tolist()[0])
+<span class="ln"> 247 </span>            player_info = df.loc[player_costs.loc[filters].iloc[dk_team[dk_team &gt; 0.1].index.values].index][[&#x27;matchup&#x27;, &#x27;player&#x27;, &#x27;dk_position&#x27;, &#x27;dk_salary&#x27;, &#x27;dk_score&#x27;]]
+<span class="ln"> 248 </span>            historical_results[_date] = {
+<span class="ln"> 249 </span>                &#x27;actual_score&#x27;: player_info.dk_score.sum(),
+<span class="ln"> 250 </span>                &#x27;expected_score&#x27;: predicted_value,
+<span class="ln"> 251 </span>            }
+<span class="ln"> 252 </span>        except TypeError:
+<span class="ln"> 253 </span>            pass
+<span class="ln"> 254 </span>        except ValueError:
+<span class="ln"> 255 </span>            pass
+<span class="ln"> 256 </span>    
+<span class="ln"> 257 </span>    return historical_results</pre></div>
+<div class="cell code"><div class="head">cell 65 · code · lines 258-259</div><pre><span class="ln"> 258 </span>test_dates = trailing_20_dk_score.index.get_level_values(0).unique().values[15:]
+<span class="ln"> 259 </span>has_playtime = trailing_20_mins[trailing_20_mins &gt;= 5]</pre></div>
+<div class="cell code"><div class="head">cell 66 · code · lines 260-268</div><pre><span class="ln"> 260 </span>filters = player_costs.index &amp; has_playtime.index
+<span class="ln"> 261 </span>backtest_result = backtest(
+<span class="ln"> 262 </span>    trailing_20_dk_score,
+<span class="ln"> 263 </span>    test_dates,
+<span class="ln"> 264 </span>    filters,
+<span class="ln"> 265 </span>    df,
+<span class="ln"> 266 </span>    player_costs,
+<span class="ln"> 267 </span>    player_positions,
+<span class="ln"> 268 </span>)</pre></div>
+<div class="cell out"><div class="head">cell 66 · saved output</div><pre>2017-11-10T00:00:00.000000000
+2017-11-11T00:00:00.000000000
+2017-11-12T00:00:00.000000000
+2017-11-13T00:00:00.000000000
+2017-11-14T00:00:00.000000000
+2017-11-15T00:00:00.000000000
+2017-11-16T00:00:00.000000000
+2017-11-17T00:00:00.000000000
+2017-11-18T00:00:00.000000000
+2017-11-19T00:00:00.000000000
+2017-11-20T00:00:00.000000000
+2017-11-21T00:00:00.000000000
+2017-11-22T00:00:00.000000000
+2017-11-24T00:00:00.000000000
+2017-11-25T00:00:00.000000000
+2017-11-26T00:00:00.000000000
+2017-11-27T00:00:00.000000000
+2017-11-28T00:00:00.000000000
+2017-11-29T00:00:00.000000000
+2017-11-30T00:00:00.000000000
+2017-12-01T00:00:00.000000000
+2017-12-02T00:00:00.000000000
+2017-12-03T00:00:00.000000000
+2017-12-04T00:00:00.000000000
+2017-12-05T00:00:00.000000000
+2017-12-06T00:00:00.000000000
+2017-12-07T00:00:00.000000000
+2017-12-08T00:00:00.000000000
+2017-12-09T00:00:00.000000000
+2017-12-10T00:00:00.000000000
+... (114 more lines)</pre></div>
+<div class="cell code"><div class="head">cell 67 · code · lines 269-271</div><pre><span class="ln"> 269 </span>daily_results = pd.DataFrame.from_dict(backtest_result, orient=&#x27;index&#x27;)
+<span class="ln"> 270 </span>print daily_results.mean()
+<span class="ln"> 271 </span>daily_results.plot();</pre></div>
+<div class="cell out"><div class="head">cell 67 · saved output</div><pre>actual_score      189.060714
+expected_score    276.071713
+dtype: float64
+
+&lt;matplotlib.figure.Figure at 0x7f7a39942390&gt;</pre></div>
+<div class="cell md"><div class="head">cell 68 · text</div><pre>## Conclusion
+In this notebook, we looked at daily fantasy sports using quantitative finance tools. We started out by pulling in and looking at NBA data. We created and tested the ability of certain statistics to predict DK points using Alphalens. We attempted to build an optimal lineup using Optimize. And lastly, we used cvxpy to build a proper solution to the daily lineup construction problem.
+
+## Future Work
+In both quantitative finance and daily fantasy sports, the hardest problem is forecasting results of an asset or player in the future. Now that we have a notebook built to help us test factors and build lineups, the next step is to iterate on ideas of predictive signals. In this example, we only looked at two relatively simple metrics (minutes played and points scored). It would be interesting to try new factors to see if they are predictive or provide a leg up on the competitiong.
+
+Another area that we didn&#x27;t explore in this notebook is risk. In most team sports, the measured statistics of one player tend to be correlated (positively or negatively) with other players in the game. For example, players might get fantasy points for getting an assist when a teammate scores. These correlations can be defined as risk factors. Risk factors can be exploited or hedged depending on the desired risk profile of the lineup. The objective function or constraints in the optimization problem could be altered to either try to exploit or hedge risk.</pre></div>
+<div class="cell code"><div class="head">cell 69 · code · lines 272-272</div><pre><span class="ln"> 272 </span></pre></div>
+<div class="cell code"><div class="head">cell 70 · code · lines 273-273</div><pre><span class="ln"> 273 </span></pre></div>
+<div class="cell code"><div class="head">cell 71 · code · lines 274-274</div><pre><span class="ln"> 274 </span></pre></div>
+<div class="cell code"><div class="head">cell 72 · code · lines 275-275</div><pre><span class="ln"> 275 </span></pre></div>
+<div class="cell code"><div class="head">cell 73 · code · lines 276-276</div><pre><span class="ln"> 276 </span></pre></div>
+<div class="cell code"><div class="head">cell 74 · code · lines 277-277</div><pre><span class="ln"> 277 </span></pre></div>
+<div class="cell code"><div class="head">cell 75 · code · lines 278-278</div><pre><span class="ln"> 278 </span></pre></div>
+<div class="cell code"><div class="head">cell 76 · code · lines 279-279</div><pre><span class="ln"> 279 </span></pre></div>
+<div class="cell code"><div class="head">cell 77 · code · lines 280-280</div><pre><span class="ln"> 280 </span></pre></div>
+<div class="cell code"><div class="head">cell 78 · code · lines 281-281</div><pre><span class="ln"> 281 </span></pre></div>
+<div class="cell code"><div class="head">cell 79 · code · lines 282-282</div><pre><span class="ln"> 282 </span></pre></div>
+<div class="cell md"><div class="head">cell 80 · text</div><pre># Helper Functions - Cells Below Need to Be Run at Notebook Start</pre></div>
+<div class="cell code"><div class="head">cell 81 · code · lines 283-790</div><pre><span class="ln"> 283 </span>import numpy as np
+<span class="ln"> 284 </span>from pandas.tseries.offsets import CustomBusinessDay
+<span class="ln"> 285 </span>
+<span class="ln"> 286 </span>from scipy.stats import mode
+<span class="ln"> 287 </span>
+<span class="ln"> 288 </span>def compute_forward_scores(factor,
+<span class="ln"> 289 </span>                            scores,
+<span class="ln"> 290 </span>                            periods=(1, 5, 10),
+<span class="ln"> 291 </span>                            filter_zscore=None):
+<span class="ln"> 292 </span>    &quot;&quot;&quot;
+<span class="ln"> 293 </span>    Finds the N period forward returns (as percent change) for each asset
+<span class="ln"> 294 </span>    provided.
+<span class="ln"> 295 </span>    Parameters
+<span class="ln"> 296 </span>    ----------
+<span class="ln"> 297 </span>    factor : pd.Series - MultiIndex
+<span class="ln"> 298 </span>        A MultiIndex Series indexed by timestamp (level 0) and asset
+<span class="ln"> 299 </span>        (level 1), containing the values for a single alpha factor.
+<span class="ln"> 300 </span>        - See full explanation in utils.get_clean_factor_and_forward_returns
+<span class="ln"> 301 </span>    scores : pd.DataFrame
+<span class="ln"> 302 </span>        Pricing data to use in forward price calculation.
+<span class="ln"> 303 </span>        Assets as columns, dates as index. Pricing data must
+<span class="ln"> 304 </span>        span the factor analysis time period plus an additional buffer window
+<span class="ln"> 305 </span>        that is greater than the maximum number of expected periods
+<span class="ln"> 306 </span>        in the forward returns calculations.
+<span class="ln"> 307 </span>    periods : sequence[int]
+<span class="ln"> 308 </span>        periods to compute forward returns on.
+<span class="ln"> 309 </span>    filter_zscore : int or float, optional
+<span class="ln"> 310 </span>        Sets forward returns greater than X standard deviations
+<span class="ln"> 311 </span>        from the the mean to nan. Set it to &#x27;None&#x27; to avoid filtering.
+<span class="ln"> 312 </span>        Caution: this outlier filtering incorporates lookahead bias.
+<span class="ln"> 313 </span>    Returns
+<span class="ln"> 314 </span>    -------
+<span class="ln"> 315 </span>    forward_returns : pd.DataFrame - MultiIndex
+<span class="ln"> 316 </span>        A MultiIndex DataFrame indexed by timestamp (level 0) and asset
+<span class="ln"> 317 </span>        (level 1), containing the forward returns for assets.
+<span class="ln"> 318 </span>        Forward returns column names follow the format accepted by
+<span class="ln"> 319 </span>        pd.Timedelta (e.g. &#x27;1D&#x27;, &#x27;30m&#x27;, &#x27;3h15m&#x27;, &#x27;1D1h&#x27;, etc).
+<span class="ln"> 320 </span>        &#x27;date&#x27; index freq property (forward_returns.index.levels[0].freq)
+<span class="ln"> 321 </span>        will be set to a trading calendar (pandas DateOffset) inferred
+<span class="ln"> 322 </span>        from the input data (see infer_trading_calendar for more details).
+<span class="ln"> 323 </span>    &quot;&quot;&quot;
+<span class="ln"> 324 </span>
+<span class="ln"> 325 </span>    factor_dateindex = factor.index.levels[0]
+<span class="ln"> 326 </span>    if factor_dateindex.tz != scores.index.tz:
+<span class="ln"> 327 </span>        raise NonMatchingTimezoneError(&quot;The timezone of &#x27;factor&#x27; is not the &quot;
+<span class="ln"> 328 </span>                                       &quot;same as the timezone of &#x27;scores&#x27;. See &quot;
+<span class="ln"> 329 </span>                                       &quot;the pandas methods tz_localize and &quot;
+<span class="ln"> 330 </span>                                       &quot;tz_convert.&quot;)
+<span class="ln"> 331 </span>
+<span class="ln"> 332 </span>    freq = infer_trading_calendar(factor_dateindex, scores.index)
+<span class="ln"> 333 </span>
+<span class="ln"> 334 </span>    factor_dateindex = factor_dateindex.intersection(scores.index)
+<span class="ln"> 335 </span>
+<span class="ln"> 336 </span>    if len(factor_dateindex) == 0:
+<span class="ln"> 337 </span>        raise ValueError(&quot;Factor and scores indices don&#x27;t match: make sure &quot;
+<span class="ln"> 338 </span>                         &quot;they have the same convention in terms of datetimes &quot;
+<span class="ln"> 339 </span>                         &quot;and symbol-names&quot;)
+<span class="ln"> 340 </span>
+<span class="ln"> 341 </span>    forward_returns = pd.DataFrame(index=pd.MultiIndex.from_product(
+<span class="ln"> 342 </span>        [factor_dateindex, scores.columns], names=[&#x27;date&#x27;, &#x27;asset&#x27;]))
+<span class="ln"> 343 </span>
+<span class="ln"> 344 </span>    forward_returns.index.levels[0].freq = freq
+<span class="ln"> 345 </span>
+<span class="ln"> 346 </span>    for period in sorted(periods):
+<span class="ln"> 347 </span>        #
+<span class="ln"> 348 </span>        # build forward returns
+<span class="ln"> 349 </span>        #
+<span class="ln"> 350 </span>        fwdret = (scores
+<span class="ln"> 351 </span>                  #.shift(-period)
+<span class="ln"> 352 </span>                  .reindex(factor_dateindex)
+<span class="ln"> 353 </span>                  )
+<span class="ln"> 354 </span>
+<span class="ln"> 355 </span>        if filter_zscore is not None:
+<span class="ln"> 356 </span>            mask = abs(fwdret - fwdret.mean()) &gt; (filter_zscore * fwdret.std())
+<span class="ln"> 357 </span>            fwdret[mask] = np.nan
+<span class="ln"> 358 </span>
+<span class="ln"> 359 </span>        # Find the period length, which will be the column name
+<span class="ln"> 360 </span>        # Becase the calendar inferred from factor and prices doesn&#x27;t take
+<span class="ln"> 361 </span>        # into consideration holidays yet, there could be some non-trading days
+<span class="ln"> 362 </span>        # in between the trades so we&#x27;ll test several entries to find out the
+<span class="ln"> 363 </span>        # correct period length
+<span class="ln"> 364 </span>        #
+<span class="ln"> 365 </span>        entries_to_test = min(10, len(fwdret.index), len(scores.index)-period)
+<span class="ln"> 366 </span>        days_diffs = []
+<span class="ln"> 367 </span>        for i in range(entries_to_test):
+<span class="ln"> 368 </span>            p_idx = scores.index.get_loc(fwdret.index[i])
+<span class="ln"> 369 </span>            start = scores.index[p_idx]
+<span class="ln"> 370 </span>            end = scores.index[p_idx+period]
+<span class="ln"> 371 </span>            period_len = diff_custom_calendar_timedeltas(start, end, freq)
+<span class="ln"> 372 </span>            days_diffs.append(period_len.components.days)
+<span class="ln"> 373 </span>
+<span class="ln"> 374 </span>        delta_days = period_len.components.days - mode(days_diffs).mode[0]
+<span class="ln"> 375 </span>        period_len -= pd.Timedelta(days=delta_days)
+<span class="ln"> 376 </span>
+<span class="ln"> 377 </span>        # Finally use period_len as column name
+<span class="ln"> 378 </span>        column_name = timedelta_to_string(period_len)
+<span class="ln"> 379 </span>        forward_returns[column_name] = fwdret.stack()
+<span class="ln"> 380 </span>
+<span class="ln"> 381 </span>    forward_returns.index = forward_returns.index.rename([&#x27;date&#x27;, &#x27;asset&#x27;])
+<span class="ln"> 382 </span>
+<span class="ln"> 383 </span>    return forward_returns
+<span class="ln"> 384 </span>
+<span class="ln"> 385 </span>def get_clean_factor_and_forward_scores(factor,
+<span class="ln"> 386 </span>                                         scores,
+<span class="ln"> 387 </span>                                         groupby=None,
+<span class="ln"> 388 </span>                                         binning_by_group=False,
+<span class="ln"> 389 </span>                                         quantiles=5,
+<span class="ln"> 390 </span>                                         bins=None,
+<span class="ln"> 391 </span>                                         periods=(1, 5, 10),
+<span class="ln"> 392 </span>                                         filter_zscore=20,
+<span class="ln"> 393 </span>                                         groupby_labels=None,
+<span class="ln"> 394 </span>                                         max_loss=10.0):
+<span class="ln"> 395 </span>    
+<span class="ln"> 396 </span>    forward_scores = compute_forward_scores(factor, scores, periods,
+<span class="ln"> 397 </span>                                              filter_zscore)
+<span class="ln"> 398 </span>
+<span class="ln"> 399 </span>    factor_data = get_clean_factor(factor, forward_scores, groupby=groupby,
+<span class="ln"> 400 </span>                                   groupby_labels=groupby_labels,
+<span class="ln"> 401 </span>                                   quantiles=quantiles, bins=bins,
+<span class="ln"> 402 </span>                                   binning_by_group=binning_by_group,
+<span class="ln"> 403 </span>                                   max_loss=max_loss)
+<span class="ln"> 404 </span>
+<span class="ln"> 405 </span>    return factor_data
+<span class="ln"> 406 </span>
+<span class="ln"> 407 </span>
+<span class="ln"> 408 </span>def infer_trading_calendar(factor_idx, prices_idx):
+<span class="ln"> 409 </span>    &quot;&quot;&quot;
+<span class="ln"> 410 </span>    Infer the trading calendar from factor and price information.
+<span class="ln"> 411 </span>    Parameters
+<span class="ln"> 412 </span>    ----------
+<span class="ln"> 413 </span>    factor_idx : pd.DatetimeIndex
+<span class="ln"> 414 </span>        The factor datetimes for which we are computing the forward returns
+<span class="ln"> 415 </span>    prices_idx : pd.DatetimeIndex
+<span class="ln"> 416 </span>        The prices datetimes associated withthe factor data
+<span class="ln"> 417 </span>    Returns
+<span class="ln"> 418 </span>    -------
+<span class="ln"> 419 </span>    calendar : pd.DateOffset
+<span class="ln"> 420 </span>    &quot;&quot;&quot;
+<span class="ln"> 421 </span>    full_idx = factor_idx.union(prices_idx)
+<span class="ln"> 422 </span>
+<span class="ln"> 423 </span>    # drop days of the week that are not used
+<span class="ln"> 424 </span>    days_to_keep = []
+<span class="ln"> 425 </span>    days_of_the_week = [&#x27;Mon&#x27;, &#x27;Tue&#x27;, &#x27;Wed&#x27;, &#x27;Thu&#x27;, &#x27;Fri&#x27;, &#x27;Sat&#x27;, &#x27;Sun&#x27;]
+<span class="ln"> 426 </span>    for day, day_str in enumerate(days_of_the_week):
+<span class="ln"> 427 </span>        if (full_idx.dayofweek == day).any():
+<span class="ln"> 428 </span>            days_to_keep.append(day_str)
+<span class="ln"> 429 </span>
+<span class="ln"> 430 </span>    days_to_keep = &#x27; &#x27;.join(days_to_keep)
+<span class="ln"> 431 </span>
+<span class="ln"> 432 </span>    # we currently don&#x27;t infer holidays, but CustomBusinessDay class supports
+<span class="ln"> 433 </span>    # custom holidays. So holidays could be inferred too eventually
+<span class="ln"> 434 </span>    return CustomBusinessDay(weekmask=days_to_keep)
+<span class="ln"> 435 </span>
+<span class="ln"> 436 </span>def diff_custom_calendar_timedeltas(start, end, freq):
+<span class="ln"> 437 </span>    &quot;&quot;&quot;
+<span class="ln"> 438 </span>    Compute the difference between two pd.Timedelta taking into consideration
+<span class="ln"> 439 </span>    custom frequency, which is used to deal with custom calendars, such as a
+<span class="ln"> 440 </span>    trading calendar
+<span class="ln"> 441 </span>    Parameters
+<span class="ln"> 442 </span>    ----------
+<span class="ln"> 443 </span>    start : pd.Timestamp
+<span class="ln"> 444 </span>    end : pd.Timestamp
+<span class="ln"> 445 </span>    freq : DateOffset, optional
+<span class="ln"> 446 </span>    Returns
+<span class="ln"> 447 </span>    -------
+<span class="ln"> 448 </span>    pd.Timedelta
+<span class="ln"> 449 </span>        end - start
+<span class="ln"> 450 </span>    &quot;&quot;&quot;
+<span class="ln"> 451 </span>    actual_days = pd.date_range(start, end, freq=freq).shape[0] - 1
+<span class="ln"> 452 </span>    timediff = end - start
+<span class="ln"> 453 </span>    delta_days = timediff.components.days - actual_days
+<span class="ln"> 454 </span>    return timediff - pd.Timedelta(days=delta_days)
+<span class="ln"> 455 </span>
+<span class="ln"> 456 </span>def get_clean_factor(factor,
+<span class="ln"> 457 </span>                     forward_returns,
+<span class="ln"> 458 </span>                     groupby=None,
+<span class="ln"> 459 </span>                     binning_by_group=False,
+<span class="ln"> 460 </span>                     quantiles=5,
+<span class="ln"> 461 </span>                     bins=None,
+<span class="ln"> 462 </span>                     groupby_labels=None,
+<span class="ln"> 463 </span>                     max_loss=0.35):
+<span class="ln"> 464 </span>    &quot;&quot;&quot;
+<span class="ln"> 465 </span>    Formats the factor data, forward return data, and group mappings into a
+<span class="ln"> 466 </span>    DataFrame that contains aligned MultiIndex indices of timestamp and asset.
+<span class="ln"> 467 </span>    The returned data will be formatted to be suitable for Alphalens functions.
+<span class="ln"> 468 </span>    It is safe to skip a call to this function and still make use of Alphalens
+<span class="ln"> 469 </span>    functionalities as long as the factor data conforms to the format returned
+<span class="ln"> 470 </span>    from get_clean_factor_and_forward_returns and documented here
+<span class="ln"> 471 </span>    Parameters
+<span class="ln"> 472 </span>    ----------
+<span class="ln"> 473 </span>    factor : pd.Series - MultiIndex
+<span class="ln"> 474 </span>        A MultiIndex Series indexed by timestamp (level 0) and asset
+<span class="ln"> 475 </span>        (level 1), containing the values for a single alpha factor.
+<span class="ln"> 476 </span>        ::
+<span class="ln"> 477 </span>            -----------------------------------
+<span class="ln"> 478 </span>                date    |    asset   |
+<span class="ln"> 479 </span>            -----------------------------------
+<span class="ln"> 480 </span>                        |   AAPL     |   0.5
+<span class="ln"> 481 </span>                        -----------------------
+<span class="ln"> 482 </span>                        |   BA       |  -1.1
+<span class="ln"> 483 </span>                        -----------------------
+<span class="ln"> 484 </span>            2014-01-01  |   CMG      |   1.7
+<span class="ln"> 485 </span>                        -----------------------
+<span class="ln"> 486 </span>                        |   DAL      |  -0.1
+<span class="ln"> 487 </span>                        -----------------------
+<span class="ln"> 488 </span>                        |   LULU     |   2.7
+<span class="ln"> 489 </span>                        -----------------------
+<span class="ln"> 490 </span>    forward_returns : pd.DataFrame - MultiIndex
+<span class="ln"> 491 </span>        A MultiIndex DataFrame indexed by timestamp (level 0) and asset
+<span class="ln"> 492 </span>        (level 1), containing the forward returns for assets.
+<span class="ln"> 493 </span>        Forward returns column names must follow the format accepted by
+<span class="ln"> 494 </span>        pd.Timedelta (e.g. &#x27;1D&#x27;, &#x27;30m&#x27;, &#x27;3h15m&#x27;, &#x27;1D1h&#x27;, etc).
+<span class="ln"> 495 </span>        &#x27;date&#x27; index freq property must be set to a trading calendar
+<span class="ln"> 496 </span>        (pandas DateOffset), see infer_trading_calendar for more details.
+<span class="ln"> 497 </span>        This information is currently used only in cumulative returns
+<span class="ln"> 498 </span>        computation
+<span class="ln"> 499 </span>        ::
+<span class="ln"> 500 </span>            ---------------------------------------
+<span class="ln"> 501 </span>                       |       | 1D  | 5D  | 10D
+<span class="ln"> 502 </span>            ---------------------------------------
+<span class="ln"> 503 </span>                date   | asset |     |     |
+<span class="ln"> 504 </span>            ---------------------------------------
+<span class="ln"> 505 </span>                       | AAPL  | 0.09|-0.01|-0.079
+<span class="ln"> 506 </span>                       ----------------------------
+<span class="ln"> 507 </span>                       | BA    | 0.02| 0.06| 0.020
+<span class="ln"> 508 </span>                       ----------------------------
+<span class="ln"> 509 </span>            2014-01-01 | CMG   | 0.03| 0.09| 0.036
+<span class="ln"> 510 </span>                       ----------------------------
+<span class="ln"> 511 </span>                       | DAL   |-0.02|-0.06|-0.029
+<span class="ln"> 512 </span>                       ----------------------------
+<span class="ln"> 513 </span>                       | LULU  |-0.03| 0.05|-0.009
+<span class="ln"> 514 </span>                       ----------------------------
+<span class="ln"> 515 </span>    groupby : pd.Series - MultiIndex or dict
+<span class="ln"> 516 </span>        Either A MultiIndex Series indexed by date and asset,
+<span class="ln"> 517 </span>        containing the period wise group codes for each asset, or
+<span class="ln"> 518 </span>        a dict of asset to group mappings. If a dict is passed,
+<span class="ln"> 519 </span>        it is assumed that group mappings are unchanged for the
+<span class="ln"> 520 </span>        entire time period of the passed factor data.
+<span class="ln"> 521 </span>    binning_by_group : bool
+<span class="ln"> 522 </span>        If True, compute quantile buckets separately for each group.
+<span class="ln"> 523 </span>        This is useful when the factor values range vary considerably
+<span class="ln"> 524 </span>        across gorups so that it is wise to make the binning group relative.
+<span class="ln"> 525 </span>        You should probably enable this if the factor is intended
+<span class="ln"> 526 </span>        to be analyzed for a group neutral portfolio
+<span class="ln"> 527 </span>    quantiles : int or sequence[float]
+<span class="ln"> 528 </span>        Number of equal-sized quantile buckets to use in factor bucketing.
+<span class="ln"> 529 </span>        Alternately sequence of quantiles, allowing non-equal-sized buckets
+<span class="ln"> 530 </span>        e.g. [0, .10, .5, .90, 1.] or [.05, .5, .95]
+<span class="ln"> 531 </span>        Only one of &#x27;quantiles&#x27; or &#x27;bins&#x27; can be not-None
+<span class="ln"> 532 </span>    bins : int or sequence[float]
+<span class="ln"> 533 </span>        Number of equal-width (valuewise) bins to use in factor bucketing.
+<span class="ln"> 534 </span>        Alternately sequence of bin edges allowing for non-uniform bin width
+<span class="ln"> 535 </span>        e.g. [-4, -2, -0.5, 0, 10]
+<span class="ln"> 536 </span>        Chooses the buckets to be evenly spaced according to the values
+<span class="ln"> 537 </span>        themselves. Useful when the factor contains discrete values.
+<span class="ln"> 538 </span>        Only one of &#x27;quantiles&#x27; or &#x27;bins&#x27; can be not-None
+<span class="ln"> 539 </span>    groupby_labels : dict
+<span class="ln"> 540 </span>        A dictionary keyed by group code with values corresponding
+<span class="ln"> 541 </span>        to the display name for each group.
+<span class="ln"> 542 </span>    max_loss : float, optional
+<span class="ln"> 543 </span>        Maximum percentage (0.00 to 1.00) of factor data dropping allowed,
+<span class="ln"> 544 </span>        computed comparing the number of items in the input factor index and
+<span class="ln"> 545 </span>        the number of items in the output DataFrame index.
+<span class="ln"> 546 </span>        Factor data can be partially dropped due to being flawed itself
+<span class="ln"> 547 </span>        (e.g. NaNs), not having provided enough price data to compute
+<span class="ln"> 548 </span>        forward returns for all factor values, or because it is not possible
+<span class="ln"> 549 </span>        to perform binning.
+<span class="ln"> 550 </span>        Set max_loss=0 to avoid Exceptions suppression.
+<span class="ln"> 551 </span>    Returns
+<span class="ln"> 552 </span>    -------
+<span class="ln"> 553 </span>    merged_data : pd.DataFrame - MultiIndex
+<span class="ln"> 554 </span>        A MultiIndex Series indexed by date (level 0) and asset (level 1),
+<span class="ln"> 555 </span>        containing the values for a single alpha factor, forward returns for
+<span class="ln"> 556 </span>        each period, the factor quantile/bin that factor value belongs to, and
+<span class="ln"> 557 </span>        (optionally) the group the asset belongs to.
+<span class="ln"> 558 </span>        - forward returns column names follow the format accepted by
+<span class="ln"> 559 </span>          pd.Timedelta (e.g. &#x27;1D&#x27;, &#x27;30m&#x27;, &#x27;3h15m&#x27;, &#x27;1D1h&#x27;, etc)
+<span class="ln"> 560 </span>        - &#x27;date&#x27; index freq property (merged_data.index.levels[0].freq) is the
+<span class="ln"> 561 </span>          same as that of the input forward returns data. This is currently
+<span class="ln"> 562 </span>          used only in cumulative returns computation
+<span class="ln"> 563 </span>        ::
+<span class="ln"> 564 </span>           -------------------------------------------------------------------
+<span class="ln"> 565 </span>                      |       | 1D  | 5D  | 10D  |factor|group|factor_quantile
+<span class="ln"> 566 </span>           -------------------------------------------------------------------
+<span class="ln"> 567 </span>               date   | asset |     |     |      |      |     |
+<span class="ln"> 568 </span>           -------------------------------------------------------------------
+<span class="ln"> 569 </span>                      | AAPL  | 0.09|-0.01|-0.079|  0.5 |  G1 |      3
+<span class="ln"> 570 </span>                      --------------------------------------------------------
+<span class="ln"> 571 </span>                      | BA    | 0.02| 0.06| 0.020| -1.1 |  G2 |      5
+<span class="ln"> 572 </span>                      --------------------------------------------------------
+<span class="ln"> 573 </span>           2014-01-01 | CMG   | 0.03| 0.09| 0.036|  1.7 |  G2 |      1
+<span class="ln"> 574 </span>                      --------------------------------------------------------
+<span class="ln"> 575 </span>                      | DAL   |-0.02|-0.06|-0.029| -0.1 |  G3 |      5
+<span class="ln"> 576 </span>                      --------------------------------------------------------
+<span class="ln"> 577 </span>                      | LULU  |-0.03| 0.05|-0.009|  2.7 |  G1 |      2
+<span class="ln"> 578 </span>                      --------------------------------------------------------
+<span class="ln"> 579 </span>    &quot;&quot;&quot;
+<span class="ln"> 580 </span>
+<span class="ln"> 581 </span>    initial_amount = float(len(factor.index))
+<span class="ln"> 582 </span>
+<span class="ln"> 583 </span>    factor = factor.copy()
+<span class="ln"> 584 </span>    factor.index = factor.index.rename([&#x27;date&#x27;, &#x27;asset&#x27;])
+<span class="ln"> 585 </span>
+<span class="ln"> 586 </span>    merged_data = forward_returns.copy()
+<span class="ln"> 587 </span>    merged_data[&#x27;factor&#x27;] = factor
+<span class="ln"> 588 </span>
+<span class="ln"> 589 </span>    if groupby is not None:
+<span class="ln"> 590 </span>        if isinstance(groupby, dict):
+<span class="ln"> 591 </span>            diff = set(factor.index.get_level_values(
+<span class="ln"> 592 </span>                &#x27;asset&#x27;)) - set(groupby.keys())
+<span class="ln"> 593 </span>            if len(diff) &gt; 0:
+<span class="ln"> 594 </span>                raise KeyError(
+<span class="ln"> 595 </span>                    &quot;Assets {} not in group mapping&quot;.format(
+<span class="ln"> 596 </span>                        list(diff)))
+<span class="ln"> 597 </span>
+<span class="ln"> 598 </span>            ss = pd.Series(groupby)
+<span class="ln"> 599 </span>            groupby = pd.Series(index=factor.index,
+<span class="ln"> 600 </span>                                data=ss[factor.index.get_level_values(
+<span class="ln"> 601 </span>                                    &#x27;asset&#x27;)].values)
+<span class="ln"> 602 </span>
+<span class="ln"> 603 </span>        if groupby_labels is not None:
+<span class="ln"> 604 </span>            diff = set(groupby.values) - set(groupby_labels.keys())
+<span class="ln"> 605 </span>            if len(diff) &gt; 0:
+<span class="ln"> 606 </span>                raise KeyError(
+<span class="ln"> 607 </span>                    &quot;groups {} not in passed group names&quot;.format(
+<span class="ln"> 608 </span>                        list(diff)))
+<span class="ln"> 609 </span>
+<span class="ln"> 610 </span>            sn = pd.Series(groupby_labels)
+<span class="ln"> 611 </span>            groupby = pd.Series(index=groupby.index,
+<span class="ln"> 612 </span>                                data=sn[groupby.values].values)
+<span class="ln"> 613 </span>
+<span class="ln"> 614 </span>        merged_data[&#x27;group&#x27;] = groupby.astype(&#x27;category&#x27;)
+<span class="ln"> 615 </span>
+<span class="ln"> 616 </span>    merged_data = merged_data.dropna()
+<span class="ln"> 617 </span>
+<span class="ln"> 618 </span>    fwdret_amount = float(len(merged_data.index))
+<span class="ln"> 619 </span>
+<span class="ln"> 620 </span>    no_raise = False if max_loss == 0 else True
+<span class="ln"> 621 </span>    merged_data[&#x27;factor_quantile&#x27;] = quantize_factor(merged_data,
+<span class="ln"> 622 </span>                                                     quantiles,
+<span class="ln"> 623 </span>                                                     bins,
+<span class="ln"> 624 </span>                                                     binning_by_group,
+<span class="ln"> 625 </span>                                                     no_raise)
+<span class="ln"> 626 </span>
+<span class="ln"> 627 </span>    merged_data = merged_data.dropna()
+<span class="ln"> 628 </span>
+<span class="ln"> 629 </span>    binning_amount = float(len(merged_data.index))
+<span class="ln"> 630 </span>
+<span class="ln"> 631 </span>    tot_loss = (initial_amount - binning_amount) / initial_amount
+<span class="ln"> 632 </span>    fwdret_loss = (initial_amount - fwdret_amount) / initial_amount
+<span class="ln"> 633 </span>    bin_loss = tot_loss - fwdret_loss
+<span class="ln"> 634 </span>
+<span class="ln"> 635 </span>#     print(&quot;Dropped %.1f%% entries from factor data: %.1f%% in forward &quot;
+<span class="ln"> 636 </span>#           &quot;returns computation and %.1f%% in binning phase &quot;
+<span class="ln"> 637 </span>#           &quot;(set max_loss=0 to see potentially suppressed Exceptions).&quot; %
+<span class="ln"> 638 </span>#           (tot_loss * 100, fwdret_loss * 100,  bin_loss * 100))
+<span class="ln"> 639 </span>
+<span class="ln"> 640 </span>    if tot_loss &gt; max_loss:
+<span class="ln"> 641 </span>        message = (&quot;max_loss (%.1f%%) exceeded %.1f%%, consider increasing it.&quot;
+<span class="ln"> 642 </span>                   % (max_loss * 100, tot_loss * 100))
+<span class="ln"> 643 </span>        raise MaxLossExceededError(message)
+<span class="ln"> 644 </span>    else:
+<span class="ln"> 645 </span>#         print(&quot;max_loss is %.1f%%, not exceeded: OK!&quot; % (max_loss * 100))
+<span class="ln"> 646 </span>        pass
+<span class="ln"> 647 </span>
+<span class="ln"> 648 </span>    return merged_data
+<span class="ln"> 649 </span>
+<span class="ln"> 650 </span>def timedelta_to_string(timedelta):
+<span class="ln"> 651 </span>    &quot;&quot;&quot;
+<span class="ln"> 652 </span>    Utility that converts a pandas.Timedelta to a string representation
+<span class="ln"> 653 </span>    compatible with pandas.Timedelta constructor format
+<span class="ln"> 654 </span>    Parameters
+<span class="ln"> 655 </span>    ----------
+<span class="ln"> 656 </span>    timedelta: pd.Timedelta
+<span class="ln"> 657 </span>    Returns
+<span class="ln"> 658 </span>    -------
+<span class="ln"> 659 </span>    string
+<span class="ln"> 660 </span>        string representation of &#x27;timedelta&#x27;
+<span class="ln"> 661 </span>    &quot;&quot;&quot;
+<span class="ln"> 662 </span>    c = timedelta.components
+<span class="ln"> 663 </span>    format = &#x27;&#x27;
+<span class="ln"> 664 </span>    if c.days != 0:
+<span class="ln"> 665 </span>        format += &#x27;%dD&#x27; % c.days
+<span class="ln"> 666 </span>    if c.hours &gt; 0:
+<span class="ln"> 667 </span>        format += &#x27;%dh&#x27; % c.hours
+<span class="ln"> 668 </span>    if c.minutes &gt; 0:
+<span class="ln"> 669 </span>        format += &#x27;%dm&#x27; % c.minutes
+<span class="ln"> 670 </span>    if c.seconds &gt; 0:
+<span class="ln"> 671 </span>        format += &#x27;%ds&#x27; % c.seconds
+<span class="ln"> 672 </span>    if c.milliseconds &gt; 0:
+<span class="ln"> 673 </span>        format += &#x27;%dms&#x27; % c.milliseconds
+<span class="ln"> 674 </span>    if c.microseconds &gt; 0:
+<span class="ln"> 675 </span>        format += &#x27;%dus&#x27; % c.microseconds
+<span class="ln"> 676 </span>    if c.nanoseconds &gt; 0:
+<span class="ln"> 677 </span>        format += &#x27;%dns&#x27; % c.nanoseconds
+<span class="ln"> 678 </span>    return format
+<span class="ln"> 679 </span>
+<span class="ln"> 680 </span>
+<span class="ln"> 681 </span>def add_custom_calendar_timedelta(inputs, timedelta, freq):
+<span class="ln"> 682 </span>    &quot;&quot;&quot;
+<span class="ln"> 683 </span>    Add timedelta to &#x27;input&#x27; taking into consideration custom frequency, which
+<span class="ln"> 684 </span>    is used to deal with custom calendars, such as a trading calendar
+<span class="ln"> 685 </span>    Parameters
+<span class="ln"> 686 </span>    ----------
+<span class="ln"> 687 </span>    input : pd.DatetimeIndex or pd.Timestamp
+<span class="ln"> 688 </span>    timedelta : pd.Timedelta
+<span class="ln"> 689 </span>    freq : DateOffset, optional
+<span class="ln"> 690 </span>    Returns
+<span class="ln"> 691 </span>    -------
+<span class="ln"> 692 </span>    pd.DatetimeIndex or pd.Timestamp
+<span class="ln"> 693 </span>        input + timedelta
+<span class="ln"> 694 </span>    &quot;&quot;&quot;
+<span class="ln"> 695 </span>    days = timedelta.components.days
+<span class="ln"> 696 </span>    offset = timedelta - pd.Timedelta(days=days)
+<span class="ln"> 697 </span>    return inputs + freq * days + offset
+<span class="ln"> 698 </span>
+<span class="ln"> 699 </span>def non_unique_bin_edges_error(func):
+<span class="ln"> 700 </span>    &quot;&quot;&quot;
+<span class="ln"> 701 </span>    Give user a more informative error in case it is not possible
+<span class="ln"> 702 </span>    to properly calculate quantiles on the input dataframe (factor)
+<span class="ln"> 703 </span>    &quot;&quot;&quot;
+<span class="ln"> 704 </span>    message = &quot;&quot;&quot;
+<span class="ln"> 705 </span>    An error occurred while computing bins/quantiles on the input provided.
+<span class="ln"> 706 </span>    This usually happens when the input contains too many identical
+<span class="ln"> 707 </span>    values and they span more than one quantile. The quantiles are choosen
+<span class="ln"> 708 </span>    to have the same number of records each, but the same value cannot span
+<span class="ln"> 709 </span>    multiple quantiles. Possible workarounds are:
+<span class="ln"> 710 </span>    1 - Decrease the number of quantiles
+<span class="ln"> 711 </span>    2 - Specify a custom quantiles range, e.g. [0, .50, .75, 1.] to get unequal
+<span class="ln"> 712 </span>        number of records per quantile
+<span class="ln"> 713 </span>    3 - Use &#x27;bins&#x27; option instead of &#x27;quantiles&#x27;, &#x27;bins&#x27; chooses the
+<span class="ln"> 714 </span>        buckets to be evenly spaced according to the values themselves, while
+<span class="ln"> 715 </span>        &#x27;quantiles&#x27; forces the buckets to have the same number of records.
+<span class="ln"> 716 </span>    4 - for factors with discrete values use the &#x27;bins&#x27; option with custom
+<span class="ln"> 717 </span>        ranges and create a range for each discrete value
+<span class="ln"> 718 </span>    Please see utils.get_clean_factor_and_forward_returns documentation for
+<span class="ln"> 719 </span>    full documentation of &#x27;bins&#x27; and &#x27;quantiles&#x27; options.
+<span class="ln"> 720 </span>&quot;&quot;&quot;
+<span class="ln"> 721 </span>
+<span class="ln"> 722 </span>    def dec(*args, **kwargs):
+<span class="ln"> 723 </span>        try:
+<span class="ln"> 724 </span>            return func(*args, **kwargs)
+<span class="ln"> 725 </span>        except ValueError as e:
+<span class="ln"> 726 </span>            if &#x27;Bin edges must be unique&#x27; in str(e):
+<span class="ln"> 727 </span>                rethrow(e, message)
+<span class="ln"> 728 </span>            raise
+<span class="ln"> 729 </span>    return dec
+<span class="ln"> 730 </span>
+<span class="ln"> 731 </span>@non_unique_bin_edges_error
+<span class="ln"> 732 </span>def quantize_factor(factor_data,
+<span class="ln"> 733 </span>                    quantiles=5,
+<span class="ln"> 734 </span>                    bins=None,
+<span class="ln"> 735 </span>                    by_group=False,
+<span class="ln"> 736 </span>                    no_raise=False):
+<span class="ln"> 737 </span>    &quot;&quot;&quot;
+<span class="ln"> 738 </span>    Computes period wise factor quantiles.
+<span class="ln"> 739 </span>    Parameters
+<span class="ln"> 740 </span>    ----------
+<span class="ln"> 741 </span>    factor_data : pd.DataFrame - MultiIndex
+<span class="ln"> 742 </span>        A MultiIndex DataFrame indexed by date (level 0) and asset (level 1),
+<span class="ln"> 743 </span>        containing the values for a single alpha factor, forward returns for
+<span class="ln"> 744 </span>        each period, the factor quantile/bin that factor value belongs to, and
+<span class="ln"> 745 </span>        (optionally) the group the asset belongs to.
+<span class="ln"> 746 </span>        - See full explanation in utils.get_clean_factor_and_forward_returns
+<span class="ln"> 747 </span>    quantiles : int or sequence[float]
+<span class="ln"> 748 </span>        Number of equal-sized quantile buckets to use in factor bucketing.
+<span class="ln"> 749 </span>        Alternately sequence of quantiles, allowing non-equal-sized buckets
+<span class="ln"> 750 </span>        e.g. [0, .10, .5, .90, 1.] or [.05, .5, .95]
+<span class="ln"> 751 </span>        Only one of &#x27;quantiles&#x27; or &#x27;bins&#x27; can be not-None
+<span class="ln"> 752 </span>    bins : int or sequence[float]
+<span class="ln"> 753 </span>        Number of equal-width (valuewise) bins to use in factor bucketing.
+<span class="ln"> 754 </span>        Alternately sequence of bin edges allowing for non-uniform bin width
+<span class="ln"> 755 </span>        e.g. [-4, -2, -0.5, 0, 10]
+<span class="ln"> 756 </span>        Only one of &#x27;quantiles&#x27; or &#x27;bins&#x27; can be not-None
+<span class="ln"> 757 </span>    by_group : bool
+<span class="ln"> 758 </span>        If True, compute quantile buckets separately for each group.
+<span class="ln"> 759 </span>    no_raise: bool, optional
+<span class="ln"> 760 </span>        If True, no exceptions are thrown and the values for which the
+<span class="ln"> 761 </span>        exception would have been thrown are set to np.NaN
+<span class="ln"> 762 </span>    Returns
+<span class="ln"> 763 </span>    -------
+<span class="ln"> 764 </span>    factor_quantile : pd.Series
+<span class="ln"> 765 </span>        Factor quantiles indexed by date and asset.
+<span class="ln"> 766 </span>    &quot;&quot;&quot;
+<span class="ln"> 767 </span>    if not ((quantiles is not None and bins is None) or
+<span class="ln"> 768 </span>            (quantiles is None and bins is not None)):
+<span class="ln"> 769 </span>        raise ValueError(&#x27;Either quantiles or bins should be provided&#x27;)
+<span class="ln"> 770 </span>
+<span class="ln"> 771 </span>    def quantile_calc(x, _quantiles, _bins, _no_raise):
+<span class="ln"> 772 </span>        try:
+<span class="ln"> 773 </span>            if _quantiles is not None and _bins is None:
+<span class="ln"> 774 </span>                return pd.qcut(x, _quantiles, labels=False) + 1
+<span class="ln"> 775 </span>            elif _bins is not None and _quantiles is None:
+<span class="ln"> 776 </span>                return pd.cut(x, _bins, labels=False) + 1
+<span class="ln"> 777 </span>        except Exception as e:
+<span class="ln"> 778 </span>            if _no_raise:
+<span class="ln"> 779 </span>                return pd.Series(index=x.index)
+<span class="ln"> 780 </span>            raise e
+<span class="ln"> 781 </span>
+<span class="ln"> 782 </span>    grouper = [factor_data.index.get_level_values(&#x27;date&#x27;)]
+<span class="ln"> 783 </span>    if by_group:
+<span class="ln"> 784 </span>        grouper.append(&#x27;group&#x27;)
+<span class="ln"> 785 </span>
+<span class="ln"> 786 </span>    factor_quantile = factor_data.groupby(grouper)[&#x27;factor&#x27;] \
+<span class="ln"> 787 </span>        .apply(quantile_calc, quantiles, bins, no_raise)
+<span class="ln"> 788 </span>    factor_quantile.name = &#x27;factor_quantile&#x27;
+<span class="ln"> 789 </span>
+<span class="ln"> 790 </span>    return factor_quantile.dropna()</pre></div>
+<div class="cell code"><div class="head">cell 82 · code · lines 791-792</div><pre><span class="ln"> 791 </span>def new_is_positive():
+<span class="ln"> 792 </span>    return False</pre></div>
+<div class="cell code"><div class="head">cell 83 · code · lines 793-793</div><pre><span class="ln"> 793 </span></pre></div>

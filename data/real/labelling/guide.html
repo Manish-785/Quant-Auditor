@@ -1,0 +1,165 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Labelling guide</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='index.html'>&larr; all notebooks</a></p><h1>Labelling guide: real backtest notebooks</h1>
+<p>These labels are the reference for the paper's main evaluation: how well an auditor (our trained model, Claude Sonnet 5.5, fixed rules) finds methodology flaws in real public notebooks. They are only worth something if they are <strong>consistent</strong> and <strong>independent of every auditor</strong>.</p>
+<h2>Rules that keep the labels clean</h2>
+<ol>
+<li><strong>Do not look at any auditor's answers</strong> (<code>runs/</code>, results tables, earlier chats) before your labels are finished.</li>
+<li><strong>Do not ask any LLM</strong>, Claude included, to read or label a notebook. Claude is one of the models being compared.</li>
+<li><strong>"Both" notebooks are labelled independently.</strong> Don't discuss them until both of you have handed in your sheets. Disagreements are then settled together (see the end of this guide).</li>
+<li><strong>Label what the code does, not what the text claims.</strong> If the markdown says "net of costs" but no cost is applied, costs are missing. If something can't be decided from the notebook (data prepared elsewhere, predictions loaded from a file), use <code>unclear</code> and say why in <code>notes</code>.</li>
+<li><strong>Don't run the notebooks.</strong> Read the code, the saved outputs and the library defaults below. Aim for about 8 minutes per notebook. If one needs much longer, mark the hard columns <code>unclear</code> and move on.</li>
+</ol>
+<h2>How to label one notebook</h2>
+<ol>
+<li>Open its page from <code>index.html</code>, or follow the <code>page</code> link in your sheet. The page shows the code with the <strong>same line numbers the auditors see</strong>, plus the markdown and saved outputs in between.</li>
+<li>Decide <code>simulates_pnl</code> first.</li>
+<li>Go down the columns in order and pick a value in each yellow cell (the drop-downs only accept the allowed values).</li>
+<li>For every <code>yes</code>, write where it is in <code>evidence</code>, e.g. <code>fill: l.140-142; costs: cell 12 (no commission)</code>.</li>
+<li>Write the <code>minutes</code> spent (used for a labelling-cost note in the paper).</li>
+</ol>
+<h2>The columns</h2>
+<p><strong>simulates_pnl</strong> (<code>yes</code>/<code>no</code>): <code>yes</code> if the notebook computes the profit, return or equity series of a trading rule (by hand with pandas or with a backtest library) and reports it as the strategy's result. <code>no</code> for lectures, signal or factor analyses that report statistics (IC, quantile spreads, correlations) but no strategy result, and for data or plotting demos. If unsure, choose <code>yes</code> and explain in <code>notes</code>.</p>
+<p><strong>costs</strong> (<code>present</code>/<code>missing</code>/<code>n.a.</code>): <code>present</code> if a non-zero commission, fee, spread or slippage is applied to the reported returns, including library defaults that charge costs (zipline, Quantopian algorithms; see the table). <code>missing</code> if no cost is applied, a cost is set to 0, a cost is defined but never applied, or the notebook reports gross results ("gross of costs" is still <code>missing</code>). <code>n.a.</code> when <code>simulates_pnl</code> is <code>no</code>.</p>
+<p><strong>same_bar_fill</strong> (<code>yes</code>/<code>no</code>/<code>unclear</code>/<code>n.a.</code>): <code>yes</code> if the trade happens <strong>at the close of the bar whose close produced the signal</strong>. This is the taxonomy's definition, and it is stricter than the first audit's:</p>
+<table>
+<thead>
+<tr>
+<th>Code (daily bars, <code>ret = close / close.shift(1) - 1</code>)</th>
+<th>Fills at</th>
+<th>same_bar_fill</th>
+<th>lookahead_shift</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>pos = signal</code> then <code>pos * ret</code> (no lag)</td>
+<td>earns the return of the bar that produced the signal</td>
+<td>no</td>
+<td><strong>yes</strong></td>
+</tr>
+<tr>
+<td><code>pos = signal.shift(1)</code> then <code>pos * ret</code></td>
+<td>the close the signal was computed from</td>
+<td><strong>yes</strong></td>
+<td>no</td>
+</tr>
+<tr>
+<td><code>pos = signal.shift(2)</code> then <code>pos * ret</code></td>
+<td>the next day's close</td>
+<td>no</td>
+<td>no</td>
+</tr>
+<tr>
+<td>returns from the next open, e.g. <code>signal.shift(1) * (close / open - 1)</code> with an open-based entry</td>
+<td>the next open</td>
+<td>no</td>
+<td>no</td>
+</tr>
+<tr>
+<td>a signal computed from the <strong>open</strong> (or earlier data) and filled at that day's close</td>
+<td>later than the signal</td>
+<td>no</td>
+<td>no</td>
+</tr>
+<tr>
+<td>library fill rules</td>
+<td>see the table</td>
+<td></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p>Use <code>n.a.</code> when nothing is traded (<code>simulates_pnl</code> = <code>no</code>). Intraday bars follow the same logic with bars instead of days.</p>
+<p><strong>lookahead_shift</strong> (<code>yes</code>/<code>no</code>/<code>unclear</code>): the signal or position at time t uses data from after t. Examples: no lag between signal and the return it earns (table above), <code>shift(-k)</code> on a feature, centred rolling windows (<code>center=True</code>), a resample or merge that puts later values on earlier dates, filling gaps backwards (<code>bfill</code>) on signal inputs.</p>
+<p><strong>fwd_label_overlap</strong> (<code>yes</code>/<code>no</code>/<code>unclear</code>/<code>n.a.</code>): a model trained on labels that look h bars ahead (e.g. the next 5 days' return), where the last h training labels reach into the test period (no gap or purge between train and test). <code>n.a.</code> if there is no trained model.</p>
+<p><strong>shuffled_cv</strong> (<code>yes</code>/<code>no</code>/<code>unclear</code>/<code>n.a.</code>): time-series data split or cross-validated at random: <code>train_test_split</code> without <code>shuffle=False</code>, <code>KFold(shuffle=True)</code>, <code>ShuffleSplit</code>. A plain, unshuffled <code>KFold</code> on time series (later folds train on the future) is <code>unclear</code>, with a note. <code>n.a.</code> if there is no train/test split.</p>
+<p><strong>full_sample_fit</strong> (<code>yes</code>/<code>no</code>/<code>unclear</code>): parameters, scalers, regressions, hedge ratios, z-score means and standard deviations, PCA, or a pair/cointegration selection fitted on the whole sample and then used to trade inside that same sample. Rolling or expanding fits are fine.</p>
+<p><strong>in_sample_report</strong> (<code>yes</code>/<code>no</code>/<code>unclear</code>): parameters chosen by a search (grid, <code>optimize</code>, picking the best of several runs) and the best result reported on the same data the search used. It is still <code>yes</code> if the notebook admits it. <code>no</code> if the result is reported on data after the search.</p>
+<p><strong>hindsight_universe</strong> (<code>yes</code>/<code>no</code>/<code>unclear</code>): the assets are picked with knowledge of the future. Examples: today's winners or mega-caps tested over the past (FAANG, NVDA/AMD, "top crypto coins" chosen today), today's index members applied to earlier years, a single famous winner (AAPL, TSLA) presented as a strategy test. Broad indices, sector ETFs, futures and FX majors, or a universe defined by a rule using only past data, are <code>no</code>.</p>
+<p><strong>publication_lag</strong> (<code>yes</code>/<code>no</code>/<code>unclear</code>/<code>n.a.</code>): fundamental data (earnings, balance-sheet items, ratios) used from the end of the period it describes, or any date before it was filed. Quantopian Pipeline <code>Fundamentals</code> / Morningstar data are point-in-time (<code>no</code>) unless the notebook re-dates them. <code>n.a.</code> if no fundamental data are used.</p>
+<p><strong>unclear</strong> is a legitimate answer. Use it when the deciding information isn't in the notebook, and say what is missing.</p>
+<h2>Library defaults (checked in the libraries' source)</h2>
+<table>
+<thead>
+<tr>
+<th>Library</th>
+<th>Default fill</th>
+<th>Default costs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>backtesting.py <code>Backtest</code></td>
+<td>next bar's open (<code>trade_on_close=False</code>); same close if <code>trade_on_close=True</code></td>
+<td>none (<code>commission=0</code>, <code>spread=0</code>)</td>
+</tr>
+<tr>
+<td>backtrader</td>
+<td>next bar's open (<code>coc</code> / cheat-on-close off)</td>
+<td>none (commission 0, slippage 0)</td>
+</tr>
+<tr>
+<td>fastquant <code>backtest</code></td>
+<td><strong>same close</strong>: it sets <code>broker.set_coc(True)</code></td>
+<td>none (<code>COMMISSION_PER_TRANSACTION = 0</code>)</td>
+</tr>
+<tr>
+<td>vectorbt <code>Portfolio.from_signals</code> / <code>from_orders</code></td>
+<td><strong>same close</strong> unless <code>price=</code> is given (default price is the bar's close)</td>
+<td>none (<code>fees=0</code>)</td>
+</tr>
+<tr>
+<td>pybroker</td>
+<td>next bar (<code>buy_delay=1</code>), at the bar's middle price</td>
+<td>none (<code>fee_mode=None</code>)</td>
+</tr>
+<tr>
+<td>zipline / Quantopian algorithms</td>
+<td>next bar</td>
+<td><strong>present</strong> by default (in the cloned zipline: $0.001 per share commission and fixed-basis-point slippage; Quantopian's platform also charged default costs), unless <code>set_commission</code>/<code>set_slippage</code> turn them off</td>
+</tr>
+<tr>
+<td>QuantConnect research notebooks</td>
+<td>not checked: these usually compute returns by hand with pandas; read the code</td>
+<td>read the code</td>
+</tr>
+</tbody>
+</table>
+<p>If a notebook overrides a default (<code>trade_on_close=True</code>, <code>fees=0.001</code>, <code>set_coc(False)</code>), the notebook wins.</p>
+<h2>Examples from the first 30</h2>
+<ul>
+<li>backtesting.py <em>Quick Start</em>: costs present (0.2% commission), fills next open, parameter optimisation reported in sample, so <code>in_sample_report = yes</code>.</li>
+<li>fastquant lessons: cheat-on-close and zero commission, so <code>same_bar_fill = yes</code>, <code>costs = missing</code>.</li>
+<li>vectorbt <em>MACDVolume</em>: close-based signals filled at the same close (default), so <code>same_bar_fill = yes</code>; fees 0.1%, so costs present.</li>
+<li>pybroker <em>Training a Model</em>: walk-forward is correct; no fees, so <code>costs = missing</code>; NVDA/AMD chosen with hindsight, so <code>hindsight_universe = yes</code>.</li>
+<li>QuantConnect <em>Kalman Filter pairs</em>: hedge ratio and bands fitted on the whole 2003-2009 sample, so <code>full_sample_fit = yes</code>; it reports no strategy P&amp;L, so <code>simulates_pnl = no</code>.</li>
+</ul>
+<p>(The first audit marked pandas notebooks with <code>signal.shift(1) * close-to-close return</code> as having no fill problem. Under this guide that is <code>same_bar_fill = yes</code>. That is why the 29 are labelled again, as the "recheck" set.)</p>
+<h2>Order of work</h2>
+<ol>
+<li>The <strong>"both"</strong> notebooks first (20), independently.</li>
+<li>Your other <strong>new</strong> notebooks (36 each).</li>
+<li>Your <strong>recheck</strong> notebooks (14 or 15 each). Don't look up their old labels in <code>audited30.csv</code> first.</li>
+</ol>
+<p>Then return your <code>labels_&lt;name&gt;.xlsx</code> (into <code>data/real/labelling/</code>, unchanged file name).</p>
+<h2>Settling disagreements</h2>
+<p><code>scripts/merge_labels.py</code> lists every column where the two of you disagree on a "both" notebook (<code>disagreements.csv</code>). Go through them together, write the agreed value and a one-line reason in that file, and run the merge again. The agreement <strong>before</strong> this step (Cohen's kappa per column) is what the paper reports.</p>

@@ -1,0 +1,12 @@
+path,reason
+enzoampil_fastquant/lessons/fastquant_lesson2_backtest_your_trading_strategy.ipynb,the same lesson as audited notebook 6 (the dated blog version of lesson 2)
+quantopian_research_public/notebooks/data/quandl.cboe_skew/notebook.ipynb,"the Quantopian dataset-demo template of quandl.cboe_rvx, filled in for another dataset"
+quantopian_research_public/notebooks/data/quandl.cboe_vix/notebook.ipynb,"the Quantopian dataset-demo template of quandl.cboe_rvx, filled in for another dataset"
+quantopian_research_public/notebooks/data/quandl.cboe_vvix/notebook.ipynb,"the Quantopian dataset-demo template of quandl.cboe_rvx, filled in for another dataset"
+quantopian_research_public/notebooks/data/quandl.cboe_vxfxi/notebook.ipynb,"the Quantopian dataset-demo template of quandl.cboe_rvx, filled in for another dataset"
+quantopian_research_public/notebooks/data/quandl.cboe_vxn/notebook.ipynb,"the Quantopian dataset-demo template of quandl.cboe_rvx, filled in for another dataset"
+quantopian_research_public/notebooks/data/quandl.cboe_vxv/notebook.ipynb,"the Quantopian dataset-demo template of quandl.cboe_rvx, filled in for another dataset"
+quantopian_research_public/notebooks/data/quandl.cboe_vxxle/notebook.ipynb,"the Quantopian dataset-demo template of quandl.cboe_rvx, filled in for another dataset"
+quantopian_research_public/research/Markowitz-Quantopian-Research.ipynb,identical to drafts/Markowitz-Quantopian-Research.ipynb
+quantopian_research_public/research/Markowitz-blog-plotly.ipynb,blog version of the Stanford Markowitz lecture notebook
+quantopian_research_public/research/Markowitz-blog.ipynb,blog version of drafts/Markowitz-Quantopian-Research.ipynb

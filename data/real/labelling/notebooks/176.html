@@ -1,0 +1,428 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>176 commodity_crack_spread_stat_arb</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>176 · commodity_crack_spread_stat_arb</h1><div class='meta'><b>rolling-panda-san_notebooks</b> · rolling-panda-san_notebooks/commodity_crack_spread_stat_arb.ipynb<br>library <b>pandas</b> · platform <b>none</b> · data <b>library/none</b> · 43 code cells, 252 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># Commodity crack spread statistical arbitrage
+
+In this notebook, the mean-rereversion strategy proposed in Girma and Paulson 1999 (henthforth GP1999) is investigated. It focuses on a various combination of the crude oil (WTI) crack spread. </pre></div>
+<div class="cell code"><div class="head">cell 2 · code · lines 1-16</div><pre><span class="ln">   1 </span>from datetime import datetime
+<span class="ln">   2 </span>import logging
+<span class="ln">   3 </span>import warnings
+<span class="ln">   4 </span>warnings.simplefilter(action=&#x27;ignore&#x27;, category=FutureWarning)
+<span class="ln">   5 </span>
+<span class="ln">   6 </span>import pandas as pd
+<span class="ln">   7 </span>import pytz
+<span class="ln">   8 </span>import statsmodels.api as sm
+<span class="ln">   9 </span>import matplotlib.pyplot as plt
+<span class="ln">  10 </span>plt.style.use(&#x27;bmh&#x27;)
+<span class="ln">  11 </span>
+<span class="ln">  12 </span>from vivace.backtest import BacktestEngine, signal, InstrumentDef
+<span class="ln">  13 </span>from vivace.backtest.analytics import rebase
+<span class="ln">  14 </span>from vivace.backtest.contract import get_futures_curve_snapshot
+<span class="ln">  15 </span>from vivace.backtest.stats import Performance
+<span class="ln">  16 </span>from vivace.enums import Strategy, Weighting, RollRule</pre></div>
+<div class="cell md"><div class="head">cell 3 · text</div><pre># Cointegration test
+
+GP1999 first checks if the crack spread is cointegrated. To do that, first let&#x27;s see futures prices are non-stationary or not. As per usual, the generic price is populated by running a simple long-only backtest by rolling the front contract.</pre></div>
+<div class="cell md"><div class="head">cell 4 · text</div><pre>## ADF test
+
+The ADF test is done by the `adfuller` function in `statsmodels`. (cf. https://www.statsmodels.org/dev/generated/statsmodels.tsa.stattools.adfuller.html)</pre></div>
+<div class="cell code"><div class="head">cell 5 · code · lines 17-18</div><pre><span class="ln">  17 </span>cl_1st = BacktestEngine(instrument=&#x27;CL&#x27;, log_level=logging.WARN)
+<span class="ln">  18 </span>cl_1st.run()</pre></div>
+<div class="cell code"><div class="head">cell 6 · code · lines 19-20</div><pre><span class="ln">  19 </span>ho_1st = BacktestEngine(instrument=&#x27;HO&#x27;, log_level=logging.WARN)
+<span class="ln">  20 </span>ho_1st.run()</pre></div>
+<div class="cell code"><div class="head">cell 7 · code · lines 21-22</div><pre><span class="ln">  21 </span>xb_1st = BacktestEngine(instrument=&#x27;XB&#x27;, log_level=logging.WARN)
+<span class="ln">  22 </span>xb_1st.run()</pre></div>
+<div class="cell code"><div class="head">cell 8 · code · lines 23-25</div><pre><span class="ln">  23 </span>cl_price = cl_1st.get_generic_price().squeeze().ffill().rename(&#x27;Crude oil&#x27;)
+<span class="ln">  24 </span>ho_price = ho_1st.get_generic_price().squeeze().ffill().rename(&#x27;Heating oil&#x27;)
+<span class="ln">  25 </span>xb_price = xb_1st.get_generic_price().squeeze().ffill().rename(&#x27;Gasoline&#x27;)</pre></div>
+<div class="cell code"><div class="head">cell 9 · code · lines 26-39</div><pre><span class="ln">  26 </span>def adf(ts: pd.Series, **kwargs) -&gt; pd.Series:
+<span class="ln">  27 </span>    &quot;&quot;&quot; Run the ADF test and return a cleaned result &quot;&quot;&quot;
+<span class="ln">  28 </span>    adf_result = sm.tsa.stattools.adfuller(ts, **kwargs)
+<span class="ln">  29 </span>    cleaned = {
+<span class="ln">  30 </span>        &#x27;adf&#x27;: adf_result[0],
+<span class="ln">  31 </span>        &#x27;p_value&#x27;: adf_result[1],
+<span class="ln">  32 </span>        &#x27;used_lag&#x27;: adf_result[2],
+<span class="ln">  33 </span>        &#x27;n_obs&#x27;: adf_result[3],
+<span class="ln">  34 </span>        &#x27;ci_0.01&#x27;: adf_result[4][&#x27;1%&#x27;],
+<span class="ln">  35 </span>        &#x27;ci_0.05&#x27;: adf_result[4][&#x27;5%&#x27;],
+<span class="ln">  36 </span>        &#x27;ci_0.1&#x27;: adf_result[4][&#x27;10%&#x27;],
+<span class="ln">  37 </span>        &#x27;ic_best&#x27;: adf_result[5],
+<span class="ln">  38 </span>    }
+<span class="ln">  39 </span>    return pd.Series(cleaned, name=ts.name)</pre></div>
+<div class="cell md"><div class="head">cell 10 · text</div><pre>GP1999 uses Schwarz&#x27;s information criterion (i.e., BIC) to select the optimal number of lags included in the ADF test.</pre></div>
+<div class="cell code"><div class="head">cell 11 · code · lines 40-44</div><pre><span class="ln">  40 </span>adf_result = pd.concat((
+<span class="ln">  41 </span>    adf(cl_price[&#x27;1983-04&#x27;:&#x27;1994-11&#x27;], autolag=&#x27;BIC&#x27;).to_frame().T,
+<span class="ln">  42 </span>    adf(ho_price[&#x27;1983-04&#x27;:&#x27;1994-11&#x27;], autolag=&#x27;BIC&#x27;).to_frame().T,
+<span class="ln">  43 </span>    adf(xb_price[&#x27;1984-12&#x27;:&#x27;1994-11&#x27;], autolag=&#x27;BIC&#x27;).to_frame().T,
+<span class="ln">  44 </span>))</pre></div>
+<div class="cell md"><div class="head">cell 12 · text</div><pre>In the ADF test, $H_0$ is that the time-series is non-stationary. Based on this result below, $H_0$ cannot be rejected for crude oil, however is rejected for heating oil and gasoline at the 10% and 5% level respectively.
+
+This is interesting because usually almost always asset prices are non-stationary.</pre></div>
+<div class="cell code"><div class="head">cell 13 · code · lines 45-45</div><pre><span class="ln">  45 </span>adf_result</pre></div>
+<div class="cell out"><div class="head">cell 13 · saved output</div><pre>                  adf   p_value  used_lag   n_obs   ci_0.01   ci_0.05  \
+Crude oil   -2.217417  0.199985       8.0  2924.0 -3.432588 -2.862529   
+Heating oil -2.721132  0.070452       3.0  2926.0 -3.432587 -2.862528   
+Gasoline    -3.172165  0.021654       3.0  2509.0 -3.432959 -2.862693   
+
+               ci_0.1       ic_best  
+Crude oil   -2.567296   4005.945142  
+Heating oil -2.567296 -15832.874416  
+Gasoline    -2.567384 -14027.368256  </pre></div>
+<div class="cell md"><div class="head">cell 14 · text</div><pre>Probably it is to do with the sampling period. It may look a stationary process especially after 1986, however clearly it is heteroskedastic and the price move in 1986 seems like a shift in the level.</pre></div>
+<div class="cell code"><div class="head">cell 15 · code · lines 46-52</div><pre><span class="ln">  46 </span>fig, ax = plt.subplots(figsize=(8, 5))
+<span class="ln">  47 </span>pd.concat((
+<span class="ln">  48 </span>    cl_price[&#x27;1983-04&#x27;:&#x27;1994-11&#x27;],
+<span class="ln">  49 </span>    ho_price[&#x27;1983-04&#x27;:&#x27;1994-11&#x27;],
+<span class="ln">  50 </span>    xb_price[&#x27;1984-12&#x27;:&#x27;1994-11&#x27;],
+<span class="ln">  51 </span>), axis=1).plot(secondary_y=[&#x27;Heating oil&#x27;, &#x27;Gasoline&#x27;], ax=ax);
+<span class="ln">  52 </span>ax.set_title(&#x27;Futures prices (generic 1st)&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 15 · saved output</div><pre>/tmp/ipykernel_24/3651380048.py:2: Pandas4Warning: Sorting by default when concatenating all DatetimeIndex is deprecated.  In the future, pandas will respect the default of `sort=False`. Specify `sort=True` or `sort=False` to silence this message. If you see this warnings when not directly calling concat, report a bug to pandas.
+  pd.concat((
+
+&lt;Figure size 800x500 with 2 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 16 · text</div><pre>In fact, in the long-run $H_0$ cannot be rejected for all contracts based on both BIC and AIC.</pre></div>
+<div class="cell code"><div class="head">cell 17 · code · lines 53-57</div><pre><span class="ln">  53 </span>pd.concat((
+<span class="ln">  54 </span>    adf(cl_price[&#x27;1983-04&#x27;:], autolag=&#x27;BIC&#x27;).to_frame().T,
+<span class="ln">  55 </span>    adf(ho_price[&#x27;1983-04&#x27;:], autolag=&#x27;BIC&#x27;).to_frame().T,
+<span class="ln">  56 </span>    adf(xb_price[&#x27;1984-12&#x27;:], autolag=&#x27;BIC&#x27;).to_frame().T,
+<span class="ln">  57 </span>))</pre></div>
+<div class="cell out"><div class="head">cell 17 · saved output</div><pre>                  adf   p_value  used_lag    n_obs   ci_0.01   ci_0.05  \
+Crude oil   -2.024063  0.276123       1.0  10931.0 -3.430948 -2.861804   
+Heating oil -1.817177  0.371968       6.0  10923.0 -3.430949 -2.861805   
+Gasoline    -1.881677  0.340729       0.0  10490.0 -3.430974 -2.861816   
+
+               ci_0.1       ic_best  
+Crude oil   -2.566911  36006.706256  
+Heating oil -2.566911 -40308.894894  
+Gasoline    -2.566917 -38156.092515  </pre></div>
+<div class="cell code"><div class="head">cell 18 · code · lines 58-62</div><pre><span class="ln">  58 </span>pd.concat((
+<span class="ln">  59 </span>    adf(cl_price[&#x27;1983-04&#x27;:], autolag=&#x27;AIC&#x27;).to_frame().T,
+<span class="ln">  60 </span>    adf(ho_price[&#x27;1983-04&#x27;:], autolag=&#x27;AIC&#x27;).to_frame().T,
+<span class="ln">  61 </span>    adf(xb_price[&#x27;1984-12&#x27;:], autolag=&#x27;AIC&#x27;).to_frame().T,
+<span class="ln">  62 </span>))</pre></div>
+<div class="cell out"><div class="head">cell 18 · saved output</div><pre>                  adf   p_value  used_lag    n_obs   ci_0.01   ci_0.05  \
+Crude oil   -2.343749  0.158246      39.0  10893.0 -3.430950 -2.861805   
+Heating oil -2.044661  0.267341      36.0  10893.0 -3.430950 -2.861805   
+Gasoline    -2.122695  0.235487      26.0  10464.0 -3.430975 -2.861816   
+
+               ci_0.1       ic_best  
+Crude oil   -2.566911  35888.440621  
+Heating oil -2.566911 -40480.323871  
+Gasoline    -2.566917 -38204.785177  </pre></div>
+<div class="cell md"><div class="head">cell 19 · text</div><pre>Test for two unit roots shows the $H_0$ is rejected for all assets so it would be safe to assume prices are all $I(1)$ processes.</pre></div>
+<div class="cell code"><div class="head">cell 20 · code · lines 63-67</div><pre><span class="ln">  63 </span>pd.concat((
+<span class="ln">  64 </span>    adf(cl_price[&#x27;1983-04&#x27;:&#x27;1994-11&#x27;].diff().dropna(), autolag=&#x27;BIC&#x27;).to_frame().T,
+<span class="ln">  65 </span>    adf(ho_price[&#x27;1983-04&#x27;:&#x27;1994-11&#x27;].diff().dropna(), autolag=&#x27;BIC&#x27;).to_frame().T,
+<span class="ln">  66 </span>    adf(xb_price[&#x27;1984-12&#x27;:&#x27;1994-11&#x27;].diff().dropna(), autolag=&#x27;BIC&#x27;).to_frame().T,
+<span class="ln">  67 </span>))</pre></div>
+<div class="cell out"><div class="head">cell 20 · saved output</div><pre>                   adf  p_value  used_lag   n_obs   ci_0.01   ci_0.05  \
+Crude oil   -22.389831      0.0       7.0  2924.0 -3.432588 -2.862529   
+Heating oil -35.771956      0.0       2.0  2926.0 -3.432587 -2.862528   
+Gasoline    -30.486435      0.0       2.0  2509.0 -3.432959 -2.862693   
+
+               ci_0.1       ic_best  
+Crude oil   -2.567296   4002.321620  
+Heating oil -2.567296 -15827.398507  
+Gasoline    -2.567384 -14019.461403  </pre></div>
+<div class="cell md"><div class="head">cell 21 · text</div><pre>## Engle-Granger test
+
+Next, let&#x27;s check if the crack spread is cointegrated. The cointegration vector is estimated by OLS and the stationarity of the residual is tested with the ADF test.
+The test is done by the `coint` function in `statsmodels`. (cf. https://www.statsmodels.org/dev/generated/statsmodels.tsa.stattools.coint.html)</pre></div>
+<div class="cell code"><div class="head">cell 22 · code · lines 68-72</div><pre><span class="ln">  68 </span>price_concat = pd.concat((
+<span class="ln">  69 </span>    cl_price,
+<span class="ln">  70 </span>    ho_price,
+<span class="ln">  71 </span>    xb_price,
+<span class="ln">  72 </span>), axis=1).ffill().dropna()</pre></div>
+<div class="cell out"><div class="head">cell 22 · saved output</div><pre>/tmp/ipykernel_24/4101486380.py:1: Pandas4Warning: Sorting by default when concatenating all DatetimeIndex is deprecated.  In the future, pandas will respect the default of `sort=False`. Specify `sort=True` or `sort=False` to silence this message. If you see this warnings when not directly calling concat, report a bug to pandas.
+  price_concat = pd.concat((</pre></div>
+<div class="cell code"><div class="head">cell 23 · code · lines 73-83</div><pre><span class="ln">  73 </span>def coint(y: pd.Series, x: pd.DataFrame) -&gt; pd.Series:
+<span class="ln">  74 </span>    &quot;&quot;&quot; Run the cointegration test and return a cleaned result &quot;&quot;&quot;
+<span class="ln">  75 </span>    result = sm.tsa.stattools.coint(y, x)
+<span class="ln">  76 </span>    cleaned = {
+<span class="ln">  77 </span>        &#x27;t_value&#x27;: result[0],
+<span class="ln">  78 </span>        &#x27;p_value&#x27;: result[1],
+<span class="ln">  79 </span>        &#x27;ci_0.01&#x27;: result[2][0],
+<span class="ln">  80 </span>        &#x27;ci_0.05&#x27;: result[2][1],
+<span class="ln">  81 </span>        &#x27;ci_0.1&#x27;: result[2][2],
+<span class="ln">  82 </span>    }
+<span class="ln">  83 </span>    return pd.Series(cleaned)</pre></div>
+<div class="cell code"><div class="head">cell 24 · code · lines 84-97</div><pre><span class="ln">  84 </span>coint_result = pd.concat((
+<span class="ln">  85 </span>    coint(
+<span class="ln">  86 </span>        price_concat.loc[:&#x27;1994-11&#x27;, &#x27;Crude oil&#x27;],
+<span class="ln">  87 </span>        price_concat.loc[:&#x27;1994-11&#x27;, [&#x27;Heating oil&#x27;, &#x27;Gasoline&#x27;]]
+<span class="ln">  88 </span>    ).to_frame(&#x27;CL vs HO + XB&#x27;).T,
+<span class="ln">  89 </span>    coint(
+<span class="ln">  90 </span>        price_concat.loc[:&#x27;1994-11&#x27;, &#x27;Crude oil&#x27;],
+<span class="ln">  91 </span>        price_concat.loc[:&#x27;1994-11&#x27;, [&#x27;Gasoline&#x27;]]
+<span class="ln">  92 </span>    ).to_frame(&#x27;CL vs XB&#x27;).T,
+<span class="ln">  93 </span>    coint(
+<span class="ln">  94 </span>        price_concat.loc[:&#x27;1994-11&#x27;, &#x27;Crude oil&#x27;],
+<span class="ln">  95 </span>        price_concat.loc[:&#x27;1994-11&#x27;, [&#x27;Heating oil&#x27;]]
+<span class="ln">  96 </span>    ).to_frame(&#x27;CL vs HO&#x27;).T,
+<span class="ln">  97 </span>))</pre></div>
+<div class="cell md"><div class="head">cell 25 · text</div><pre>The $H_0$ is that there is no cointegration. As per GP1999, all three crack spreads are cointegrated. </pre></div>
+<div class="cell code"><div class="head">cell 26 · code · lines 98-98</div><pre><span class="ln">  98 </span>coint_result</pre></div>
+<div class="cell out"><div class="head">cell 26 · saved output</div><pre>                t_value       p_value   ci_0.01   ci_0.05    ci_0.1
+CL vs HO + XB -6.648676  2.739516e-07 -4.299492 -3.744071 -3.454654
+CL vs XB      -5.123246  9.709179e-05 -3.900805 -3.338563 -3.046139
+CL vs HO      -5.754851  5.382539e-06 -3.900805 -3.338563 -3.046139</pre></div>
+<div class="cell md"><div class="head">cell 27 · text</div><pre>This seems to hold with the full sample.</pre></div>
+<div class="cell code"><div class="head">cell 28 · code · lines 99-112</div><pre><span class="ln">  99 </span>pd.concat((
+<span class="ln"> 100 </span>    coint(
+<span class="ln"> 101 </span>        price_concat.loc[:, &#x27;Crude oil&#x27;],
+<span class="ln"> 102 </span>        price_concat.loc[:, [&#x27;Heating oil&#x27;, &#x27;Gasoline&#x27;]]
+<span class="ln"> 103 </span>    ).to_frame(&#x27;CL vs HO + XB&#x27;).T,
+<span class="ln"> 104 </span>    coint(
+<span class="ln"> 105 </span>        price_concat.loc[:, &#x27;Crude oil&#x27;],
+<span class="ln"> 106 </span>        price_concat.loc[:, [&#x27;Gasoline&#x27;]]
+<span class="ln"> 107 </span>    ).to_frame(&#x27;CL vs XB&#x27;).T,
+<span class="ln"> 108 </span>    coint(
+<span class="ln"> 109 </span>        price_concat.loc[:, &#x27;Crude oil&#x27;],
+<span class="ln"> 110 </span>        price_concat.loc[:, [&#x27;Heating oil&#x27;]]
+<span class="ln"> 111 </span>    ).to_frame(&#x27;CL vs HO&#x27;).T,
+<span class="ln"> 112 </span>))</pre></div>
+<div class="cell out"><div class="head">cell 28 · saved output</div><pre>                t_value   p_value   ci_0.01   ci_0.05    ci_0.1
+CL vs HO + XB -4.571937  0.003898 -4.295113 -3.741475 -3.452771
+CL vs XB      -5.408209  0.000027 -3.897482 -3.336711 -3.044853
+CL vs HO      -4.751097  0.000460 -3.897482 -3.336711 -3.044853</pre></div>
+<div class="cell md"><div class="head">cell 29 · text</div><pre>However the confidence level is somewhat weakend with recent data although they are at least still cointegrated at the 5% level.</pre></div>
+<div class="cell code"><div class="head">cell 30 · code · lines 113-126</div><pre><span class="ln"> 113 </span>pd.concat((
+<span class="ln"> 114 </span>    coint(
+<span class="ln"> 115 </span>        price_concat.loc[&#x27;2010&#x27;:, &#x27;Crude oil&#x27;],
+<span class="ln"> 116 </span>        price_concat.loc[&#x27;2010&#x27;:, [&#x27;Heating oil&#x27;, &#x27;Gasoline&#x27;]]
+<span class="ln"> 117 </span>    ).to_frame(&#x27;CL vs HO + XB&#x27;).T,
+<span class="ln"> 118 </span>    coint(
+<span class="ln"> 119 </span>        price_concat.loc[&#x27;2010&#x27;:, &#x27;Crude oil&#x27;],
+<span class="ln"> 120 </span>        price_concat.loc[&#x27;2010&#x27;:, [&#x27;Gasoline&#x27;]]
+<span class="ln"> 121 </span>    ).to_frame(&#x27;CL vs XB&#x27;).T,
+<span class="ln"> 122 </span>    coint(
+<span class="ln"> 123 </span>        price_concat.loc[&#x27;2010&#x27;:, &#x27;Crude oil&#x27;],
+<span class="ln"> 124 </span>        price_concat.loc[&#x27;2010&#x27;:, [&#x27;Heating oil&#x27;]]
+<span class="ln"> 125 </span>    ).to_frame(&#x27;CL vs HO&#x27;).T,
+<span class="ln"> 126 </span>))</pre></div>
+<div class="cell out"><div class="head">cell 30 · saved output</div><pre>                t_value   p_value   ci_0.01   ci_0.05    ci_0.1
+CL vs HO + XB -4.269664  0.010829 -4.297162 -3.742689 -3.453652
+CL vs XB      -4.875963  0.000277 -3.899037 -3.337578 -3.045455
+CL vs HO      -3.364882  0.046403 -3.899037 -3.337578 -3.045455</pre></div>
+<div class="cell md"><div class="head">cell 31 · text</div><pre>## Crack spreads
+
+Additionally, GP1999 tests the stationarity of the popularly traded crack spread -- 3:2:1 crack spread (CS), 1:1:0 gasoline crack spread (GCS) and 1:0:1 heating oil crack spread (HOCS).
+
+Note that the crude oil contract is priced in barrels while the other two are priced in gallon, and there are 42 gallons per 1 barrel. Some unit conversions are required to calculate such spreads.</pre></div>
+<div class="cell code"><div class="head">cell 32 · code · lines 127-133</div><pre><span class="ln"> 127 </span>cs = (price_concat[&#x27;Heating oil&#x27;].mul(42).mul(2 / 3) + 
+<span class="ln"> 128 </span>      price_concat[&#x27;Gasoline&#x27;].mul(42).mul(1 / 3) - 
+<span class="ln"> 129 </span>      price_concat[&#x27;Crude oil&#x27;])
+<span class="ln"> 130 </span>gcs = (price_concat[&#x27;Gasoline&#x27;].mul(42) - 
+<span class="ln"> 131 </span>       price_concat[&#x27;Crude oil&#x27;])
+<span class="ln"> 132 </span>hocs = (price_concat[&#x27;Heating oil&#x27;].mul(42) - 
+<span class="ln"> 133 </span>        price_concat[&#x27;Crude oil&#x27;])</pre></div>
+<div class="cell md"><div class="head">cell 33 · text</div><pre>As can be seen visually below, these spreads appear stationary until around 2000 after which they started to drift away from a certain level. This could be related to the financialisation of commodities. There are some evidence suggesting that index investments and speculative trades influence the commodity markets. (cf https://www.ecb.europa.eu/pub/financial-stability/fsr/focus/2011/pdf/ecb~6fdfdfce1c.fsrbox201112_04.pdf)</pre></div>
+<div class="cell code"><div class="head">cell 34 · code · lines 134-144</div><pre><span class="ln"> 134 </span>fig, ax = plt.subplots(1, 3, figsize=(12, 4), sharey=True)
+<span class="ln"> 135 </span>cs.plot(ax=ax[0])
+<span class="ln"> 136 </span>gcs.plot(ax=ax[1])
+<span class="ln"> 137 </span>hocs.plot(ax=ax[2])
+<span class="ln"> 138 </span>
+<span class="ln"> 139 </span>ax[0].set_title(&#x27;3:2:1 crack spread&#x27;)
+<span class="ln"> 140 </span>ax[1].set_title(&#x27;1:1:0 gasoline crack spread&#x27;)
+<span class="ln"> 141 </span>ax[2].set_title(&#x27;1:0:1 heating oil crack spread&#x27;)
+<span class="ln"> 142 </span>ax[0].set_ylabel(&#x27;Crack spread ($)&#x27;)
+<span class="ln"> 143 </span>
+<span class="ln"> 144 </span>fig.tight_layout();</pre></div>
+<div class="cell out"><div class="head">cell 34 · saved output</div><pre>&lt;Figure size 1200x400 with 3 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 35 · text</div><pre>More formally, the ADF tests below show that they were stationary until Nov-1994.</pre></div>
+<div class="cell code"><div class="head">cell 36 · code · lines 145-149</div><pre><span class="ln"> 145 </span>pd.concat((
+<span class="ln"> 146 </span>    adf(cs[:&#x27;1994-11&#x27;], autolag=&#x27;BIC&#x27;).to_frame().T,
+<span class="ln"> 147 </span>    adf(gcs[:&#x27;1994-11&#x27;], autolag=&#x27;BIC&#x27;).to_frame().T,
+<span class="ln"> 148 </span>    adf(hocs[:&#x27;1994-11&#x27;], autolag=&#x27;BIC&#x27;).to_frame().T,
+<span class="ln"> 149 </span>))</pre></div>
+<div class="cell out"><div class="head">cell 36 · saved output</div><pre>        adf       p_value  used_lag   n_obs   ci_0.01   ci_0.05    ci_0.1  \
+0 -9.723857  9.387361e-17       0.0  2512.0 -3.432956 -2.862691 -2.567383   
+0 -6.067386  1.172897e-07       0.0  2512.0 -3.432956 -2.862691 -2.567383   
+0 -8.553236  9.103243e-14       0.0  2512.0 -3.432956 -2.862691 -2.567383   
+
+       ic_best  
+0  2405.195084  
+0  2843.858694  
+0  3535.842166  </pre></div>
+<div class="cell md"><div class="head">cell 37 · text</div><pre>Statistically though these spreads are still stationary at the 1% confidence level even after 2000.</pre></div>
+<div class="cell code"><div class="head">cell 38 · code · lines 150-154</div><pre><span class="ln"> 150 </span>pd.concat((
+<span class="ln"> 151 </span>    adf(cs[&#x27;2000&#x27;:], autolag=&#x27;BIC&#x27;).to_frame().T,
+<span class="ln"> 152 </span>    adf(gcs[&#x27;2000&#x27;:], autolag=&#x27;BIC&#x27;).to_frame().T,
+<span class="ln"> 153 </span>    adf(hocs[&#x27;2000&#x27;:], autolag=&#x27;BIC&#x27;).to_frame().T,
+<span class="ln"> 154 </span>))</pre></div>
+<div class="cell out"><div class="head">cell 38 · saved output</div><pre>        adf   p_value  used_lag   n_obs   ci_0.01  ci_0.05    ci_0.1  \
+0 -4.151199  0.000796       3.0  6720.0 -3.431323 -2.86197 -2.566999   
+0 -5.022233  0.000020       0.0  6723.0 -3.431323 -2.86197 -2.566999   
+0 -4.112895  0.000922       3.0  6720.0 -3.431323 -2.86197 -2.566999   
+
+        ic_best  
+0  21189.298110  
+0  22650.778297  
+0  23873.092227  </pre></div>
+<div class="cell md"><div class="head">cell 39 · text</div><pre># Backtest</pre></div>
+<div class="cell md"><div class="head">cell 40 · text</div><pre>It&#x27;s not entirely clear how many back contracts are used in the original analysis as they only mentioned they used *all spreads*. In this notebook, the first 6 contracts are used for the sake of simplicity. Beyond 6, there tends to be more missing prices because of inactivity.
+
+In practice, one might want to consider liquidity of each contract to decide which one to trade as not all contract months have the same liquidity. In the case of crude oil, after certain points only June and December contracts are actually traded even though other months are listed.</pre></div>
+<div class="cell code"><div class="head">cell 41 · code · lines 155-155</div><pre><span class="ln"> 155 </span>cl_curve = get_futures_curve_snapshot(&#x27;CL&#x27;, datetime(2021, 12, 1), &#x27;volume&#x27;)</pre></div>
+<div class="cell code"><div class="head">cell 42 · code · lines 156-158</div><pre><span class="ln"> 156 </span>ax = cl_curve.loc[:&#x27;2024&#x27;].set_index(&#x27;symbol&#x27;)[&#x27;volume&#x27;].plot(kind=&#x27;bar&#x27;, figsize=(14, 3));
+<span class="ln"> 157 </span>ax.set_ylabel(&#x27;Volume&#x27;)
+<span class="ln"> 158 </span>ax.set_title(&#x27;Crude oil traded volume per contract&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 42 · saved output</div><pre>&lt;Figure size 1400x300 with 1 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 43 · text</div><pre>## Crack spread
+
+First define the instruments. `roll_rule` is defined to make sure futures are rolled on month-ends. As per the analysis done for crush spreads, some arbitrary collateral of 100k USD is used to meature futures returns. Furthermore, `contract_months` is defined to consider all delivery months unlike the commodity benchmarks which only use the subset of delivery months.</pre></div>
+<div class="cell code"><div class="head">cell 44 · code · lines 159-168</div><pre><span class="ln"> 159 </span>max_expiry = 6
+<span class="ln"> 160 </span>contract_months = tuple(range(1, 12 + 1))
+<span class="ln"> 161 </span>instrument = []
+<span class="ln"> 162 </span>for i in range(1, max_expiry + 1):
+<span class="ln"> 163 </span>    ho = InstrumentDef(&#x27;HO&#x27;, id=f&#x27;HO_{i}&#x27;, collateral=100_000, roll_rule=RollRule.MONTH_END.value, nth_expiry=i, contract_months=contract_months)
+<span class="ln"> 164 </span>    xb = InstrumentDef(&#x27;XB&#x27;, id=f&#x27;XB_{i}&#x27;, collateral=100_000, roll_rule=RollRule.MONTH_END.value, nth_expiry=i, contract_months=contract_months)
+<span class="ln"> 165 </span>    cl = InstrumentDef(&#x27;CL&#x27;, id=f&#x27;CL_{i}&#x27;, collateral=100_000, roll_rule=RollRule.MONTH_END.value, nth_expiry=i, contract_months=contract_months)
+<span class="ln"> 166 </span>    instrument.append(ho)
+<span class="ln"> 167 </span>    instrument.append(xb)
+<span class="ln"> 168 </span>    instrument.append(cl)</pre></div>
+<div class="cell code"><div class="head">cell 45 · code · lines 169-169</div><pre><span class="ln"> 169 </span>len(instrument)</pre></div>
+<div class="cell out"><div class="head">cell 45 · saved output</div><pre>18</pre></div>
+<div class="cell code"><div class="head">cell 46 · code · lines 170-181</div><pre><span class="ln"> 170 </span>engine_cs = BacktestEngine(
+<span class="ln"> 171 </span>    start_date=datetime(1985, 1, 1),
+<span class="ln"> 172 </span>    strategy=Strategy.DELTA_ONE.value,
+<span class="ln"> 173 </span>    instrument=instrument,
+<span class="ln"> 174 </span>    signal=signal.CrackSpreadGP1999(
+<span class="ln"> 175 </span>        ma_lookback=5,
+<span class="ln"> 176 </span>        entry_sigma=2,
+<span class="ln"> 177 </span>    ),
+<span class="ln"> 178 </span>    weighting=Weighting.SUM.value,
+<span class="ln"> 179 </span>    log_level=logging.WARN,
+<span class="ln"> 180 </span>)
+<span class="ln"> 181 </span>engine_cs.run()</pre></div>
+<div class="cell code"><div class="head">cell 47 · code · lines 182-182</div><pre><span class="ln"> 182 </span>levels_cs = engine_cs.calculate_equity_curve(calculate_net=False).rename(&#x27;Crack spread&#x27;)</pre></div>
+<div class="cell md"><div class="head">cell 48 · text</div><pre>## Gasoline crack spread</pre></div>
+<div class="cell code"><div class="head">cell 49 · code · lines 183-189</div><pre><span class="ln"> 183 </span>max_expiry = 6
+<span class="ln"> 184 </span>instrument = []
+<span class="ln"> 185 </span>for i in range(1, max_expiry + 1):
+<span class="ln"> 186 </span>    xb = InstrumentDef(&#x27;XB&#x27;, id=f&#x27;XB_{i}&#x27;, collateral=100_000, roll_rule=RollRule.MONTH_END.value, nth_expiry=i, contract_months=contract_months)
+<span class="ln"> 187 </span>    cl = InstrumentDef(&#x27;CL&#x27;, id=f&#x27;CL_{i}&#x27;, collateral=100_000, roll_rule=RollRule.MONTH_END.value, nth_expiry=i, contract_months=contract_months)
+<span class="ln"> 188 </span>    instrument.append(xb)
+<span class="ln"> 189 </span>    instrument.append(cl)</pre></div>
+<div class="cell code"><div class="head">cell 50 · code · lines 190-202</div><pre><span class="ln"> 190 </span>engine_gcs = BacktestEngine(
+<span class="ln"> 191 </span>    start_date=datetime(1985, 1, 1),
+<span class="ln"> 192 </span>    strategy=Strategy.DELTA_ONE.value,
+<span class="ln"> 193 </span>    instrument=instrument,
+<span class="ln"> 194 </span>    signal=signal.CrackSpreadGP1999(
+<span class="ln"> 195 </span>        weights={&#x27;XB&#x27;: 42 * 1000, &#x27;CL&#x27;: -1 * 1000},
+<span class="ln"> 196 </span>        ma_lookback=5,
+<span class="ln"> 197 </span>        entry_sigma=2,
+<span class="ln"> 198 </span>    ),
+<span class="ln"> 199 </span>    weighting=Weighting.SUM.value,
+<span class="ln"> 200 </span>    log_level=logging.WARN,
+<span class="ln"> 201 </span>)
+<span class="ln"> 202 </span>engine_gcs.run()</pre></div>
+<div class="cell code"><div class="head">cell 51 · code · lines 203-203</div><pre><span class="ln"> 203 </span>levels_gcs = engine_gcs.calculate_equity_curve(calculate_net=False).rename(&#x27;Gasoline crack spread&#x27;)</pre></div>
+<div class="cell md"><div class="head">cell 52 · text</div><pre>## Heating oil crack spread</pre></div>
+<div class="cell code"><div class="head">cell 53 · code · lines 204-210</div><pre><span class="ln"> 204 </span>max_expiry = 6
+<span class="ln"> 205 </span>instrument = []
+<span class="ln"> 206 </span>for i in range(1, max_expiry + 1):
+<span class="ln"> 207 </span>    ho = InstrumentDef(&#x27;HO&#x27;, id=f&#x27;HO_{i}&#x27;, collateral=100_000, roll_rule=RollRule.MONTH_END.value, nth_expiry=i, contract_months=contract_months)
+<span class="ln"> 208 </span>    cl = InstrumentDef(&#x27;CL&#x27;, id=f&#x27;CL_{i}&#x27;, collateral=100_000, roll_rule=RollRule.MONTH_END.value, nth_expiry=i, contract_months=contract_months)
+<span class="ln"> 209 </span>    instrument.append(ho)
+<span class="ln"> 210 </span>    instrument.append(cl)</pre></div>
+<div class="cell code"><div class="head">cell 54 · code · lines 211-223</div><pre><span class="ln"> 211 </span>engine_hocs = BacktestEngine(
+<span class="ln"> 212 </span>    start_date=datetime(1985, 1, 1),
+<span class="ln"> 213 </span>    strategy=Strategy.DELTA_ONE.value,
+<span class="ln"> 214 </span>    instrument=instrument,
+<span class="ln"> 215 </span>    signal=signal.CrackSpreadGP1999(
+<span class="ln"> 216 </span>        weights={&#x27;HO&#x27;: 42 * 1000, &#x27;CL&#x27;: -1 * 1000},
+<span class="ln"> 217 </span>        ma_lookback=5,
+<span class="ln"> 218 </span>        entry_sigma=2,
+<span class="ln"> 219 </span>    ),
+<span class="ln"> 220 </span>    weighting=Weighting.SUM.value,
+<span class="ln"> 221 </span>    log_level=logging.WARN,
+<span class="ln"> 222 </span>)
+<span class="ln"> 223 </span>engine_hocs.run()</pre></div>
+<div class="cell code"><div class="head">cell 55 · code · lines 224-224</div><pre><span class="ln"> 224 </span>levels_hocs = engine_hocs.calculate_equity_curve(calculate_net=False).rename(&#x27;Heating oil crack spread&#x27;)</pre></div>
+<div class="cell md"><div class="head">cell 56 · text</div><pre>## Performance
+During the sample period tested, a mean-reversion on the crack spread worked well.</pre></div>
+<div class="cell code"><div class="head">cell 57 · code · lines 225-227</div><pre><span class="ln"> 225 </span>levels = pd.concat((
+<span class="ln"> 226 </span>    levels_cs, levels_gcs, levels_hocs
+<span class="ln"> 227 </span>), axis=1)</pre></div>
+<div class="cell code"><div class="head">cell 58 · code · lines 228-231</div><pre><span class="ln"> 228 </span>fig, ax = plt.subplots(figsize=(8, 4.5))
+<span class="ln"> 229 </span>levels[:&#x27;1994-11&#x27;].plot(ax=ax, logy=True);
+<span class="ln"> 230 </span>ax.set_title(&#x27;Crack spreads mean-reversion (GP1999)&#x27;)
+<span class="ln"> 231 </span>ax.set_ylabel(&#x27;Cumulative returns&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 58 · saved output</div><pre>&lt;Figure size 800x450 with 1 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 59 · code · lines 232-232</div><pre><span class="ln"> 232 </span>levels[:&#x27;1994-11&#x27;].pipe(Performance).summary()</pre></div>
+<div class="cell out"><div class="head">cell 59 · saved output</div><pre>                 Crack spread  Gasoline crack spread  Heating oil crack spread
+CAGR                 0.014227               0.007545                  0.016349
+Annualised vol       0.020627               0.033105                  0.023493
+Sharpe ratio         0.689716               0.227901                  0.695911
+Max drawdown         0.063507               0.081947                  0.074622
+Calmar ratio         0.224014               0.092067                  0.219092
+Skewness            -0.359905               2.497412                 -0.170781
+Kurtosis            14.679044              59.294705                 15.675503
+Worst return        -0.011727              -0.022233                 -0.013008
+Worst 1d return     -0.011727              -0.022233                 -0.013008
+Worst 1w return     -0.017932              -0.034278                 -0.019076
+Worst 1m return     -0.035668              -0.044012                 -0.045502</pre></div>
+<div class="cell md"><div class="head">cell 60 · text</div><pre>The underperformance in 1990 coincides with a wider divergence on the crack spread which is intuitive.</pre></div>
+<div class="cell code"><div class="head">cell 61 · code · lines 233-236</div><pre><span class="ln"> 233 </span>pd.concat((
+<span class="ln"> 234 </span>    levels_gcs.rename(&#x27;Gasoline crack spread strategy&#x27;),
+<span class="ln"> 235 </span>    gcs.rename(&#x27;GCS&#x27;)
+<span class="ln"> 236 </span>), axis=1)[:&#x27;1994-11&#x27;].plot(figsize=(8, 5), secondary_y=&#x27;GCS&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 61 · saved output</div><pre>/tmp/ipykernel_24/857587814.py:1: Pandas4Warning: Sorting by default when concatenating all DatetimeIndex is deprecated.  In the future, pandas will respect the default of `sort=False`. Specify `sort=True` or `sort=False` to silence this message. If you see this warnings when not directly calling concat, report a bug to pandas.
+  pd.concat((
+
+&lt;Figure size 800x500 with 2 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 62 · text</div><pre>## Long-term performance
+
+...however as we saw earlier in the time-series of crack spreads, something must have changed in 2000s and the trading strategies stopped working.</pre></div>
+<div class="cell code"><div class="head">cell 63 · code · lines 237-240</div><pre><span class="ln"> 237 </span>fig, ax = plt.subplots(figsize=(8, 4.5))
+<span class="ln"> 238 </span>levels.plot(ax=ax, logy=True);
+<span class="ln"> 239 </span>ax.set_title(&#x27;Crack spreads mean-reversion (GP1999)&#x27;)
+<span class="ln"> 240 </span>ax.set_ylabel(&#x27;Cumulative returns&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 63 · saved output</div><pre>&lt;Figure size 800x450 with 1 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 64 · code · lines 241-241</div><pre><span class="ln"> 241 </span>levels.pipe(Performance).summary()</pre></div>
+<div class="cell out"><div class="head">cell 64 · saved output</div><pre>                 Crack spread  Gasoline crack spread  Heating oil crack spread
+CAGR                -0.012238               0.018753                 -0.006426
+Annualised vol       0.142363               0.061471                  0.153271
+Sharpe ratio        -0.085964               0.305069                 -0.041929
+Max drawdown         0.642032               0.252041                  0.603705
+Calmar ratio        -0.019061               0.074404                 -0.010645
+Skewness             1.437399              -0.391349                  3.504200
+Kurtosis            91.022489              27.179778                187.387281
+Worst return        -0.170167              -0.064475                 -0.217763
+Worst 1d return     -0.170167              -0.064475                 -0.217763
+Worst 1w return     -0.172126              -0.076509                 -0.191241
+Worst 1m return     -0.238319              -0.110270                 -0.214774</pre></div>
+<div class="cell md"><div class="head">cell 65 · text</div><pre>## Post publication</pre></div>
+<div class="cell code"><div class="head">cell 66 · code · lines 242-242</div><pre><span class="ln"> 242 </span>publication_date = datetime(1999, 11, 29)</pre></div>
+<div class="cell code"><div class="head">cell 67 · code · lines 243-251</div><pre><span class="ln"> 243 </span>fig, ax = plt.subplots(1, 2, figsize=(14, 4))
+<span class="ln"> 244 </span>levels.plot(ax=ax[0], logy=True);
+<span class="ln"> 245 </span>ax[0].set_title(&#x27;Crack spreads mean-reversion (GP1999)&#x27;)
+<span class="ln"> 246 </span>ax[0].set_ylabel(&#x27;Cumulative returns&#x27;);
+<span class="ln"> 247 </span>ax[0].axvline(publication_date, lw=1, ls=&#x27;--&#x27;, color=&#x27;black&#x27;)
+<span class="ln"> 248 </span>ax[0].text(publication_date, 100, &#x27;Publication date &#x27;, ha=&#x27;right&#x27;)
+<span class="ln"> 249 </span>
+<span class="ln"> 250 </span>levels.loc[publication_date:].pipe(rebase).plot(ax=ax[1], logy=True);
+<span class="ln"> 251 </span>ax[1].set_title(&#x27;Post publication&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 67 · saved output</div><pre>&lt;Figure size 1400x400 with 2 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 68 · text</div><pre># Reference
+- Girma, P.B. and Paulson, A.S., 1999. Risk arbitrage opportunities in petroleum futures spreads. Journal of Futures Markets, 19(8), pp.931-955.</pre></div>
+<div class="cell code"><div class="head">cell 69 · code · lines 252-252</div><pre><span class="ln"> 252 </span>print(f&#x27;Updated: {datetime.now(pytz.utc):%d-%b-%Y %H:%M}&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 69 · saved output</div><pre>Updated: 08-Oct-2026 23:57</pre></div>

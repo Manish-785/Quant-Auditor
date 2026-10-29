@@ -1,0 +1,477 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>146 Fed-Sentiment-Volatility</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>146 · Fed-Sentiment-Volatility</h1><div class='meta'><b>quantopian_research_public</b> · quantopian_research_public/advanced_sample_analyses/Fed-Sentiment-Volatility.ipynb<br>library <b>pandas</b> · platform <b>quantopian</b> · data <b>library/none</b> · 33 code cells, 356 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre>## Is Volatility in Fed Sentiment a Useful Signal?
+By John Loeber
+
+Notebook released under the Creative Commons Attribution 4.0 License.
+
+---
+
+### Abstract
+
+We try to measure the volatility in the sentiment of the Federal Reserve Bank, and try to find relationships between this volatility and the volatility of some macro-tracking ETFs.
+
+### Introduction
+
+We explore the [Prattle](http://prattle.co/) Central Bank Sentiment Dataset: this dataset contains weekly *sentiment data* from the Federal Reserve Bank. The sentiment data wraps up all publications of the Fed from every week (between about 1998 and 2015) into a single real number representing the general sentiment of the Fed that week.
+
+We use standard deviation to create a volatility metric for this Fed Sentiment. We then try to find a relationship between the sentiment volatility over time and the volatility over time of the following ETFs:
+- SPY
+- DIA
+- GLD
+- TLT
+
+We chose these ETFs in particular due to a [previous investigation](https://www.quantopian.com/posts/does-federal-reserve-sentiment-predict-prices-of-macro-tracking-etfs), to which this notebook is a follow-up. Though this notebook is a stand-alone, it may be beneficial to also read the previous notebook.</pre></div>
+<div class="cell code"><div class="head">cell 2 · code · lines 1-9</div><pre><span class="ln">   1 </span># Import libraries we will use
+<span class="ln">   2 </span>from matplotlib import pyplot
+<span class="ln">   3 </span>import datetime
+<span class="ln">   4 </span>import time
+<span class="ln">   5 </span>from pykalman import KalmanFilter
+<span class="ln">   6 </span>import numpy
+<span class="ln">   7 </span>import scipy
+<span class="ln">   8 </span>import pandas
+<span class="ln">   9 </span>import math</pre></div>
+<div class="cell code"><div class="head">cell 3 · code · lines 10-13</div><pre><span class="ln">  10 </span># grab the prattle dataset
+<span class="ln">  11 </span>prattle_data = local_csv(&#x27;prattle.csv&#x27;)
+<span class="ln">  12 </span># filter to data from the fed only
+<span class="ln">  13 </span>fed_data = prattle_data[prattle_data.bank==&#x27;frc&#x27;]</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 14-46</div><pre><span class="ln">  14 </span># helper functions
+<span class="ln">  15 </span>
+<span class="ln">  16 </span>def convert_date(mydate):
+<span class="ln">  17 </span>    # converts string representing date to datetime object
+<span class="ln">  18 </span>    return datetime.datetime.strptime(mydate, &quot;%Y-%m-%d&quot;)
+<span class="ln">  19 </span>
+<span class="ln">  20 </span># for grabbing dates and prices for a relevant equity
+<span class="ln">  21 </span>def get_data(etf_name,trading_start,trading_end=&#x27;2015-07-20&#x27;):
+<span class="ln">  22 </span>    # using today as a default arg: assuming most of the ETFs I want to inspect
+<span class="ln">  23 </span>    # are still trading.
+<span class="ln">  24 </span>    stock_data = get_pricing(etf_name,
+<span class="ln">  25 </span>                        start_date = trading_start,
+<span class="ln">  26 </span>                        end_date = trading_end,
+<span class="ln">  27 </span>                        fields = [&#x27;close_price&#x27;],
+<span class="ln">  28 </span>                        frequency = &#x27;daily&#x27;)
+<span class="ln">  29 </span>    stock_data[&#x27;date&#x27;] = stock_data.index
+<span class="ln">  30 </span>    # drop nans. For whatever reason, nans were causing the kf to return a nan array.
+<span class="ln">  31 </span>    stock_data = stock_data.dropna()
+<span class="ln">  32 </span>    # the dates are just those on which the prices were recorded
+<span class="ln">  33 </span>    dates = stock_data[&#x27;date&#x27;]
+<span class="ln">  34 </span>    dates = [convert_date(str(x)[:10]) for x in dates]
+<span class="ln">  35 </span>    prices = stock_data[&#x27;close_price&#x27;]
+<span class="ln">  36 </span>    return dates, prices
+<span class="ln">  37 </span>
+<span class="ln">  38 </span># for grabbing the prattle data on which the etf has been trading.
+<span class="ln">  39 </span>def get_prattle(trading_start,trading_end=&#x27;2015-07-20&#x27;):
+<span class="ln">  40 </span>    # filter down to the relevant time period
+<span class="ln">  41 </span>    data_prattle = fed_data[fed_data.date &gt; trading_start]
+<span class="ln">  42 </span>    data_prattle = data_prattle[trading_end &gt; data_prattle.date]
+<span class="ln">  43 </span>    dates_prattle = data_prattle[&#x27;date&#x27;]
+<span class="ln">  44 </span>    dates_prattle = [convert_date(str(x)[:10]) for x in dates_prattle]
+<span class="ln">  45 </span>    scores_prattle = data_prattle[&#x27;score&#x27;]
+<span class="ln">  46 </span>    return dates_prattle, scores_prattle</pre></div>
+<div class="cell code"><div class="head">cell 5 · code · lines 47-54</div><pre><span class="ln">  47 </span># Initialize a Kalman Filter.
+<span class="ln">  48 </span># Using kf to filter does not change the values of kf, so we don&#x27;t need to ever reinitialize it.
+<span class="ln">  49 </span>kf = KalmanFilter(transition_matrices = [1],
+<span class="ln">  50 </span>                  observation_matrices = [1],
+<span class="ln">  51 </span>                  initial_state_mean = 0,
+<span class="ln">  52 </span>                  initial_state_covariance = 1,
+<span class="ln">  53 </span>                  observation_covariance=1,
+<span class="ln">  54 </span>                  transition_covariance=.01)</pre></div>
+<div class="cell md"><div class="head">cell 6 · text</div><pre>The difficult question is: how do we construct the volatility metric for the Fed data? We pick an easy and plausible solution: just like we construct [volatility for equities](http://bit.ly/1HVMNhi).
+
+We pick a particular timespan over which we wish to calculate volatility -- $d$ days -- and compute the standard deviation of the fed sentiment scores in that timespan, then divide by $d$. This lets us create a rolling measure of volatility. But first, let&#x27;s look at the data.</pre></div>
+<div class="cell code"><div class="head">cell 7 · code · lines 55-56</div><pre><span class="ln">  55 </span># Look at the Fed Data since 1999-01-01.
+<span class="ln">  56 </span>dates_fed_1999, scores_fed_1999 = get_prattle(&#x27;1999-01-01&#x27;)</pre></div>
+<div class="cell md"><div class="head">cell 8 · text</div><pre>We plot the data and its Kalman-filtered moving average on it, just to get a feel for it as we move forward.</pre></div>
+<div class="cell code"><div class="head">cell 9 · code · lines 57-74</div><pre><span class="ln">  57 </span># Filter Rolling Means
+<span class="ln">  58 </span>scores_fed_1999_means, _ = kf.filter(scores_fed_1999.values)
+<span class="ln">  59 </span>
+<span class="ln">  60 </span># Overlay Plots
+<span class="ln">  61 </span>fig, ax1 = pyplot.subplots()
+<span class="ln">  62 </span># Use a scatterplot instead of a line plot because a line plot would be far too noisy.
+<span class="ln">  63 </span>ax1.scatter(dates_fed_1999,scores_fed_1999,c=&#x27;gray&#x27;,label=&#x27;Fed Sentiment&#x27;)
+<span class="ln">  64 </span>pyplot.xlabel(&#x27;Date&#x27;)
+<span class="ln">  65 </span>pyplot.ylabel(&#x27;Fed Sentiment&#x27;)
+<span class="ln">  66 </span>pyplot.ylim([-3,3])
+<span class="ln">  67 </span>pyplot.legend(loc=2)
+<span class="ln">  68 </span>ax2 = ax1.twinx()
+<span class="ln">  69 </span>ax2.plot(dates_fed_1999,scores_fed_1999_means, c=&#x27;red&#x27;, label=&#x27;Fed Sentiment MA&#x27;)
+<span class="ln">  70 </span>pyplot.ylabel(&#x27;Fed Sentiment MA&#x27;)
+<span class="ln">  71 </span>pyplot.ylim([-3,3])
+<span class="ln">  72 </span>pyplot.legend(loc=1)
+<span class="ln">  73 </span>
+<span class="ln">  74 </span>pyplot.show()</pre></div>
+<div class="cell out"><div class="head">cell 9 · saved output</div><pre>&lt;matplotlib.figure.Figure at 0x7f9598167410&gt;</pre></div>
+<div class="cell md"><div class="head">cell 10 · text</div><pre>As we can see, the plot is quite noisy. There is a significant spread about the mean. Remarkably, the least spread appears to be around late 2007/early 2008. Though that&#x27;s hardly information we can act on, it is historically interesting.
+
+Anyway, we proceed to calculate rolling volatility. We&#x27;ll test some different volatility windows. Note that since we only have weekly data, we have to use a somewhat long window anyway, just to get a useful sample size.</pre></div>
+<div class="cell code"><div class="head">cell 11 · code · lines 75-84</div><pre><span class="ln">  75 </span>def roll_volatility(timeseries,n):
+<span class="ln">  76 </span>    # skip the first n/7 datapoints, since we&#x27;re looking back over n days.
+<span class="ln">  77 </span>    skip = int(round(n/7)+1)
+<span class="ln">  78 </span>    out = [None]*skip
+<span class="ln">  79 </span>    sk = skip+1
+<span class="ln">  80 </span>    for i in range(sk,len(timeseries)+1):
+<span class="ln">  81 </span>        sub_series = timeseries[i-sk:i]
+<span class="ln">  82 </span>        std = numpy.std(sub_series)
+<span class="ln">  83 </span>        out.append(std)
+<span class="ln">  84 </span>    return out</pre></div>
+<div class="cell code"><div class="head">cell 12 · code · lines 85-86</div><pre><span class="ln">  85 </span>fed_vol_1999_90 = roll_volatility(scores_fed_1999,90)
+<span class="ln">  86 </span>fed_vol_1999_180 = roll_volatility(scores_fed_1999,180)</pre></div>
+<div class="cell code"><div class="head">cell 13 · code · lines 87-93</div><pre><span class="ln">  87 </span># let&#x27;s plot it!
+<span class="ln">  88 </span>pyplot.plot(dates_fed_1999,fed_vol_1999_90,label=&#x27;90 Day Window&#x27;)
+<span class="ln">  89 </span>pyplot.plot(dates_fed_1999,fed_vol_1999_180,c=&#x27;black&#x27;,label=&#x27;180 Day Window&#x27;)
+<span class="ln">  90 </span>pyplot.xlabel(&#x27;Date&#x27;)
+<span class="ln">  91 </span>pyplot.ylabel(&#x27;Fed Sentiment Volatility&#x27;)
+<span class="ln">  92 </span>pyplot.legend()
+<span class="ln">  93 </span>pyplot.show()</pre></div>
+<div class="cell out"><div class="head">cell 13 · saved output</div><pre>&lt;matplotlib.figure.Figure at 0x7f9598062c50&gt;</pre></div>
+<div class="cell md"><div class="head">cell 14 · text</div><pre>We should take a moment to think about what the volatility in sentiment actually *means*. A high volatility over some window implies great variance in the weekly sentiments (i.e. a large spread of positive and negative sentiments). Low volatility implies homogeneity in weekly sentiments during that period.
+
+We single out some periods for comment:
+- The period encompassing late 2007/early 2008 has exceptionally low volatility. It follows that sentiment at the fed was quite homogeneous, in light of the overarching economic crisis. (Though, curiously, if we look at the scatterplot from the earlier section, we see that the sentiment at that time was not particularly negative.) 
+- Another low-volatility period was around late 2013/early 2014. This may be due to the almost overwhelmingly bullish outlook on the economy at the time, which is also reflected in the scatterplot, which shows that the Fed sentiment sustained a significant high for that period.</pre></div>
+<div class="cell md"><div class="head">cell 15 · text</div><pre>Next, we&#x27;ll try to see whether the sentiment volatility for these windows corresponds to price volatilities of our four ETFs. In the [last notebook](https://www.quantopian.com/posts/does-federal-reserve-sentiment-predict-prices-of-macro-tracking-etfs) we found that SPY and DIA both correspond strongly to Fed sentiment, whereas GLD probably doesn&#x27;t (i.e. that relationship is obscured by other macroeconomic factors and international trade), and TLT seems to have a weak correspondence.</pre></div>
+<div class="cell md"><div class="head">cell 16 · text</div><pre>### SPY
+
+With a market cap of \$177bn, SPY is one of the largest ETFs, tracking the Standard &amp; Poor&#x27;s 500 Index. Since our pricing dataset starts in 2002, we&#x27;ll consider SPY&#x27;s movements since `2002-03-03`.</pre></div>
+<div class="cell code"><div class="head">cell 17 · code · lines 94-96</div><pre><span class="ln">  94 </span># grab the SPY dataset and Kalman-filter it
+<span class="ln">  95 </span>dates_spy, prices_spy = get_data(&#x27;SPY&#x27;, &#x27;2002-03-03&#x27;)
+<span class="ln">  96 </span>prices_spy_means, _ = kf.filter(prices_spy.values)</pre></div>
+<div class="cell md"><div class="head">cell 18 · text</div><pre>Now we calculate some rolling volatilities using different windows for SPY, and plot that. Note: we could&#x27;ve used VIX for this purpose, which tracks the volatility of SPY. It didn&#x27;t occur to me at the time.</pre></div>
+<div class="cell code"><div class="head">cell 19 · code · lines 97-137</div><pre><span class="ln">  97 </span># First, we need some helper functions.
+<span class="ln">  98 </span>
+<span class="ln">  99 </span>def add_days(s,x):
+<span class="ln"> 100 </span>    &quot;&quot;&quot; takes a date in string format and adds exactly n days to it&quot;&quot;&quot;
+<span class="ln"> 101 </span>    end = convert_date(s) + datetime.timedelta(days=x)
+<span class="ln"> 102 </span>    return end.strftime(&#x27;%Y-%m-%d&#x27;)
+<span class="ln"> 103 </span>
+<span class="ln"> 104 </span>def compute_volatility(opens,closes):
+<span class="ln"> 105 </span>    &quot;&quot;&quot; calculates volatility as per 
+<span class="ln"> 106 </span>        https://en.wikipedia.org/wiki/Volatility_(finance)#Mathematical_definition &quot;&quot;&quot;
+<span class="ln"> 107 </span>    # first: calculate the daily logarithmic rate of return
+<span class="ln"> 108 </span>    daily_log_returns = [math.log(opens[x]/closes[x]) for x in range(len(opens))]
+<span class="ln"> 109 </span>    # then get the standard deviation
+<span class="ln"> 110 </span>    sigma_period = numpy.std(daily_log_returns)
+<span class="ln"> 111 </span>    # now adjust to time period
+<span class="ln"> 112 </span>    volatility = sigma_period / math.sqrt(len(opens))
+<span class="ln"> 113 </span>    return volatility
+<span class="ln"> 114 </span>
+<span class="ln"> 115 </span>def get_volatility(stock,n,today):
+<span class="ln"> 116 </span>    &quot;&quot;&quot;grabs the volatility over timespan of n days&quot;&quot;&quot;
+<span class="ln"> 117 </span>    stock_data = get_pricing(stock, 
+<span class="ln"> 118 </span>                             start_date = add_days(today, -n), 
+<span class="ln"> 119 </span>                             end_date = today,
+<span class="ln"> 120 </span>                             fields = [&#x27;open_price&#x27;, &#x27;close_price&#x27;],
+<span class="ln"> 121 </span>                             frequency = &#x27;daily&#x27;)
+<span class="ln"> 122 </span>    volatility = compute_volatility(stock_data.open_price, stock_data.close_price)
+<span class="ln"> 123 </span>    return volatility
+<span class="ln"> 124 </span>    
+<span class="ln"> 125 </span>def etf_rolling_volatility(stock,n,dates,start_date):
+<span class="ln"> 126 </span>    out = []
+<span class="ln"> 127 </span>    nthday = convert_date(start_date)+ datetime.timedelta(days=n)
+<span class="ln"> 128 </span>    for index,day in enumerate(list(dates)):
+<span class="ln"> 129 </span>        # skip first n datapoints
+<span class="ln"> 130 </span>        if day + datetime.timedelta(days=-1) &lt; nthday:
+<span class="ln"> 131 </span>            out.append(None)
+<span class="ln"> 132 </span>        else:
+<span class="ln"> 133 </span>            # adding days again is kind of an ugly (inefficient) solution
+<span class="ln"> 134 </span>            dd = add_days(start_date,index)
+<span class="ln"> 135 </span>            vol = get_volatility(stock,n,dd)
+<span class="ln"> 136 </span>            out.append(vol)
+<span class="ln"> 137 </span>    return out</pre></div>
+<div class="cell code"><div class="head">cell 20 · code · lines 138-140</div><pre><span class="ln"> 138 </span># calculate the rolling volatilities for SPY
+<span class="ln"> 139 </span>spy_vol_90 = etf_rolling_volatility(&#x27;SPY&#x27;,90,dates_spy,&#x27;2002-03-03&#x27;)
+<span class="ln"> 140 </span>spy_vol_180 = etf_rolling_volatility(&#x27;SPY&#x27;,180,dates_spy,&#x27;2002-03-03&#x27;)</pre></div>
+<div class="cell code"><div class="head">cell 21 · code · lines 141-147</div><pre><span class="ln"> 141 </span># let&#x27;s plot it!
+<span class="ln"> 142 </span>pyplot.plot(dates_spy,spy_vol_90,label=&#x27;90 Day Window&#x27;)
+<span class="ln"> 143 </span>pyplot.plot(dates_spy,spy_vol_180,c=&#x27;black&#x27;,label=&#x27;180 Day Window&#x27;)
+<span class="ln"> 144 </span>pyplot.xlabel(&#x27;Date&#x27;)
+<span class="ln"> 145 </span>pyplot.ylabel(&#x27;SPY Volatility&#x27;)
+<span class="ln"> 146 </span>pyplot.legend()
+<span class="ln"> 147 </span>pyplot.show()</pre></div>
+<div class="cell out"><div class="head">cell 21 · saved output</div><pre>&lt;matplotlib.figure.Figure at 0x7f9590715950&gt;</pre></div>
+<div class="cell md"><div class="head">cell 22 · text</div><pre>We see the biggest spikes in volatility in late 2002 and in 2012. This is commensurate with [news at the time](http://www.bloomberg.com/news/articles/2012-07-02/volatility-surging-in-s-p-500-with-volume-lowest-in-decade-1-). 
+
+Now we want to overlay the SPY volatility plot and the Fed sentiment volatility plot. We&#x27;ll do this separately for each window.</pre></div>
+<div class="cell code"><div class="head">cell 23 · code · lines 148-152</div><pre><span class="ln"> 148 </span># first: get data for the right time period
+<span class="ln"> 149 </span>dates_fed_2002, scores_fed_2002 = get_prattle(&#x27;2002-03-03&#x27;)
+<span class="ln"> 150 </span>
+<span class="ln"> 151 </span>fed_vol_2002_90 = roll_volatility(scores_fed_2002,90)
+<span class="ln"> 152 </span>fed_vol_2002_180 = roll_volatility(scores_fed_2002,180)</pre></div>
+<div class="cell code"><div class="head">cell 24 · code · lines 153-177</div><pre><span class="ln"> 153 </span>fig, ax1 = pyplot.subplots()
+<span class="ln"> 154 </span>ax1.plot(dates_spy,spy_vol_90, c=&#x27;green&#x27;,label=&#x27;SPY Volatility&#x27;)
+<span class="ln"> 155 </span>pyplot.xlabel(&#x27;Date&#x27;)
+<span class="ln"> 156 </span>pyplot.ylabel(&#x27;SPY Volatility&#x27;)
+<span class="ln"> 157 </span>pyplot.legend(loc=2)
+<span class="ln"> 158 </span>ax2 = ax1.twinx()
+<span class="ln"> 159 </span>ax2.plot(dates_fed_2002, fed_vol_2002_90, c=&#x27;black&#x27;, label=&#x27;Fed Sentiment Volatility&#x27;)
+<span class="ln"> 160 </span>pyplot.ylabel(&#x27;Fed Sentiment Volatility&#x27;)
+<span class="ln"> 161 </span>pyplot.title(&#x27;90 Day Window&#x27;)
+<span class="ln"> 162 </span>pyplot.legend(loc=1)
+<span class="ln"> 163 </span>
+<span class="ln"> 164 </span>pyplot.show()
+<span class="ln"> 165 </span>
+<span class="ln"> 166 </span>fig, ax1 = pyplot.subplots()
+<span class="ln"> 167 </span>ax1.plot(dates_spy,spy_vol_180, c=&#x27;green&#x27;,label=&#x27;SPY Volatility&#x27;)
+<span class="ln"> 168 </span>pyplot.xlabel(&#x27;Date&#x27;)
+<span class="ln"> 169 </span>pyplot.ylabel(&#x27;SPY Volatility&#x27;)
+<span class="ln"> 170 </span>pyplot.legend(loc=2)
+<span class="ln"> 171 </span>ax2 = ax1.twinx()
+<span class="ln"> 172 </span>ax2.plot(dates_fed_2002, fed_vol_2002_180, c=&#x27;black&#x27;, label=&#x27;Fed Sentiment Volatility&#x27;)
+<span class="ln"> 173 </span>pyplot.ylabel(&#x27;Fed Sentiment Volatility&#x27;)
+<span class="ln"> 174 </span>pyplot.title(&#x27;180 Day Window&#x27;)
+<span class="ln"> 175 </span>pyplot.legend(loc=1)
+<span class="ln"> 176 </span>
+<span class="ln"> 177 </span>pyplot.show()</pre></div>
+<div class="cell out"><div class="head">cell 24 · saved output</div><pre>&lt;matplotlib.figure.Figure at 0x7f9598167150&gt;
+&lt;matplotlib.figure.Figure at 0x7f953ae3fdd0&gt;</pre></div>
+<div class="cell md"><div class="head">cell 25 · text</div><pre>Visually, this is quite messy and it&#x27;s hard to say if there is a relationship here. Looking at the 180 day window in particular,  it looks as though there might be an inverse relationship: when Fed sentiment volatility is high, SPY volatility is low, and vice-versa. We can test this proposition with [Spearman&#x27;s Rho](https://en.wikipedia.org/wiki/Spearman%27s_rank_correlation_coefficient). </pre></div>
+<div class="cell code"><div class="head">cell 26 · code · lines 178-185</div><pre><span class="ln"> 178 </span># First, we&#x27;ve got to reduce SPY from weekly to daily.
+<span class="ln"> 179 </span># The fed measurement is always taken on a sunday, so matching up the two datasets exactly 
+<span class="ln"> 180 </span># is somewhat laborious. We&#x27;ll just take every 5th datapoint from SPY so we get one datapoint per week.
+<span class="ln"> 181 </span>
+<span class="ln"> 182 </span>spy_vol_90_weekly = spy_vol_90[::5]
+<span class="ln"> 183 </span>dates_spy_weekly = dates_spy[::5]
+<span class="ln"> 184 </span>
+<span class="ln"> 185 </span>spy_vol_180_weekly = spy_vol_180[::5]</pre></div>
+<div class="cell md"><div class="head">cell 27 · text</div><pre>To check that this reduction worked and did not lose important data (at least not such that it is visually apparent), you may choose to plot this &quot;reduced&quot; dataset, similar to how we plotted the overlays above. I did check this, but have chosen to omit the overlaid plots in the interest of space.</pre></div>
+<div class="cell code"><div class="head">cell 28 · code · lines 186-194</div><pre><span class="ln"> 186 </span># Noting that the Fed dataset ends in January 2015, the spy_vol_x_weekly dataset has length 674 and
+<span class="ln"> 187 </span># the fed_vol_x_02 dataset has length 637. We truncate the spy_vol dataset at the end.
+<span class="ln"> 188 </span>
+<span class="ln"> 189 </span>compare_spy_90 = spy_vol_90_weekly[:637]
+<span class="ln"> 190 </span>compare_spy_180 = spy_vol_180_weekly[:637]
+<span class="ln"> 191 </span>
+<span class="ln"> 192 </span>print scipy.stats.spearmanr(compare_spy_90,fed_vol_2002_90)
+<span class="ln"> 193 </span>print scipy.stats.spearmanr(compare_spy_180,fed_vol_2002_180)
+<span class="ln"> 194 </span># printouts are in form (correlation coefficient, p-value)</pre></div>
+<div class="cell out"><div class="head">cell 28 · saved output</div><pre>(0.38238023710651281, 1.309800671281735e-23)
+(0.54066701956840457, 1.2270971455379016e-49)</pre></div>
+<div class="cell md"><div class="head">cell 29 · text</div><pre>Interestingly, these numerical results show significant positive correlations. It is possible that there&#x27;s a signal here. Intuitvely, this makes sense: we found in the [previous notebook](https://www.quantopian.com/posts/does-federal-reserve-sentiment-predict-prices-of-macro-tracking-etfs) that SPY and Fed Sentiment correlated very strongly visually. It is reassuring that we now find a significant correlation among their volatilities -- this strengthens our conclusion that SPY and Fed Sentiment share a strong relationship.
+
+</pre></div>
+<div class="cell md"><div class="head">cell 30 · text</div><pre>### DIA
+
+Next, we look at **DIA**, which tracks the Dow Jones Industrial Average. DIA stores about \$11bn in assets. DIA started trading on `1998-01-20`. Since we have data only from 2002 onwards, we&#x27;ll start our investigation at `2002-03-03`.
+
+Before doing anything else, we&#x27;ll check the correspondence between DIA and SPY.</pre></div>
+<div class="cell code"><div class="head">cell 31 · code · lines 195-197</div><pre><span class="ln"> 195 </span># grab the DIA dataset.
+<span class="ln"> 196 </span>dates_dia, prices_dia = get_data(&#x27;DIA&#x27;, &#x27;2002-03-03&#x27;)
+<span class="ln"> 197 </span>dia_vol_90 = etf_rolling_volatility(&#x27;DIA&#x27;,90,dates_dia,&#x27;2002-03-03&#x27;)</pre></div>
+<div class="cell code"><div class="head">cell 32 · code · lines 198-221</div><pre><span class="ln"> 198 </span># Overlay Plots
+<span class="ln"> 199 </span>fig, ax1 = pyplot.subplots()
+<span class="ln"> 200 </span>ax1.plot(dates_spy,prices_spy, c=&#x27;green&#x27;,label=&#x27;SPY Price&#x27;)
+<span class="ln"> 201 </span>pyplot.xlabel(&#x27;Date&#x27;)
+<span class="ln"> 202 </span>pyplot.ylabel(&#x27;SPY Price&#x27;)
+<span class="ln"> 203 </span>pyplot.legend(loc=2)
+<span class="ln"> 204 </span>ax2 = ax1.twinx()
+<span class="ln"> 205 </span>ax2.plot(dates_dia, prices_dia, c=&#x27;black&#x27;, label=&#x27;DIA Price&#x27;)
+<span class="ln"> 206 </span>pyplot.ylabel(&#x27;DIA Price&#x27;)
+<span class="ln"> 207 </span>pyplot.legend(loc=1)
+<span class="ln"> 208 </span>
+<span class="ln"> 209 </span>pyplot.show()
+<span class="ln"> 210 </span>
+<span class="ln"> 211 </span>fig, ax1 = pyplot.subplots()
+<span class="ln"> 212 </span>ax1.plot(dates_spy,spy_vol_90, c=&#x27;green&#x27;,label=&#x27;SPY Volatility&#x27;)
+<span class="ln"> 213 </span>pyplot.xlabel(&#x27;Date&#x27;)
+<span class="ln"> 214 </span>pyplot.ylabel(&#x27;SPY Volatility&#x27;)
+<span class="ln"> 215 </span>pyplot.legend(loc=2)
+<span class="ln"> 216 </span>ax2 = ax1.twinx()
+<span class="ln"> 217 </span>ax2.plot(dates_dia, dia_vol_90, c=&#x27;black&#x27;, label=&#x27;DIA Volatility&#x27;)
+<span class="ln"> 218 </span>pyplot.ylabel(&#x27;DIA Volatility&#x27;)
+<span class="ln"> 219 </span>pyplot.legend(loc=1)
+<span class="ln"> 220 </span>
+<span class="ln"> 221 </span>pyplot.show()</pre></div>
+<div class="cell out"><div class="head">cell 32 · saved output</div><pre>&lt;matplotlib.figure.Figure at 0x7f959809e590&gt;
+&lt;matplotlib.figure.Figure at 0x7f9590752410&gt;</pre></div>
+<div class="cell md"><div class="head">cell 33 · text</div><pre>It is clearly apparent that DIA and SPY correlate extremely strongly, both in price and in their volatilities. Thus, trying to relate DIA and Fed Sentiment will have almost the exact same results as trying to relate SPY and Fed Sentiment. We can therefore skip this part of the investigation.</pre></div>
+<div class="cell md"><div class="head">cell 34 · text</div><pre>## GLD
+
+We look at **GLD**, the largest gold ETF, storing assets of about \$24bn. GLD started trading on `2004-11-18`.</pre></div>
+<div class="cell code"><div class="head">cell 35 · code · lines 222-224</div><pre><span class="ln"> 222 </span># grab the GLD dataset and relevant prattle data.
+<span class="ln"> 223 </span>dates_gld, prices_gld = get_data(&#x27;GLD&#x27;, &#x27;2004-11-18&#x27;)
+<span class="ln"> 224 </span>dates_gld_prattle, scores_gld_prattle = get_prattle(&#x27;2004-11-18&#x27;)</pre></div>
+<div class="cell code"><div class="head">cell 36 · code · lines 225-227</div><pre><span class="ln"> 225 </span># Fed sentiment volatility for the relevant time period
+<span class="ln"> 226 </span>gld_prattle_vol_90 = roll_volatility(scores_gld_prattle,90)
+<span class="ln"> 227 </span>gld_prattle_vol_180 = roll_volatility(scores_gld_prattle,180)</pre></div>
+<div class="cell code"><div class="head">cell 37 · code · lines 228-230</div><pre><span class="ln"> 228 </span># Gold volatility for the relevant time period
+<span class="ln"> 229 </span>gld_vol_90 = etf_rolling_volatility(&#x27;GLD&#x27;,90,dates_gld,&#x27;2004-11-18&#x27;)
+<span class="ln"> 230 </span>gld_vol_180 = etf_rolling_volatility(&#x27;GLD&#x27;,180,dates_gld,&#x27;2004-11-18&#x27;)</pre></div>
+<div class="cell code"><div class="head">cell 38 · code · lines 231-237</div><pre><span class="ln"> 231 </span># Let&#x27;s plot the volatilities for GLD
+<span class="ln"> 232 </span>pyplot.plot(dates_gld,gld_vol_90,label=&#x27;90 Day Window&#x27;)
+<span class="ln"> 233 </span>pyplot.plot(dates_gld,gld_vol_180,c=&#x27;black&#x27;,label=&#x27;180 Day Window&#x27;)
+<span class="ln"> 234 </span>pyplot.xlabel(&#x27;Date&#x27;)
+<span class="ln"> 235 </span>pyplot.ylabel(&#x27;GLD Volatility&#x27;)
+<span class="ln"> 236 </span>pyplot.legend()
+<span class="ln"> 237 </span>pyplot.show()</pre></div>
+<div class="cell out"><div class="head">cell 38 · saved output</div><pre>&lt;matplotlib.figure.Figure at 0x7f953ab9e290&gt;</pre></div>
+<div class="cell md"><div class="head">cell 39 · text</div><pre>It&#x27;s interesting that the volatility in GLD seems to be quasi-cyclical. Now we&#x27;ll overlay GLD and Fed Sentiment for each of the windows to look for patterns:</pre></div>
+<div class="cell code"><div class="head">cell 40 · code · lines 238-262</div><pre><span class="ln"> 238 </span>fig, ax1 = pyplot.subplots()
+<span class="ln"> 239 </span>ax1.plot(dates_gld,gld_vol_90, c=&#x27;green&#x27;,label=&#x27;GLD Volatility&#x27;)
+<span class="ln"> 240 </span>pyplot.xlabel(&#x27;Days Elapsed (Actual Span: November 2004 to July 2015)&#x27;)
+<span class="ln"> 241 </span>pyplot.ylabel(&#x27;GLD Volatility&#x27;)
+<span class="ln"> 242 </span>pyplot.legend(loc=2)
+<span class="ln"> 243 </span>ax2 = ax1.twinx()
+<span class="ln"> 244 </span>ax2.plot(dates_gld_prattle, gld_prattle_vol_90, c=&#x27;black&#x27;, label=&#x27;Fed Sentiment Volatility&#x27;)
+<span class="ln"> 245 </span>pyplot.ylabel(&#x27;Fed Sentiment Volatility&#x27;)
+<span class="ln"> 246 </span>pyplot.title(&#x27;90 Day Window&#x27;)
+<span class="ln"> 247 </span>pyplot.legend(loc=1)
+<span class="ln"> 248 </span>
+<span class="ln"> 249 </span>pyplot.show()
+<span class="ln"> 250 </span>
+<span class="ln"> 251 </span>fig, ax1 = pyplot.subplots()
+<span class="ln"> 252 </span>ax1.plot(dates_gld,gld_vol_180, c=&#x27;green&#x27;,label=&#x27;GLD Volatility&#x27;)
+<span class="ln"> 253 </span>pyplot.xlabel(&#x27;Days Elapsed (Actual Span: November 2004 to July 2015)&#x27;)
+<span class="ln"> 254 </span>pyplot.ylabel(&#x27;GLD Volatility&#x27;)
+<span class="ln"> 255 </span>pyplot.legend(loc=2)
+<span class="ln"> 256 </span>ax2 = ax1.twinx()
+<span class="ln"> 257 </span>ax2.plot(dates_gld_prattle, gld_prattle_vol_180, c=&#x27;black&#x27;, label=&#x27;Fed Sentiment Volatility&#x27;)
+<span class="ln"> 258 </span>pyplot.ylabel(&#x27;Fed Sentiment Volatility&#x27;)
+<span class="ln"> 259 </span>pyplot.title(&#x27;180 Day Window&#x27;)
+<span class="ln"> 260 </span>pyplot.legend(loc=1)
+<span class="ln"> 261 </span>
+<span class="ln"> 262 </span>pyplot.show()</pre></div>
+<div class="cell out"><div class="head">cell 40 · saved output</div><pre>&lt;matplotlib.figure.Figure at 0x7fd1844d6550&gt;
+&lt;matplotlib.figure.Figure at 0x7fd1840f9790&gt;</pre></div>
+<div class="cell md"><div class="head">cell 41 · text</div><pre>While we can see a few movements that correspond, most do not correspond at all. It doesn&#x27;t look like there&#x27;s anything in the vein of a reliable linear relationship here, even if we were to adjust for some lag between the time-series.</pre></div>
+<div class="cell md"><div class="head">cell 42 · text</div><pre>## TLT
+
+Finally, we look at **TLT**, which tracks 20+ year treasury bonds. TLT stores about $6bn in assets. TLT started trading on `2002-06-24`.</pre></div>
+<div class="cell code"><div class="head">cell 43 · code · lines 263-265</div><pre><span class="ln"> 263 </span># grab the TLT dataset and relevant prattle data.
+<span class="ln"> 264 </span>dates_tlt, prices_tlt = get_data(&#x27;TLT&#x27;, &#x27;2002-06-24&#x27;)
+<span class="ln"> 265 </span>dates_tlt_prattle, scores_tlt_prattle = get_prattle(&#x27;2002-06-24&#x27;)</pre></div>
+<div class="cell code"><div class="head">cell 44 · code · lines 266-268</div><pre><span class="ln"> 266 </span># Fed sentiment volatility for the relevant time period
+<span class="ln"> 267 </span>tlt_prattle_vol_90 = roll_volatility(scores_tlt_prattle,90)
+<span class="ln"> 268 </span>tlt_prattle_vol_180 = roll_volatility(scores_tlt_prattle,180)</pre></div>
+<div class="cell code"><div class="head">cell 45 · code · lines 269-271</div><pre><span class="ln"> 269 </span># TLT volatility for the relevant time period
+<span class="ln"> 270 </span>tlt_vol_90 = etf_rolling_volatility(&#x27;TLT&#x27;,90,dates_tlt,&#x27;2002-06-24&#x27;)
+<span class="ln"> 271 </span>tlt_vol_180 = etf_rolling_volatility(&#x27;TLT&#x27;,180,dates_tlt,&#x27;2002-06-24&#x27;)</pre></div>
+<div class="cell code"><div class="head">cell 46 · code · lines 272-278</div><pre><span class="ln"> 272 </span># Let&#x27;s plot the volatilities for TLT
+<span class="ln"> 273 </span>pyplot.plot(dates_tlt,tlt_vol_90,label=&#x27;90 Day Window&#x27;)
+<span class="ln"> 274 </span>pyplot.plot(dates_tlt,tlt_vol_180,c=&#x27;black&#x27;,label=&#x27;180 Day Window&#x27;)
+<span class="ln"> 275 </span>pyplot.xlabel(&#x27;Date&#x27;)
+<span class="ln"> 276 </span>pyplot.ylabel(&#x27;TLT Volatility&#x27;)
+<span class="ln"> 277 </span>pyplot.legend()
+<span class="ln"> 278 </span>pyplot.show()</pre></div>
+<div class="cell out"><div class="head">cell 46 · saved output</div><pre>&lt;matplotlib.figure.Figure at 0x7f959071f750&gt;</pre></div>
+<div class="cell md"><div class="head">cell 47 · text</div><pre>Now we&#x27;ll overlay this with the Fed sentiment volatility data to look for patterns:</pre></div>
+<div class="cell code"><div class="head">cell 48 · code · lines 279-303</div><pre><span class="ln"> 279 </span>fig, ax1 = pyplot.subplots()
+<span class="ln"> 280 </span>ax1.plot(dates_tlt,tlt_vol_90, c=&#x27;green&#x27;,label=&#x27;TLT Volatility&#x27;)
+<span class="ln"> 281 </span>pyplot.xlabel(&#x27;Date&#x27;)
+<span class="ln"> 282 </span>pyplot.ylabel(&#x27;TLT Volatility&#x27;)
+<span class="ln"> 283 </span>pyplot.legend(loc=2)
+<span class="ln"> 284 </span>ax2 = ax1.twinx()
+<span class="ln"> 285 </span>ax2.plot(dates_tlt_prattle, tlt_prattle_vol_90, c=&#x27;black&#x27;, label=&#x27;Fed Sentiment Volatility&#x27;)
+<span class="ln"> 286 </span>pyplot.ylabel(&#x27;Fed Sentiment Volatility&#x27;)
+<span class="ln"> 287 </span>pyplot.title(&#x27;90 Day Window&#x27;)
+<span class="ln"> 288 </span>pyplot.legend(loc=1)
+<span class="ln"> 289 </span>
+<span class="ln"> 290 </span>pyplot.show()
+<span class="ln"> 291 </span>
+<span class="ln"> 292 </span>fig, ax1 = pyplot.subplots()
+<span class="ln"> 293 </span>ax1.plot(dates_tlt,tlt_vol_180, c=&#x27;green&#x27;,label=&#x27;TLT Volatility&#x27;)
+<span class="ln"> 294 </span>pyplot.xlabel(&#x27;Date&#x27;)
+<span class="ln"> 295 </span>pyplot.ylabel(&#x27;TLT Volatility&#x27;)
+<span class="ln"> 296 </span>pyplot.legend(loc=2)
+<span class="ln"> 297 </span>ax2 = ax1.twinx()
+<span class="ln"> 298 </span>ax2.plot(dates_tlt_prattle, tlt_prattle_vol_180, c=&#x27;black&#x27;, label=&#x27;Fed Sentiment Volatility&#x27;)
+<span class="ln"> 299 </span>pyplot.ylabel(&#x27;Fed Sentiment Volatility&#x27;)
+<span class="ln"> 300 </span>pyplot.title(&#x27;180 Day Window&#x27;)
+<span class="ln"> 301 </span>pyplot.legend(loc=1)
+<span class="ln"> 302 </span>
+<span class="ln"> 303 </span>pyplot.show()</pre></div>
+<div class="cell out"><div class="head">cell 48 · saved output</div><pre>&lt;matplotlib.figure.Figure at 0x7f953ad0c6d0&gt;
+&lt;matplotlib.figure.Figure at 0x7f9590682b10&gt;</pre></div>
+<div class="cell md"><div class="head">cell 49 · text</div><pre>In very broad strokes, there appears to be something of a rough correspondence here. We&#x27;ll try a Spearman correlation.</pre></div>
+<div class="cell code"><div class="head">cell 50 · code · lines 304-306</div><pre><span class="ln"> 304 </span>tlt_vol_90_weekly = tlt_vol_90[::5]
+<span class="ln"> 305 </span>dates_tlt_weekly = dates_tlt[::5]
+<span class="ln"> 306 </span>tlt_vol_180_weekly = tlt_vol_180[::5]</pre></div>
+<div class="cell code"><div class="head">cell 51 · code · lines 307-312</div><pre><span class="ln"> 307 </span>compare_tlt_90 = tlt_vol_90_weekly[:637]
+<span class="ln"> 308 </span>compare_tlt_180 = tlt_vol_180_weekly[:637]
+<span class="ln"> 309 </span>
+<span class="ln"> 310 </span>print scipy.stats.spearmanr(compare_tlt_90,fed_vol_2002_90)
+<span class="ln"> 311 </span>print scipy.stats.spearmanr(compare_tlt_180,fed_vol_2002_180)
+<span class="ln"> 312 </span># printouts are in form (correlation coefficient, p-value)</pre></div>
+<div class="cell out"><div class="head">cell 51 · saved output</div><pre>(0.25131230884553685, 1.2435671653848182e-10)
+(0.40594701329899774, 1.1433046203306307e-26)</pre></div>
+<div class="cell md"><div class="head">cell 52 · text</div><pre>As expected, we&#x27;re seeing significant but weak-ish correlations. It&#x27;s stronger for 180 days, presumably because this data is more smoothed. This observation is also in line with our observation in the [previous notebook](https://www.quantopian.com/posts/does-federal-reserve-sentiment-predict-prices-of-macro-tracking-etfs), in which we found that there appeared to be a weak correlation between Fed Sentiment and TLT.
+
+However, looking at the plots, we notice that the signals do appear to be slightly offset. We&#x27;ll use a function to find the offset between the time-series that maximizes correlation.</pre></div>
+<div class="cell code"><div class="head">cell 53 · code · lines 313-352</div><pre><span class="ln"> 313 </span>def find_offset(ts1,ts2,window):
+<span class="ln"> 314 </span>    &quot;&quot;&quot; Finds the offset between two equal-length timeseries that maximizies correlation. 
+<span class="ln"> 315 </span>        Window is # of days by which we want to left- or right-shift.
+<span class="ln"> 316 </span>        N.B. You&#x27;ll have to adjust the function for negative correlations.&quot;&quot;&quot;
+<span class="ln"> 317 </span>    l = len(ts1)
+<span class="ln"> 318 </span>    if l!=len(ts2):
+<span class="ln"> 319 </span>        raise Exception(&quot;Error! Timeseries lengths not equal!&quot;)
+<span class="ln"> 320 </span>    max_i_spearman = -1000
+<span class="ln"> 321 </span>    max_spearman = -1000
+<span class="ln"> 322 </span>    spear_offsets = []
+<span class="ln"> 323 </span>    
+<span class="ln"> 324 </span>    # we try all possible offsets from -window to +window.
+<span class="ln"> 325 </span>    # we record the spearman correlation for each offset.
+<span class="ln"> 326 </span>    for i in range(window,0,-1):
+<span class="ln"> 327 </span>        series1 = ts1[i:]
+<span class="ln"> 328 </span>        series2 = ts2[:l-i]
+<span class="ln"> 329 </span>        # spearmanr is a correlation test
+<span class="ln"> 330 </span>        spear = scipy.stats.spearmanr(series1,series2)[0]
+<span class="ln"> 331 </span>        spear_offsets.append(spear)
+<span class="ln"> 332 </span>        
+<span class="ln"> 333 </span>        if spear &gt; max_spearman:
+<span class="ln"> 334 </span>            # update best correlation
+<span class="ln"> 335 </span>            max_spearman = spear
+<span class="ln"> 336 </span>            max_i_spearman = -i
+<span class="ln"> 337 </span>
+<span class="ln"> 338 </span>    for i in range(0,window):
+<span class="ln"> 339 </span>        series1 = ts1[:l-i]
+<span class="ln"> 340 </span>        series2 = ts2[i:]
+<span class="ln"> 341 </span>        spear = scipy.stats.spearmanr(series1,series2)[0]
+<span class="ln"> 342 </span>        spear_offsets.append(spear)
+<span class="ln"> 343 </span>        if spear &gt; max_spearman:
+<span class="ln"> 344 </span>            max_spearman = spear
+<span class="ln"> 345 </span>            max_i_spearman = i
+<span class="ln"> 346 </span>
+<span class="ln"> 347 </span>    print &quot;Max Spearman:&quot;, max_spearman, &quot; At offset: &quot;, max_i_spearman
+<span class="ln"> 348 </span>    pyplot.plot(range(-window,window),spear_offsets, c=&#x27;green&#x27;, label=&#x27;Spearman Correlation&#x27;)
+<span class="ln"> 349 </span>    pyplot.xlabel(&#x27;Offset Size (Number of Business Days)&#x27;)
+<span class="ln"> 350 </span>    pyplot.ylabel(&#x27;Spearman Correlation&#x27;)
+<span class="ln"> 351 </span>    pyplot.legend(loc=3)
+<span class="ln"> 352 </span>    pyplot.show()</pre></div>
+<div class="cell code"><div class="head">cell 54 · code · lines 353-356</div><pre><span class="ln"> 353 </span>print &quot;TLT 90 Day&quot;
+<span class="ln"> 354 </span>find_offset(compare_tlt_90,fed_vol_2002_90,150)
+<span class="ln"> 355 </span>print &quot;TLT 180 Day&quot;
+<span class="ln"> 356 </span>find_offset(compare_tlt_90,fed_vol_2002_180,150)</pre></div>
+<div class="cell out"><div class="head">cell 54 · saved output</div><pre>TLT 90 Day
+Max Spearman: 0.26267469242  At offset:  4
+
+&lt;matplotlib.figure.Figure at 0x7f953acd3ed0&gt;
+TLT 180 Day
+Max Spearman: 0.376286760547  At offset:  1
+
+&lt;matplotlib.figure.Figure at 0x7f953ae04650&gt;</pre></div>
+<div class="cell md"><div class="head">cell 55 · text</div><pre>This indicates that the correlation values we got are (almost) the optimal correlations. It might be worthwhile to also run this function on SPY and GLD.</pre></div>
+<div class="cell md"><div class="head">cell 56 · text</div><pre>### Concluding Remarks
+
+Our findings indicate weak correlations, generally commensurate with those of the [previous notebook](https://www.quantopian.com/posts/does-federal-reserve-sentiment-predict-prices-of-macro-tracking-etfs).  Especially given that there appears to be some small time lag between the two time-series, it may be possible to transform volatility in Fed sentiment into an alpha-generating signal that predicts volatility in various macro-tracking ETFs. But much more work has to be done before we can arrive at that sort of conclusion.
+
+### More About Prattle
+
+&gt; From the smallest companies to the largest banks, the market is always talking. Prattle decodes this chatter, producing quantitative, real-time, tradable signals from noise. Prattle’s core product, the Fed Index, is created using language processing programs in concert with domain expertise to comprehensively and quantitatively evaluate the economic impact of the central bank’s language. Along with the Federal Reserve, Prattle evaluates 18 central banks overseeing over 90 percent of global GDP, providing financial professionals with actionable, easily integratable data on the market’s biggest movers.
+
+Please reach out to info@prattle.co if you have any questions or want access to their data.</pre></div>

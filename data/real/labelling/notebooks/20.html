@@ -1,0 +1,266 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>20 04 EMA Cross Strategy Based on VXX</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>20 · 04 EMA Cross Strategy Based on VXX</h1><div class='meta'><b>QuantConnect/Research</b> · QuantConnect_Research/Analysis/04 EMA Cross Strategy Based on VXX.ipynb<br>library <b>pandas</b> · platform <b>quantconnect</b> · data <b>library/none</b> · 11 code cells, 195 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre>![QuantConnect Logo](https://cdn.quantconnect.com/web/i/logo-small.png)
+ 
+Refer to this page for documentation https://www.quantconnect.com/docs#Introduction-to-Jupyter
+
+Contribute to this file https://github.com/QuantConnect/Research/tree/master/Notebooks</pre></div>
+<div class="cell md"><div class="head">cell 2 · text</div><pre>## EMA Cross Strategy
+In this research we will demonstrate a simple EMA cross strategy and how to generate the equity curve for this strategy.
+- Check the algorithm implementation on LEAN 
+
+https://www.quantconnect.com/terminal/processCache/?request=embedded_backtest_e171fd2869c47c15dac0ec26409d85ec.html
+
+Here we ignore the fees when we generate the profit curve so the statistics result might be slightly different from the LEAN implementation.</pre></div>
+<div class="cell code"><div class="head">cell 3 · code · lines 1-20</div><pre><span class="ln">   1 </span>pass  # sandbox: removed IPython-only line
+<span class="ln">   2 </span># Imports
+<span class="ln">   3 </span>from clr import AddReference
+<span class="ln">   4 </span>AddReference(&quot;System&quot;)
+<span class="ln">   5 </span>AddReference(&quot;QuantConnect.Common&quot;)
+<span class="ln">   6 </span>AddReference(&quot;QuantConnect.Jupyter&quot;)
+<span class="ln">   7 </span>AddReference(&quot;QuantConnect.Indicators&quot;)
+<span class="ln">   8 </span>from System import *
+<span class="ln">   9 </span>from QuantConnect import *
+<span class="ln">  10 </span>from QuantConnect.Data.Market import TradeBar, QuoteBar
+<span class="ln">  11 </span>from QuantConnect.Jupyter import *
+<span class="ln">  12 </span>from QuantConnect.Indicators import *
+<span class="ln">  13 </span>from datetime import datetime, timedelta
+<span class="ln">  14 </span>import matplotlib.pyplot as plt
+<span class="ln">  15 </span>import pandas as pd
+<span class="ln">  16 </span>import numpy as np
+<span class="ln">  17 </span>from math import ceil, floor
+<span class="ln">  18 </span># Create an instance
+<span class="ln">  19 </span>qb = QuantBook()
+<span class="ln">  20 </span>plt.style.use(&#x27;seaborn-whitegrid&#x27;)</pre></div>
+<div class="cell md"><div class="head">cell 4 · text</div><pre>### Step 0:
+First we define some functions that we need to generate the equity curve.</pre></div>
+<div class="cell code"><div class="head">cell 5 · code · lines 21-65</div><pre><span class="ln">  21 </span>def calculateQuantity(signal, price, cash):
+<span class="ln">  22 </span>    &quot;&quot;&quot;
+<span class="ln">  23 </span>    This function calculate the quantity based on the signal and initial cash 
+<span class="ln">  24 </span>    
+<span class="ln">  25 </span>    Parameters:
+<span class="ln">  26 </span>            signal(pandas.Series): The trading signal series of stock indexed by date (long 1, short -1, holding 0)
+<span class="ln">  27 </span>            price(pandas.Series) : The price series of stock indexed by date
+<span class="ln">  28 </span>            cash(float): The total cash for trading
+<span class="ln">  29 </span>    
+<span class="ln">  30 </span>    Returns(pandas.Series):
+<span class="ln">  31 </span>            quantity(pandas.Series): The number of holding shares indexed by date 
+<span class="ln">  32 </span>    &quot;&quot;&quot;
+<span class="ln">  33 </span>
+<span class="ln">  34 </span>    index = np.where(signal.shift(1) != signal)[0][1:]
+<span class="ln">  35 </span>    quantity_temp = floor(cash/price[0])
+<span class="ln">  36 </span>    cash_left_temp = cash
+<span class="ln">  37 </span>    quantity = [quantity_temp]
+<span class="ln">  38 </span>    cash_left = [cash_left_temp]
+<span class="ln">  39 </span>
+<span class="ln">  40 </span>    for i in range(1,len(price)):
+<span class="ln">  41 </span>        if i in index:
+<span class="ln">  42 </span>            if signal[i-1] * signal[i] == -1:
+<span class="ln">  43 </span>                cash_left_liquidate = cash_left[i-1] + (signal[i-1]- 0) * quantity[-1] * price[i]                    
+<span class="ln">  44 </span>                quantity_temp = floor(cash_left_liquidate / price[i])
+<span class="ln">  45 </span>                cash_left_temp = cash_left_liquidate + (0 - signal[i]) * quantity_temp * price[i] 
+<span class="ln">  46 </span> 
+<span class="ln">  47 </span>                if quantity_temp == 0:
+<span class="ln">  48 </span>                    # print(&quot;{0} Order Failed (No enough money)  Cash left: {1} share price: {2}&quot;.format(signal.index[i],cash_left_temp,price[i]))                    
+<span class="ln">  49 </span>                    quantity_temp =  quantity[i-1]
+<span class="ln">  50 </span>                
+<span class="ln">  51 </span>                if cash_left_liquidate &lt; 0:
+<span class="ln">  52 </span>                    quantity_temp = 0
+<span class="ln">  53 </span>                                         
+<span class="ln">  54 </span>            elif signal[i-1] * signal[i] == 0:
+<span class="ln">  55 </span>                quantity_temp = floor(cash_left[i-1] / price[i])
+<span class="ln">  56 </span>                cash_left_temp = cash_left[i-1] + (signal[i-1]- signal[i]) * quantity_temp * price[i]        
+<span class="ln">  57 </span>                    
+<span class="ln">  58 </span>                if quantity_temp == 0:
+<span class="ln">  59 </span>                    # print(&quot;{0} Order Failed (No enough money)  Cash left: {1} share price: {2}&quot;.format(signal.index[i],cash_left_temp,price[i]))
+<span class="ln">  60 </span>                    quantity_temp =  quantity[i-1]
+<span class="ln">  61 </span>                       
+<span class="ln">  62 </span>        quantity.append(quantity_temp)
+<span class="ln">  63 </span>        cash_left.append(cash_left_temp)
+<span class="ln">  64 </span>   
+<span class="ln">  65 </span>    return pd.Series(quantity, index = signal.index)</pre></div>
+<div class="cell code"><div class="head">cell 6 · code · lines 66-150</div><pre><span class="ln">  66 </span>class NetProfit:
+<span class="ln">  67 </span>    &quot;&quot;&quot;
+<span class="ln">  68 </span>    This class calculates the net profit for strategy trading individual stock
+<span class="ln">  69 </span>    
+<span class="ln">  70 </span>    Args:
+<span class="ln">  71 </span>        price(pandas.Series) : The price series of stock indexed by date
+<span class="ln">  72 </span>        signal(pandas.Series): The trading signal series of stock indexed by date (long 1, short -1, holding 0)
+<span class="ln">  73 </span>
+<span class="ln">  74 </span>    Attributes:
+<span class="ln">  75 </span>        price(pandas.Series) : The price series of stock indexed by date
+<span class="ln">  76 </span>        signal(pandas.Series): The trading signal series of stock indexed by date (long 1, short -1, holding 0)
+<span class="ln">  77 </span>        quantity(pandas.Series): The number of holding shares indexed by date 
+<span class="ln">  78 </span>    
+<span class="ln">  79 </span>    Note:
+<span class="ln">  80 </span>        If there is no quantity, the default value of quantity is 1 share at each time step)       
+<span class="ln">  81 </span>    &quot;&quot;&quot;
+<span class="ln">  82 </span>    
+<span class="ln">  83 </span>    def __init__(self, price, signal):
+<span class="ln">  84 </span>        self.price = price
+<span class="ln">  85 </span>        self.signal = signal
+<span class="ln">  86 </span>        self.quantity = pd.Series([1]*len(self.price),index = self.price.index)
+<span class="ln">  87 </span>        
+<span class="ln">  88 </span>        
+<span class="ln">  89 </span>    def net_profit(self):
+<span class="ln">  90 </span>       
+<span class="ln">  91 </span>        &quot;&quot;&quot;
+<span class="ln">  92 </span>        calculate the net profit
+<span class="ln">  93 </span>        
+<span class="ln">  94 </span>        Returns(pandas.Series):
+<span class="ln">  95 </span>                The net profit for strategy        
+<span class="ln">  96 </span>        &quot;&quot;&quot;
+<span class="ln">  97 </span>        #   log_return = np.log(self.price/self.price.shift(1))
+<span class="ln">  98 </span>        #   cum_return = np.exp(((log_return)*self.signal.shift(1)).cumsum())*self.quantity
+<span class="ln">  99 </span>        pct_return = self.price.pct_change()
+<span class="ln"> 100 </span>        cum_return = ((pct_return)*self.signal.shift(1) + 1).cumprod()*self.quantity 
+<span class="ln"> 101 </span>        net_profit = cum_return.dropna()*self.price[0] 
+<span class="ln"> 102 </span>        return net_profit   
+<span class="ln"> 103 </span>    
+<span class="ln"> 104 </span>class PortfolioNetProfit:
+<span class="ln"> 105 </span>    &quot;&quot;&quot;
+<span class="ln"> 106 </span>    This class calculates the net profit for strategy trading a porfolio of stocks or singal stock
+<span class="ln"> 107 </span>    
+<span class="ln"> 108 </span>    Args:
+<span class="ln"> 109 </span>        data(dict): A dictionary stores the data for multiple stocks 
+<span class="ln"> 110 </span>                    keys(string): 
+<span class="ln"> 111 </span>                                symbols
+<span class="ln"> 112 </span>                    values(dataframe): 
+<span class="ln"> 113 </span>                                Index: date 
+<span class="ln"> 114 </span>                                Columns: [&#x27;price&#x27;,&#x27;signal&#x27;,&#x27;quantity&#x27;] or [&#x27;price&#x27;,&#x27;signal&#x27;]         
+<span class="ln"> 115 </span>    &quot;&quot;&quot;
+<span class="ln"> 116 </span>    
+<span class="ln"> 117 </span>    def __init__(self,data):
+<span class="ln"> 118 </span>        self.data = data
+<span class="ln"> 119 </span>        
+<span class="ln"> 120 </span>    def net_profit(self):
+<span class="ln"> 121 </span>        &quot;&quot;&quot;
+<span class="ln"> 122 </span>        Calculate the net profit for the portfolio
+<span class="ln"> 123 </span>        
+<span class="ln"> 124 </span>        Returns(pandas.Series):
+<span class="ln"> 125 </span>                The net profit for strategy
+<span class="ln"> 126 </span>            
+<span class="ln"> 127 </span>        &quot;&quot;&quot;
+<span class="ln"> 128 </span>        dataframe = self.data[list(self.data.keys())[0]]
+<span class="ln"> 129 </span>        net_profit_port = pd.Series([0]*(len(dataframe)),index = dataframe.index)
+<span class="ln"> 130 </span>       
+<span class="ln"> 131 </span>        for i in self.data:
+<span class="ln"> 132 </span>            df = self.data[i]
+<span class="ln"> 133 </span>            net_profit_each = NetProfit(df[&#x27;price&#x27;],df[&#x27;signal&#x27;])
+<span class="ln"> 134 </span>            try:
+<span class="ln"> 135 </span>                net_profit_each.quantity = df[&#x27;quantity&#x27;] # if there is no quantity, the default is 1 
+<span class="ln"> 136 </span>            except:
+<span class="ln"> 137 </span>                pass
+<span class="ln"> 138 </span>            cum_return = net_profit_each.net_profit()
+<span class="ln"> 139 </span>            net_profit_port = net_profit_port.add(cum_return,fill_value=0)        
+<span class="ln"> 140 </span>
+<span class="ln"> 141 </span>        return net_profit_port[1:]
+<span class="ln"> 142 </span>    
+<span class="ln"> 143 </span>    def curve(self):
+<span class="ln"> 144 </span>        &quot;&quot;&quot;
+<span class="ln"> 145 </span>        Plot the equity curve for strategy contain a portfolio of stocks
+<span class="ln"> 146 </span>        &quot;&quot;&quot;
+<span class="ln"> 147 </span>        net_profit_port = self.net_profit()
+<span class="ln"> 148 </span>        plt.figure(figsize =(15,7))
+<span class="ln"> 149 </span>        plt.plot(net_profit_port.index, net_profit_port,label =&#x27;Portfolio Net Profit ($)&#x27;)
+<span class="ln"> 150 </span>        plt.legend()        </pre></div>
+<div class="cell md"><div class="head">cell 7 · text</div><pre> ### Step 1:
+First, we develop a simple strategy using VXX indicator and generate the trading signals. The strategy is as follows:
+
+Go long the ETFs in the portfolio when the 30-day exponential moving average (EMA) of VXX cross the close from the top, short the ETFs when the 30-day EMA of VXX cross the close from the bottom. The portfolio includes five index ETFs.</pre></div>
+<div class="cell code"><div class="head">cell 8 · code · lines 151-157</div><pre><span class="ln"> 151 </span>symbols = [&quot;VXX&quot;,&quot;SPY&quot;,&quot;IWM&quot;,&quot;DIA&quot;]
+<span class="ln"> 152 </span>data = {}
+<span class="ln"> 153 </span>for syl in symbols:
+<span class="ln"> 154 </span>    qb.AddEquity(syl)
+<span class="ln"> 155 </span>    data[syl] = qb.History([syl], datetime(2010,1,1), datetime.now(), Resolution.Daily).loc[syl][&#x27;close&#x27;]
+<span class="ln"> 156 </span>    data[syl].index = data[syl].index.date
+<span class="ln"> 157 </span>df_price = pd.DataFrame(data, columns=data.keys())</pre></div>
+<div class="cell code"><div class="head">cell 9 · code · lines 158-162</div><pre><span class="ln"> 158 </span># Generate the EMA indicator for VXX 
+<span class="ln"> 159 </span>days=len(df_price)
+<span class="ln"> 160 </span>ema = qb.Indicator(ExponentialMovingAverage(10), &quot;VXX&quot;, days, Resolution.Daily)
+<span class="ln"> 161 </span>ema.columns = [&#x27;EMA&#x27;]
+<span class="ln"> 162 </span>df = pd.concat([ema,df_price], axis=1, join=&#x27;inner&#x27;)</pre></div>
+<div class="cell code"><div class="head">cell 10 · code · lines 163-173</div><pre><span class="ln"> 163 </span># Generate the trading signals
+<span class="ln"> 164 </span>signal = pd.Series([np.nan]*len(df),index =df.index)
+<span class="ln"> 165 </span>sell = (df[&#x27;VXX&#x27;] &gt; df[&#x27;EMA&#x27;]) &amp; (df[&#x27;VXX&#x27;].shift(1) &lt; df[&#x27;EMA&#x27;])                      
+<span class="ln"> 166 </span>buy = (df[&#x27;VXX&#x27;] &lt; df[&#x27;EMA&#x27;]) &amp; (df[&#x27;VXX&#x27;].shift(1) &gt; df[&#x27;EMA&#x27;])
+<span class="ln"> 167 </span>
+<span class="ln"> 168 </span>for i in range(len(df)):
+<span class="ln"> 169 </span>    if sell[i]:
+<span class="ln"> 170 </span>        signal[i] = 0
+<span class="ln"> 171 </span>    elif buy[i]:
+<span class="ln"> 172 </span>        signal[i] = 1        
+<span class="ln"> 173 </span>df[&#x27;signal&#x27;] = signal.fillna(method=&#x27;ffill&#x27;).fillna(0)</pre></div>
+<div class="cell md"><div class="head">cell 11 · text</div><pre>### Step 2:
+Store the price, signal and holding shares quantity in a dictionary keyed by symbols. The quantity is calculated using our function by setting the initial cash and inputting the signal and price.</pre></div>
+<div class="cell code"><div class="head">cell 12 · code · lines 174-184</div><pre><span class="ln"> 174 </span># here we choose the quantity to be 2 shares for each ETFs 
+<span class="ln"> 175 </span># if there is no &#x27;quantity&#x27; in dataframe, the default quantity is 1
+<span class="ln"> 176 </span># The dictionary could only contain one stock
+<span class="ln"> 177 </span>total_cash = 100000
+<span class="ln"> 178 </span>cash_each = total_cash / len(symbols[1:])
+<span class="ln"> 179 </span>data_dict = {}
+<span class="ln"> 180 </span>for i in symbols[1:]:
+<span class="ln"> 181 </span>    data_dict[i] = pd.DataFrame({&#x27;price&#x27;:df[i].values,
+<span class="ln"> 182 </span>                                 &#x27;signal&#x27;:df[&#x27;signal&#x27;].values,
+<span class="ln"> 183 </span>                                 &#x27;quantity&#x27;:calculateQuantity(df[&#x27;signal&#x27;].shift(1), df[i], cash_each)}, index = df[i].index)   
+<span class="ln"> 184 </span>        </pre></div>
+<div class="cell md"><div class="head">cell 13 · text</div><pre>### Step 3:
+Calculate the net profit for the strategy and plot the equity curve. Use &quot;SPY&quot; as the benchmark.</pre></div>
+<div class="cell code"><div class="head">cell 14 · code · lines 185-191</div><pre><span class="ln"> 185 </span>profit_strategy = PortfolioNetProfit(data_dict).net_profit()
+<span class="ln"> 186 </span>profit_benchmark = (df[&#x27;SPY&#x27;])*(total_cash/df[&#x27;SPY&#x27;][0])
+<span class="ln"> 187 </span># plot the equity curve for the strategy
+<span class="ln"> 188 </span>PortfolioNetProfit(data_dict).curve() 
+<span class="ln"> 189 </span># plot the equity curve for the benchmark
+<span class="ln"> 190 </span>plt.plot(profit_benchmark, label=&#x27;benchmark SPY profit($)&#x27;)
+<span class="ln"> 191 </span>plt.legend()</pre></div>
+<div class="cell out"><div class="head">cell 14 · saved output</div><pre>&lt;matplotlib.legend.Legend at 0x7f10d7e21e10&gt;
+&lt;matplotlib.figure.Figure at 0x7f10d817cbe0&gt;</pre></div>
+<div class="cell md"><div class="head">cell 15 · text</div><pre>### Step 4:
+Calculatet the statistics to evaluate the performance of the strategy.
+How to calculate the strategy statistics?
+
+- *GetPortfolioStatistics(PyObject dataFrame)*
+
+GetPortfolioStatistics API gets portfolio Statistics from a pandas.DataFrame with equity and benchmark values. The columns are &#x27;benchmark&#x27; and &#x27;equity&#x27;. The value is the cumulative profit of the strategy and the benchmark(buy and hold the benchmark equity strategy).
+
+Refer to the QuantBook on Github for details:
+https://github.com/QuantConnect/Lean/blob/cc46cd367f5a0c415e6ac2462b903a27a86eedcb/Jupyter/QuantBook.cs#L505</pre></div>
+<div class="cell code"><div class="head">cell 16 · code · lines 192-193</div><pre><span class="ln"> 192 </span>performance = pd.concat([profit_benchmark,profit_strategy],axis=1)[1:]
+<span class="ln"> 193 </span>performance.columns = [&#x27;benchmark&#x27;,&#x27;equity&#x27;]</pre></div>
+<div class="cell code"><div class="head">cell 17 · code · lines 194-194</div><pre><span class="ln"> 194 </span>stats = qb.GetPortfolioStatistics(performance)</pre></div>
+<div class="cell code"><div class="head">cell 18 · code · lines 195-195</div><pre><span class="ln"> 195 </span>stats</pre></div>
+<div class="cell out"><div class="head">cell 18 · saved output</div><pre>{&#x27;Alpha&#x27;: 0.025626879608200377,
+ &#x27;Annual Standard Deviation&#x27;: 0.108615810217864,
+ &#x27;Annual Variance&#x27;: 0.011797394229283118,
+ &#x27;Average Loss (%)&#x27;: -3.0145964146246155e-06,
+ &#x27;Average Win (%)&#x27;: 5.671196388120762e-06,
+ &#x27;Beta&#x27;: 0.481217139398708,
+ &#x27;Compounding Annual Return (%)&#x27;: 8.88316669670892,
+ &#x27;Drawdown (%)&#x27;: 14.7,
+ &#x27;Expectancy&#x27;: 0.12001774494578009,
+ &#x27;Information Ratio&#x27;: -0.40003765498221394,
+ &#x27;Loss Rate (%)&#x27;: 61.12730806608357,
+ &#x27;Net Profit (%)&#x27;: 100.47742283569691,
+ &#x27;Profit-Loss Ratio&#x27;: 1.8812456488730194,
+ &#x27;Sharpe Ratio&#x27;: 0.8385125945061834,
+ &#x27;Tracking Error&#x27;: 0.112317332786866,
+ &#x27;Treynor Ratio&#x27;: 0.18926118247569823,
+ &#x27;Win Rate (%)&#x27;: 38.87269193391642}</pre></div>

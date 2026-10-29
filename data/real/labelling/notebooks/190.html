@@ -1,0 +1,390 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>190 the_virtue_of_complexity_everywhere</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>190 · the_virtue_of_complexity_everywhere</h1><div class='meta'><b>rolling-panda-san_notebooks</b> · rolling-panda-san_notebooks/the_virtue_of_complexity_everywhere.ipynb<br>library <b>pandas</b> · platform <b>none</b> · data <b>local_file</b> · 49 code cells, 248 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># The virtue of complexity everwhere
+
+This notebook investigates the findings discussed in Kelly et al 2022. They focus on the behaviour of the prediction model particularly when the number of predictors greatly exceeds the number of sample size. Their result showed that with random non-linear predictors, out-of-sample Sharpe ratio is monotonically increasing in complexity in all asset classes. </pre></div>
+<div class="cell code"><div class="head">cell 2 · code · lines 1-17</div><pre><span class="ln">   1 </span>from datetime import datetime
+<span class="ln">   2 </span>from itertools import cycle, product
+<span class="ln">   3 </span>from pathlib import Path
+<span class="ln">   4 </span>import logging
+<span class="ln">   5 </span>
+<span class="ln">   6 </span>import numpy as np
+<span class="ln">   7 </span>import pandas as pd
+<span class="ln">   8 </span>import pytz
+<span class="ln">   9 </span>import matplotlib.pyplot as plt
+<span class="ln">  10 </span>plt.style.use(&#x27;bmh&#x27;)
+<span class="ln">  11 </span>from sklearn.linear_model import Ridge
+<span class="ln">  12 </span>from tqdm import tqdm
+<span class="ln">  13 </span>from joblib import Parallel, delayed
+<span class="ln">  14 </span>
+<span class="ln">  15 </span>from vivace.backtest.contract import InstrumentDef
+<span class="ln">  16 </span>from vivace.backtest.engine import BacktestEngine, long_only_returns
+<span class="ln">  17 </span>from vivace.enums import Strategy</pre></div>
+<div class="cell md"><div class="head">cell 3 · text</div><pre># Data preparation</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 18-18</div><pre><span class="ln">  18 </span>ticker = &#x27;CL&#x27;</pre></div>
+<div class="cell md"><div class="head">cell 5 · text</div><pre>## Raw returns
+
+In this notebook we try to predict the return of WTI futures. `raw_returns` is nothing but daily returns of rolling the front contract of futures. In the paper this corresponds to $\tilde{R}$ </pre></div>
+<div class="cell code"><div class="head">cell 6 · code · lines 19-19</div><pre><span class="ln">  19 </span>raw_returns = long_only_returns(ticker)</pre></div>
+<div class="cell code"><div class="head">cell 7 · code · lines 20-20</div><pre><span class="ln">  20 </span>raw_returns.cumsum().plot(figsize=(8, 5), lw=1);</pre></div>
+<div class="cell out"><div class="head">cell 7 · saved output</div><pre>&lt;Figure size 576x360 with 1 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 8 · text</div><pre>We aim to predict volatility-adjusted returns, calculated based on the trailing 60-day rolling standard deviation. To avoid excessive leverage, realised volatility below the trailing 10th percentile is trimmed.</pre></div>
+<div class="cell code"><div class="head">cell 9 · code · lines 21-22</div><pre><span class="ln">  21 </span>returns_std = raw_returns.rolling(60).std()
+<span class="ln">  22 </span>returns_std = returns_std.clip(returns_std.rolling(252).quantile(0.1), None)</pre></div>
+<div class="cell code"><div class="head">cell 10 · code · lines 23-25</div><pre><span class="ln">  23 </span>vol_adjusted_weekly_returns = (raw_returns.resample(&#x27;W&#x27;).sum() /
+<span class="ln">  24 </span>                               returns_std.shift().asfreq(&#x27;W&#x27;, method=&#x27;pad&#x27;).shift()).dropna()
+<span class="ln">  25 </span>vol_adjusted_weekly_returns = vol_adjusted_weekly_returns.astype(np.float32)</pre></div>
+<div class="cell code"><div class="head">cell 11 · code · lines 26-26</div><pre><span class="ln">  26 </span>len(vol_adjusted_weekly_returns)</pre></div>
+<div class="cell out"><div class="head">cell 11 · saved output</div><pre>2151</pre></div>
+<div class="cell md"><div class="head">cell 12 · text</div><pre>## Raw signals
+
+The usual momentum and carry signals are considered using multiple lookback windows. To ensure equal treatment of all features, they are standardised in the same manner as the returns. This is particularly important because a ridge regression will be employed, where the loss is penalised based on the magnitude of the coefficients. Standardisation prevents the penalisation of certain coefficients solely due to their larger values.</pre></div>
+<div class="cell md"><div class="head">cell 13 · text</div><pre>### Momentum
+
+The momentum signal is based on the trailing rolling average of volatility-adjusted returns.</pre></div>
+<div class="cell code"><div class="head">cell 14 · code · lines 27-27</div><pre><span class="ln">  27 </span>momentum_lookback = [21, 63, 126, 252]</pre></div>
+<div class="cell code"><div class="head">cell 15 · code · lines 28-28</div><pre><span class="ln">  28 </span>vol_adjusted_daily_returns = raw_returns / returns_std</pre></div>
+<div class="cell code"><div class="head">cell 16 · code · lines 29-29</div><pre><span class="ln">  29 </span>momentum_signal = pd.concat([vol_adjusted_daily_returns.rolling(i).mean().rename(f&#x27;mom_{i}&#x27;) for i in momentum_lookback], axis=1)</pre></div>
+<div class="cell md"><div class="head">cell 17 · text</div><pre>### Carry
+
+The carry signal is calculated based on the price of the first contract and that of the second contract, as follows:
+
+$$
+C_t = \frac{F_{t, 1} - F_{t, 2}}{F_{t, 1}}
+$$
+
+where $F_{t, 1}$ represents the price of the first contract and $F_{t, 2}$ represents the price of the second contract.</pre></div>
+<div class="cell code"><div class="head">cell 18 · code · lines 30-35</div><pre><span class="ln">  30 </span>engine_1st = BacktestEngine(
+<span class="ln">  31 </span>    instrument=InstrumentDef(ticker, nth_expiry=1),
+<span class="ln">  32 </span>    strategy=Strategy.DELTA_ONE.value,
+<span class="ln">  33 </span>    log_level=logging.WARNING,
+<span class="ln">  34 </span>)
+<span class="ln">  35 </span>engine_1st.run()</pre></div>
+<div class="cell code"><div class="head">cell 19 · code · lines 36-41</div><pre><span class="ln">  36 </span>engine_2nd = BacktestEngine(
+<span class="ln">  37 </span>    instrument=InstrumentDef(ticker, nth_expiry=2),
+<span class="ln">  38 </span>    strategy=Strategy.DELTA_ONE.value,
+<span class="ln">  39 </span>    log_level=logging.WARNING,
+<span class="ln">  40 </span>)
+<span class="ln">  41 </span>engine_2nd.run()</pre></div>
+<div class="cell code"><div class="head">cell 20 · code · lines 42-45</div><pre><span class="ln">  42 </span>futures_price = pd.concat((
+<span class="ln">  43 </span>    engine_1st.get_generic_price().squeeze().rename(&#x27;1st&#x27;),
+<span class="ln">  44 </span>    engine_2nd.get_generic_price().squeeze().rename(&#x27;2nd&#x27;),
+<span class="ln">  45 </span>), axis=1)</pre></div>
+<div class="cell code"><div class="head">cell 21 · code · lines 46-46</div><pre><span class="ln">  46 </span>carry = (futures_price[&#x27;1st&#x27;] - futures_price[&#x27;2nd&#x27;]).div(futures_price[&#x27;2nd&#x27;]).ffill()</pre></div>
+<div class="cell code"><div class="head">cell 22 · code · lines 47-47</div><pre><span class="ln">  47 </span>carry.rolling(21).mean().plot(figsize=(8, 5), lw=1, title=&#x27;Carry (1st vs 2nd futures, 21 rolling average)&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 22 · saved output</div><pre>&lt;Figure size 576x360 with 1 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 23 · code · lines 48-48</div><pre><span class="ln">  48 </span>carry_lookback = [21, 63, 126, 252]</pre></div>
+<div class="cell code"><div class="head">cell 24 · code · lines 49-49</div><pre><span class="ln">  49 </span>carry_signal = pd.concat([carry.rolling(i).mean().rename(f&#x27;carry_{i}&#x27;) for i in carry_lookback], axis=1)</pre></div>
+<div class="cell md"><div class="head">cell 25 · text</div><pre>### Starndardise</pre></div>
+<div class="cell code"><div class="head">cell 26 · code · lines 50-50</div><pre><span class="ln">  50 </span>signals = pd.concat((momentum_signal, carry_signal), axis=1)</pre></div>
+<div class="cell code"><div class="head">cell 27 · code · lines 51-54</div><pre><span class="ln">  51 </span>signals_std = signals.rolling(60).std()
+<span class="ln">  52 </span>signals_std = signals_std.clip(signals_std.rolling(252).quantile(0.1), None)
+<span class="ln">  53 </span>standardised_signal = signals.div(signals_std, axis=0).clip(-5, 5)
+<span class="ln">  54 </span>standardised_signal = standardised_signal.shift().asfreq(&#x27;W&#x27;, method=&#x27;pad&#x27;).shift()</pre></div>
+<div class="cell md"><div class="head">cell 28 · text</div><pre>For futures data the authors assume weekly rebalancing.</pre></div>
+<div class="cell md"><div class="head">cell 29 · text</div><pre>## Clean up</pre></div>
+<div class="cell md"><div class="head">cell 30 · text</div><pre>To conserve memory usage, all data is converted to the float32 type.</pre></div>
+<div class="cell code"><div class="head">cell 31 · code · lines 55-55</div><pre><span class="ln">  55 </span>standardised_signal = standardised_signal.astype(np.float32)</pre></div>
+<div class="cell code"><div class="head">cell 32 · code · lines 56-56</div><pre><span class="ln">  56 </span>standardised_signal.dtypes</pre></div>
+<div class="cell out"><div class="head">cell 32 · saved output</div><pre>mom_21       float32
+mom_63       float32
+mom_126      float32
+mom_252      float32
+carry_21     float32
+carry_63     float32
+carry_126    float32
+carry_252    float32
+dtype: object</pre></div>
+<div class="cell md"><div class="head">cell 33 · text</div><pre># Regression
+
+In this section we run a ridge regression with random features. The meaning of the variables used below is as follows:
+
+- `seed_list` is the random seed $s$
+- `gamma_list` is the weight in front of the transformed signal acting as the hidden layer. Originally this is coming from the bandwidth of the Gaussian kernel.
+- `shrinkage_list` is the shrinkage parameter $log(z)$ 
+- `rolling_window_list` is the rolling training window $T$
+- `n_random_features_list` is the number of features used in the regression $L$
+
+$c$ is the ratio between the number of features and the sample size, $c=\frac{L}{T}$. Tha largest number of $L$ exceeds that investigated in the original paper (1000 * $T$) as more features were required for the results to converge sufficiently.</pre></div>
+<div class="cell md"><div class="head">cell 34 · text</div><pre>## random features</pre></div>
+<div class="cell code"><div class="head">cell 35 · code · lines 57-63</div><pre><span class="ln">  57 </span>c = 20
+<span class="ln">  58 </span>seed_list = range(0, 100)
+<span class="ln">  59 </span>gamma_list = [0.1, 0.5, 1, 2, 4, 8, 16]
+<span class="ln">  60 </span>shrinkage_list = [-3, -2, -1, 0, 1, 2, 3]
+<span class="ln">  61 </span>rolling_window_list = [12, 60, 120]
+<span class="ln">  62 </span>n_random_features_list = [l for i in range(1, 20) if (l := (2 ** i)) &lt;= (c * len(standardised_signal))]
+<span class="ln">  63 </span>activation_function_list = [np.sin, np.cos]</pre></div>
+<div class="cell code"><div class="head">cell 36 · code · lines 64-84</div><pre><span class="ln">  64 </span>def calc_random_features(
+<span class="ln">  65 </span>    signal: pd.DataFrame,
+<span class="ln">  66 </span>    seed: float,
+<span class="ln">  67 </span>    gamma_list: list[float],
+<span class="ln">  68 </span>    c: int,
+<span class="ln">  69 </span>    activation_function_list: list,
+<span class="ln">  70 </span>) -&gt; pd.DataFrame:
+<span class="ln">  71 </span>    &quot;&quot;&quot; Calculate the random features &quot;&quot;&quot;
+<span class="ln">  72 </span>    generator = np.random.default_rng(seed=seed)
+<span class="ln">  73 </span>    max_n_random_features = c * signal.shape[0]
+<span class="ln">  74 </span>    w = generator.normal(size=(signal.shape[1], max_n_random_features)).astype(np.float32)
+<span class="ln">  75 </span>    gamma_cycle = cycle(gamma_list)
+<span class="ln">  76 </span>    gamma_list = [next(gamma_cycle) for _ in range(max_n_random_features)]
+<span class="ln">  77 </span>    gamma_list = pd.Series(gamma_list).astype(np.float32)
+<span class="ln">  78 </span>    
+<span class="ln">  79 </span>    random_features = gamma_list * signal.dot(w)
+<span class="ln">  80 </span>    
+<span class="ln">  81 </span>    activation_function_cycle = cycle(activation_function_list)
+<span class="ln">  82 </span>    random_features = pd.concat([random_features[col_name].apply(func) for col_name, func in zip(random_features.columns, activation_function_cycle)], axis=1)
+<span class="ln">  83 </span>    random_features *= max_n_random_features ** -0.5
+<span class="ln">  84 </span>    return random_features</pre></div>
+<div class="cell code"><div class="head">cell 37 · code · lines 85-85</div><pre><span class="ln">  85 </span>s = calc_random_features(standardised_signal, 1, gamma_list, c, activation_function_list)</pre></div>
+<div class="cell code"><div class="head">cell 38 · code · lines 86-86</div><pre><span class="ln">  86 </span>s.loc[:, :2].dtypes</pre></div>
+<div class="cell out"><div class="head">cell 38 · saved output</div><pre>0    float32
+1    float32
+2    float32
+dtype: object</pre></div>
+<div class="cell code"><div class="head">cell 39 · code · lines 87-87</div><pre><span class="ln">  87 </span>s.shape</pre></div>
+<div class="cell out"><div class="head">cell 39 · saved output</div><pre>(2164, 43280)</pre></div>
+<div class="cell code"><div class="head">cell 40 · code · lines 88-88</div><pre><span class="ln">  88 </span>s.memory_usage(deep=True).sum() / 1024 ** 3</pre></div>
+<div class="cell out"><div class="head">cell 40 · saved output</div><pre>np.float64(0.3489190638065338)</pre></div>
+<div class="cell code"><div class="head">cell 41 · code · lines 89-89</div><pre><span class="ln">  89 </span>s.tail()</pre></div>
+<div class="cell out"><div class="head">cell 41 · saved output</div><pre>               0         1         2         3         4         5      \
+2024-08-18 -0.001281  0.004564 -0.001690  0.000960 -0.000863  0.004801   
+2024-08-25 -0.001207  0.004095 -0.004804 -0.002531  0.003341 -0.003654   
+2024-09-01 -0.000934  0.000161 -0.000642 -0.002814  0.002744 -0.003146   
+2024-09-08 -0.000903  0.001209 -0.002483 -0.000061  0.004770 -0.003175   
+2024-09-15 -0.000303  0.000609  0.004553  0.004562  0.003399  0.004658   
+
+               6         7         8         9      ...     43270     43271  \
+2024-08-18  0.000436  0.002308 -0.003853  0.000199  ...  0.000874 -0.000530   
+2024-08-25  0.004595  0.002118 -0.004650 -0.001928  ...  0.000333  0.002639   
+2024-09-01 -0.004214  0.002566 -0.004521  0.001075  ... -0.004806 -0.004490   
+2024-09-08 -0.003497  0.002611 -0.004390 -0.000913  ...  0.004116 -0.003652   
+2024-09-15  0.004496  0.002522 -0.004807 -0.000534  ...  0.004658  0.004467   
+
+               43272     43273     43274     43275     43276     43277  \
+2024-08-18  0.001551 -0.004692 -0.003035  0.004629  0.003382 -0.000309   
+2024-08-25 -0.003145 -0.004791 -0.002724  0.004086  0.004315 -0.004756   
+2024-09-01  0.004801  0.002095 -0.002736  0.004607  0.004728  0.004236   
+2024-09-08  0.003986  0.001106 -0.002260  0.004806  0.004796  0.000965   
+2024-09-15  0.004639 -0.001613 -0.002584  0.000469  0.004787  0.001355   
+
+               43278     43279  
+2024-08-18 -0.004616  0.001903  
+2024-08-25  0.000177  0.001031  
+2024-09-01 -0.003992 -0.002353  
+2024-09-08  0.003798  0.004702  
+2024-09-15  0.003648 -0.000007  
+
+[5 rows x 43280 columns]</pre></div>
+<div class="cell md"><div class="head">cell 42 · text</div><pre>## Run for loop
+
+As described in the paper, we iterate rolling Ridge regressions with varying parameters to examine the relationship between out-of-sample performance and these parameters.</pre></div>
+<div class="cell code"><div class="head">cell 43 · code · lines 90-166</div><pre><span class="ln">  90 </span>def run_rolling_regression(
+<span class="ln">  91 </span>    signals: pd.DataFrame, 
+<span class="ln">  92 </span>    target: pd.Series,
+<span class="ln">  93 </span>    n_random_features: int,
+<span class="ln">  94 </span>    rolling_window: int,
+<span class="ln">  95 </span>    shrinkage: float,
+<span class="ln">  96 </span>) -&gt; pd.DataFrame:
+<span class="ln">  97 </span>    &quot;&quot;&quot; Run rolling Ridge regression &quot;&quot;&quot;
+<span class="ln">  98 </span>    predict_result = []
+<span class="ln">  99 </span>    train_x_all = signals.sample(n_random_features, axis=1)
+<span class="ln"> 100 </span>    
+<span class="ln"> 101 </span>    for idx, t in enumerate(target.index):
+<span class="ln"> 102 </span>        train_x = train_x_all.loc[:t].tail(rolling_window).dropna()
+<span class="ln"> 103 </span>        train_y = target.loc[:t].tail(rolling_window)
+<span class="ln"> 104 </span>
+<span class="ln"> 105 </span>        pred_idx = idx + 1
+<span class="ln"> 106 </span>        if (len(train_y) == len(train_x) == rolling_window) and (pred_idx &lt; len(target)):
+<span class="ln"> 107 </span>            # train the ridge regression
+<span class="ln"> 108 </span>            model = Ridge(alpha=10 ** shrinkage, fit_intercept=False)
+<span class="ln"> 109 </span>            model.fit(train_x, train_y)
+<span class="ln"> 110 </span>            # predict
+<span class="ln"> 111 </span>            test_t = target.index[pred_idx]
+<span class="ln"> 112 </span>            test_x = train_x_all.loc[[test_t]]
+<span class="ln"> 113 </span>            test_y = target.loc[test_t]
+<span class="ln"> 114 </span>            pi = model.predict(test_x)[0]
+<span class="ln"> 115 </span>            predict_result.append([
+<span class="ln"> 116 </span>                test_t,
+<span class="ln"> 117 </span>                test_y,
+<span class="ln"> 118 </span>                pi,
+<span class="ln"> 119 </span>                (model.coef_ ** 2).sum() ** 0.5,
+<span class="ln"> 120 </span>            ])
+<span class="ln"> 121 </span>            # break
+<span class="ln"> 122 </span>    predict_result = pd.DataFrame(predict_result, columns=[&#x27;test_t&#x27;, &#x27;test_y&#x27;, &#x27;predicted&#x27;, &#x27;beta_sq&#x27;]).set_index(&#x27;test_t&#x27;)
+<span class="ln"> 123 </span>    return predict_result
+<span class="ln"> 124 </span>
+<span class="ln"> 125 </span>
+<span class="ln"> 126 </span>def run_one_iteration(
+<span class="ln"> 127 </span>    signals: pd.DataFrame, 
+<span class="ln"> 128 </span>    target: pd.Series,
+<span class="ln"> 129 </span>    n_random_features: int,
+<span class="ln"> 130 </span>    rolling_window: int,
+<span class="ln"> 131 </span>    shrinkage: float,
+<span class="ln"> 132 </span>) -&gt; dict:
+<span class="ln"> 133 </span>    &quot;&quot;&quot; Run one iteration and compile the result &quot;&quot;&quot;
+<span class="ln"> 134 </span>    predict_result = run_rolling_regression(
+<span class="ln"> 135 </span>        s,
+<span class="ln"> 136 </span>        vol_adjusted_weekly_returns,
+<span class="ln"> 137 </span>        n_random_features,
+<span class="ln"> 138 </span>        rolling_window,
+<span class="ln"> 139 </span>        shrinkage,
+<span class="ln"> 140 </span>    )
+<span class="ln"> 141 </span>    
+<span class="ln"> 142 </span>    # eq 41
+<span class="ln"> 143 </span>    r_sq = 1 - ((predict_result[&#x27;test_y&#x27;] - predict_result[&#x27;predicted&#x27;]).pow(2).sum() / 
+<span class="ln"> 144 </span>                (predict_result[&#x27;test_y&#x27;] - predict_result[&#x27;test_y&#x27;].mean()).pow(2).sum())
+<span class="ln"> 145 </span>    # eq 42
+<span class="ln"> 146 </span>    beta_sq = predict_result[&#x27;beta_sq&#x27;].mean()
+<span class="ln"> 147 </span>    # eq 43
+<span class="ln"> 148 </span>    timing_strategy = predict_result[&#x27;test_y&#x27;] * predict_result[&#x27;predicted&#x27;]
+<span class="ln"> 149 </span>    # eq 44
+<span class="ln"> 150 </span>    er = timing_strategy.mean()
+<span class="ln"> 151 </span>    # eq 45
+<span class="ln"> 152 </span>    vol = timing_strategy.var()
+<span class="ln"> 153 </span>    # eq 46 (note this is not annualised)
+<span class="ln"> 154 </span>    sr = er / (vol ** 0.5)
+<span class="ln"> 155 </span>
+<span class="ln"> 156 </span>    summary = {
+<span class="ln"> 157 </span>        &#x27;z&#x27;: shrinkage, 
+<span class="ln"> 158 </span>        &#x27;T&#x27;: rolling_window, 
+<span class="ln"> 159 </span>        &#x27;L&#x27;: n_random_features, 
+<span class="ln"> 160 </span>        &#x27;r_sq&#x27;: r_sq, 
+<span class="ln"> 161 </span>        &#x27;beta_sq&#x27;: beta_sq, 
+<span class="ln"> 162 </span>        &#x27;er&#x27;: er, 
+<span class="ln"> 163 </span>        &#x27;vol&#x27;: vol, 
+<span class="ln"> 164 </span>        &#x27;sr&#x27;: sr,
+<span class="ln"> 165 </span>    }
+<span class="ln"> 166 </span>    return summary</pre></div>
+<div class="cell code"><div class="head">cell 44 · code · lines 167-168</div><pre><span class="ln"> 167 </span>output_path = Path(f&#x27;regression_summary_c{c}.pkl&#x27;)
+<span class="ln"> 168 </span>output_path</pre></div>
+<div class="cell out"><div class="head">cell 44 · saved output</div><pre>PosixPath(&#x27;regression_summary_c20.pkl&#x27;)</pre></div>
+<div class="cell code"><div class="head">cell 45 · code · lines 169-189</div><pre><span class="ln"> 169 </span>if output_path.exists():
+<span class="ln"> 170 </span>    regression_summary = pd.read_pickle(output_path)
+<span class="ln"> 171 </span>
+<span class="ln"> 172 </span>else:
+<span class="ln"> 173 </span>    parallel = Parallel(n_jobs=10)
+<span class="ln"> 174 </span>    delayed_func = delayed(run_one_iteration)
+<span class="ln"> 175 </span>    
+<span class="ln"> 176 </span>    regression_summary = []
+<span class="ln"> 177 </span>    
+<span class="ln"> 178 </span>    for seed in tqdm(seed_list, leave=False, desc=&#x27;Random seed&#x27;):
+<span class="ln"> 179 </span>        s = calc_random_features(standardised_signal, seed, gamma_list, c, activation_function_list)
+<span class="ln"> 180 </span>
+<span class="ln"> 181 </span>        result = parallel(
+<span class="ln"> 182 </span>            delayed_func(s, vol_adjusted_weekly_returns, n_random_features, rolling_window, shrinkage) 
+<span class="ln"> 183 </span>            for shrinkage, rolling_window, n_random_features in product(shrinkage_list, rolling_window_list, n_random_features_list)
+<span class="ln"> 184 </span>        )
+<span class="ln"> 185 </span>        regression_summary += result
+<span class="ln"> 186 </span>        # break
+<span class="ln"> 187 </span>    
+<span class="ln"> 188 </span>    regression_summary = pd.DataFrame(regression_summary)
+<span class="ln"> 189 </span>    regression_summary.to_pickle(output_path)</pre></div>
+<div class="cell code"><div class="head">cell 46 · code · lines 190-190</div><pre><span class="ln"> 190 </span>regression_summary.head()</pre></div>
+<div class="cell out"><div class="head">cell 46 · saved output</div><pre>   z   T   L      r_sq    beta_sq        er       vol        sr
+0 -3  12   2 -0.000679  30.215334  0.008246  0.091417  0.027272
+1 -3  12   4 -0.006439  43.207237 -0.002536  0.141207 -0.006749
+2 -3  12   8 -0.015746  58.980587 -0.017306  0.258593 -0.034032
+3 -3  12  16 -0.010717  79.114281  0.017849  0.555887  0.023939
+4 -3  12  32 -0.029318  95.518951  0.032429  1.392740  0.027479</pre></div>
+<div class="cell md"><div class="head">cell 47 · text</div><pre># The VoC curves</pre></div>
+<div class="cell md"><div class="head">cell 48 · text</div><pre>The purporse of running rolling regressions is to understand the behaviour of out-of-sample predictions in relation to model complexity. In the following charts, as in the original paper, we present the relationship between model accuracy metrics such as $R^2$, $\left \| \beta \right \|$, expected returns, volatility and Sharpe ratio, and model complexity.</pre></div>
+<div class="cell md"><div class="head">cell 49 · text</div><pre>## Result ($T=12$)</pre></div>
+<div class="cell code"><div class="head">cell 50 · code · lines 191-221</div><pre><span class="ln"> 191 </span>def plot_r2_and_beta(t: int):
+<span class="ln"> 192 </span>    fig, ax = plt.subplots(1, 2, figsize=(14, 5))
+<span class="ln"> 193 </span>
+<span class="ln"> 194 </span>    regression_summary.query(f&#x27;T == {t}&#x27;).pivot_table(&#x27;r_sq&#x27;, index=&#x27;L&#x27;, columns=&#x27;z&#x27;).plot(ax=ax[0], cmap=&#x27;rainbow&#x27;);
+<span class="ln"> 195 </span>    regression_summary.query(f&#x27;T == {t}&#x27;).pivot_table(&#x27;beta_sq&#x27;, index=&#x27;L&#x27;, columns=&#x27;z&#x27;).plot(ax=ax[1], cmap=&#x27;rainbow&#x27;);
+<span class="ln"> 196 </span>    
+<span class="ln"> 197 </span>    ax[0].set_title(r&#x27;Out-of-sample prediction accuracy: $R^2$&#x27;)
+<span class="ln"> 198 </span>    ax[1].set_title(r&#x27;Out-of-sample prediction accuracy: $\left \| \beta \right \|$&#x27;)
+<span class="ln"> 199 </span>    for ax_i in ax:
+<span class="ln"> 200 </span>        ax_i.axvline(t, lw=1, color=&#x27;black&#x27;, ls=&#x27;--&#x27;, label=&#x27;c=1&#x27;)
+<span class="ln"> 201 </span>        ax_i.legend();
+<span class="ln"> 202 </span>    fig.tight_layout();
+<span class="ln"> 203 </span>
+<span class="ln"> 204 </span>def plot_er_and_vol(t: int):
+<span class="ln"> 205 </span>    fig, ax = plt.subplots(1, 2, figsize=(14, 5))
+<span class="ln"> 206 </span>
+<span class="ln"> 207 </span>    regression_summary.query(f&#x27;T == {t}&#x27;).pivot_table(&#x27;er&#x27;, index=&#x27;L&#x27;, columns=&#x27;z&#x27;).plot(ax=ax[0], cmap=&#x27;rainbow&#x27;);
+<span class="ln"> 208 </span>    regression_summary.query(f&#x27;T == {t}&#x27;).pivot_table(&#x27;vol&#x27;, index=&#x27;L&#x27;, columns=&#x27;z&#x27;).plot(ax=ax[1], cmap=&#x27;rainbow&#x27;);
+<span class="ln"> 209 </span>    
+<span class="ln"> 210 </span>    ax[0].set_title(r&#x27;Out-of-sample prediction accuracy: Expected return&#x27;)
+<span class="ln"> 211 </span>    ax[1].set_title(r&#x27;Out-of-sample prediction accuracy: Volatility&#x27;)
+<span class="ln"> 212 </span>    for ax_i in ax:
+<span class="ln"> 213 </span>        ax_i.axvline(t, lw=1, color=&#x27;black&#x27;, ls=&#x27;--&#x27;, label=&#x27;c=1&#x27;)
+<span class="ln"> 214 </span>        ax_i.legend();
+<span class="ln"> 215 </span>    fig.tight_layout();
+<span class="ln"> 216 </span>
+<span class="ln"> 217 </span>def plot_sr(t: int):
+<span class="ln"> 218 </span>    ax = regression_summary.query(f&#x27;T == {t}&#x27;).pivot_table(&#x27;sr&#x27;, index=&#x27;L&#x27;, columns=&#x27;z&#x27;).plot(figsize=(8, 5), cmap=&#x27;rainbow&#x27;);
+<span class="ln"> 219 </span>    ax.set_title(r&#x27;Out-of-sample prediction accuracy: Sharpe ratio&#x27;)
+<span class="ln"> 220 </span>    ax.axvline(t, lw=1, color=&#x27;black&#x27;, ls=&#x27;--&#x27;, label=&#x27;c=1&#x27;)
+<span class="ln"> 221 </span>    ax.legend();</pre></div>
+<div class="cell md"><div class="head">cell 51 · text</div><pre>As stated in the paper, $R^2$ is generally negative and serves a poor accuracy metric. The large negative $R^2$ is a result of insufficient shrinkage.</pre></div>
+<div class="cell code"><div class="head">cell 52 · code · lines 222-222</div><pre><span class="ln"> 222 </span>plot_r2_and_beta(12)</pre></div>
+<div class="cell out"><div class="head">cell 52 · saved output</div><pre>&lt;Figure size 1008x360 with 2 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 53 · code · lines 223-223</div><pre><span class="ln"> 223 </span>plot_er_and_vol(12)</pre></div>
+<div class="cell out"><div class="head">cell 53 · saved output</div><pre>&lt;Figure size 1008x360 with 2 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 54 · text</div><pre>Expected retrun increases monotonically in complexity.</pre></div>
+<div class="cell code"><div class="head">cell 55 · code · lines 224-224</div><pre><span class="ln"> 224 </span>regression_summary.query(&#x27;T == 12&#x27;).pivot_table(&#x27;er&#x27;, index=&#x27;L&#x27;, columns=&#x27;z&#x27;).plot(figsize=(14, 4), subplots=True, layout=(1, 7), cmap=&#x27;rainbow&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 55 · saved output</div><pre>&lt;Figure size 1008x288 with 7 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 56 · code · lines 225-225</div><pre><span class="ln"> 225 </span>plot_sr(12)</pre></div>
+<div class="cell out"><div class="head">cell 56 · saved output</div><pre>&lt;Figure size 576x360 with 1 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 57 · code · lines 226-237</div><pre><span class="ln"> 226 </span>def plot_individual_sr(t: int):
+<span class="ln"> 227 </span>    fig, ax = plt.subplots(1, len(shrinkage_list), figsize=(18, 4), sharey=True)
+<span class="ln"> 228 </span>    for idx, z in enumerate(shrinkage_list):
+<span class="ln"> 229 </span>        tmp_df = regression_summary.query(f&#x27;T == {t} and z == {z}&#x27;)[[&#x27;L&#x27;, &#x27;sr&#x27;]]
+<span class="ln"> 230 </span>        unique_l = tmp_df[&#x27;L&#x27;].unique()
+<span class="ln"> 231 </span>        tmp_df = pd.concat([tmp_df.query(f&#x27;L == {i}&#x27;)[&#x27;sr&#x27;].reset_index(drop=True).rename(i) for i in unique_l], axis=1).T
+<span class="ln"> 232 </span>        
+<span class="ln"> 233 </span>        tmp_df.plot(legend=False, color=&#x27;grey&#x27;, lw=1, alpha=0.1, ax=ax[idx], title=f&#x27;{z=}&#x27;)
+<span class="ln"> 234 </span>        tmp_df.mean(axis=1).plot(ax=ax[idx], color=&#x27;red&#x27;, lw=1)
+<span class="ln"> 235 </span>        tmp_df.quantile(0.05, axis=1).plot(ax=ax[idx], color=&#x27;blue&#x27;, lw=1, ls=&#x27;--&#x27;)
+<span class="ln"> 236 </span>        tmp_df.quantile(0.95, axis=1).plot(ax=ax[idx], color=&#x27;blue&#x27;, lw=1, ls=&#x27;--&#x27;)
+<span class="ln"> 237 </span>    ax[0].set_ylabel(&#x27;OOS Sharpe ratio&#x27;)</pre></div>
+<div class="cell md"><div class="head">cell 58 · text</div><pre>Similar to expected returns, the Sharpe ratio also increases monotonically. The chart below illustrates how the Sharpe ratio evolves as model complexity increases for each random seed. The variation in the Sharpe ratio, measured by its standard deviation, decreases with higher levels of shrinkage.</pre></div>
+<div class="cell code"><div class="head">cell 59 · code · lines 238-238</div><pre><span class="ln"> 238 </span>plot_individual_sr(12)</pre></div>
+<div class="cell out"><div class="head">cell 59 · saved output</div><pre>&lt;Figure size 1296x288 with 7 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 60 · code · lines 239-239</div><pre><span class="ln"> 239 </span>regression_summary.query(&#x27;T == 12&#x27;).groupby([&#x27;L&#x27;, &#x27;z&#x27;])[&#x27;sr&#x27;].std().reset_index().pivot_table(&#x27;sr&#x27;, columns=&#x27;z&#x27;, index=&#x27;L&#x27;).plot(cmap=&#x27;rainbow&#x27;, lw=1);</pre></div>
+<div class="cell out"><div class="head">cell 60 · saved output</div><pre>&lt;Figure size 432x288 with 1 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 61 · text</div><pre>## Result ($T=60$)</pre></div>
+<div class="cell code"><div class="head">cell 62 · code · lines 240-240</div><pre><span class="ln"> 240 </span>plot_r2_and_beta(60)</pre></div>
+<div class="cell out"><div class="head">cell 62 · saved output</div><pre>&lt;Figure size 1008x360 with 2 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 63 · code · lines 241-241</div><pre><span class="ln"> 241 </span>plot_er_and_vol(60)</pre></div>
+<div class="cell out"><div class="head">cell 63 · saved output</div><pre>&lt;Figure size 1008x360 with 2 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 64 · code · lines 242-242</div><pre><span class="ln"> 242 </span>plot_sr(60)</pre></div>
+<div class="cell out"><div class="head">cell 64 · saved output</div><pre>&lt;Figure size 576x360 with 1 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 65 · code · lines 243-243</div><pre><span class="ln"> 243 </span>plot_individual_sr(60)</pre></div>
+<div class="cell out"><div class="head">cell 65 · saved output</div><pre>&lt;Figure size 1296x288 with 7 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 66 · text</div><pre>## Result ($T=120$)</pre></div>
+<div class="cell code"><div class="head">cell 67 · code · lines 244-244</div><pre><span class="ln"> 244 </span>plot_r2_and_beta(120)</pre></div>
+<div class="cell out"><div class="head">cell 67 · saved output</div><pre>&lt;Figure size 1008x360 with 2 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 68 · code · lines 245-245</div><pre><span class="ln"> 245 </span>plot_er_and_vol(120)</pre></div>
+<div class="cell out"><div class="head">cell 68 · saved output</div><pre>&lt;Figure size 1008x360 with 2 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 69 · code · lines 246-246</div><pre><span class="ln"> 246 </span>plot_sr(120)</pre></div>
+<div class="cell out"><div class="head">cell 69 · saved output</div><pre>&lt;Figure size 576x360 with 1 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 70 · code · lines 247-247</div><pre><span class="ln"> 247 </span>plot_individual_sr(120)</pre></div>
+<div class="cell out"><div class="head">cell 70 · saved output</div><pre>&lt;Figure size 1296x288 with 7 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 71 · text</div><pre># Reference
+- Kelly, B.T., Malamud, S. and Zhou, K., 2022. The virtue of complexity everywhere. _Available at SSRN 4166368_.
+- Kelly, B., Malamud, S. and Zhou, K., 2024. The virtue of complexity in return prediction. The Journal of Finance, 79(1), pp.459-503.</pre></div>
+<div class="cell code"><div class="head">cell 72 · code · lines 248-248</div><pre><span class="ln"> 248 </span>print(f&#x27;Updated: {datetime.now(pytz.utc).strftime(&quot;%d-%b-%Y %H:%M&quot;)}&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 72 · saved output</div><pre>Updated: 23-Sep-2024 21:23</pre></div>

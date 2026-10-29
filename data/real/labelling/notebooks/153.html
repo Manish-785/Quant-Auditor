@@ -1,0 +1,291 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>153 notebook</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>153 · notebook</h1><div class='meta'><b>quantopian_research_public</b> · quantopian_research_public/notebooks/data/accern.alphaone/notebook.ipynb<br>library <b>pandas</b> · platform <b>quantopian</b> · data <b>library/none</b> · 15 code cells, 112 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># Accern: Alpha One
+
+In this notebook, we&#x27;ll take a look at Accern&#x27;s *Alpha One* dataset, available on [Quantopian](https://www.quantopian.com/store). This dataset spans August 26, 2012 through the current day. It contains comprehensive sentiment analysis related to equities from 20 million+ sources.
+
+## Notebook Contents
+
+There are two ways to access the data and you&#x27;ll find both of them listed below. Just click on the section you&#x27;d like to read through.
+
+- &lt;a href=&#x27;#interactive&#x27;&gt;&lt;strong&gt;Interactive overview&lt;/strong&gt;&lt;/a&gt;: This is only available on Research and uses blaze to give you access to large amounts of data. Recommended for exploration and plotting.
+- &lt;a href=&#x27;#pipeline&#x27;&gt;&lt;strong&gt;Pipeline overview&lt;/strong&gt;&lt;/a&gt;: Data is made available through pipeline which is available on both the Research &amp; Backtesting environment. Recommended for custom factor development and moving back &amp; forth between research/backtesting.
+
+### Free samples and limits
+One key caveat: we limit the number of results returned from any given expression to 10,000 to protect against runaway memory usage. To be clear, you have access to all the data server side. We are limiting the size of the responses back from Blaze.
+
+There is a *free* version of this dataset as well as a paid one. The free sample includes data until 2 months prior to the current date.
+
+To access the most up-to-date values for this data set for trading a live algorithm (as with other partner sets), you need to purchase acess to the full set.
+
+With preamble in place, let&#x27;s get started:
+
+&lt;a id=&#x27;interactive&#x27;&gt;&lt;/a&gt;
+#Interactive Overview
+### Accessing the data with Blaze and Interactive on Research
+Partner datasets are available on Quantopian Research through an API service known as [Blaze](http://blaze.pydata.org). Blaze provides the Quantopian user with a convenient interface to access very large datasets, in an interactive, generic manner.
+
+Blaze provides an important function for accessing these datasets. Some of these sets are many millions of records. Bringing that data directly into Quantopian Research directly just is not viable. So Blaze allows us to provide a simple querying interface and shift the burden over to the server side.
+
+It is common to use Blaze to reduce your dataset in size, convert it over to Pandas and then to use Pandas for further computation, manipulation and visualization.
+
+Helpful links:
+* [Query building for Blaze](http://blaze.readthedocs.io/en/latest/queries.html)
+* [Pandas-to-Blaze dictionary](http://blaze.readthedocs.io/en/latest/rosetta-pandas.html)
+* [SQL-to-Blaze dictionary](http://blaze.readthedocs.io/en/latest/rosetta-sql.html).
+
+Once you&#x27;ve limited the size of your Blaze object, you can convert it to a Pandas DataFrames using:
+&gt; `from odo import odo`  
+&gt; `odo(expr, pandas.DataFrame)`
+
+
+###To see how this data can be used in your algorithm, search for the `Pipeline Overview` section of this notebook or head straight to &lt;a href=&#x27;#pipeline&#x27;&gt;Pipeline Overview&lt;/a&gt;</pre></div>
+<div class="cell code"><div class="head">cell 2 · code · lines 1-11</div><pre><span class="ln">   1 </span># import the dataset
+<span class="ln">   2 </span>from quantopian.interactive.data.accern import alphaone_free as dataset
+<span class="ln">   3 </span>
+<span class="ln">   4 </span># or if you want to import the paid dataset, use:
+<span class="ln">   5 </span># from quantopian.interactive.data.accern import alphaone
+<span class="ln">   6 </span>
+<span class="ln">   7 </span># import data operations
+<span class="ln">   8 </span>from odo import odo
+<span class="ln">   9 </span># import other libraries we will use
+<span class="ln">  10 </span>import pandas as pd
+<span class="ln">  11 </span>import matplotlib.pyplot as plt</pre></div>
+<div class="cell code"><div class="head">cell 3 · code · lines 12-13</div><pre><span class="ln">  12 </span># Let&#x27;s use blaze to understand the data a bit using Blaze dshape()
+<span class="ln">  13 </span>dataset.dshape</pre></div>
+<div class="cell out"><div class="head">cell 3 · saved output</div><pre>dshape(&quot;&quot;&quot;var * {
+  symbol: string,
+  name: ?string,
+  article_sentiment: float64,
+  impact_score: float64,
+  sid: int64,
+  asof_date: datetime,
+  timestamp: datetime
+  }&quot;&quot;&quot;)</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 14-16</div><pre><span class="ln">  14 </span># And how many rows are there?
+<span class="ln">  15 </span># N.B. we&#x27;re using a Blaze function to do this, not len()
+<span class="ln">  16 </span>dataset.count()</pre></div>
+<div class="cell out"><div class="head">cell 4 · saved output</div><pre>591697</pre></div>
+<div class="cell code"><div class="head">cell 5 · code · lines 17-18</div><pre><span class="ln">  17 </span># Let&#x27;s see what the data looks like. We&#x27;ll grab the first three rows.
+<span class="ln">  18 </span>dataset[:3]</pre></div>
+<div class="cell out"><div class="head">cell 5 · saved output</div><pre>  symbol           name  article_sentiment  impact_score    sid  asof_date  \
+0   AAPL     Apple Inc.             -0.194        70.495     24 2012-08-26   
+1   GRPN  Groupon, Inc.             -0.167        79.000  42118 2012-08-26   
+2   TWTR  Twitter, Inc.             -0.473        29.362  19171 2012-08-26   
+
+   timestamp  
+0 2012-08-26  
+1 2012-08-26  
+2 2012-08-26  </pre></div>
+<div class="cell md"><div class="head">cell 6 · text</div><pre>Let&#x27;s go over the columns:
+- **symbol**: the ticker symbol of the company.
+- **name**: the name of the company.
+- **asof_date**: Alpha One&#x27;s timestamp of delivery of **article_sentiment**.
+- **article_sentiment**: a score in [-1,1] reflecting the sentiment of articles written about the company in the last day. The higher score, the more positive the outlook.
+- **timestamp**: this is our timestamp on when we registered the data.
+- **impact_score**: on [0,100], this is the probability that the stock price will change by more than 1% (given by: close - open / open) on the next trading day.
+- **sid**: the equity&#x27;s unique identifier. Use this instead of ticker or name. 
+
+We&#x27;ve done much of the data processing for you. Fields like `timestamp` and `sid` are standardized across all our Store Datasets, so the datasets are easy to combine. We have standardized the `sid` across all our equity databases.
+
+We can select columns and rows with ease. Below, we&#x27;ll fetch all entries for the sid 24, which identifies AAPL. We&#x27;re really only interested in the timestamp, article sentiment, and the impact score, so we&#x27;ll display only those.</pre></div>
+<div class="cell code"><div class="head">cell 7 · code · lines 19-21</div><pre><span class="ln">  19 </span>aapl = dataset[dataset.sid==24][[&#x27;asof_date&#x27;,&#x27;article_sentiment&#x27;, &#x27;impact_score&#x27;]].sort(&#x27;asof_date&#x27;)
+<span class="ln">  20 </span># Whenever you print a Blaze Data Object, it will be truncated to ten rows.
+<span class="ln">  21 </span>aapl</pre></div>
+<div class="cell out"><div class="head">cell 7 · saved output</div><pre>    asof_date  article_sentiment  impact_score
+0  2012-08-26             -0.194        70.495
+1  2012-08-27             -0.126        70.086
+2  2012-08-28             -0.367        70.100
+3  2012-08-29             -0.219        70.436
+4  2012-08-30             -0.071        70.738
+5  2012-08-31             -0.167        70.417
+6  2012-09-01             -0.392        71.379
+7  2012-09-02             -0.270        70.664
+8  2012-09-03             -0.320        70.570
+9  2012-09-04             -0.361        70.746
+...</pre></div>
+<div class="cell md"><div class="head">cell 8 · text</div><pre>You can see that Accern collects data for every day, not just for every business day.
+
+Let&#x27;s convert `aapl` to a DataFrame.</pre></div>
+<div class="cell code"><div class="head">cell 9 · code · lines 22-29</div><pre><span class="ln">  22 </span>aapl_sentiment = odo(aapl, pd.DataFrame)
+<span class="ln">  23 </span># let&#x27;s say we only want one year of data.
+<span class="ln">  24 </span>aapl_sentiment = aapl_sentiment[aapl_sentiment[&#x27;asof_date&#x27;] &lt;= &#x27;2013-08-26&#x27;]
+<span class="ln">  25 </span># suppose we want the rows to be indexed by timestamp.
+<span class="ln">  26 </span>aapl_sentiment.index = list(aapl_sentiment[&#x27;asof_date&#x27;])
+<span class="ln">  27 </span>aapl_sentiment.drop(&#x27;asof_date&#x27;,1,inplace=True)
+<span class="ln">  28 </span># display the first three rows. DataFrames, when printed, display 60 rows at a time.
+<span class="ln">  29 </span>aapl_sentiment[:3]</pre></div>
+<div class="cell out"><div class="head">cell 9 · saved output</div><pre>            article_sentiment  impact_score
+2012-08-26             -0.194        70.495
+2012-08-27             -0.126        70.086
+2012-08-28             -0.367        70.100</pre></div>
+<div class="cell md"><div class="head">cell 10 · text</div><pre>Let&#x27;s take a look at the sentiment in a chart</pre></div>
+<div class="cell code"><div class="head">cell 11 · code · lines 30-30</div><pre><span class="ln">  30 </span>aapl_sentiment.plot(y=&#x27;article_sentiment&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 11 · saved output</div><pre>&lt;matplotlib.axes._subplots.AxesSubplot at 0x7f4a905f0650&gt;
+&lt;matplotlib.figure.Figure at 0x7f4a905f0a50&gt;</pre></div>
+<div class="cell md"><div class="head">cell 12 · text</div><pre>&lt;a id=&#x27;pipeline&#x27;&gt;&lt;/a&gt;
+
+#Pipeline Overview
+
+### Accessing the data in your algorithms &amp; research
+The only method for accessing partner data within algorithms running on Quantopian is via the pipeline API. Different data sets work differently but in the case of this PsychSignal data, you can add this data to your pipeline as follows:
+
+Import the data set here
+&gt; `from quantopian.pipeline.data.accern import alphaone`
+
+Then in intialize() you could do something simple like adding the raw value of one of the fields to your pipeline:
+&gt; `pipe.add(alphaone.impact_score.latest, &#x27;impact_score&#x27;)`</pre></div>
+<div class="cell code"><div class="head">cell 13 · code · lines 31-34</div><pre><span class="ln">  31 </span># Import necessary Pipeline modules
+<span class="ln">  32 </span>from quantopian.pipeline import Pipeline
+<span class="ln">  33 </span>from quantopian.research import run_pipeline
+<span class="ln">  34 </span>from quantopian.pipeline.factors import AverageDollarVolume</pre></div>
+<div class="cell code"><div class="head">cell 14 · code · lines 35-40</div><pre><span class="ln">  35 </span># For use in your algorithms
+<span class="ln">  36 </span># Using the full paid dataset in your pipeline algo
+<span class="ln">  37 </span># from quantopian.pipeline.data.accern import alphaone
+<span class="ln">  38 </span>
+<span class="ln">  39 </span># Using the free sample in your pipeline algo
+<span class="ln">  40 </span>from quantopian.pipeline.data.accern import alphaone_free</pre></div>
+<div class="cell md"><div class="head">cell 15 · text</div><pre>Now that we&#x27;ve imported the data, let&#x27;s take a look at which fields are available for each dataset.
+
+You&#x27;ll find the dataset, the available fields, and the datatypes for each of those fields.</pre></div>
+<div class="cell code"><div class="head">cell 16 · code · lines 41-55</div><pre><span class="ln">  41 </span>print &quot;Here are the list of available fields per dataset:&quot;
+<span class="ln">  42 </span>print &quot;---------------------------------------------------\n&quot;
+<span class="ln">  43 </span>
+<span class="ln">  44 </span>def _print_fields(dataset):
+<span class="ln">  45 </span>    print &quot;Dataset: %s\n&quot; % dataset.__name__
+<span class="ln">  46 </span>    print &quot;Fields:&quot;
+<span class="ln">  47 </span>    for field in list(dataset.columns):
+<span class="ln">  48 </span>        print &quot;%s - %s&quot; % (field.name, field.dtype)
+<span class="ln">  49 </span>    print &quot;\n&quot;
+<span class="ln">  50 </span>
+<span class="ln">  51 </span>for data in (alphaone_free,):
+<span class="ln">  52 </span>    _print_fields(data)
+<span class="ln">  53 </span>
+<span class="ln">  54 </span>
+<span class="ln">  55 </span>print &quot;---------------------------------------------------\n&quot;</pre></div>
+<div class="cell out"><div class="head">cell 16 · saved output</div><pre>Here are the list of available fields per dataset:
+---------------------------------------------------
+
+Dataset: alphaone_free
+
+Fields:
+article_sentiment - float64
+impact_score - float64
+
+
+---------------------------------------------------
+</pre></div>
+<div class="cell md"><div class="head">cell 17 · text</div><pre>Now that we know what fields we have access to, let&#x27;s see what this data looks like when we run it through Pipeline.
+
+
+This is constructed the same way as you would in the backtester. For more information on using Pipeline in Research view this thread:
+https://www.quantopian.com/posts/pipeline-in-research-build-test-and-visualize-your-factors-and-filters</pre></div>
+<div class="cell code"><div class="head">cell 18 · code · lines 56-63</div><pre><span class="ln">  56 </span># Let&#x27;s see what this data looks like when we run it through Pipeline
+<span class="ln">  57 </span># This is constructed the same way as you would in the backtester. For more information
+<span class="ln">  58 </span># on using Pipeline in Research view this thread:
+<span class="ln">  59 </span># https://www.quantopian.com/posts/pipeline-in-research-build-test-and-visualize-your-factors-and-filters
+<span class="ln">  60 </span>pipe = Pipeline()
+<span class="ln">  61 </span>
+<span class="ln">  62 </span>pipe.add(alphaone_free.impact_score.latest, &#x27;impact_score&#x27;)
+<span class="ln">  63 </span>pipe.add(alphaone_free.article_sentiment.latest, &#x27;article_sentiment&#x27;)</pre></div>
+<div class="cell code"><div class="head">cell 19 · code · lines 64-68</div><pre><span class="ln">  64 </span># Setting some basic liquidity strings (just for good habit)
+<span class="ln">  65 </span>dollar_volume = AverageDollarVolume(window_length=20)
+<span class="ln">  66 </span>top_1000_most_liquid = dollar_volume.rank(ascending=False) &lt; 1000
+<span class="ln">  67 </span>
+<span class="ln">  68 </span>pipe.set_screen(top_1000_most_liquid &amp; alphaone_free.article_sentiment.latest.notnan())</pre></div>
+<div class="cell code"><div class="head">cell 20 · code · lines 69-70</div><pre><span class="ln">  69 </span># The show_graph() method of pipeline objects produces a graph to show how it is being calculated.
+<span class="ln">  70 </span>pipe.show_graph(format=&#x27;png&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 20 · saved output</div><pre>&lt;IPython.core.display.Image object&gt;</pre></div>
+<div class="cell code"><div class="head">cell 21 · code · lines 71-73</div><pre><span class="ln">  71 </span># run_pipeline will show the output of your pipeline
+<span class="ln">  72 </span>pipe_output = run_pipeline(pipe, start_date=&#x27;2013-11-01&#x27;, end_date=&#x27;2013-11-25&#x27;)
+<span class="ln">  73 </span>pipe_output</pre></div>
+<div class="cell out"><div class="head">cell 21 · saved output</div><pre>                                                article_sentiment  \
+2013-11-01 00:00:00+00:00 Equity(2 [AA])                    0.000   
+                          Equity(24 [AAPL])                 0.001   
+                          Equity(62 [ABT])                 -0.392   
+                          Equity(64 [ABX])                  0.000   
+                          Equity(67 [ADSK])                 1.000   
+                          Equity(76 [TAP])                 -1.000   
+                          Equity(88 [ACI])                 -0.190   
+                          Equity(114 [ADBE])               -0.341   
+                          Equity(122 [ADI])                 0.000   
+                          Equity(128 [ADM])                -0.333   
+                          Equity(154 [AEM])                 0.000   
+                          Equity(161 [AEP])                 0.000   
+                          Equity(166 [AES])                 0.000   
+                          Equity(168 [AET])                 0.708   
+                          Equity(185 [AFL])                -0.405   
+                          Equity(197 [AGCO])                1.000   
+                          Equity(216 [HES])                 0.500   
+                          Equity(239 [AIG])                 0.083   
+                          Equity(273 [ALU])                 0.000   
+                          Equity(300 [ALK])                 0.000   
+                          Equity(328 [ALTR])                0.000   
+                          Equity(337 [AMAT])                1.000   
+                          Equity(351 [AMD])                -0.061   
+                          Equity(353 [AME])                 0.000   
+                          Equity(357 [TWX])                 0.000   
+                          Equity(368 [AMGN])                0.000   
+                          Equity(410 [AN])                  0.000   
+                          Equity(438 [AON])                 0.000   
+                          Equity(448 [APA])                 0.000   
+... (97 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 22 · text</div><pre>Taking what we&#x27;ve seen from above, let&#x27;s see how we&#x27;d move that into the backtester.</pre></div>
+<div class="cell code"><div class="head">cell 23 · code · lines 74-112</div><pre><span class="ln">  74 </span># This section is only importable in the backtester
+<span class="ln">  75 </span>from quantopian.algorithm import attach_pipeline, pipeline_output
+<span class="ln">  76 </span>
+<span class="ln">  77 </span># General pipeline imports
+<span class="ln">  78 </span>from quantopian.pipeline import Pipeline
+<span class="ln">  79 </span>from quantopian.pipeline.factors import AverageDollarVolume
+<span class="ln">  80 </span>
+<span class="ln">  81 </span># Import the datasets available
+<span class="ln">  82 </span># For use in your algorithms
+<span class="ln">  83 </span># Using the full paid dataset in your pipeline algo
+<span class="ln">  84 </span># from quantopian.pipeline.data.accern import alphaone
+<span class="ln">  85 </span>
+<span class="ln">  86 </span># Using the free sample in your pipeline algo
+<span class="ln">  87 </span>from quantopian.pipeline.data.accern import alphaone_free
+<span class="ln">  88 </span>
+<span class="ln">  89 </span>def make_pipeline():
+<span class="ln">  90 </span>    # Create our pipeline
+<span class="ln">  91 </span>    pipe = Pipeline()
+<span class="ln">  92 </span>    
+<span class="ln">  93 </span>    # Screen out penny stocks and low liquidity securities.
+<span class="ln">  94 </span>    dollar_volume = AverageDollarVolume(window_length=20)
+<span class="ln">  95 </span>    is_liquid = dollar_volume.rank(ascending=False) &lt; 1000
+<span class="ln">  96 </span>    
+<span class="ln">  97 </span>    # Create the mask that we will use for our percentile methods.
+<span class="ln">  98 </span>    base_universe = (is_liquid)
+<span class="ln">  99 </span>
+<span class="ln"> 100 </span>    # Add pipeline factors
+<span class="ln"> 101 </span>    pipe.add(alphaone_free.impact_score.latest, &#x27;impact_score&#x27;)
+<span class="ln"> 102 </span>    pipe.add(alphaone_free.article_sentiment.latest, &#x27;article_sentiment&#x27;)
+<span class="ln"> 103 </span>
+<span class="ln"> 104 </span>    # Set our pipeline screens
+<span class="ln"> 105 </span>    pipe.set_screen(is_liquid)
+<span class="ln"> 106 </span>    return pipe
+<span class="ln"> 107 </span>
+<span class="ln"> 108 </span>def initialize(context):
+<span class="ln"> 109 </span>    attach_pipeline(make_pipeline(), &quot;pipeline&quot;)
+<span class="ln"> 110 </span>    
+<span class="ln"> 111 </span>def before_trading_start(context, data):
+<span class="ln"> 112 </span>    results = pipeline_output(&#x27;pipeline&#x27;)</pre></div>
+<div class="cell md"><div class="head">cell 24 · text</div><pre>Now you can take that and begin to use it as a building block for your algorithms, for more examples on how to do that you can visit our &lt;a href=&#x27;https://www.quantopian.com/posts/pipeline-factor-library-for-data&#x27;&gt;data pipeline factor library&lt;/a&gt;</pre></div>

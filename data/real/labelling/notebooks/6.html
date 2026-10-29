@@ -1,0 +1,292 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>6 2020-03-09-lesson2-backtest-your-trading-strategy</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>6 · 2020-03-09-lesson2-backtest-your-trading-strategy</h1><div class='meta'><b>enzoampil/fastquant</b> · enzoampil_fastquant/lessons/2020-03-09-lesson2-backtest-your-trading-strategy.ipynb<br>library <b>fastquant</b> · platform <b>none</b> · data <b>library/none</b> · 11 code cells, 27 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># &quot;Lesson 2: Backtest your trading strategy with only 3 lines of code&quot;
+&gt; &quot;Learn how to assess the performance of an SMAC strategy on JFC&quot;
+
+- toc: true
+- branch: master
+- badges: true
+- comments: true
+- author: Lorenzo Ampil
+- categories: [strategies, lesson]</pre></div>
+<div class="cell code"><div class="head">cell 2 · code · lines 1-1</div><pre><span class="ln">   1 </span>#!pip install fastquant</pre></div>
+<div class="cell out"><div class="head">cell 2 · saved output</div><pre>/Users/enzoampil/quant/fastquant</pre></div>
+<div class="cell md"><div class="head">cell 3 · text</div><pre># fastquant Lesson 2 - Backtest your trading strategy with only 3 lines of code
+
+# fastquant package Updates
+
+1. `get_stock_data` has been added, which now includes all Yahoo Finance data (on top of PSE)
+2. `backtest` function is now ready to use!
+3. README has been updated to reflect the above
+
+# Setup
+1. Google Colab (limitted plotting)
+2. Jupyter notebook (complete plotting)
+
+## Google Colab Lesson 2 link
+
+Colab notebook on this [link](https://colab.research.google.com/drive/1FxxY5kDdpgKFkGd7Br6PClu3uC-JWuPH)
+
+## How to use Jupyter notebooks
+#### 1. Go to your terminal and install jupyter
+
+`pip3 install jupyter`
+
+#### 2. Clone fastquant
+
+`git clone https://github.com/enzoampil/fastquant.git`
+
+`cd fastquant`
+
+#### 3. Run jupyter
+
+`jupyter notebook`
+#### 4. Open lesson at `lessons/fastquant_lesson2_backtest_your_trading_strategy.ipynb`
+</pre></div>
+<div class="cell md"><div class="head">cell 4 · text</div><pre># Recap from Lesson 1
+
+## Plot Closing Stock Prices
+</pre></div>
+<div class="cell code"><div class="head">cell 5 · code · lines 2-7</div><pre><span class="ln">   2 </span>from matplotlib import pyplot as plt
+<span class="ln">   3 </span>from fastquant import backtest, get_stock_data
+<span class="ln">   4 </span>pass  # sandbox: removed IPython-only line
+<span class="ln">   5 </span>jfc = get_stock_data(&quot;JFC&quot;, &quot;2018-01-01&quot;, &quot;2019-01-01&quot;)
+<span class="ln">   6 </span>jfc.close.plot(figsize=(10, 6))
+<span class="ln">   7 </span>plt.title(&quot;Daily Closing Prices of JFC\nfrom 2018-01-01 to 2019-01-01&quot;, fontsize=20)</pre></div>
+<div class="cell out"><div class="head">cell 5 · saved output</div><pre>Reading cached file found: JFC_2018-01-01_2019-01-01.csv
+
+Text(0.5, 1.0, &#x27;Daily Closing Prices of JFC\nfrom 2018-01-01 to 2019-01-01&#x27;)
+&lt;Figure size 720x432 with 1 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 6 · text</div><pre>## Analyze with a simple moving average (SMA) trading strategy
+
+In this section, we will attempt to visually assess the performance of a SMA crossover strategy. There are many ways to do this strategy, but we will go with a “price crossover” approach with a 30 day SMA.
+
+In this case, it’s considered a “buy” signal when the closing price crosses the simple moving average from below, and considered a “sell” signal when the closing price crosses the simple moving average from above.
+
+So how do we know our SMA price crossover strategy is effective? Visually, we can assess this by seeing if the “sell” signal happens right before the stock price starts going down, and if the “buy” signal happens right before the stock price starts going up.</pre></div>
+<div class="cell code"><div class="head">cell 7 · code · lines 8-15</div><pre><span class="ln">   8 </span>import pandas as pd
+<span class="ln">   9 </span>
+<span class="ln">  10 </span>ma30 = jfc.close.rolling(30).mean()
+<span class="ln">  11 </span>close_ma30 = pd.concat([jfc.close, ma30], axis=1).dropna()
+<span class="ln">  12 </span>close_ma30.columns = [&#x27;Closing Price&#x27;, &#x27;Simple Moving Average (30 day)&#x27;]
+<span class="ln">  13 </span>
+<span class="ln">  14 </span>close_ma30.plot(figsize=(10, 6))
+<span class="ln">  15 </span>plt.title(&quot;Daily Closing Prices vs 30 day SMA of JFC\nfrom 2018-01-01 to 2019-01-01&quot;, fontsize=20)</pre></div>
+<div class="cell out"><div class="head">cell 7 · saved output</div><pre>Text(0.5, 1.0, &#x27;Daily Closing Prices vs 30 day SMA of JFC\nfrom 2018-01-01 to 2019-01-01&#x27;)
+&lt;Figure size 720x432 with 1 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 8 · text</div><pre># Lesson 2: Backtesting with fastquant</pre></div>
+<div class="cell md"><div class="head">cell 9 · text</div><pre>## Backtest your trading strategy in 3 lines of code
+
+Now, let&#x27;s get started with backtesting!
+
+Below, I show how you can use `fastquant` to backtest a simple moving average crossover (similar to what we have above).
+
+The three steps are:
+1. Import the `backtest` and `get_pse_data` functions from `fastquant`</pre></div>
+<div class="cell code"><div class="head">cell 10 · code · lines 16-16</div><pre><span class="ln">  16 </span>from fastquant import backtest, get_stock_data</pre></div>
+<div class="cell md"><div class="head">cell 11 · text</div><pre>2. Get stock data in a date, close, volume format (DCV)
+
+Here, we get DCV (date, closing, volume) data from JFC using the `get_pse_data` function</pre></div>
+<div class="cell code"><div class="head">cell 12 · code · lines 17-17</div><pre><span class="ln">  17 </span>jfc = get_stock_data(&quot;JFC&quot;, &quot;2018-01-01&quot;, &quot;2019-01-01&quot;)</pre></div>
+<div class="cell out"><div class="head">cell 12 · saved output</div><pre>Reading cached file found: JFC_2018-01-01_2019-01-01.csv</pre></div>
+<div class="cell code"><div class="head">cell 13 · code · lines 18-18</div><pre><span class="ln">  18 </span>jfc</pre></div>
+<div class="cell out"><div class="head">cell 13 · saved output</div><pre>            dt  close   volume
+0   2018-01-03  255.4   745780
+1   2018-01-04  255.0   617010
+2   2018-01-05  255.0   946040
+3   2018-01-08  256.0   840630
+4   2018-01-09  255.8   978180
+..         ...    ...      ...
+238 2018-12-20  303.0   659480
+239 2018-12-21  302.4   715510
+240 2018-12-26  292.0  1087620
+241 2018-12-27  295.0   585760
+242 2018-12-28  291.8   425440
+
+[243 rows x 3 columns]</pre></div>
+<div class="cell md"><div class="head">cell 14 · text</div><pre>3. Backtest a simple moving average crossover (`smac`) strategy on the JFC data
+
+We perform the backtest using a 15 day moving average as the &quot;fast&quot; moving average, and a 35 day moving average as the &quot;slow&quot; moving average. If we want to change these parameter values, we can just replace the numbers in the `backtest` function.
+
+We call these the *strategy level arguments* since they are unique to a specific strategy.
+
+Do note that by default, the backtesting algorithm assumes that you start out with PHP 100,000 as cash (`init_cash`), while using all of that cash during a buy signal (`buy_prop`), and selling all of your current stock holdings during a sell signal (`sell_prop`). We call these the *global level arguments* since they can be shared across companies.</pre></div>
+<div class="cell code"><div class="head">cell 15 · code · lines 19-20</div><pre><span class="ln">  19 </span>pass  # sandbox: removed IPython-only line
+<span class="ln">  20 </span>backtest(&#x27;smac&#x27;, jfc, fast_period=15, slow_period=35)</pre></div>
+<div class="cell out"><div class="head">cell 15 · saved output</div><pre>Using matplotlib backend: MacOSX
+Starting Portfolio Value: 100000.00
+===Global level arguments===
+init_cash : 100000
+buy_prop : 1
+sell_prop : 1
+===Strategy level arguments===
+fast_period : 15
+slow_period : 35
+2018-08-06, BUY CREATE, 280.00
+2018-08-06, Cash: 100000.0
+2018-08-06, Price: 280.0
+2018-08-06, Buy prop size: 354
+2018-08-06, Afforded size: 354
+2018-08-06, Final size: 354
+2018-08-07, BUY EXECUTED, Price: 280.00, Cost: 99120.00, Comm 743.40
+2018-09-20, SELL CREATE, 272.00
+2018-09-21, SELL EXECUTED, Price: 272.00, Cost: 99120.00, Comm 722.16
+2018-09-21, OPERATION PROFIT, GROSS -2832.00, NET -4297.56
+2018-10-31, BUY CREATE, 276.00
+2018-10-31, Cash: 95702.44
+2018-10-31, Price: 276.0
+2018-10-31, Buy prop size: 343
+2018-10-31, Afforded size: 343
+2018-10-31, Final size: 343
+2018-11-05, BUY EXECUTED, Price: 276.00, Cost: 94668.00, Comm 710.01
+Final Portfolio Value: 100411.83
+
+&lt;IPython.core.display.Javascript object&gt;
+&lt;IPython.core.display.HTML object&gt;
+... (1 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 16 · text</div><pre>## Customize strategy parameters
+
+The idea of backtesting is that we should choose the **best** strategy based on which one has worked best over time.</pre></div>
+<div class="cell code"><div class="head">cell 17 · code · lines 21-22</div><pre><span class="ln">  21 </span>pass  # sandbox: removed IPython-only line
+<span class="ln">  22 </span>backtest(&#x27;smac&#x27;, jfc, fast_period=1, slow_period=30)</pre></div>
+<div class="cell out"><div class="head">cell 17 · saved output</div><pre>Using matplotlib backend: MacOSX
+Starting Portfolio Value: 100000.00
+===Global level arguments===
+init_cash : 100000
+buy_prop : 1
+sell_prop : 1
+===Strategy level arguments===
+fast_period : 1
+slow_period : 30
+2018-02-26, BUY CREATE, 292.00
+2018-02-26, Cash: 100000.0
+2018-02-26, Price: 292.0
+2018-02-26, Buy prop size: 339
+2018-02-26, Afforded size: 339
+2018-02-26, Final size: 339
+2018-02-27, BUY EXECUTED, Price: 292.00, Cost: 98988.00, Comm 742.41
+2018-03-14, SELL CREATE, 284.00
+2018-03-15, SELL EXECUTED, Price: 284.00, Cost: 98988.00, Comm 722.07
+2018-03-15, OPERATION PROFIT, GROSS -2712.00, NET -4176.48
+2018-03-16, BUY CREATE, 305.40
+2018-03-16, Cash: 95823.51999999999
+2018-03-16, Price: 305.4
+2018-03-16, Buy prop size: 311
+2018-03-16, Afforded size: 311
+2018-03-16, Final size: 311
+2018-03-19, BUY EXECUTED, Price: 305.40, Cost: 94979.40, Comm 712.35
+2018-03-20, SELL CREATE, 285.00
+2018-03-21, SELL EXECUTED, Price: 285.00, Cost: 94979.40, Comm 664.76
+2018-03-21, OPERATION PROFIT, GROSS -6344.40, NET -7721.51
+2018-03-26, BUY CREATE, 295.00
+... (131 more lines)</pre></div>
+<div class="cell code"><div class="head">cell 18 · code · lines 23-24</div><pre><span class="ln">  23 </span>pass  # sandbox: removed IPython-only line
+<span class="ln">  24 </span>backtest(&#x27;smac&#x27;, jfc, fast_period=30, slow_period=50)</pre></div>
+<div class="cell out"><div class="head">cell 18 · saved output</div><pre>Using matplotlib backend: MacOSX
+Starting Portfolio Value: 100000.00
+===Global level arguments===
+init_cash : 100000
+buy_prop : 1
+sell_prop : 1
+===Strategy level arguments===
+fast_period : 30
+slow_period : 50
+2018-08-23, BUY CREATE, 293.00
+2018-08-23, Cash: 100000.0
+2018-08-23, Price: 293.0
+2018-08-23, Buy prop size: 338
+2018-08-23, Afforded size: 338
+2018-08-23, Final size: 338
+2018-08-24, BUY EXECUTED, Price: 293.00, Cost: 99034.00, Comm 742.75
+2018-10-05, SELL CREATE, 243.00
+2018-10-08, SELL EXECUTED, Price: 243.00, Cost: 99034.00, Comm 616.00
+2018-10-08, OPERATION PROFIT, GROSS -16900.00, NET -18258.76
+2018-11-19, BUY CREATE, 282.00
+2018-11-19, Cash: 81741.23999999999
+2018-11-19, Price: 282.0
+2018-11-19, Buy prop size: 287
+2018-11-19, Afforded size: 287
+2018-11-19, Final size: 287
+2018-11-20, BUY EXECUTED, Price: 282.00, Cost: 80934.00, Comm 607.00
+Final Portfolio Value: 83946.83
+
+&lt;IPython.core.display.Javascript object&gt;
+&lt;IPython.core.display.HTML object&gt;</pre></div>
+<div class="cell md"><div class="head">cell 19 · text</div><pre> We can conclude that across all the parameter combinations we&#x27;ve tried, the best performing one is the one where `fast_period` = 15, while `slow_period` = 40.</pre></div>
+<div class="cell code"><div class="head">cell 20 · code · lines 25-26</div><pre><span class="ln">  25 </span>pass  # sandbox: removed IPython-only line
+<span class="ln">  26 </span>backtest(&#x27;smac&#x27;, jfc, fast_period=15, slow_period=40)</pre></div>
+<div class="cell out"><div class="head">cell 20 · saved output</div><pre>Using matplotlib backend: MacOSX
+Starting Portfolio Value: 100000.00
+===Global level arguments===
+init_cash : 100000
+buy_prop : 1
+sell_prop : 1
+===Strategy level arguments===
+fast_period : 15
+slow_period : 40
+2018-08-07, BUY CREATE, 270.00
+2018-08-07, Cash: 100000.0
+2018-08-07, Price: 270.0
+2018-08-07, Buy prop size: 367
+2018-08-07, Afforded size: 367
+2018-08-07, Final size: 367
+2018-08-08, BUY EXECUTED, Price: 270.00, Cost: 99090.00, Comm 743.17
+2018-09-21, SELL CREATE, 271.00
+2018-09-24, SELL EXECUTED, Price: 271.00, Cost: 99090.00, Comm 745.93
+2018-09-24, OPERATION PROFIT, GROSS 367.00, NET -1122.10
+2018-11-05, BUY CREATE, 280.00
+2018-11-05, Cash: 98877.89749999999
+2018-11-05, Price: 280.0
+2018-11-05, Buy prop size: 350
+2018-11-05, Afforded size: 350
+2018-11-05, Final size: 350
+2018-11-06, BUY EXECUTED, Price: 280.00, Cost: 98000.00, Comm 735.00
+Final Portfolio Value: 102272.90
+
+&lt;IPython.core.display.Javascript object&gt;
+&lt;IPython.core.display.HTML object&gt;</pre></div>
+<div class="cell md"><div class="head">cell 21 · text</div><pre>## Relevant resources
+1. Medium article
+2. [Backtrader repo](https://github.com/mementum/backtrader)</pre></div>
+<div class="cell md"><div class="head">cell 22 · text</div><pre>## How to contribute more trading strategies
+
+#### Checkout `fastquant/strategies.py`
+
+1. New strategies can be added with as little as 20 lines of code (excluding docs)
+2. Please let me know if you&#x27;re intrested in contributing! :)
+3. Happy to walk you through the process personally, still in the process of writing a tutorial
+
+#### Planning to add the following TA strategies next:
+1. SMAC [DONE]
+2. RSI [DONE]
+3. Bollinger Bands
+4. Moving Average Convergence Divergence
+5. EMAC (exponential moving average crossover)
+6. On-Balance-Volume
+7. Ichimoku Kinko Hyo
+8. Average Directional Index
+9. Parabolic Stop and Reverse (SAR)
+10. Stochastic
+
+#### For advanced DS peeps who want to go straight into ML based indicators, I also encourage you to contribute!
+
+## Next webinar - Lecture 3: Relative Strength Index (Theory + backtesting)</pre></div>
+<div class="cell code"><div class="head">cell 23 · code · lines 27-27</div><pre><span class="ln">  27 </span></pre></div>

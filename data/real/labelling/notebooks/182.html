@@ -1,0 +1,179 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>182 commodity_trend_following_chinese_futures</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>182 · commodity_trend_following_chinese_futures</h1><div class='meta'><b>rolling-panda-san_notebooks</b> · rolling-panda-san_notebooks/commodity_trend_following_chinese_futures.ipynb<br>library <b>pandas</b> · platform <b>none</b> · data <b>library/none</b> · 15 code cells, 84 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># Commodity trend following in Chinese futures markets
+
+In this notebook, we investiate the popular trend following strategy in Chinese futures markets.</pre></div>
+<div class="cell code"><div class="head">cell 2 · code · lines 1-18</div><pre><span class="ln">   1 </span>from datetime import datetime
+<span class="ln">   2 </span>from itertools import product
+<span class="ln">   3 </span>import logging
+<span class="ln">   4 </span>import warnings
+<span class="ln">   5 </span>warnings.simplefilter(action=&#x27;ignore&#x27;, category=FutureWarning)
+<span class="ln">   6 </span>
+<span class="ln">   7 </span>import pandas as pd
+<span class="ln">   8 </span>import pytz
+<span class="ln">   9 </span>import matplotlib.pyplot as plt
+<span class="ln">  10 </span>import matplotlib.ticker as mticker
+<span class="ln">  11 </span>plt.style.use(&#x27;bmh&#x27;)
+<span class="ln">  12 </span>
+<span class="ln">  13 </span>from vivace.backtest import signal
+<span class="ln">  14 </span>from vivace.backtest import processing
+<span class="ln">  15 </span>from vivace.backtest.contract import all_futures_zhang2017
+<span class="ln">  16 </span>from vivace.backtest.engine import BacktestEngine
+<span class="ln">  17 </span>from vivace.backtest.stats import Performance, PerfStats
+<span class="ln">  18 </span>from vivace.enums import Strategy, Weighting</pre></div>
+<div class="cell md"><div class="head">cell 3 · text</div><pre># Data
+
+As mentioned in the paper (Zhang and Zhou 2017), the changes in Dalian, Shanghai and Zhengzhou are one of the most active futures markets in the world. Futures contracts are selected based on liquidity and data availability from those three exchanges. In total we have 29 futures.</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 19-19</div><pre><span class="ln">  19 </span>all_futures_zhang2017</pre></div>
+<div class="cell out"><div class="head">cell 4 · saved output</div><pre>                        name
+ticker                      
+B8         CZCE Ferrosilicon
+B9      CZCE Manganese Silic
+VB            SHFE Aluminium
+VC               SHFE Copper
+VD              SHFE Bitumen
+VG                 SHFE Zinc
+VH                 SHFE Gold
+VP          SHFE Steel Rebar
+VQ             SHFE Fuel Oil
+VR               SHFE Rubber
+WD         DCE Fresh Hen Egg
+WF                 SHFE Lead
+WG       SHFE Steel Wire Rod
+WO          CZCE Sugar White
+WR             CZCE Methanol
+XJ           DCE Corn Starch
+XM2                 DCE Coke
+XO               SHFE Silver
+XS          DCE No.2 Soybean
+XT          DCE No.1 Soybean
+XU              DCE Soy Meal
+XV                  DCE Corn
+XX           DCE Soybean Oil
+Y0         DCE Polypropylene
+Y5      SHFE Hot-Rolled Coil
+YE2          CZCE Flat Glass
+YH            DCE Palm Olein
+YQ           DCE Coking Coal
+... (1 more lines)</pre></div>
+<div class="cell code"><div class="head">cell 5 · code · lines 20-20</div><pre><span class="ln">  20 </span>all_futures_zhang2017.shape</pre></div>
+<div class="cell out"><div class="head">cell 5 · saved output</div><pre>(29, 1)</pre></div>
+<div class="cell md"><div class="head">cell 6 · text</div><pre># Performance</pre></div>
+<div class="cell md"><div class="head">cell 7 · text</div><pre>## Long-only
+
+Firstly, the following chart shows the performance of rolling the front contract of each commodity. As visually can be seen, some commodities appears to show strong directional trend in a sustainable period of time.</pre></div>
+<div class="cell code"><div class="head">cell 8 · code · lines 21-35</div><pre><span class="ln">  21 </span>futures_long_only = []
+<span class="ln">  22 </span>
+<span class="ln">  23 </span>for k, v in all_futures_zhang2017.squeeze().items():
+<span class="ln">  24 </span>    engine = BacktestEngine(
+<span class="ln">  25 </span>        instrument=k,
+<span class="ln">  26 </span>        strategy=Strategy.DELTA_ONE.value,
+<span class="ln">  27 </span>        log_level=logging.WARNING,
+<span class="ln">  28 </span>    )
+<span class="ln">  29 </span>    engine.run()
+<span class="ln">  30 </span>    level = engine.calculate_equity_curve(calculate_net=False)
+<span class="ln">  31 </span>    futures_long_only.append(
+<span class="ln">  32 </span>        level.rename(v)
+<span class="ln">  33 </span>    )
+<span class="ln">  34 </span>
+<span class="ln">  35 </span>futures_long_only = pd.concat(futures_long_only, axis=1).ffill()</pre></div>
+<div class="cell out"><div class="head">cell 8 · saved output</div><pre>/tmp/ipykernel_24/1112380255.py:15: Pandas4Warning: Sorting by default when concatenating all DatetimeIndex is deprecated.  In the future, pandas will respect the default of `sort=False`. Specify `sort=True` or `sort=False` to silence this message. If you see this warnings when not directly calling concat, report a bug to pandas.
+  futures_long_only = pd.concat(futures_long_only, axis=1).ffill()</pre></div>
+<div class="cell code"><div class="head">cell 9 · code · lines 36-36</div><pre><span class="ln">  36 </span>futures_long_only.plot(figsize=(14, 20), subplots=True, layout=(10, 3), lw=1, logy=True);</pre></div>
+<div class="cell out"><div class="head">cell 9 · saved output</div><pre>&lt;Figure size 1400x2000 with 30 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 10 · text</div><pre>## Trend following
+
+In Zhang and Zhou (2017), various trend-following signals, including moving averages and price changes, are investigated. However, in this notebook, we employ a simpler rule, as used in the seminal work by Moskowitz (2012), to ensure consistency and assess robustness.</pre></div>
+<div class="cell code"><div class="head">cell 11 · code · lines 37-49</div><pre><span class="ln">  37 </span>engine = BacktestEngine(
+<span class="ln">  38 </span>    strategy=Strategy.DELTA_ONE.value,
+<span class="ln">  39 </span>    instrument=all_futures_zhang2017.index,
+<span class="ln">  40 </span>    signal=signal.ParallelSignal([
+<span class="ln">  41 </span>        signal.VolatilityScale(agg_method=&#x27;ewm&#x27;, com=60, ann_factor=261, 
+<span class="ln">  42 </span>                               target_volatility=0.4, signal_cap=0.95,
+<span class="ln">  43 </span>                               post_process=processing.AsFreq(freq=&#x27;ME&#x27;, method=&#x27;pad&#x27;)),
+<span class="ln">  44 </span>        signal.TSMOMMoskowitz2012(post_process=processing.AsFreq(freq=&#x27;ME&#x27;, method=&#x27;pad&#x27;))
+<span class="ln">  45 </span>    ], weighting=&#x27;product&#x27;),
+<span class="ln">  46 </span>    weighting=Weighting.EQUAL_WEIGHT.value,
+<span class="ln">  47 </span>    log_level=logging.WARN,
+<span class="ln">  48 </span>)
+<span class="ln">  49 </span>engine.run()</pre></div>
+<div class="cell code"><div class="head">cell 12 · code · lines 50-51</div><pre><span class="ln">  50 </span>portfolio_return = (engine.calculate_equity_curve(calculate_net=False, rebalance_freq=&#x27;ME&#x27;)
+<span class="ln">  51 </span>                    .rename(&#x27;Trend-following portfolio (Zhang and Zhou 2017)&#x27;))</pre></div>
+<div class="cell md"><div class="head">cell 13 · text</div><pre>Despite differences in methodology, the trend-following portfolio demonstrated strong performance. However, caution is warranted when interpreting these results, as they are calculated gross of transaction costs, and executing trades in these commodity markets may incur higher costs compared to traditional Western commodities. Furthermore, average investors might face challenges accessing Chinese markets due to local regulations.</pre></div>
+<div class="cell code"><div class="head">cell 14 · code · lines 52-55</div><pre><span class="ln">  52 </span>fig, ax = plt.subplots(figsize=(8, 4.5))
+<span class="ln">  53 </span>portfolio_return.plot(ax=ax, logy=True);
+<span class="ln">  54 </span>ax.set_title(&#x27;Trend-following portfolio (Zhang and Zhou 2017)&#x27;)
+<span class="ln">  55 </span>ax.set_ylabel(&#x27;Cumulative returns&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 14 · saved output</div><pre>&lt;Figure size 800x450 with 1 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 15 · code · lines 56-56</div><pre><span class="ln">  56 </span>portfolio_return.pipe(Performance).summary()</pre></div>
+<div class="cell out"><div class="head">cell 15 · saved output</div><pre>                 Trend-following portfolio (Zhang and Zhou 2017)
+CAGR                                                    0.160721
+Annualised vol                                          0.122330
+Sharpe ratio                                            1.313838
+Max drawdown                                            0.311651
+Calmar ratio                                            0.515709
+Skewness                                                0.051707
+Kurtosis                                                8.023834
+Worst return                                           -0.078959
+Worst 1d return                                        -0.078959
+Worst 1w return                                        -0.128179
+Worst 1m return                                        -0.138294</pre></div>
+<div class="cell md"><div class="head">cell 16 · text</div><pre>## Breakdown by individual contract
+
+Similar to the finding in Moskowitz 2012, Chinese commodity futures also exhibited positive Sharpe ratio for the trend-following strategy</pre></div>
+<div class="cell code"><div class="head">cell 17 · code · lines 57-57</div><pre><span class="ln">  57 </span>instrument_returns = engine.get_return_by_instrument(calculate_net=False).cumsum()</pre></div>
+<div class="cell code"><div class="head">cell 18 · code · lines 58-62</div><pre><span class="ln">  58 </span>instrument_sharpe = (instrument_returns.pipe(Performance, return_type=&#x27;diff&#x27;).summary()
+<span class="ln">  59 </span>                     .loc[PerfStats.SHARPE.value, :]
+<span class="ln">  60 </span>                     .to_frame().join(all_futures_zhang2017)
+<span class="ln">  61 </span>                     .set_index(&#x27;name&#x27;)
+<span class="ln">  62 </span>                     .squeeze())</pre></div>
+<div class="cell code"><div class="head">cell 19 · code · lines 63-68</div><pre><span class="ln">  63 </span>fig, ax = plt.subplots(figsize=(14, 4))
+<span class="ln">  64 </span>instrument_sharpe.plot(kind=&#x27;bar&#x27;, ax=ax)
+<span class="ln">  65 </span>
+<span class="ln">  66 </span>ax.set_title(&#x27;Trend-following (Zhang and Zhou 2017) Sharpe ratio&#x27;)
+<span class="ln">  67 </span>ax.set_ylabel(PerfStats.SHARPE.value);
+<span class="ln">  68 </span>ax.set_xlabel(&#x27;Instrument name&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 19 · saved output</div><pre>&lt;Figure size 1400x400 with 1 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 20 · text</div><pre>## Post publication</pre></div>
+<div class="cell code"><div class="head">cell 21 · code · lines 69-79</div><pre><span class="ln">  69 </span>publication_date = datetime(2017, 6, 30)
+<span class="ln">  70 </span>
+<span class="ln">  71 </span>fig, ax = plt.subplots(1, 2, figsize=(14, 4))
+<span class="ln">  72 </span>portfolio_return.plot(ax=ax[0], logy=True);
+<span class="ln">  73 </span>ax[0].set_title(&#x27;Trend-following portfolio (Zhang and Zhou 2017)&#x27;)
+<span class="ln">  74 </span>ax[0].set_ylabel(&#x27;Cumulative returns&#x27;);
+<span class="ln">  75 </span>ax[0].axvline(publication_date, lw=1, ls=&#x27;--&#x27;, color=&#x27;black&#x27;)
+<span class="ln">  76 </span>ax[0].text(publication_date, 100, &#x27;Publication date &#x27;, ha=&#x27;right&#x27;)
+<span class="ln">  77 </span>
+<span class="ln">  78 </span>portfolio_return.loc[publication_date:].plot(ax=ax[1], logy=True);
+<span class="ln">  79 </span>ax[1].set_title(&#x27;Trend-following portfolio\n(Zhang and Zhou 2017, post publication)&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 21 · saved output</div><pre>&lt;Figure size 1400x400 with 2 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 22 · text</div><pre>## Recent performance</pre></div>
+<div class="cell code"><div class="head">cell 23 · code · lines 80-83</div><pre><span class="ln">  80 </span>fig, ax = plt.subplots(figsize=(8, 4.5))
+<span class="ln">  81 </span>portfolio_return.tail(252 * 2).plot(ax=ax, logy=True);
+<span class="ln">  82 </span>ax.set_title(&#x27;Trend-following portfolio (Zhang and Zhou 2017)&#x27;)
+<span class="ln">  83 </span>ax.set_ylabel(&#x27;Cumulative returns&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 23 · saved output</div><pre>&lt;Figure size 800x450 with 1 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 24 · text</div><pre># Reference
+
+- Li, B., Zhang, D. and Zhou, Y., 2017. Do trend following strategies work in Chinese futures markets?. _Journal of Futures Markets_, _37_(12), pp.1226-1254.
+- Moskowitz, T.J., Ooi, Y.H. and Pedersen, L.H., 2012. Time series momentum. Journal of financial economics, 104(2), pp.228-250.</pre></div>
+<div class="cell code"><div class="head">cell 25 · code · lines 84-84</div><pre><span class="ln">  84 </span>print(f&#x27;Updated: {datetime.now(pytz.utc).strftime(&quot;%d-%b-%Y %H:%M&quot;)}&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 25 · saved output</div><pre>Updated: 09-Oct-2026 00:15</pre></div>

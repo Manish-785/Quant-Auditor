@@ -1,0 +1,186 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>26 trend_following_moskowitz2012</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>26 · trend_following_moskowitz2012</h1><div class='meta'><b>rolling-panda-san/notebooks</b> · rolling-panda-san_notebooks/trend_following_moskowitz2012.ipynb<br>library <b>?</b> · platform <b>none</b> · data <b>?</b> · 13 code cells, 71 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># Trend-following
+
+This notebook displays the performance of trend-following strategies across major asset classes. The trend signal used here is the same as the one proposed in Moskowitz et al (2012) to illustrate the basic properties of trend-following strategies. Concretely, the signal at time $t$ is defined in the paper as follows:
+$$
+signal_t^s = {\rm sign} \left( r_{t-12, t}^{s} \right) \frac{40\%}{\sigma_{t}^{s}}  
+$$
+where $r_{t-12, t}^{s}$ is a return from time $t-12$ to $t$ for an instrument $s$ (return is measured on a monthly basis), $\sigma_{t}^{s}$ is a trailing realised volatility. Therefore the trend signal is just binary based on the past 1 year returns, adjusted by the realised volatility to achieve the target volatility (40%).
+
+Note that like the notebook for long-only returns, results are computed by using a private library called `vivace`.</pre></div>
+<div class="cell code"><div class="head">cell 2 · code · lines 1-16</div><pre><span class="ln">   1 </span>from datetime import datetime
+<span class="ln">   2 </span>import logging
+<span class="ln">   3 </span>import warnings
+<span class="ln">   4 </span>warnings.simplefilter(action=&#x27;ignore&#x27;, category=FutureWarning)
+<span class="ln">   5 </span>
+<span class="ln">   6 </span>import pandas as pd
+<span class="ln">   7 </span>import pytz
+<span class="ln">   8 </span>import matplotlib.pyplot as plt
+<span class="ln">   9 </span>plt.style.use(&#x27;bmh&#x27;)
+<span class="ln">  10 </span>
+<span class="ln">  11 </span>from vivace.backtest import signal
+<span class="ln">  12 </span>from vivace.backtest import processing
+<span class="ln">  13 </span>from vivace.backtest.contract import all_futures_moskowitz2012
+<span class="ln">  14 </span>from vivace.backtest.engine import BacktestEngine
+<span class="ln">  15 </span>from vivace.backtest.stats import Performance, PerfStats
+<span class="ln">  16 </span>from vivace.enums import Strategy, Weighting</pre></div>
+<div class="cell md"><div class="head">cell 3 · text</div><pre># Data</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 17-17</div><pre><span class="ln">  17 </span>all_futures_moskowitz2012[&#x27;name&#x27;].values</pre></div>
+<div class="cell out"><div class="head">cell 4 · saved output</div><pre>&lt;ArrowStringArray&gt;
+[                 &#x27;Aluminium&#x27;,            &#x27;Brent Crude Oil&#x27;,
+                &#x27;Live Cattle&#x27;,                      &#x27;Cocoa&#x27;,
+                     &#x27;Coffee&#x27;,                     &#x27;Copper&#x27;,
+                       &#x27;Corn&#x27;,                     &#x27;Cotton&#x27;,
+              &#x27;WTI Crude Oil&#x27;,                    &#x27;Gas Oil&#x27;,
+                       &#x27;Gold&#x27;,                &#x27;Heating Oil&#x27;,
+                   &#x27;Lean Hog&#x27;,                &#x27;Natural Gas&#x27;,
+                     &#x27;Nickel&#x27;,                   &#x27;Platinum&#x27;,
+                     &#x27;Silver&#x27;,                    &#x27;Soybean&#x27;,
+               &#x27;Soybean Meal&#x27;,                &#x27;Soybean Oil&#x27;,
+                      &#x27;Sugar&#x27;,                   &#x27;Gasoline&#x27;,
+                      &#x27;Wheat&#x27;,                       &#x27;Zinc&#x27;,
+          &#x27;Australian Dollar&#x27;,              &#x27;British Pound&#x27;,
+                       &#x27;Euro&#x27;,            &#x27;Canadian Dollar&#x27;,
+               &#x27;Japanese Yen&#x27;,                    &#x27;SPI 200&#x27;,
+                        &#x27;DAX&#x27;,                    &#x27;IBEX 35&#x27;,
+                     &#x27;CAC 40&#x27;,                      &#x27;Topix&#x27;,
+                        &#x27;AEX&#x27;,                   &#x27;FTSE 100&#x27;,
+                    &#x27;S&amp;P 500&#x27;,  &#x27;Australia 3-year Treasury&#x27;,
+ &#x27;Australia 10-year Treasury&#x27;,             &#x27;Germany Schatz&#x27;,
+               &#x27;Germany Bobl&#x27;,               &#x27;Germany Bund&#x27;,
+               &#x27;Germany Buxl&#x27;,    &#x27;Canada 10-year Treasury&#x27;,
+                        &#x27;JGB&#x27;,                       &#x27;Gilt&#x27;,
+         &#x27;US 2-year Treasury&#x27;,         &#x27;US 5-year Treasury&#x27;,
+        &#x27;US 10-year Treasury&#x27;,           &#x27;US Treasury Bond&#x27;]
+Length: 50, dtype: str</pre></div>
+<div class="cell code"><div class="head">cell 5 · code · lines 18-18</div><pre><span class="ln">  18 </span>len(all_futures_moskowitz2012)</pre></div>
+<div class="cell out"><div class="head">cell 5 · saved output</div><pre>50</pre></div>
+<div class="cell md"><div class="head">cell 6 · text</div><pre>We try to use the same contract as the original paper where possible, resulting 50 futures contracts to analyse. The trading universe covers a wide range of asset classes and regions, and is made up of following instruments:
+- Equity index futures
+- Government bond futures
+- FX futures
+- Commodity futures
+
+where the same trend detection method is applied.</pre></div>
+<div class="cell md"><div class="head">cell 7 · text</div><pre># Performance
+
+## Run backtest
+We can initiate an engine instance by specifying certain signal methodologies. Here in addition to using the proposed trend signal formula, the signal is then observed on a monthly basis to be in line with the assumption of the paper. (defined in the `post_process` argument).  
+
+The calculation of signal itself requires just one line and is implemented like follows (in the `calculate` method):
+```python
+class TSMOMMoskowitz2012(TimeSeriesSignal):
+    def __init__(self, lookback: int = 252, shift: int = 2,
+                 post_process=processing.AsFreq(freq=&#x27;ME&#x27;, method=&#x27;pad&#x27;)):
+        super().__init__()
+        self.lookback = lookback
+        self.shift = shift
+        self.post_process = post_process
+
+    def calculate(self, instrument_return: pd.Series, *args, **kwargs) -&gt; pd.Series:
+        signal = instrument_return.rolling(self.lookback).sum().fillna(0).pipe(np.sign).shift(self.shift)
+        return signal
+```
+
+Furthermore, the ex-ante voaltility is measured by the exponentially weighted standard deviation with the center of mass of 60 days, as used in the paper. One difference from the paper is that the backtest also employs a cap on the volatility scaling (parameter `signal_cap`) in order to ensure that leverages are below trailing 95%ile. This is required for certain commodity futures because they had significantly large returns which could bankrupt the backtest in the early days.</pre></div>
+<div class="cell code"><div class="head">cell 8 · code · lines 19-31</div><pre><span class="ln">  19 </span>engine = BacktestEngine(
+<span class="ln">  20 </span>    strategy=Strategy.DELTA_ONE.value,
+<span class="ln">  21 </span>    instrument=all_futures_moskowitz2012.index,
+<span class="ln">  22 </span>    signal=signal.ParallelSignal([
+<span class="ln">  23 </span>        signal.VolatilityScale(agg_method=&#x27;ewm&#x27;, com=60, ann_factor=261, 
+<span class="ln">  24 </span>                               target_volatility=0.4, signal_cap=0.95,
+<span class="ln">  25 </span>                               post_process=processing.AsFreq(freq=&#x27;ME&#x27;, method=&#x27;pad&#x27;)),
+<span class="ln">  26 </span>        signal.TSMOMMoskowitz2012(post_process=processing.AsFreq(freq=&#x27;ME&#x27;, method=&#x27;pad&#x27;))
+<span class="ln">  27 </span>    ], weighting=&#x27;product&#x27;),
+<span class="ln">  28 </span>    weighting=Weighting.EQUAL_WEIGHT.value,
+<span class="ln">  29 </span>    log_level=logging.WARN,
+<span class="ln">  30 </span>)
+<span class="ln">  31 </span>engine.run()</pre></div>
+<div class="cell md"><div class="head">cell 9 · text</div><pre>## Portfolio
+
+The portfolio is constructed with a equal-risk (realised volatility) weighting methodology. This is simple to compute however in practice this is not desiable because of various reasons. The biggest reason is liquidity because not all of the futures have the same liquidity. Certainly S&amp;P500 futures would have much deeper liquidity than some other isoteric commodity futures.</pre></div>
+<div class="cell code"><div class="head">cell 10 · code · lines 32-33</div><pre><span class="ln">  32 </span>portfolio_return = (engine.calculate_equity_curve(calculate_net=False, rebalance_freq=&#x27;ME&#x27;)
+<span class="ln">  33 </span>                    .rename(&#x27;Trend-following portfolio (Moskowitz 2012)&#x27;))</pre></div>
+<div class="cell md"><div class="head">cell 11 · text</div><pre>This portfolio worked well over 60 years with a Sharpe ratio of above 1.0 (gross of costs), however notice that this naive implementation of trend following seems to have somewhat weakened since around 2015.</pre></div>
+<div class="cell code"><div class="head">cell 12 · code · lines 34-37</div><pre><span class="ln">  34 </span>fig, ax = plt.subplots(figsize=(8, 4.5))
+<span class="ln">  35 </span>portfolio_return.plot(ax=ax, logy=True);
+<span class="ln">  36 </span>ax.set_title(&#x27;Trend-following portfolio (Moskowitz 2012)&#x27;)
+<span class="ln">  37 </span>ax.set_ylabel(&#x27;Cumulative returns&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 12 · saved output</div><pre>&lt;Figure size 800x450 with 1 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 13 · code · lines 38-38</div><pre><span class="ln">  38 </span>portfolio_return.pipe(Performance).summary()</pre></div>
+<div class="cell out"><div class="head">cell 13 · saved output</div><pre>                 Trend-following portfolio (Moskowitz 2012)
+CAGR                                               0.127843
+Annualised vol                                     0.122591
+Sharpe ratio                                       1.042839
+Max drawdown                                       0.394379
+Calmar ratio                                       0.324163
+Skewness                                          -0.331244
+Kurtosis                                           7.096748
+Worst return                                      -0.084174
+Worst 1d return                                   -0.084174
+Worst 1w return                                   -0.150155
+Worst 1m return                                   -0.318752</pre></div>
+<div class="cell md"><div class="head">cell 14 · text</div><pre>## Breakdown by futures contract
+
+Most of the contracts contributed positively when the trend-following signal is applied.</pre></div>
+<div class="cell code"><div class="head">cell 15 · code · lines 39-39</div><pre><span class="ln">  39 </span>instrument_returns = engine.get_return_by_instrument(calculate_net=False).cumsum()</pre></div>
+<div class="cell code"><div class="head">cell 16 · code · lines 40-45</div><pre><span class="ln">  40 </span>instrument_sharpe = (instrument_returns.pipe(Performance, return_type=&#x27;diff&#x27;).summary()
+<span class="ln">  41 </span>                     .loc[PerfStats.SHARPE.value, :]
+<span class="ln">  42 </span>                     .to_frame().join(all_futures_moskowitz2012)
+<span class="ln">  43 </span>                     .sort_values([&#x27;asset_class&#x27;, &#x27;name&#x27;])
+<span class="ln">  44 </span>                     .set_index(&#x27;name&#x27;)
+<span class="ln">  45 </span>                     .squeeze())</pre></div>
+<div class="cell code"><div class="head">cell 17 · code · lines 46-55</div><pre><span class="ln">  46 </span>fig, ax = plt.subplots(figsize=(14, 4))
+<span class="ln">  47 </span>instrument_sharpe.plot(kind=&#x27;bar&#x27;, ax=ax)
+<span class="ln">  48 </span>
+<span class="ln">  49 </span>ax.set_title(&#x27;Trend-following (Moskowitz 2012) Sharpe ratio&#x27;)
+<span class="ln">  50 </span>ax.set_ylabel(PerfStats.SHARPE.value);
+<span class="ln">  51 </span>ax.set_xlabel(&#x27;Instrument name&#x27;)
+<span class="ln">  52 </span>ax.axhline(0, lw=1, color=&#x27;black&#x27;);
+<span class="ln">  53 </span>ax.axvline(23.5, lw=1, color=&#x27;black&#x27;);
+<span class="ln">  54 </span>ax.axvline(28.5, lw=1, color=&#x27;black&#x27;);
+<span class="ln">  55 </span>ax.axvline(36.5, lw=1, color=&#x27;black&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 17 · saved output</div><pre>&lt;Figure size 1400x400 with 1 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 18 · text</div><pre>## Post puiblication</pre></div>
+<div class="cell code"><div class="head">cell 19 · code · lines 56-66</div><pre><span class="ln">  56 </span>publication_date = datetime(2011, 12, 11)
+<span class="ln">  57 </span>
+<span class="ln">  58 </span>fig, ax = plt.subplots(1, 2, figsize=(14, 4))
+<span class="ln">  59 </span>portfolio_return.plot(ax=ax[0], logy=True);
+<span class="ln">  60 </span>ax[0].set_title(&#x27;Trend-following portfolio (Moskowitz 2012)&#x27;)
+<span class="ln">  61 </span>ax[0].set_ylabel(&#x27;Cumulative returns&#x27;);
+<span class="ln">  62 </span>ax[0].axvline(publication_date, lw=1, ls=&#x27;--&#x27;, color=&#x27;black&#x27;)
+<span class="ln">  63 </span>ax[0].text(publication_date, 100, &#x27;Publication date &#x27;, ha=&#x27;right&#x27;)
+<span class="ln">  64 </span>
+<span class="ln">  65 </span>portfolio_return.loc[publication_date:].plot(ax=ax[1], logy=True);
+<span class="ln">  66 </span>ax[1].set_title(&#x27;Trend-following portfolio\n(Moskowitz 2012, post publication)&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 19 · saved output</div><pre>&lt;Figure size 1400x400 with 2 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 20 · text</div><pre>## Recent performance</pre></div>
+<div class="cell code"><div class="head">cell 21 · code · lines 67-70</div><pre><span class="ln">  67 </span>fig, ax = plt.subplots(figsize=(8, 4.5))
+<span class="ln">  68 </span>portfolio_return.tail(252 * 2).plot(ax=ax, logy=True);
+<span class="ln">  69 </span>ax.set_title(&#x27;Trend-following portfolio (Moskowitz 2012)&#x27;)
+<span class="ln">  70 </span>ax.set_ylabel(&#x27;Cumulative returns&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 21 · saved output</div><pre>&lt;Figure size 800x450 with 1 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 22 · text</div><pre># Reference
+
+- Moskowitz, T.J., Ooi, Y.H. and Pedersen, L.H., 2012. Time series momentum. Journal of financial economics, 104(2), pp.228-250.</pre></div>
+<div class="cell code"><div class="head">cell 23 · code · lines 71-71</div><pre><span class="ln">  71 </span>print(f&#x27;Updated: {datetime.now(pytz.utc).strftime(&quot;%d-%b-%Y %H:%M&quot;)}&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 23 · saved output</div><pre>Updated: 08-Oct-2026 23:13</pre></div>

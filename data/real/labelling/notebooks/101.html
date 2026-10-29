@@ -1,0 +1,229 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>101 01_backtest_with_trades</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>101 · 01_backtest_with_trades</h1><div class='meta'><b>PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition</b> · PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition/05_strategy_evaluation/01_backtest_with_trades.ipynb<br>library <b>zipline</b> · platform <b>none</b> · data <b>quandl</b> · 21 code cells, 130 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># zipline MeanReversion Backtest</pre></div>
+<div class="cell md"><div class="head">cell 2 · text</div><pre>In the chapter 04, we introduced `Zipline` to simulate the computation of alpha factors from trailing cross-sectional market, fundamental, and alternative data.
+
+Now we will exploit the alpha factors to derive and act on buy and sell signals using the custom MeanReversion factor developed in the last chapter.</pre></div>
+<div class="cell md"><div class="head">cell 3 · text</div><pre>## Imports</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 1-2</div><pre><span class="ln">   1 </span>import warnings
+<span class="ln">   2 </span>warnings.filterwarnings(&#x27;ignore&#x27;)</pre></div>
+<div class="cell code"><div class="head">cell 5 · code · lines 3-31</div><pre><span class="ln">   3 </span>import sys
+<span class="ln">   4 </span>import numpy as np
+<span class="ln">   5 </span>import pandas as pd
+<span class="ln">   6 </span>from pytz import UTC
+<span class="ln">   7 </span>
+<span class="ln">   8 </span>from logbook import (NestedSetup, NullHandler, Logger, StreamHandler, StderrHandler, 
+<span class="ln">   9 </span>                     INFO, WARNING, DEBUG, ERROR)
+<span class="ln">  10 </span>
+<span class="ln">  11 </span>from zipline import run_algorithm
+<span class="ln">  12 </span>from zipline.api import (attach_pipeline, 
+<span class="ln">  13 </span>                         date_rules, 
+<span class="ln">  14 </span>                         time_rules,
+<span class="ln">  15 </span>                         get_datetime,
+<span class="ln">  16 </span>                         order_target_percent,
+<span class="ln">  17 </span>                         pipeline_output, 
+<span class="ln">  18 </span>                         record, 
+<span class="ln">  19 </span>                         schedule_function, 
+<span class="ln">  20 </span>                         get_open_orders, 
+<span class="ln">  21 </span>                         calendars,
+<span class="ln">  22 </span>                         set_commission, 
+<span class="ln">  23 </span>                         set_slippage)
+<span class="ln">  24 </span>from zipline.finance import commission, slippage
+<span class="ln">  25 </span>from zipline.pipeline import Pipeline, CustomFactor
+<span class="ln">  26 </span>from zipline.pipeline.factors import Returns, AverageDollarVolume
+<span class="ln">  27 </span>
+<span class="ln">  28 </span>from pyfolio.utils import extract_rets_pos_txn_from_zipline
+<span class="ln">  29 </span>
+<span class="ln">  30 </span>import matplotlib.pyplot as plt
+<span class="ln">  31 </span>import seaborn as sns</pre></div>
+<div class="cell code"><div class="head">cell 6 · code · lines 32-32</div><pre><span class="ln">  32 </span>sns.set_style(&#x27;whitegrid&#x27;)</pre></div>
+<div class="cell md"><div class="head">cell 7 · text</div><pre>## Logging Setup</pre></div>
+<div class="cell code"><div class="head">cell 8 · code · lines 33-39</div><pre><span class="ln">  33 </span># setup stdout logging
+<span class="ln">  34 </span>format_string = &#x27;[{record.time: %H:%M:%S.%f}]: {record.level_name}: {record.message}&#x27;
+<span class="ln">  35 </span>zipline_logging = NestedSetup([NullHandler(level=DEBUG),
+<span class="ln">  36 </span>                               StreamHandler(sys.stdout, format_string=format_string, level=INFO),
+<span class="ln">  37 </span>                               StreamHandler(sys.stderr, level=ERROR)])
+<span class="ln">  38 </span>zipline_logging.push_application()
+<span class="ln">  39 </span>log = Logger(&#x27;Algorithm&#x27;)</pre></div>
+<div class="cell md"><div class="head">cell 9 · text</div><pre>## Algo Settings</pre></div>
+<div class="cell code"><div class="head">cell 10 · code · lines 40-45</div><pre><span class="ln">  40 </span># Settings
+<span class="ln">  41 </span>MONTH = 21
+<span class="ln">  42 </span>YEAR = 12 * MONTH
+<span class="ln">  43 </span>N_LONGS = 50
+<span class="ln">  44 </span>N_SHORTS = 50
+<span class="ln">  45 </span>VOL_SCREEN = 500</pre></div>
+<div class="cell code"><div class="head">cell 11 · code · lines 46-48</div><pre><span class="ln">  46 </span>start = pd.Timestamp(&#x27;2013-01-01&#x27;, tz=UTC)
+<span class="ln">  47 </span>end = pd.Timestamp(&#x27;2017-01-01&#x27;, tz=UTC)
+<span class="ln">  48 </span>capital_base = 1e7</pre></div>
+<div class="cell md"><div class="head">cell 12 · text</div><pre>## Mean Reversion Factor</pre></div>
+<div class="cell code"><div class="head">cell 13 · code · lines 49-57</div><pre><span class="ln">  49 </span>class MeanReversion(CustomFactor):
+<span class="ln">  50 </span>    &quot;&quot;&quot;Compute ratio of latest monthly return to 12m average,
+<span class="ln">  51 </span>       normalized by std dev of monthly returns&quot;&quot;&quot;
+<span class="ln">  52 </span>    inputs = [Returns(window_length=MONTH)]
+<span class="ln">  53 </span>    window_length = YEAR
+<span class="ln">  54 </span>
+<span class="ln">  55 </span>    def compute(self, today, assets, out, monthly_returns):
+<span class="ln">  56 </span>        df = pd.DataFrame(monthly_returns)
+<span class="ln">  57 </span>        out[:] = df.iloc[-1].sub(df.mean()).div(df.std())</pre></div>
+<div class="cell md"><div class="head">cell 14 · text</div><pre>## Create Pipeline</pre></div>
+<div class="cell md"><div class="head">cell 15 · text</div><pre>The Pipeline created by the `compute_factors()` method returns a table with a long and a short column for the 25 stocks with the largest negative and positive deviations of their last monthly return from its annual average, normalized by the standard deviation. It also limited the universe to the 500 stocks with the highest average trading volume over the last 30 trading days. </pre></div>
+<div class="cell code"><div class="head">cell 16 · code · lines 58-66</div><pre><span class="ln">  58 </span>def compute_factors():
+<span class="ln">  59 </span>    &quot;&quot;&quot;Create factor pipeline incl. mean reversion,
+<span class="ln">  60 </span>        filtered by 30d Dollar Volume; capture factor ranks&quot;&quot;&quot;
+<span class="ln">  61 </span>    mean_reversion = MeanReversion()
+<span class="ln">  62 </span>    dollar_volume = AverageDollarVolume(window_length=30)
+<span class="ln">  63 </span>    return Pipeline(columns={&#x27;longs&#x27;  : mean_reversion.bottom(N_LONGS),
+<span class="ln">  64 </span>                             &#x27;shorts&#x27; : mean_reversion.top(N_SHORTS),
+<span class="ln">  65 </span>                             &#x27;ranking&#x27;: mean_reversion.rank(ascending=False)},
+<span class="ln">  66 </span>                    screen=dollar_volume.top(VOL_SCREEN))</pre></div>
+<div class="cell md"><div class="head">cell 17 · text</div><pre>Before_trading_start() ensures the daily execution of the pipeline and the recording of the results, including the current prices.</pre></div>
+<div class="cell code"><div class="head">cell 18 · code · lines 67-72</div><pre><span class="ln">  67 </span>def before_trading_start(context, data):
+<span class="ln">  68 </span>    &quot;&quot;&quot;Run factor pipeline&quot;&quot;&quot;
+<span class="ln">  69 </span>    context.factor_data = pipeline_output(&#x27;factor_pipeline&#x27;)
+<span class="ln">  70 </span>    record(factor_data=context.factor_data.ranking)
+<span class="ln">  71 </span>    assets = context.factor_data.index
+<span class="ln">  72 </span>    record(prices=data.current(assets, &#x27;price&#x27;))</pre></div>
+<div class="cell md"><div class="head">cell 19 · text</div><pre>## Set up Rebalancing</pre></div>
+<div class="cell md"><div class="head">cell 20 · text</div><pre>The new rebalance() method submits trade orders to the exec_trades() method for the assets flagged for long and short positions by the pipeline with equal positive and negative weights. It also divests any current holdings that are no longer included in the factor signals:</pre></div>
+<div class="cell code"><div class="head">cell 21 · code · lines 73-88</div><pre><span class="ln">  73 </span>def rebalance(context, data):
+<span class="ln">  74 </span>    &quot;&quot;&quot;Compute long, short and obsolete holdings; place trade orders&quot;&quot;&quot;
+<span class="ln">  75 </span>    factor_data = context.factor_data
+<span class="ln">  76 </span>    assets = factor_data.index
+<span class="ln">  77 </span>    
+<span class="ln">  78 </span>    longs = assets[factor_data.longs]
+<span class="ln">  79 </span>    shorts = assets[factor_data.shorts]
+<span class="ln">  80 </span>    divest = context.portfolio.positions.keys() - longs.union(shorts)
+<span class="ln">  81 </span>    log.info(&#x27;{} | Longs: {:2.0f} | Shorts: {:2.0f} | {:,.2f}&#x27;.format(get_datetime().date(),
+<span class="ln">  82 </span>                                                                     len(longs), 
+<span class="ln">  83 </span>                                                                     len(shorts),
+<span class="ln">  84 </span>                                                                     context.portfolio.portfolio_value))
+<span class="ln">  85 </span>
+<span class="ln">  86 </span>    exec_trades(data, assets=divest, target_percent=0)
+<span class="ln">  87 </span>    exec_trades(data, assets=longs, target_percent=1 / N_LONGS if N_LONGS else 0)
+<span class="ln">  88 </span>    exec_trades(data, assets=shorts, target_percent=-1 / N_SHORTS if N_SHORTS else 0)</pre></div>
+<div class="cell code"><div class="head">cell 22 · code · lines 89-93</div><pre><span class="ln">  89 </span>def exec_trades(data, assets, target_percent):
+<span class="ln">  90 </span>    &quot;&quot;&quot;Place orders for assets using target portfolio percentage&quot;&quot;&quot;
+<span class="ln">  91 </span>    for asset in assets:
+<span class="ln">  92 </span>        if data.can_trade(asset) and not get_open_orders(asset):
+<span class="ln">  93 </span>            order_target_percent(asset, target_percent)</pre></div>
+<div class="cell md"><div class="head">cell 23 · text</div><pre>## Initialize Backtest</pre></div>
+<div class="cell md"><div class="head">cell 24 · text</div><pre>The `rebalance()` method runs according to `date_rules` and `time_rules` set by the `schedule_function()` utility at the beginning of the week, right after market_open as stipulated by the built-in US_EQUITIES calendar (see docs for details on rules). 
+
+You can also specify a trade commission both in relative terms and as a minimum amount. There is also an option to define slippage, which is the cost of an adverse change in price between trade decision and execution</pre></div>
+<div class="cell code"><div class="head">cell 25 · code · lines 94-106</div><pre><span class="ln">  94 </span>def initialize(context):
+<span class="ln">  95 </span>    &quot;&quot;&quot;Setup: register pipeline, schedule rebalancing,
+<span class="ln">  96 </span>        and set trading params&quot;&quot;&quot;
+<span class="ln">  97 </span>    attach_pipeline(compute_factors(), &#x27;factor_pipeline&#x27;)
+<span class="ln">  98 </span>    schedule_function(rebalance,
+<span class="ln">  99 </span>                      date_rules.week_start(),
+<span class="ln"> 100 </span>                      time_rules.market_open(),
+<span class="ln"> 101 </span>                      calendar=calendars.US_EQUITIES)
+<span class="ln"> 102 </span>
+<span class="ln"> 103 </span>    set_commission(us_equities=commission.PerShare(cost=0.00075, 
+<span class="ln"> 104 </span>                                                   min_trade_cost=.01))
+<span class="ln"> 105 </span>    set_slippage(us_equities=slippage.VolumeShareSlippage(volume_limit=0.0025, 
+<span class="ln"> 106 </span>                                                          price_impact=0.01))</pre></div>
+<div class="cell md"><div class="head">cell 26 · text</div><pre>## Run Algorithm</pre></div>
+<div class="cell md"><div class="head">cell 27 · text</div><pre>The algorithm executes upon calling the run_algorithm() function and returns the backtest performance DataFrame.</pre></div>
+<div class="cell code"><div class="head">cell 28 · code · lines 107-112</div><pre><span class="ln"> 107 </span>backtest = run_algorithm(start=start,
+<span class="ln"> 108 </span>                         end=end,
+<span class="ln"> 109 </span>                         initialize=initialize,
+<span class="ln"> 110 </span>                         before_trading_start=before_trading_start,
+<span class="ln"> 111 </span>                         bundle=&#x27;quandl&#x27;,
+<span class="ln"> 112 </span>                         capital_base=capital_base)</pre></div>
+<div class="cell out"><div class="head">cell 28 · saved output</div><pre>[ 19:45:47.847522]: INFO: 2013-01-07 | Longs: 10 | Shorts:  2 | 10,000,000.00
+[ 19:45:52.095417]: INFO: 2013-01-14 | Longs: 13 | Shorts:  3 | 10,027,422.36
+[ 19:45:52.700469]: INFO: 2013-01-22 | Longs:  8 | Shorts:  5 | 10,097,663.57
+[ 19:45:53.190897]: INFO: 2013-01-28 | Longs:  5 | Shorts: 14 | 10,106,150.06
+[ 19:45:53.810739]: INFO: 2013-02-04 | Longs: 12 | Shorts: 11 | 10,135,417.26
+[ 19:45:54.448141]: INFO: 2013-02-11 | Longs: 11 | Shorts: 13 | 10,182,644.42
+[ 19:45:55.093475]: INFO: 2013-02-19 | Longs: 21 | Shorts: 11 | 10,127,755.45
+[ 19:45:55.646754]: INFO: 2013-02-25 | Longs: 16 | Shorts:  8 | 10,180,357.23
+[ 19:45:56.316751]: INFO: 2013-03-04 | Longs: 10 | Shorts: 10 | 10,200,300.19
+[ 19:45:56.942645]: INFO: 2013-03-11 | Longs: 12 | Shorts:  7 | 10,240,453.13
+[ 19:45:57.560857]: INFO: 2013-03-18 | Longs:  7 | Shorts:  7 | 10,150,394.01
+[ 19:45:58.174192]: INFO: 2013-03-25 | Longs:  8 | Shorts:  7 | 10,149,029.25
+[ 19:45:58.673395]: INFO: 2013-04-01 | Longs:  4 | Shorts:  6 | 10,178,638.39
+[ 19:45:59.255032]: INFO: 2013-04-08 | Longs:  6 | Shorts: 13 | 10,188,518.05
+[ 19:45:59.870276]: INFO: 2013-04-15 | Longs:  5 | Shorts: 14 | 10,185,696.44
+[ 19:46:00.499841]: INFO: 2013-04-22 | Longs:  5 | Shorts: 24 | 10,154,587.17
+[ 19:46:01.161558]: INFO: 2013-04-29 | Longs:  5 | Shorts: 10 | 10,189,194.78
+[ 19:46:01.801803]: INFO: 2013-05-06 | Longs:  2 | Shorts: 10 | 10,166,211.32
+[ 19:46:02.402998]: INFO: 2013-05-13 | Longs:  4 | Shorts:  8 | 9,981,220.24
+[ 19:46:02.981176]: INFO: 2013-05-20 | Longs:  8 | Shorts:  9 | 9,943,518.58
+[ 19:46:03.574252]: INFO: 2013-05-28 | Longs: 13 | Shorts:  5 | 9,905,180.12
+[ 19:46:04.081390]: INFO: 2013-06-03 | Longs: 19 | Shorts:  6 | 9,962,705.11
+[ 19:46:04.716038]: INFO: 2013-06-10 | Longs: 10 | Shorts:  3 | 9,953,403.78
+[ 19:46:05.341995]: INFO: 2013-06-17 | Longs:  9 | Shorts:  6 | 9,978,043.58
+[ 19:46:05.935565]: INFO: 2013-06-24 | Longs:  9 | Shorts:  2 | 9,875,082.86
+[ 19:46:06.521659]: INFO: 2013-07-01 | Longs: 15 | Shorts:  3 | 9,932,122.01
+[ 19:46:07.025303]: INFO: 2013-07-08 | Longs: 13 | Shorts:  3 | 9,976,143.93
+[ 19:46:09.239819]: INFO: 2013-07-15 | Longs: 11 | Shorts:  4 | 10,094,240.18
+[ 19:46:09.846010]: INFO: 2013-07-22 | Longs:  6 | Shorts:  2 | 10,056,638.95
+[ 19:46:10.440213]: INFO: 2013-07-29 | Longs: 12 | Shorts:  3 | 10,051,076.70
+... (184 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 29 · text</div><pre>## Extract pyfolio Inputs</pre></div>
+<div class="cell md"><div class="head">cell 30 · text</div><pre>The `extract_rets_pos_txn_from_zipline` utility provided by `pyfolio` extracts the data used to compute performance metrics.</pre></div>
+<div class="cell code"><div class="head">cell 31 · code · lines 113-113</div><pre><span class="ln"> 113 </span>returns, positions, transactions = extract_rets_pos_txn_from_zipline(backtest)</pre></div>
+<div class="cell md"><div class="head">cell 32 · text</div><pre>## Persist Results for use with `pyfolio`</pre></div>
+<div class="cell code"><div class="head">cell 33 · code · lines 114-118</div><pre><span class="ln"> 114 </span>with pd.HDFStore(&#x27;backtests.h5&#x27;) as store:
+<span class="ln"> 115 </span>    store.put(&#x27;backtest/equal_weight&#x27;, backtest)
+<span class="ln"> 116 </span>    store.put(&#x27;returns/equal_weight&#x27;, returns)
+<span class="ln"> 117 </span>    store.put(&#x27;positions/equal_weight&#x27;, positions)
+<span class="ln"> 118 </span>    store.put(&#x27;transactions/equal_weight&#x27;, transactions)</pre></div>
+<div class="cell md"><div class="head">cell 34 · text</div><pre>## Plot Results</pre></div>
+<div class="cell code"><div class="head">cell 35 · code · lines 119-123</div><pre><span class="ln"> 119 </span>fig, axes= plt.subplots(nrows=2, figsize=(14,6))
+<span class="ln"> 120 </span>returns.add(1).cumprod().sub(1).plot(ax=axes[0], title=&#x27;Cumulative Returns&#x27;)
+<span class="ln"> 121 </span>transactions.groupby(transactions.dt.dt.day).txn_dollars.sum().cumsum().plot(ax=axes[1], title=&#x27;Cumulative Transactions&#x27;)
+<span class="ln"> 122 </span>fig.tight_layout()
+<span class="ln"> 123 </span>sns.despine();</pre></div>
+<div class="cell out"><div class="head">cell 35 · saved output</div><pre>&lt;Figure size 1008x432 with 2 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 36 · code · lines 124-124</div><pre><span class="ln"> 124 </span>positions.index = positions.index.date</pre></div>
+<div class="cell code"><div class="head">cell 37 · code · lines 125-127</div><pre><span class="ln"> 125 </span>fig, ax = plt.subplots(figsize=(15, 8))
+<span class="ln"> 126 </span>sns.heatmap(positions.replace(0, np.nan).dropna(how=&#x27;all&#x27;, axis=1).T, 
+<span class="ln"> 127 </span>            cmap=sns.diverging_palette(h_neg=20, h_pos=200), ax=ax, center=0);</pre></div>
+<div class="cell out"><div class="head">cell 37 · saved output</div><pre>&lt;Figure size 1080x576 with 2 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 38 · code · lines 128-128</div><pre><span class="ln"> 128 </span>positions.head()</pre></div>
+<div class="cell out"><div class="head">cell 38 · saved output</div><pre>sid         Equity(0 [A])  Equity(1 [AA])  Equity(2 [AAL])  Equity(7 [AAP])  Equity(8 [AAPL])  Equity(12 [ABBV])  Equity(13 [ABC])  Equity(20 [ABT])  Equity(21 [ACAD])  Equity(27 [ACE])  ...  Equity(3156 [XOM])  Equity(3162 [XPO])  Equity(3165 [XRX])  Equity(3171 [YELP])  Equity(3172 [YHOO])  Equity(3175 [YUM])  Equity(3180 [ZBH])  Equity(3194 [ZNGA])  Equity(3197 [ZTS])          cash
+2013-01-08            0.0             0.0              0.0              0.0               0.0                0.0               0.0               0.0                0.0               0.0  ...                 0.0                 0.0                 0.0                  0.0                  0.0                 0.0                 0.0                  0.0                 0.0  8.441446e+06
+2013-01-09            0.0             0.0              0.0              0.0               0.0                0.0               0.0               0.0                0.0               0.0  ...                 0.0                 0.0                 0.0                  0.0                  0.0                 0.0                 0.0                  0.0                 0.0  8.379079e+06
+2013-01-10            0.0             0.0              0.0              0.0               0.0                0.0               0.0               0.0                0.0               0.0  ...                 0.0                 0.0                 0.0                  0.0                  0.0                 0.0                 0.0                  0.0                 0.0  8.379079e+06
+2013-01-11            0.0             0.0              0.0              0.0               0.0                0.0               0.0               0.0                0.0               0.0  ...                 0.0                 0.0                 0.0                  0.0                  0.0                 0.0                 0.0                  0.0                 0.0  8.379079e+06
+2013-01-14            0.0             0.0              0.0              0.0               0.0                0.0               0.0               0.0                0.0               0.0  ...                 0.0                 0.0                 0.0                  0.0                  0.0                 0.0                 0.0                  0.0                 0.0  8.379079e+06
+
+[5 rows x 750 columns]</pre></div>
+<div class="cell code"><div class="head">cell 39 · code · lines 129-129</div><pre><span class="ln"> 129 </span>transactions.info()</pre></div>
+<div class="cell out"><div class="head">cell 39 · saved output</div><pre>&lt;class &#x27;pandas.core.frame.DataFrame&#x27;&gt;
+DatetimeIndex: 6505 entries, 2013-01-08 21:00:00+00:00 to 2016-12-30 21:00:00+00:00
+Data columns (total 8 columns):
+ #   Column       Non-Null Count  Dtype              
+---  ------       --------------  -----              
+ 0   sid          6505 non-null   object             
+ 1   symbol       6505 non-null   object             
+ 2   price        6505 non-null   float64            
+ 3   order_id     6502 non-null   object             
+ 4   amount       6505 non-null   int64              
+ 5   commission   0 non-null      object             
+ 6   dt           6505 non-null   datetime64[ns, UTC]
+ 7   txn_dollars  6505 non-null   float64            
+dtypes: datetime64[ns, UTC](1), float64(2), int64(1), object(4)
+memory usage: 457.4+ KB</pre></div>
+<div class="cell code"><div class="head">cell 40 · code · lines 130-130</div><pre><span class="ln"> 130 </span></pre></div>

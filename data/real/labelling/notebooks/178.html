@@ -1,0 +1,183 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>178 commodity_intra_curve</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>178 · commodity_intra_curve</h1><div class='meta'><b>rolling-panda-san_notebooks</b> · rolling-panda-san_notebooks/commodity_intra_curve.ipynb<br>library <b>pandas</b> · platform <b>none</b> · data <b>library/none</b> · 18 code cells, 94 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># Commodity intra-curve
+
+This notebook analyses commodity intra-curve carry strategy. The strategy takes long positions on F3 and short positions on F0. The rationale behind this idea is that commodity producers hedge price risk by selling long-dated futures while commoidty consumers buy short-dated futures to secure near-term consumption. By trading F0 vs F3 one can provide an &#x27;insurance risk premia&#x27; to those market participants.</pre></div>
+<div class="cell code"><div class="head">cell 2 · code · lines 1-16</div><pre><span class="ln">   1 </span>from datetime import datetime
+<span class="ln">   2 </span>import logging
+<span class="ln">   3 </span>import warnings
+<span class="ln">   4 </span>warnings.simplefilter(action=&#x27;ignore&#x27;, category=FutureWarning)
+<span class="ln">   5 </span>
+<span class="ln">   6 </span>import pandas as pd
+<span class="ln">   7 </span>import pytz
+<span class="ln">   8 </span>import matplotlib.pyplot as plt
+<span class="ln">   9 </span>import matplotlib.ticker as mticker
+<span class="ln">  10 </span>plt.style.use(&#x27;bmh&#x27;)
+<span class="ln">  11 </span>
+<span class="ln">  12 </span>from vivace.backtest import signal
+<span class="ln">  13 </span>from vivace.backtest.contract import all_futures_lfis_commodity2015, InstrumentDef
+<span class="ln">  14 </span>from vivace.backtest.engine import BacktestEngine
+<span class="ln">  15 </span>from vivace.backtest.stats import Performance
+<span class="ln">  16 </span>from vivace.enums import Strategy, Weighting, RollRule</pre></div>
+<div class="cell md"><div class="head">cell 3 · text</div><pre># Data
+
+22 commodity futures are used as per La Française Group 2015.</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 17-17</div><pre><span class="ln">  17 </span>all_futures_lfis_commodity2015</pre></div>
+<div class="cell out"><div class="head">cell 4 · saved output</div><pre>                   name
+ticker                 
+LX                 Zinc
+KW         Wheat Kansas
+W                 Wheat
+SB                Sugar
+SM         Soybean Meal
+BO          Soybean Oil
+S               Soybean
+SI               Silver
+LN               Nickel
+NG          Natural Gas
+LC          Live Cattle
+LH             Lean Hog
+HO          Heating Oil
+GC                 Gold
+XB             Gasoline
+CL        WTI Crude Oil
+CT               Cotton
+C                  Corn
+HG               Copper
+KC               Coffee
+CO      Brent Crude Oil
+LA            Aluminium</pre></div>
+<div class="cell code"><div class="head">cell 5 · code · lines 18-18</div><pre><span class="ln">  18 </span>all_futures_lfis_commodity2015.shape</pre></div>
+<div class="cell out"><div class="head">cell 5 · saved output</div><pre>(22, 1)</pre></div>
+<div class="cell md"><div class="head">cell 6 · text</div><pre># Performance</pre></div>
+<div class="cell md"><div class="head">cell 7 · text</div><pre>## Run backtest
+
+In La Française Group 2015, they report a strategy which buys F3 and sells F0 for each commodity futures. Each futures are equally weighted. However, it is not immediately clear the exact definition of F3 and F0. Here we follow the common definition used in the commodity benchmark space such as BCOM.</pre></div>
+<div class="cell code"><div class="head">cell 8 · code · lines 19-22</div><pre><span class="ln">  19 </span>instrument = []
+<span class="ln">  20 </span>for i in all_futures_lfis_commodity2015.index:
+<span class="ln">  21 </span>    instrument.append(InstrumentDef(i, id=f&#x27;{i}_F3&#x27;, long_or_short=1, forwardness=3, nth_expiry=None, roll_rule=RollRule.FIFTH_BIZ_DAY.value, roll_period=5))
+<span class="ln">  22 </span>    instrument.append(InstrumentDef(i, id=f&#x27;{i}_F0&#x27;, long_or_short=-1, forwardness=0, nth_expiry=None, roll_rule=RollRule.FIFTH_BIZ_DAY.value, roll_period=5))</pre></div>
+<div class="cell code"><div class="head">cell 9 · code · lines 23-29</div><pre><span class="ln">  23 </span>engine = BacktestEngine(
+<span class="ln">  24 </span>    strategy=Strategy.DELTA_ONE.value,
+<span class="ln">  25 </span>    instrument=instrument,
+<span class="ln">  26 </span>    weighting=Weighting.EQUAL_WEIGHT.value,
+<span class="ln">  27 </span>    log_level=logging.WARN,
+<span class="ln">  28 </span>)
+<span class="ln">  29 </span>engine.run()</pre></div>
+<div class="cell code"><div class="head">cell 10 · code · lines 30-31</div><pre><span class="ln">  30 </span>portfolio_return = (engine.calculate_equity_curve(calculate_net=False)
+<span class="ln">  31 </span>                    .rename(&#x27;Commodity intra-curve portfolio&#x27;))</pre></div>
+<div class="cell md"><div class="head">cell 11 · text</div><pre>With this very naive configuration, the strategy doesn&#x27;t seem to be working.</pre></div>
+<div class="cell code"><div class="head">cell 12 · code · lines 32-35</div><pre><span class="ln">  32 </span>fig, ax = plt.subplots(figsize=(8, 4.5))
+<span class="ln">  33 </span>portfolio_return.plot(ax=ax, logy=True);
+<span class="ln">  34 </span>ax.set_title(&#x27;Commodity intra-curve portfolio&#x27;)
+<span class="ln">  35 </span>ax.set_ylabel(&#x27;Cumulative returns&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 12 · saved output</div><pre>&lt;Figure size 800x450 with 1 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 13 · code · lines 36-36</div><pre><span class="ln">  36 </span>portfolio_return.pipe(Performance).summary()</pre></div>
+<div class="cell out"><div class="head">cell 13 · saved output</div><pre>                 Commodity intra-curve portfolio
+CAGR                                   -0.003663
+Annualised vol                          0.029878
+Sharpe ratio                           -0.122586
+Max drawdown                            0.515959
+Calmar ratio                           -0.007099
+Skewness                                0.322420
+Kurtosis                               18.771572
+Worst return                           -0.028083
+Worst 1d return                        -0.028083
+Worst 1w return                        -0.023046
+Worst 1m return                        -0.047945</pre></div>
+<div class="cell md"><div class="head">cell 14 · text</div><pre>## Performance decomposition</pre></div>
+<div class="cell code"><div class="head">cell 15 · code · lines 37-37</div><pre><span class="ln">  37 </span>return_by_commodity = engine.get_return_by_instrument(calculate_net=False)</pre></div>
+<div class="cell md"><div class="head">cell 16 · text</div><pre>From the decompositon below, F3 - F0 does not seem to be observed across commodities but only for a few contracts. Furthermore it appears unstable over time even if it had positive returns in the long run. Given the nature of spread trading, certain commodities such as precious metal have much muted realised volatility. Hence they point out that a naive portfolio construction will make the strategy primarily exposed to natural gas.</pre></div>
+<div class="cell code"><div class="head">cell 17 · code · lines 38-48</div><pre><span class="ln">  38 </span>fig, ax = plt.subplots(6, 4, figsize=(12, 15), sharex=True, sharey=True)
+<span class="ln">  39 </span>ax = ax.flatten()
+<span class="ln">  40 </span>
+<span class="ln">  41 </span>for idx, i in enumerate(all_futures_lfis_commodity2015.index):
+<span class="ln">  42 </span>    (return_by_commodity.filter(regex=f&#x27;^{i}_&#x27;).dropna().sum(axis=1).add(1).cumprod()
+<span class="ln">  43 </span>     .to_frame(&#x27;F3 - F0&#x27;)
+<span class="ln">  44 </span>     .plot(ax=ax[idx], logy=True))
+<span class="ln">  45 </span>    ax[idx].set_title(all_futures_lfis_commodity2015.at[i, &#x27;name&#x27;])
+<span class="ln">  46 </span>    
+<span class="ln">  47 </span>    
+<span class="ln">  48 </span>fig.tight_layout()</pre></div>
+<div class="cell out"><div class="head">cell 17 · saved output</div><pre>&lt;Figure size 1200x1500 with 24 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 18 · text</div><pre>## Strategy&#x27;s risk
+
+In the report, they mention that the spread position (F3 - F0) for certain commodities is exposed to weather and seasonal risk factors. </pre></div>
+<div class="cell code"><div class="head">cell 19 · code · lines 49-63</div><pre><span class="ln">  49 </span>def drawdown(ret: pd.Series) -&gt; pd.Series:
+<span class="ln">  50 </span>    level = ret.add(1).cumprod()
+<span class="ln">  51 </span>    return level / level.cummax() - 1
+<span class="ln">  52 </span>
+<span class="ln">  53 </span>def monthly_mdd(instrument: str, start_date: datetime) -&gt; pd.DataFrame:
+<span class="ln">  54 </span>    result = (return_by_commodity.filter(regex=f&#x27;^{instrument}_&#x27;).sum(axis=1).to_frame(&#x27;monthly_return&#x27;)
+<span class="ln">  55 </span>              [start_date:]
+<span class="ln">  56 </span>              .assign(
+<span class="ln">  57 </span>                  year=lambda df: df.index.year,
+<span class="ln">  58 </span>                  month=lambda df: df.index.month)
+<span class="ln">  59 </span>              .groupby([&#x27;year&#x27;, &#x27;month&#x27;])[&#x27;monthly_return&#x27;]
+<span class="ln">  60 </span>              .apply(lambda x: drawdown(x).min())
+<span class="ln">  61 </span>              .reset_index()
+<span class="ln">  62 </span>              .pivot_table(&#x27;monthly_return&#x27;, index=&#x27;year&#x27;, columns=&#x27;month&#x27;))
+<span class="ln">  63 </span>    return result</pre></div>
+<div class="cell md"><div class="head">cell 20 · text</div><pre>As can be seen below, natural gas tends to have larger drawdowns in winter time which is weather related. </pre></div>
+<div class="cell code"><div class="head">cell 21 · code · lines 64-69</div><pre><span class="ln">  64 </span>fig, ax = plt.subplots()
+<span class="ln">  65 </span>monthly_mdd(&#x27;NG&#x27;, datetime(1991, 1, 1)).plot(kind=&#x27;box&#x27;, showfliers=True, ax=ax)
+<span class="ln">  66 </span>ax.set_xlabel(&#x27;Month&#x27;)
+<span class="ln">  67 </span>ax.set_ylabel(&#x27;Monthly drawdown&#x27;)
+<span class="ln">  68 </span>ax.set_title(all_futures_lfis_commodity2015.at[&#x27;NG&#x27;, &#x27;name&#x27;])
+<span class="ln">  69 </span>ax.yaxis.set_major_formatter(mticker.PercentFormatter(1, decimals=1))</pre></div>
+<div class="cell out"><div class="head">cell 21 · saved output</div><pre>&lt;Figure size 640x480 with 1 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 22 · text</div><pre>F3 - F0 is essentially a steepener position on the futures curve. In winter time, the front contract can move more drastically than the back end depending on the wheather outcome. In this analysis, the two contracts are weighted dollar neutral and it will hurt the F3-F0 strategy.</pre></div>
+<div class="cell code"><div class="head">cell 23 · code · lines 70-71</div><pre><span class="ln">  70 </span>ng_f3_settle = engine.get_instrument_leg(&#x27;NG_F3&#x27;).get_continuous_settle()
+<span class="ln">  71 </span>ng_f0_settle = engine.get_instrument_leg(&#x27;NG_F0&#x27;).get_continuous_settle()</pre></div>
+<div class="cell code"><div class="head">cell 24 · code · lines 72-81</div><pre><span class="ln">  72 </span>fig, ax = plt.subplots(2, 1, figsize=(12, 5), sharex=True)
+<span class="ln">  73 </span>ng_f3_settle[&#x27;2000&#x27;:&#x27;2005&#x27;].plot(ax=ax[0], label=&#x27;NG (F3)&#x27;)
+<span class="ln">  74 </span>ng_f0_settle[&#x27;2000&#x27;:&#x27;2005&#x27;].plot(ax=ax[0], label=&#x27;NG (F0)&#x27;)
+<span class="ln">  75 </span>(ng_f3_settle - ng_f0_settle)[&#x27;2000&#x27;:&#x27;2005&#x27;].plot(ax=ax[1], label=&#x27;NG (F3 - F0)&#x27;)
+<span class="ln">  76 </span>ax[0].legend()
+<span class="ln">  77 </span>ax[1].legend()
+<span class="ln">  78 </span>ax[1].axhline(0, color=&#x27;black&#x27;, lw=1)
+<span class="ln">  79 </span>ax[0].set_ylabel(&#x27;NG price (USD)&#x27;)
+<span class="ln">  80 </span>ax[1].set_ylabel(&#x27;F3 - F0 (USD)&#x27;)
+<span class="ln">  81 </span>fig.tight_layout()</pre></div>
+<div class="cell out"><div class="head">cell 24 · saved output</div><pre>&lt;Figure size 1200x500 with 2 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 25 · text</div><pre>As a result these price moves, the strategy becomes very volatile in winter time and tends to have drawdowns, making it look like a short volatility strategy (it is).</pre></div>
+<div class="cell code"><div class="head">cell 26 · code · lines 82-83</div><pre><span class="ln">  82 </span>((return_by_commodity.filter(regex=f&#x27;^NG_&#x27;).dropna().sum(axis=1)[&#x27;2000&#x27;:&#x27;2005&#x27;].add(1).cumprod()
+<span class="ln">  83 </span>  .plot(figsize=(14, 4), title=&#x27;F3 - F0 strategy (NG)&#x27;)));</pre></div>
+<div class="cell out"><div class="head">cell 26 · saved output</div><pre>&lt;Figure size 1400x400 with 1 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 27 · text</div><pre>Corn on the other hand has larger risk in spring and the beginning of summer due to the US planting season.</pre></div>
+<div class="cell code"><div class="head">cell 28 · code · lines 84-89</div><pre><span class="ln">  84 </span>fig, ax = plt.subplots()
+<span class="ln">  85 </span>monthly_mdd(&#x27;C&#x27;, datetime(1991, 1, 1)).plot(kind=&#x27;box&#x27;, showfliers=True, ax=ax)
+<span class="ln">  86 </span>ax.set_xlabel(&#x27;Month&#x27;)
+<span class="ln">  87 </span>ax.set_ylabel(&#x27;Monthly drawdown&#x27;)
+<span class="ln">  88 </span>ax.set_title(all_futures_lfis_commodity2015.at[&#x27;C&#x27;, &#x27;name&#x27;])
+<span class="ln">  89 </span>ax.yaxis.set_major_formatter(mticker.PercentFormatter(1, decimals=1))</pre></div>
+<div class="cell out"><div class="head">cell 28 · saved output</div><pre>&lt;Figure size 640x480 with 1 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 29 · text</div><pre>## Recent performance</pre></div>
+<div class="cell code"><div class="head">cell 30 · code · lines 90-93</div><pre><span class="ln">  90 </span>fig, ax = plt.subplots(figsize=(8, 4.5))
+<span class="ln">  91 </span>portfolio_return.tail(252 * 2).plot(ax=ax, logy=True);
+<span class="ln">  92 </span>ax.set_title(&#x27;Commodity intra-curve portfolio&#x27;)
+<span class="ln">  93 </span>ax.set_ylabel(&#x27;Cumulative returns&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 30 · saved output</div><pre>&lt;Figure size 800x450 with 1 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 31 · text</div><pre># Reference
+- BCOM Methodology - Bloomberg Professional Services https://assets.bbhub.io/professional/sites/10/BCOM-Methodology-MAR-2022_FINAL.pdf
+- La Française Group, 2015, Commodity premia: It’s all about risk control</pre></div>
+<div class="cell code"><div class="head">cell 32 · code · lines 94-94</div><pre><span class="ln">  94 </span>print(f&#x27;Updated: {datetime.now(pytz.utc):%d-%b-%Y %H:%M}&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 32 · saved output</div><pre>Updated: 08-Oct-2026 23:41</pre></div>

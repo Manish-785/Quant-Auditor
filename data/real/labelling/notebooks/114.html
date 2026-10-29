@@ -1,0 +1,264 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>114 Parameter Heatmap &amp; Optimization</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>114 · Parameter Heatmap &amp; Optimization</h1><div class='meta'><b>backtesting.py</b> · backtesting.py/doc/examples/Parameter Heatmap &amp; Optimization.ipynb<br>library <b>backtesting.py</b> · platform <b>none</b> · data <b>library/none</b> · 13 code cells, 113 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre>Parameter Heatmap
+==========
+
+This tutorial will show how to optimize strategies with multiple parameters and how to examine and reason about optimization results.
+It is assumed you&#x27;re already familiar with
+[basic _backtesting.py_ usage](https://kernc.github.io/backtesting.py/doc/examples/Quick%20Start%20User%20Guide.html).
+
+First, let&#x27;s again import our helper moving average function.
+In practice, one should use functions from an indicator library, such as
+[TA-Lib](https://github.com/mrjbq7/ta-lib) or
+[Tulipy](https://tulipindicators.org).</pre></div>
+<div class="cell code"><div class="head">cell 2 · code · lines 1-1</div><pre><span class="ln">   1 </span>from backtesting.test import SMA</pre></div>
+<div class="cell out"><div class="head">cell 2 · saved output</div><pre>/home/jk/PycharmProjects/backtesting/venv/lib/python3.11/site-packages/backtesting/_plotting.py:50: UserWarning: Jupyter Notebook detected. Setting Bokeh output to notebook. This may not work in Jupyter clients without JavaScript support (e.g. PyCharm, Spyder IDE). Reset with `backtesting.set_bokeh_output(notebook=False)`.
+  warnings.warn(&#x27;Jupyter Notebook detected. &#x27;</pre></div>
+<div class="cell md"><div class="head">cell 3 · text</div><pre>Our strategy will be a similar moving average cross-over strategy to the one in
+[Quick Start User Guide](https://kernc.github.io/backtesting.py/doc/examples/Quick%20Start%20User%20Guide.html),
+but we will use four moving averages in total:
+two moving averages whose relationship determines a general trend
+(we only trade long when the shorter MA is above the longer one, and vice versa),
+and two moving averages whose cross-over with daily _close_ prices determine the signal to enter or exit the position.</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 2-48</div><pre><span class="ln">   2 </span>from backtesting import Strategy
+<span class="ln">   3 </span>from backtesting.lib import crossover
+<span class="ln">   4 </span>
+<span class="ln">   5 </span>
+<span class="ln">   6 </span>class Sma4Cross(Strategy):
+<span class="ln">   7 </span>    n1 = 50
+<span class="ln">   8 </span>    n2 = 100
+<span class="ln">   9 </span>    n_enter = 20
+<span class="ln">  10 </span>    n_exit = 10
+<span class="ln">  11 </span>    
+<span class="ln">  12 </span>    def init(self):
+<span class="ln">  13 </span>        self.sma1 = self.I(SMA, self.data.Close, self.n1)
+<span class="ln">  14 </span>        self.sma2 = self.I(SMA, self.data.Close, self.n2)
+<span class="ln">  15 </span>        self.sma_enter = self.I(SMA, self.data.Close, self.n_enter)
+<span class="ln">  16 </span>        self.sma_exit = self.I(SMA, self.data.Close, self.n_exit)
+<span class="ln">  17 </span>        
+<span class="ln">  18 </span>    def next(self):
+<span class="ln">  19 </span>        
+<span class="ln">  20 </span>        if not self.position:
+<span class="ln">  21 </span>            
+<span class="ln">  22 </span>            # On upwards trend, if price closes above
+<span class="ln">  23 </span>            # &quot;entry&quot; MA, go long
+<span class="ln">  24 </span>            
+<span class="ln">  25 </span>            # Here, even though the operands are arrays, this
+<span class="ln">  26 </span>            # works by implicitly comparing the two last values
+<span class="ln">  27 </span>            if self.sma1 &gt; self.sma2:
+<span class="ln">  28 </span>                if crossover(self.data.Close, self.sma_enter):
+<span class="ln">  29 </span>                    self.buy()
+<span class="ln">  30 </span>                    
+<span class="ln">  31 </span>            # On downwards trend, if price closes below
+<span class="ln">  32 </span>            # &quot;entry&quot; MA, go short
+<span class="ln">  33 </span>            
+<span class="ln">  34 </span>            else:
+<span class="ln">  35 </span>                if crossover(self.sma_enter, self.data.Close):
+<span class="ln">  36 </span>                    self.sell()
+<span class="ln">  37 </span>        
+<span class="ln">  38 </span>        # But if we already hold a position and the price
+<span class="ln">  39 </span>        # closes back below (above) &quot;exit&quot; MA, close the position
+<span class="ln">  40 </span>        
+<span class="ln">  41 </span>        else:
+<span class="ln">  42 </span>            if (self.position.is_long and
+<span class="ln">  43 </span>                crossover(self.sma_exit, self.data.Close)
+<span class="ln">  44 </span>                or
+<span class="ln">  45 </span>                self.position.is_short and
+<span class="ln">  46 </span>                crossover(self.data.Close, self.sma_exit)):
+<span class="ln">  47 </span>                
+<span class="ln">  48 </span>                self.position.close()</pre></div>
+<div class="cell md"><div class="head">cell 5 · text</div><pre>It&#x27;s not a robust strategy, but we can optimize it.
+
+[Grid search](https://en.wikipedia.org/wiki/Hyperparameter_optimization#Grid_search)
+is an exhaustive search through a set of specified sets of values of hyperparameters. One evaluates the performance for each set of parameters and finally selects the combination that performs best.
+
+Let&#x27;s optimize our strategy on Google stock data using _randomized_ grid search over the parameter space, evaluating at most (approximately) 200 randomly chosen combinations:</pre></div>
+<div class="cell code"><div class="head">cell 6 · code · lines 49-66</div><pre><span class="ln">  49 </span>pass  # sandbox: removed IPython-only line
+<span class="ln">  50 </span>
+<span class="ln">  51 </span>from backtesting import Backtest
+<span class="ln">  52 </span>from backtesting.test import GOOG
+<span class="ln">  53 </span>
+<span class="ln">  54 </span>
+<span class="ln">  55 </span>backtest = Backtest(GOOG, Sma4Cross, commission=.002)
+<span class="ln">  56 </span>
+<span class="ln">  57 </span>stats, heatmap = backtest.optimize(
+<span class="ln">  58 </span>    n1=range(10, 110, 10),
+<span class="ln">  59 </span>    n2=range(20, 210, 20),
+<span class="ln">  60 </span>    n_enter=range(15, 35, 5),
+<span class="ln">  61 </span>    n_exit=range(10, 25, 5),
+<span class="ln">  62 </span>    constraint=lambda p: p.n_exit &lt; p.n_enter &lt; p.n1 &lt; p.n2,
+<span class="ln">  63 </span>    maximize=&#x27;Equity Final [$]&#x27;,
+<span class="ln">  64 </span>    max_tries=200,
+<span class="ln">  65 </span>    random_state=0,
+<span class="ln">  66 </span>    return_heatmap=True)</pre></div>
+<div class="cell out"><div class="head">cell 6 · saved output</div><pre>Backtest.optimize:   0%|          | 0/9 [00:00&lt;?, ?it/s]
+CPU times: user 207 ms, sys: 56.6 ms, total: 264 ms
+Wall time: 3.53 s</pre></div>
+<div class="cell md"><div class="head">cell 7 · text</div><pre>Notice `return_heatmap=True` parameter passed to
+[`Backtest.optimize()`](https://kernc.github.io/backtesting.py/doc/backtesting/backtesting.html#backtesting.backtesting.Backtest.optimize).
+It makes the function return a heatmap series along with the usual stats of the best run.
+`heatmap` is a pandas Series indexed with a MultiIndex, a cartesian product of all permissible (tried) parameter values.
+The series values are from the `maximize=` argument we provided.</pre></div>
+<div class="cell code"><div class="head">cell 8 · code · lines 67-67</div><pre><span class="ln">  67 </span>heatmap</pre></div>
+<div class="cell out"><div class="head">cell 8 · saved output</div><pre>n1   n2   n_enter  n_exit
+20   60   15       10       10102.867
+     80   15       10        9864.219
+     100  15       10       11003.218
+30   40   20       15       11771.286
+          25       15       16178.548
+     60   15       10       11297.192
+          25       10       12316.818
+                   20       11474.947
+     80   15       10        8595.678
+          25       15       14920.305
+                               ...   
+100  160  30       20        9369.124
+     180  20       15       14260.408
+          25       10        8592.888
+                   20        8887.093
+          30       10        8912.898
+     200  15       10       13118.248
+          20       10       11308.462
+                   15       16350.944
+          25       10        8991.553
+          30       10        9953.070
+Name: Equity Final [$], Length: 177, dtype: float64</pre></div>
+<div class="cell md"><div class="head">cell 9 · text</div><pre>This heatmap contains the results of all the runs,
+making it very easy to obtain parameter combinations for e.g. three best runs:</pre></div>
+<div class="cell code"><div class="head">cell 10 · code · lines 68-68</div><pre><span class="ln">  68 </span>heatmap.sort_values().iloc[-3:]</pre></div>
+<div class="cell out"><div class="head">cell 10 · saved output</div><pre>n1   n2   n_enter  n_exit
+100  120  15       10       18159.064
+     160  20       15       19216.545
+50   160  20       15       19565.692
+Name: Equity Final [$], dtype: float64</pre></div>
+<div class="cell md"><div class="head">cell 11 · text</div><pre>But we use vision to make judgements on larger data sets much faster.
+Let&#x27;s plot the whole heatmap by projecting it on two chosen dimensions.
+Say we&#x27;re mostly interested in how parameters `n1` and `n2`, on average, affect the outcome.</pre></div>
+<div class="cell code"><div class="head">cell 12 · code · lines 69-71</div><pre><span class="ln">  69 </span>hm = heatmap.groupby([&#x27;n1&#x27;, &#x27;n2&#x27;]).mean().unstack()
+<span class="ln">  70 </span>hm = hm[::-1]
+<span class="ln">  71 </span>hm</pre></div>
+<div class="cell out"><div class="head">cell 12 · saved output</div><pre>n2        40        60        80        100       120       140       160  \
+n1                                                                          
+100       NaN       NaN       NaN       NaN 11253.157  7101.260 11323.427   
+90        NaN       NaN       NaN  8958.143  9538.050  9884.416  9685.920   
+80        NaN       NaN       NaN 10863.109  7721.244  9139.946  8813.950   
+70        NaN       NaN 14712.143  7192.893 10403.015 10065.280  8293.734   
+60        NaN       NaN  9232.415  8046.486 10838.454 12876.589 10312.955   
+50        NaN  8383.465 10180.503 10563.790  9081.947 14272.266 13575.861   
+40        NaN 13666.448       NaN  7549.100 10629.479 12860.994 11405.291   
+30  13974.917 11696.319 11757.991 15092.994 13152.243 11518.687 11271.354   
+20        NaN 10102.867  9864.219 11003.218       NaN       NaN       NaN   
+
+n2        180       200  
+n1                       
+100 10163.322 11944.455  
+90  11343.644  8806.572  
+80  10414.656  8908.486  
+70   9895.782  9360.478  
+60   9427.545  9555.402  
+50  11383.465 10053.469  
+40  10863.807 10658.140  
+30  11384.551 10649.053  
+20        NaN       NaN  </pre></div>
+<div class="cell md"><div class="head">cell 13 · text</div><pre>Let&#x27;s plot this table as a heatmap:</pre></div>
+<div class="cell code"><div class="head">cell 14 · code · lines 72-84</div><pre><span class="ln">  72 </span>pass  # sandbox: removed IPython-only line
+<span class="ln">  73 </span>
+<span class="ln">  74 </span>import matplotlib.pyplot as plt
+<span class="ln">  75 </span>
+<span class="ln">  76 </span>fig, ax = plt.subplots()
+<span class="ln">  77 </span>im = ax.imshow(hm, cmap=&#x27;viridis&#x27;)
+<span class="ln">  78 </span>_ = (
+<span class="ln">  79 </span>    ax.set_xticks(range(len(hm.columns)), labels=hm.columns),
+<span class="ln">  80 </span>    ax.set_yticks(range(len(hm)), labels=hm.index),
+<span class="ln">  81 </span>    ax.set_xlabel(&#x27;n2&#x27;),
+<span class="ln">  82 </span>    ax.set_ylabel(&#x27;n1&#x27;),
+<span class="ln">  83 </span>    ax.figure.colorbar(im, ax=ax),
+<span class="ln">  84 </span>)</pre></div>
+<div class="cell out"><div class="head">cell 14 · saved output</div><pre>&lt;Figure size 640x480 with 2 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 15 · text</div><pre>We see that, on average, we obtain the highest result using trend-determining parameters `n1=30` and `n2=100` or `n1=70` and `n2=80`,
+and it&#x27;s not like other nearby combinations work similarly well — for our particular strategy, these combinations really stand out.
+
+Since our strategy contains several parameters, we might be interested in other relationships between their values.
+We can use
+[`backtesting.lib.plot_heatmaps()`](https://kernc.github.io/backtesting.py/doc/backtesting/lib.html#backtesting.lib.plot_heatmaps)
+function to plot interactive heatmaps of all parameter combinations simultaneously.
+
+&lt;a id=plot-heatmaps&gt;&lt;/a&gt;</pre></div>
+<div class="cell code"><div class="head">cell 16 · code · lines 85-88</div><pre><span class="ln">  85 </span>from backtesting.lib import plot_heatmaps
+<span class="ln">  86 </span>
+<span class="ln">  87 </span>
+<span class="ln">  88 </span>plot_heatmaps(heatmap, agg=&#x27;mean&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 16 · saved output</div><pre>GridPlot(id=&#x27;p1288&#x27;, ...)</pre></div>
+<div class="cell md"><div class="head">cell 17 · text</div><pre>## Model-based optimization
+
+Above, we used _randomized grid search_ optimization method. Any kind of grid search, however, might be computationally expensive for large data sets. In the follwing example, we will use
+[_SAMBO Optimization_](https://sambo-optimization.github.io)
+package to guide our optimization better informed using forests of decision trees.
+The hyperparameter model is sequentially improved by evaluating the expensive function (the backtest) at the next best point, thereby hopefully converging to a set of optimal parameters with **as few evaluations as possible**.
+
+So, with `method=&quot;sambo&quot;`:</pre></div>
+<div class="cell code"><div class="head">cell 18 · code · lines 89-91</div><pre><span class="ln">  89 </span>pass  # sandbox: removed IPython-only line
+<span class="ln">  90 </span>
+<span class="ln">  91 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell code"><div class="head">cell 19 · code · lines 92-105</div><pre><span class="ln">  92 </span>#%%time
+<span class="ln">  93 </span>
+<span class="ln">  94 </span>stats, heatmap, optimize_result = backtest.optimize(
+<span class="ln">  95 </span>    n1=[10, 100],      # Note: For method=&quot;sambo&quot;, we
+<span class="ln">  96 </span>    n2=[20, 200],      # only need interval end-points
+<span class="ln">  97 </span>    n_enter=[10, 40],
+<span class="ln">  98 </span>    n_exit=[10, 30],
+<span class="ln">  99 </span>    constraint=lambda p: p.n_exit &lt; p.n_enter &lt; p.n1 &lt; p.n2,
+<span class="ln"> 100 </span>    maximize=&#x27;Equity Final [$]&#x27;,
+<span class="ln"> 101 </span>    method=&#x27;sambo&#x27;,
+<span class="ln"> 102 </span>    max_tries=40,
+<span class="ln"> 103 </span>    random_state=0,
+<span class="ln"> 104 </span>    return_heatmap=True,
+<span class="ln"> 105 </span>    return_optimization=True)</pre></div>
+<div class="cell out"><div class="head">cell 19 · saved output</div><pre>Backtest.optimize:   0%|          | 0/40 [00:00&lt;?, ?it/s]</pre></div>
+<div class="cell code"><div class="head">cell 20 · code · lines 106-106</div><pre><span class="ln"> 106 </span>heatmap.sort_values().iloc[-3:]</pre></div>
+<div class="cell out"><div class="head">cell 20 · saved output</div><pre>n1  n2  n_enter  n_exit
+63  90  40       30       37171.708
+54  84  38       25       41224.827
+57  87  40       30       54980.767
+Name: Equity Final [$], dtype: float64</pre></div>
+<div class="cell md"><div class="head">cell 21 · text</div><pre>Notice how the optimization runs somewhat slower even though `max_tries=` is lower. This is due to the sequential nature of the algorithm and should actually perform quite comparably even in cases of _much larger parameter spaces_ where grid search would effectively blow up, likely reaching a better optimum than a simple randomized search would.
+A note of warning, again, to take steps to avoid
+[overfitting](https://en.wikipedia.org/wiki/Overfitting)
+insofar as possible.
+
+Understanding the impact of each parameter on the computed objective function is easy in two dimensions, but as the number of dimensions grows, partial dependency plots are increasingly useful.
+[Plotting tools from _SAMBO_](https://sambo-optimization.github.io/doc/sambo/plot.html)
+take care of the more mundane things needed to make good and informative plots of the parameter space.
+
+Note, because SAMBO internally only does _minimization_, the values in `optimize_result` are negated (less is better).</pre></div>
+<div class="cell code"><div class="head">cell 22 · code · lines 107-110</div><pre><span class="ln"> 107 </span>from sambo.plot import plot_objective
+<span class="ln"> 108 </span>
+<span class="ln"> 109 </span>names = [&#x27;n1&#x27;, &#x27;n2&#x27;, &#x27;n_enter&#x27;, &#x27;n_exit&#x27;]
+<span class="ln"> 110 </span>_ = plot_objective(optimize_result, names=names, estimator=&#x27;et&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 22 · saved output</div><pre>&lt;Figure size 680x705 with 10 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 23 · code · lines 111-113</div><pre><span class="ln"> 111 </span>from sambo.plot import plot_evaluations
+<span class="ln"> 112 </span>
+<span class="ln"> 113 </span>_ = plot_evaluations(optimize_result, names=names)</pre></div>
+<div class="cell out"><div class="head">cell 23 · saved output</div><pre>&lt;Figure size 680x705 with 10 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 24 · text</div><pre>Learn more by exploring further
+[examples](https://kernc.github.io/backtesting.py/doc/backtesting/index.html#tutorials)
+or find more framework options in the
+[full API reference](https://kernc.github.io/backtesting.py/doc/backtesting/index.html#header-submodules).</pre></div>

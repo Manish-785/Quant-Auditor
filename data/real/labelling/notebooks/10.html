@@ -1,0 +1,72 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>10 MACDVolume</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>10 · MACDVolume</h1><div class='meta'><b>polakowo/vectorbt</b> · polakowo_vectorbt/examples/MACDVolume.ipynb<br>library <b>?</b> · platform <b>none</b> · data <b>?</b> · 2 code cells, 46 code lines</div><div class="cell code"><div class="head">cell 1 · code · lines 1-45</div><pre><span class="ln">   1 </span>import vectorbt as vbt
+<span class="ln">   2 </span>import numpy as np
+<span class="ln">   3 </span>from itertools import combinations, product
+<span class="ln">   4 </span>
+<span class="ln">   5 </span># Fetch daily price of Bitcoin
+<span class="ln">   6 </span>price = vbt.YFData.download(&quot;BTC-USD&quot;, start=&#x27;2017-01-01 UTC&#x27;).get(&#x27;Close&#x27;)
+<span class="ln">   7 </span>price, _ = price.vbt.range_split(n=3)
+<span class="ln">   8 </span>
+<span class="ln">   9 </span># Define hyper-parameter space
+<span class="ln">  10 </span># 49 fast x 49 slow x 19 signal
+<span class="ln">  11 </span>fast_windows, slow_windows, signal_windows = vbt.utils.params.create_param_combs(
+<span class="ln">  12 </span>    (product, (combinations, np.arange(2, 51, 1), 2), np.arange(2, 21, 1)))
+<span class="ln">  13 </span>
+<span class="ln">  14 </span># Run MACD indicator
+<span class="ln">  15 </span>macd_ind = vbt.MACD.run(
+<span class="ln">  16 </span>    price,
+<span class="ln">  17 </span>    fast_window=fast_windows,
+<span class="ln">  18 </span>    slow_window=slow_windows,
+<span class="ln">  19 </span>    signal_window=signal_windows
+<span class="ln">  20 </span>)
+<span class="ln">  21 </span>
+<span class="ln">  22 </span># Long when MACD is above zero AND signal
+<span class="ln">  23 </span>entries = macd_ind.macd_above(0) &amp; macd_ind.macd_above(macd_ind.signal)
+<span class="ln">  24 </span>
+<span class="ln">  25 </span># Short when MACD is below zero OR signal
+<span class="ln">  26 </span>exits = macd_ind.macd_below(0) | macd_ind.macd_below(macd_ind.signal)
+<span class="ln">  27 </span>
+<span class="ln">  28 </span># Build portfolio
+<span class="ln">  29 </span>pf = vbt.Portfolio.from_signals(
+<span class="ln">  30 </span>    price.vbt.tile(len(fast_windows)), entries, exits, fees=0.001, freq=&#x27;1D&#x27;)
+<span class="ln">  31 </span>
+<span class="ln">  32 </span># Draw all window combinations as a 3D volume
+<span class="ln">  33 </span>fig = pf.total_return().vbt.volume(
+<span class="ln">  34 </span>    x_level=&#x27;macd_fast_window&#x27;,
+<span class="ln">  35 </span>    y_level=&#x27;macd_slow_window&#x27;,
+<span class="ln">  36 </span>    z_level=&#x27;macd_signal_window&#x27;,
+<span class="ln">  37 </span>    slider_level=&#x27;split_idx&#x27;,
+<span class="ln">  38 </span>    trace_kwargs=dict(
+<span class="ln">  39 </span>        colorbar=dict(
+<span class="ln">  40 </span>            title=&#x27;Total return&#x27;, 
+<span class="ln">  41 </span>            tickformat=&#x27;%&#x27;
+<span class="ln">  42 </span>        )
+<span class="ln">  43 </span>    )
+<span class="ln">  44 </span>)
+<span class="ln">  45 </span>fig.show()</pre></div>
+<div class="cell out"><div class="head">cell 1 · saved output</div><pre>/Users/olegpolakow/miniconda3/lib/python3.7/site-packages/ipykernel_launcher.py:41: UserWarning:
+
+Data contains NaNs. Use `fillna` argument or `show` method in case of visualization issues.
+
+
+[figure]</pre></div>
+<div class="cell code"><div class="head">cell 2 · code · lines 46-46</div><pre><span class="ln">  46 </span></pre></div>

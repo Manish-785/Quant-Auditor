@@ -1,0 +1,588 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>139 PortfolioOptimization</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>139 · PortfolioOptimization</h1><div class='meta'><b>polakowo_vectorbt</b> · polakowo_vectorbt/examples/PortfolioOptimization.ipynb<br>library <b>vectorbt</b> · platform <b>none</b> · data <b>yfinance</b> · 46 code cells, 304 code lines</div><div class="cell code"><div class="head">cell 1 · code · lines 1-17</div><pre><span class="ln">   1 </span>import os
+<span class="ln">   2 </span>import numpy as np
+<span class="ln">   3 </span>import pandas as pd
+<span class="ln">   4 </span>import yfinance as yf
+<span class="ln">   5 </span>from datetime import datetime
+<span class="ln">   6 </span>import pytz
+<span class="ln">   7 </span>from numba import njit
+<span class="ln">   8 </span>
+<span class="ln">   9 </span>from pypfopt.efficient_frontier import EfficientFrontier
+<span class="ln">  10 </span>from pypfopt import risk_models
+<span class="ln">  11 </span>from pypfopt import expected_returns
+<span class="ln">  12 </span>from pypfopt import base_optimizer
+<span class="ln">  13 </span>
+<span class="ln">  14 </span>import vectorbt as vbt
+<span class="ln">  15 </span>from vectorbt.generic.nb import nanmean_nb
+<span class="ln">  16 </span>from vectorbt.portfolio.nb import order_nb, sort_call_seq_nb
+<span class="ln">  17 </span>from vectorbt.portfolio.enums import SizeType, Direction</pre></div>
+<div class="cell code"><div class="head">cell 2 · code · lines 18-27</div><pre><span class="ln">  18 </span># Define params
+<span class="ln">  19 </span>symbols = [&#x27;FB&#x27;, &#x27;AMZN&#x27;, &#x27;NFLX&#x27;, &#x27;GOOG&#x27;, &#x27;AAPL&#x27;]
+<span class="ln">  20 </span>start_date = datetime(2017, 1, 1, tzinfo=pytz.utc)
+<span class="ln">  21 </span>end_date = datetime(2020, 1, 1, tzinfo=pytz.utc)
+<span class="ln">  22 </span>num_tests = 2000
+<span class="ln">  23 </span>
+<span class="ln">  24 </span>vbt.settings.array_wrapper[&#x27;freq&#x27;] = &#x27;days&#x27;
+<span class="ln">  25 </span>vbt.settings.returns[&#x27;year_freq&#x27;] = &#x27;252 days&#x27;
+<span class="ln">  26 </span>vbt.settings.portfolio[&#x27;seed&#x27;] = 42
+<span class="ln">  27 </span>vbt.settings.portfolio.stats[&#x27;incl_unrealized&#x27;] = True</pre></div>
+<div class="cell code"><div class="head">cell 3 · code · lines 28-30</div><pre><span class="ln">  28 </span>yfdata = vbt.YFData.download(symbols, start=start_date, end=end_date)
+<span class="ln">  29 </span>
+<span class="ln">  30 </span>print(yfdata.symbols)</pre></div>
+<div class="cell out"><div class="head">cell 3 · saved output</div><pre>[&#x27;FB&#x27;, &#x27;AMZN&#x27;, &#x27;NFLX&#x27;, &#x27;GOOG&#x27;, &#x27;AAPL&#x27;]</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 31-33</div><pre><span class="ln">  31 </span>ohlcv = yfdata.concat()
+<span class="ln">  32 </span>
+<span class="ln">  33 </span>print(ohlcv.keys())</pre></div>
+<div class="cell out"><div class="head">cell 4 · saved output</div><pre>dict_keys([&#x27;Open&#x27;, &#x27;High&#x27;, &#x27;Low&#x27;, &#x27;Close&#x27;, &#x27;Volume&#x27;, &#x27;Dividends&#x27;, &#x27;Stock Splits&#x27;])</pre></div>
+<div class="cell code"><div class="head">cell 5 · code · lines 34-34</div><pre><span class="ln">  34 </span>price = ohlcv[&#x27;Close&#x27;]</pre></div>
+<div class="cell code"><div class="head">cell 6 · code · lines 35-36</div><pre><span class="ln">  35 </span># Plot normalized price series
+<span class="ln">  36 </span>(price / price.iloc[0]).vbt.plot().show_svg()</pre></div>
+<div class="cell out"><div class="head">cell 6 · saved output</div><pre>[figure]</pre></div>
+<div class="cell code"><div class="head">cell 7 · code · lines 37-37</div><pre><span class="ln">  37 </span>returns = price.pct_change()</pre></div>
+<div class="cell code"><div class="head">cell 8 · code · lines 38-38</div><pre><span class="ln">  38 </span>print(returns.mean())</pre></div>
+<div class="cell out"><div class="head">cell 8 · saved output</div><pre>symbol
+FB      0.000918
+AMZN    0.001341
+NFLX    0.001509
+GOOG    0.000812
+AAPL    0.001414
+dtype: float64</pre></div>
+<div class="cell code"><div class="head">cell 9 · code · lines 39-39</div><pre><span class="ln">  39 </span>print(returns.std())</pre></div>
+<div class="cell out"><div class="head">cell 9 · saved output</div><pre>symbol
+FB      0.018262
+AMZN    0.017309
+NFLX    0.023354
+GOOG    0.014594
+AAPL    0.015544
+dtype: float64</pre></div>
+<div class="cell code"><div class="head">cell 10 · code · lines 40-40</div><pre><span class="ln">  40 </span>print(returns.corr())</pre></div>
+<div class="cell out"><div class="head">cell 10 · saved output</div><pre>symbol        FB      AMZN      NFLX      GOOG      AAPL
+symbol                                                  
+FB      1.000000  0.595549  0.464163  0.612674  0.467665
+AMZN    0.595549  1.000000  0.614445  0.687693  0.601882
+NFLX    0.464163  0.614445  1.000000  0.554071  0.453648
+GOOG    0.612674  0.687693  0.554071  1.000000  0.605521
+AAPL    0.467665  0.601882  0.453648  0.605521  1.000000</pre></div>
+<div class="cell md"><div class="head">cell 11 · text</div><pre>## vectorbt: Random search</pre></div>
+<div class="cell md"><div class="head">cell 12 · text</div><pre>### One-time allocation</pre></div>
+<div class="cell code"><div class="head">cell 13 · code · lines 41-50</div><pre><span class="ln">  41 </span>np.random.seed(42)
+<span class="ln">  42 </span>
+<span class="ln">  43 </span># Generate random weights, n times
+<span class="ln">  44 </span>weights = []
+<span class="ln">  45 </span>for i in range(num_tests):
+<span class="ln">  46 </span>    w = np.random.random_sample(len(symbols))
+<span class="ln">  47 </span>    w = w / np.sum(w)
+<span class="ln">  48 </span>    weights.append(w)
+<span class="ln">  49 </span>
+<span class="ln">  50 </span>print(len(weights))</pre></div>
+<div class="cell out"><div class="head">cell 13 · saved output</div><pre>2000</pre></div>
+<div class="cell code"><div class="head">cell 14 · code · lines 51-55</div><pre><span class="ln">  51 </span># Build column hierarchy such that one weight corresponds to one price series
+<span class="ln">  52 </span>_price = price.vbt.tile(num_tests, keys=pd.Index(np.arange(num_tests), name=&#x27;symbol_group&#x27;))
+<span class="ln">  53 </span>_price = _price.vbt.stack_index(pd.Index(np.concatenate(weights), name=&#x27;weights&#x27;))
+<span class="ln">  54 </span>
+<span class="ln">  55 </span>print(_price.columns)</pre></div>
+<div class="cell out"><div class="head">cell 14 · saved output</div><pre>MultiIndex([( 0.13319702814025883,    0,   &#x27;FB&#x27;),
+            ( 0.33810081711389406,    0, &#x27;AMZN&#x27;),
+            ( 0.26031768763785473,    0, &#x27;NFLX&#x27;),
+            (  0.2128998389048247,    0, &#x27;GOOG&#x27;),
+            ( 0.05548462820316767,    0, &#x27;AAPL&#x27;),
+            ( 0.06528491964469331,    1,   &#x27;FB&#x27;),
+            ( 0.02430844330237927,    1, &#x27;AMZN&#x27;),
+            (  0.3625014516740258,    1, &#x27;NFLX&#x27;),
+            (  0.2515713061862386,    1, &#x27;GOOG&#x27;),
+            ( 0.29633387919266296,    1, &#x27;AAPL&#x27;),
+            ...
+            (  0.2056564359049325, 1998,   &#x27;FB&#x27;),
+            ( 0.14846396871443943, 1998, &#x27;AMZN&#x27;),
+            ( 0.21512097636364197, 1998, &#x27;NFLX&#x27;),
+            (  0.3738566007394396, 1998, &#x27;GOOG&#x27;),
+            (0.056902018277546554, 1998, &#x27;AAPL&#x27;),
+            ( 0.25860265182212094, 1999,   &#x27;FB&#x27;),
+            (  0.2706191852849979, 1999, &#x27;AMZN&#x27;),
+            (  0.2854538191129893, 1999, &#x27;NFLX&#x27;),
+            ( 0.11985160754099378, 1999, &#x27;GOOG&#x27;),
+            (  0.0654727362388982, 1999, &#x27;AAPL&#x27;)],
+           names=[&#x27;weights&#x27;, &#x27;symbol_group&#x27;, &#x27;symbol&#x27;], length=10000)</pre></div>
+<div class="cell code"><div class="head">cell 15 · code · lines 56-60</div><pre><span class="ln">  56 </span># Define order size
+<span class="ln">  57 </span>size = np.full_like(_price, np.nan)
+<span class="ln">  58 </span>size[0, :] = np.concatenate(weights)  # allocate at first timestamp, do nothing afterwards
+<span class="ln">  59 </span>
+<span class="ln">  60 </span>print(size.shape)</pre></div>
+<div class="cell out"><div class="head">cell 15 · saved output</div><pre>(754, 10000)</pre></div>
+<div class="cell code"><div class="head">cell 16 · code · lines 61-70</div><pre><span class="ln">  61 </span># Run simulation
+<span class="ln">  62 </span>pf = vbt.Portfolio.from_orders(
+<span class="ln">  63 </span>    close=_price,
+<span class="ln">  64 </span>    size=size,
+<span class="ln">  65 </span>    size_type=&#x27;targetpercent&#x27;,
+<span class="ln">  66 </span>    group_by=&#x27;symbol_group&#x27;,
+<span class="ln">  67 </span>    cash_sharing=True
+<span class="ln">  68 </span>) # all weights sum to 1, no shorting, and 100% investment in risky assets
+<span class="ln">  69 </span>
+<span class="ln">  70 </span>print(len(pf.orders))</pre></div>
+<div class="cell out"><div class="head">cell 16 · saved output</div><pre>10000</pre></div>
+<div class="cell code"><div class="head">cell 17 · code · lines 71-88</div><pre><span class="ln">  71 </span># Plot annualized return against volatility, color by sharpe ratio
+<span class="ln">  72 </span>annualized_return = pf.annualized_return()
+<span class="ln">  73 </span>annualized_return.index = pf.annualized_volatility()
+<span class="ln">  74 </span>annualized_return.vbt.scatterplot(
+<span class="ln">  75 </span>    trace_kwargs=dict(
+<span class="ln">  76 </span>        mode=&#x27;markers&#x27;, 
+<span class="ln">  77 </span>        marker=dict(
+<span class="ln">  78 </span>            color=pf.sharpe_ratio(),
+<span class="ln">  79 </span>            colorbar=dict(
+<span class="ln">  80 </span>                title=&#x27;sharpe_ratio&#x27;
+<span class="ln">  81 </span>            ),
+<span class="ln">  82 </span>            size=5,
+<span class="ln">  83 </span>            opacity=0.7
+<span class="ln">  84 </span>        )
+<span class="ln">  85 </span>    ),
+<span class="ln">  86 </span>    xaxis_title=&#x27;annualized_volatility&#x27;,
+<span class="ln">  87 </span>    yaxis_title=&#x27;annualized_return&#x27;
+<span class="ln">  88 </span>).show_svg()</pre></div>
+<div class="cell out"><div class="head">cell 17 · saved output</div><pre>[figure]</pre></div>
+<div class="cell code"><div class="head">cell 18 · code · lines 89-92</div><pre><span class="ln">  89 </span># Get index of the best group according to the target metric
+<span class="ln">  90 </span>best_symbol_group = pf.sharpe_ratio().idxmax()
+<span class="ln">  91 </span>
+<span class="ln">  92 </span>print(best_symbol_group)</pre></div>
+<div class="cell out"><div class="head">cell 18 · saved output</div><pre>214</pre></div>
+<div class="cell code"><div class="head">cell 19 · code · lines 93-94</div><pre><span class="ln">  93 </span># Print best weights
+<span class="ln">  94 </span>print(weights[best_symbol_group])</pre></div>
+<div class="cell out"><div class="head">cell 19 · saved output</div><pre>[0.18782144 0.14807743 0.0266817  0.01132979 0.62608964]</pre></div>
+<div class="cell code"><div class="head">cell 20 · code · lines 95-96</div><pre><span class="ln">  95 </span># Compute default stats
+<span class="ln">  96 </span>print(pf.iloc[best_symbol_group].stats())</pre></div>
+<div class="cell out"><div class="head">cell 20 · saved output</div><pre>Start                         2017-01-03 00:00:00+00:00
+End                           2019-12-31 00:00:00+00:00
+Period                                754 days 00:00:00
+Start Value                                       100.0
+End Value                                    243.693256
+Total Return [%]                             143.693256
+Benchmark Return [%]                         121.870057
+Max Gross Exposure [%]                            100.0
+Total Fees Paid                                     0.0
+Max Drawdown [%]                              33.993899
+Max Drawdown Duration                 277 days 00:00:00
+Total Trades                                          5
+Total Closed Trades                                   0
+Total Open Trades                                     5
+Open Trade PnL                               143.693256
+Win Rate [%]                                        NaN
+Best Trade [%]                                      NaN
+Worst Trade [%]                                     NaN
+Avg Winning Trade [%]                               NaN
+Avg Losing Trade [%]                                NaN
+Avg Winning Trade Duration                          NaT
+Avg Losing Trade Duration                           NaT
+Profit Factor                                       NaN
+Expectancy                                          NaN
+Sharpe Ratio                                   1.441149
+Calmar Ratio                                   1.020062
+Omega Ratio                                    1.298739
+Sortino Ratio                                  2.071869
+Name: 214, dtype: object</pre></div>
+<div class="cell md"><div class="head">cell 21 · text</div><pre>### Rebalance monthly</pre></div>
+<div class="cell code"><div class="head">cell 22 · code · lines 97-100</div><pre><span class="ln">  97 </span># Select the first index of each month
+<span class="ln">  98 </span>rb_mask = ~_price.index.to_period(&#x27;m&#x27;).duplicated()
+<span class="ln">  99 </span>
+<span class="ln"> 100 </span>print(rb_mask.sum())</pre></div>
+<div class="cell out"><div class="head">cell 22 · saved output</div><pre>36
+
+/Users/olegpolakow/miniconda3/lib/python3.7/site-packages/pandas/core/arrays/datetimes.py:1146: UserWarning:
+
+Converting to PeriodArray/Index representation will drop timezone information.
+</pre></div>
+<div class="cell code"><div class="head">cell 23 · code · lines 101-104</div><pre><span class="ln"> 101 </span>rb_size = np.full_like(_price, np.nan)
+<span class="ln"> 102 </span>rb_size[rb_mask, :] = np.concatenate(weights)  # allocate at mask
+<span class="ln"> 103 </span>
+<span class="ln"> 104 </span>print(rb_size.shape)</pre></div>
+<div class="cell out"><div class="head">cell 23 · saved output</div><pre>(754, 10000)</pre></div>
+<div class="cell code"><div class="head">cell 24 · code · lines 105-115</div><pre><span class="ln"> 105 </span># Run simulation, with rebalancing monthly
+<span class="ln"> 106 </span>rb_pf = vbt.Portfolio.from_orders(
+<span class="ln"> 107 </span>    close=_price,
+<span class="ln"> 108 </span>    size=rb_size,
+<span class="ln"> 109 </span>    size_type=&#x27;targetpercent&#x27;,
+<span class="ln"> 110 </span>    group_by=&#x27;symbol_group&#x27;,
+<span class="ln"> 111 </span>    cash_sharing=True,
+<span class="ln"> 112 </span>    call_seq=&#x27;auto&#x27;  # important: sell before buy
+<span class="ln"> 113 </span>)
+<span class="ln"> 114 </span>
+<span class="ln"> 115 </span>print(len(rb_pf.orders))</pre></div>
+<div class="cell out"><div class="head">cell 24 · saved output</div><pre>359995</pre></div>
+<div class="cell code"><div class="head">cell 25 · code · lines 116-118</div><pre><span class="ln"> 116 </span>rb_best_symbol_group = rb_pf.sharpe_ratio().idxmax()
+<span class="ln"> 117 </span>
+<span class="ln"> 118 </span>print(rb_best_symbol_group)</pre></div>
+<div class="cell out"><div class="head">cell 25 · saved output</div><pre>214</pre></div>
+<div class="cell code"><div class="head">cell 26 · code · lines 119-119</div><pre><span class="ln"> 119 </span>print(weights[rb_best_symbol_group])</pre></div>
+<div class="cell out"><div class="head">cell 26 · saved output</div><pre>[0.18782144 0.14807743 0.0266817  0.01132979 0.62608964]</pre></div>
+<div class="cell code"><div class="head">cell 27 · code · lines 120-120</div><pre><span class="ln"> 120 </span>print(rb_pf.iloc[rb_best_symbol_group].stats())</pre></div>
+<div class="cell out"><div class="head">cell 27 · saved output</div><pre>Start                           2017-01-03 00:00:00+00:00
+End                             2019-12-31 00:00:00+00:00
+Period                                  754 days 00:00:00
+Start Value                                         100.0
+End Value                                      248.651338
+Total Return [%]                               148.651338
+Benchmark Return [%]                           121.870057
+Max Gross Exposure [%]                              100.0
+Total Fees Paid                                       0.0
+Max Drawdown [%]                                33.258623
+Max Drawdown Duration                   256 days 00:00:00
+Total Trades                                           92
+Total Closed Trades                                    87
+Total Open Trades                                       5
+Open Trade PnL                                 117.477516
+Win Rate [%]                                    97.701149
+Best Trade [%]                                 189.769858
+Worst Trade [%]                                 -4.766427
+Avg Winning Trade [%]                           54.827116
+Avg Losing Trade [%]                             -2.86779
+Avg Winning Trade Duration    360 days 17:13:24.705882352
+Avg Losing Trade Duration               492 days 12:00:00
+Profit Factor                                  218.080541
+Expectancy                                        0.35832
+Sharpe Ratio                                      1.47594
+Calmar Ratio                                     1.069964
+Omega Ratio                                      1.306485
+Sortino Ratio                                     2.12855
+Name: 214, dtype: object</pre></div>
+<div class="cell code"><div class="head">cell 28 · code · lines 121-145</div><pre><span class="ln"> 121 </span>def plot_allocation(rb_pf):
+<span class="ln"> 122 </span>    # Plot weights development of the portfolio
+<span class="ln"> 123 </span>    rb_asset_value = rb_pf.asset_value(group_by=False)
+<span class="ln"> 124 </span>    rb_value = rb_pf.value()
+<span class="ln"> 125 </span>    rb_idxs = np.flatnonzero((rb_pf.asset_flow() != 0).any(axis=1))
+<span class="ln"> 126 </span>    rb_dates = rb_pf.wrapper.index[rb_idxs]
+<span class="ln"> 127 </span>    fig = (rb_asset_value.vbt / rb_value).vbt.plot(
+<span class="ln"> 128 </span>        trace_names=symbols,
+<span class="ln"> 129 </span>        trace_kwargs=dict(
+<span class="ln"> 130 </span>            stackgroup=&#x27;one&#x27;
+<span class="ln"> 131 </span>        )
+<span class="ln"> 132 </span>    )
+<span class="ln"> 133 </span>    for rb_date in rb_dates:
+<span class="ln"> 134 </span>        fig.add_shape(
+<span class="ln"> 135 </span>            dict(
+<span class="ln"> 136 </span>                xref=&#x27;x&#x27;,
+<span class="ln"> 137 </span>                yref=&#x27;paper&#x27;,
+<span class="ln"> 138 </span>                x0=rb_date,
+<span class="ln"> 139 </span>                x1=rb_date,
+<span class="ln"> 140 </span>                y0=0,
+<span class="ln"> 141 </span>                y1=1,
+<span class="ln"> 142 </span>                line_color=fig.layout.template.layout.plot_bgcolor
+<span class="ln"> 143 </span>            )
+<span class="ln"> 144 </span>        )
+<span class="ln"> 145 </span>    fig.show_svg()</pre></div>
+<div class="cell code"><div class="head">cell 29 · code · lines 146-146</div><pre><span class="ln"> 146 </span>plot_allocation(rb_pf.iloc[rb_best_symbol_group])  # best group</pre></div>
+<div class="cell out"><div class="head">cell 29 · saved output</div><pre>[figure]</pre></div>
+<div class="cell md"><div class="head">cell 30 · text</div><pre>### Search and rebalance every 30 days</pre></div>
+<div class="cell md"><div class="head">cell 31 · text</div><pre>Utilize low-level API to dynamically search for best Sharpe ratio and rebalance accordingly. Compared to previous method, we won&#x27;t utilize stacking, but do search in a loop instead. We also will use days instead of months, as latter may contain a various number of trading days.</pre></div>
+<div class="cell code"><div class="head">cell 32 · code · lines 147-214</div><pre><span class="ln"> 147 </span>srb_sharpe = np.full(price.shape[0], np.nan)
+<span class="ln"> 148 </span>
+<span class="ln"> 149 </span>@njit
+<span class="ln"> 150 </span>def pre_sim_func_nb(c, every_nth):
+<span class="ln"> 151 </span>    # Define rebalancing days
+<span class="ln"> 152 </span>    c.segment_mask[:, :] = False
+<span class="ln"> 153 </span>    c.segment_mask[every_nth::every_nth, :] = True
+<span class="ln"> 154 </span>    return ()
+<span class="ln"> 155 </span>
+<span class="ln"> 156 </span>@njit
+<span class="ln"> 157 </span>def find_weights_nb(c, price, num_tests):
+<span class="ln"> 158 </span>    # Find optimal weights based on best Sharpe ratio
+<span class="ln"> 159 </span>    returns = (price[1:] - price[:-1]) / price[:-1]
+<span class="ln"> 160 </span>    returns = returns[1:, :]  # cannot compute np.cov with NaN
+<span class="ln"> 161 </span>    mean = nanmean_nb(returns)
+<span class="ln"> 162 </span>    cov = np.cov(returns, rowvar=False)  # masked arrays not supported by Numba (yet)
+<span class="ln"> 163 </span>    best_sharpe_ratio = -np.inf
+<span class="ln"> 164 </span>    weights = np.full(c.group_len, np.nan, dtype=np.float64)
+<span class="ln"> 165 </span>    
+<span class="ln"> 166 </span>    for i in range(num_tests):
+<span class="ln"> 167 </span>        # Generate weights
+<span class="ln"> 168 </span>        w = np.random.random_sample(c.group_len)
+<span class="ln"> 169 </span>        w = w / np.sum(w)
+<span class="ln"> 170 </span>        
+<span class="ln"> 171 </span>        # Compute annualized mean, covariance, and Sharpe ratio
+<span class="ln"> 172 </span>        p_return = np.sum(mean * w) * ann_factor
+<span class="ln"> 173 </span>        p_std = np.sqrt(np.dot(w.T, np.dot(cov, w))) * np.sqrt(ann_factor)
+<span class="ln"> 174 </span>        sharpe_ratio = p_return / p_std
+<span class="ln"> 175 </span>        if sharpe_ratio &gt; best_sharpe_ratio:
+<span class="ln"> 176 </span>            best_sharpe_ratio = sharpe_ratio
+<span class="ln"> 177 </span>            weights = w
+<span class="ln"> 178 </span>            
+<span class="ln"> 179 </span>    return best_sharpe_ratio, weights
+<span class="ln"> 180 </span>
+<span class="ln"> 181 </span>@njit
+<span class="ln"> 182 </span>def pre_segment_func_nb(c, find_weights_nb, history_len, ann_factor, num_tests, srb_sharpe):
+<span class="ln"> 183 </span>    if history_len == -1:
+<span class="ln"> 184 </span>        # Look back at the entire time period
+<span class="ln"> 185 </span>        close = c.close[:c.i, c.from_col:c.to_col]
+<span class="ln"> 186 </span>    else:
+<span class="ln"> 187 </span>        # Look back at a fixed time period
+<span class="ln"> 188 </span>        if c.i - history_len &lt;= 0:
+<span class="ln"> 189 </span>            return (np.full(c.group_len, np.nan),)  # insufficient data
+<span class="ln"> 190 </span>        close = c.close[c.i - history_len:c.i, c.from_col:c.to_col]
+<span class="ln"> 191 </span>
+<span class="ln"> 192 </span>    # Find optimal weights
+<span class="ln"> 193 </span>    best_sharpe_ratio, weights = find_weights_nb(c, close, num_tests)
+<span class="ln"> 194 </span>    srb_sharpe[c.i] = best_sharpe_ratio
+<span class="ln"> 195 </span>
+<span class="ln"> 196 </span>    # Update valuation price and reorder orders
+<span class="ln"> 197 </span>    size_type = SizeType.TargetPercent
+<span class="ln"> 198 </span>    direction = Direction.LongOnly
+<span class="ln"> 199 </span>    order_value_out = np.empty(c.group_len, dtype=np.float64)
+<span class="ln"> 200 </span>    for k in range(c.group_len):
+<span class="ln"> 201 </span>        col = c.from_col + k
+<span class="ln"> 202 </span>        c.last_val_price[col] = c.close[c.i, col]
+<span class="ln"> 203 </span>    sort_call_seq_nb(c, weights, size_type, direction, order_value_out)
+<span class="ln"> 204 </span>
+<span class="ln"> 205 </span>    return (weights,)
+<span class="ln"> 206 </span>
+<span class="ln"> 207 </span>@njit
+<span class="ln"> 208 </span>def order_func_nb(c, weights):
+<span class="ln"> 209 </span>    col_i = c.call_seq_now[c.call_idx]
+<span class="ln"> 210 </span>    return order_nb(
+<span class="ln"> 211 </span>        weights[col_i], 
+<span class="ln"> 212 </span>        c.close[c.i, c.col],
+<span class="ln"> 213 </span>        size_type=SizeType.TargetPercent
+<span class="ln"> 214 </span>    )</pre></div>
+<div class="cell code"><div class="head">cell 33 · code · lines 215-215</div><pre><span class="ln"> 215 </span>ann_factor = returns.vbt.returns.ann_factor</pre></div>
+<div class="cell code"><div class="head">cell 34 · code · lines 216-226</div><pre><span class="ln"> 216 </span># Run simulation using a custom order function
+<span class="ln"> 217 </span>srb_pf = vbt.Portfolio.from_order_func(
+<span class="ln"> 218 </span>    price,
+<span class="ln"> 219 </span>    order_func_nb,
+<span class="ln"> 220 </span>    pre_sim_func_nb=pre_sim_func_nb,
+<span class="ln"> 221 </span>    pre_sim_args=(30,),
+<span class="ln"> 222 </span>    pre_segment_func_nb=pre_segment_func_nb,
+<span class="ln"> 223 </span>    pre_segment_args=(find_weights_nb, -1, ann_factor, num_tests, srb_sharpe),
+<span class="ln"> 224 </span>    cash_sharing=True, 
+<span class="ln"> 225 </span>    group_by=True
+<span class="ln"> 226 </span>)</pre></div>
+<div class="cell code"><div class="head">cell 35 · code · lines 227-228</div><pre><span class="ln"> 227 </span># Plot best Sharpe ratio at each rebalancing day
+<span class="ln"> 228 </span>pd.Series(srb_sharpe, index=price.index).vbt.scatterplot(trace_kwargs=dict(mode=&#x27;markers&#x27;)).show_svg()</pre></div>
+<div class="cell out"><div class="head">cell 35 · saved output</div><pre>[figure]</pre></div>
+<div class="cell code"><div class="head">cell 36 · code · lines 229-229</div><pre><span class="ln"> 229 </span>print(srb_pf.stats())</pre></div>
+<div class="cell out"><div class="head">cell 36 · saved output</div><pre>Start                           2017-01-03 00:00:00+00:00
+End                             2019-12-31 00:00:00+00:00
+Period                                  754 days 00:00:00
+Start Value                                         100.0
+End Value                                      182.103898
+Total Return [%]                                82.103898
+Benchmark Return [%]                           121.870057
+Max Gross Exposure [%]                              100.0
+Total Fees Paid                                       0.0
+Max Drawdown [%]                                34.350877
+Max Drawdown Duration                   310 days 00:00:00
+Total Trades                                           67
+Total Closed Trades                                    62
+Total Open Trades                                       5
+Open Trade PnL                                  33.965423
+Win Rate [%]                                    77.419355
+Best Trade [%]                                   43.78028
+Worst Trade [%]                                -15.059913
+Avg Winning Trade [%]                           13.720936
+Avg Losing Trade [%]                            -4.410183
+Avg Winning Trade Duration              334 days 09:00:00
+Avg Losing Trade Duration     439 days 06:51:25.714285712
+Profit Factor                                    6.379302
+Expectancy                                       0.776427
+Sharpe Ratio                                     0.959325
+Calmar Ratio                                     0.645715
+Omega Ratio                                      1.193184
+Sortino Ratio                                    1.366078
+Name: group, dtype: object</pre></div>
+<div class="cell code"><div class="head">cell 37 · code · lines 230-230</div><pre><span class="ln"> 230 </span>plot_allocation(srb_pf)</pre></div>
+<div class="cell out"><div class="head">cell 37 · saved output</div><pre>[figure]</pre></div>
+<div class="cell md"><div class="head">cell 38 · text</div><pre>You can see how weights stabilize themselves with growing data.</pre></div>
+<div class="cell code"><div class="head">cell 39 · code · lines 231-243</div><pre><span class="ln"> 231 </span># Run simulation, but now consider only the last 252 days of data
+<span class="ln"> 232 </span>srb252_sharpe = np.full(price.shape[0], np.nan)
+<span class="ln"> 233 </span>
+<span class="ln"> 234 </span>srb252_pf = vbt.Portfolio.from_order_func(
+<span class="ln"> 235 </span>    price,
+<span class="ln"> 236 </span>    order_func_nb,
+<span class="ln"> 237 </span>    pre_sim_func_nb=pre_sim_func_nb,
+<span class="ln"> 238 </span>    pre_sim_args=(30,),
+<span class="ln"> 239 </span>    pre_segment_func_nb=pre_segment_func_nb,
+<span class="ln"> 240 </span>    pre_segment_args=(find_weights_nb, 252, ann_factor, num_tests, srb252_sharpe),
+<span class="ln"> 241 </span>    cash_sharing=True, 
+<span class="ln"> 242 </span>    group_by=True
+<span class="ln"> 243 </span>)</pre></div>
+<div class="cell code"><div class="head">cell 40 · code · lines 244-244</div><pre><span class="ln"> 244 </span>pd.Series(srb252_sharpe, index=price.index).vbt.scatterplot(trace_kwargs=dict(mode=&#x27;markers&#x27;)).show_svg()</pre></div>
+<div class="cell out"><div class="head">cell 40 · saved output</div><pre>[figure]</pre></div>
+<div class="cell code"><div class="head">cell 41 · code · lines 245-245</div><pre><span class="ln"> 245 </span>print(srb252_pf.stats())</pre></div>
+<div class="cell out"><div class="head">cell 41 · saved output</div><pre>Start                           2017-01-03 00:00:00+00:00
+End                             2019-12-31 00:00:00+00:00
+Period                                  754 days 00:00:00
+Start Value                                         100.0
+End Value                                      138.658042
+Total Return [%]                                38.658042
+Benchmark Return [%]                           121.870057
+Max Gross Exposure [%]                              100.0
+Total Fees Paid                                       0.0
+Max Drawdown [%]                                33.135977
+Max Drawdown Duration                   192 days 00:00:00
+Total Trades                                           39
+Total Closed Trades                                    34
+Total Open Trades                                       5
+Open Trade PnL                                  10.464979
+Win Rate [%]                                    58.823529
+Best Trade [%]                                  16.361723
+Worst Trade [%]                                -15.501637
+Avg Winning Trade [%]                            9.395734
+Avg Losing Trade [%]                            -4.970106
+Avg Winning Trade Duration              300 days 00:00:00
+Avg Losing Trade Duration     244 days 06:51:25.714285712
+Profit Factor                                    5.487362
+Expectancy                                       0.829208
+Sharpe Ratio                                     0.581345
+Calmar Ratio                                     0.348339
+Omega Ratio                                       1.13617
+Sortino Ratio                                    0.834951
+Name: group, dtype: object</pre></div>
+<div class="cell code"><div class="head">cell 42 · code · lines 246-246</div><pre><span class="ln"> 246 </span>plot_allocation(srb252_pf)</pre></div>
+<div class="cell out"><div class="head">cell 42 · saved output</div><pre>[figure]</pre></div>
+<div class="cell md"><div class="head">cell 43 · text</div><pre>A much more volatile weight distribution.</pre></div>
+<div class="cell md"><div class="head">cell 44 · text</div><pre>## PyPortfolioOpt + vectorbt</pre></div>
+<div class="cell md"><div class="head">cell 45 · text</div><pre>### One-time allocation</pre></div>
+<div class="cell code"><div class="head">cell 46 · code · lines 247-257</div><pre><span class="ln"> 247 </span># Calculate expected returns and sample covariance amtrix
+<span class="ln"> 248 </span>avg_returns = expected_returns.mean_historical_return(price)
+<span class="ln"> 249 </span>cov_mat = risk_models.sample_cov(price)
+<span class="ln"> 250 </span>
+<span class="ln"> 251 </span># Get weights maximizing the Sharpe ratio
+<span class="ln"> 252 </span>ef = EfficientFrontier(avg_returns, cov_mat)
+<span class="ln"> 253 </span>weights = ef.max_sharpe()
+<span class="ln"> 254 </span>clean_weights = ef.clean_weights()
+<span class="ln"> 255 </span>pyopt_weights = np.array([clean_weights[symbol] for symbol in symbols])
+<span class="ln"> 256 </span>
+<span class="ln"> 257 </span>print(pyopt_weights)</pre></div>
+<div class="cell out"><div class="head">cell 46 · saved output</div><pre>[0.      0.22232 0.06347 0.      0.7142 ]</pre></div>
+<div class="cell code"><div class="head">cell 47 · code · lines 258-261</div><pre><span class="ln"> 258 </span>pyopt_size = np.full_like(price, np.nan)
+<span class="ln"> 259 </span>pyopt_size[0, :] = pyopt_weights  # allocate at first timestamp, do nothing afterwards
+<span class="ln"> 260 </span>
+<span class="ln"> 261 </span>print(pyopt_size.shape)</pre></div>
+<div class="cell out"><div class="head">cell 47 · saved output</div><pre>(754, 5)</pre></div>
+<div class="cell code"><div class="head">cell 48 · code · lines 262-271</div><pre><span class="ln"> 262 </span># Run simulation with weights from PyPortfolioOpt
+<span class="ln"> 263 </span>pyopt_pf = vbt.Portfolio.from_orders(
+<span class="ln"> 264 </span>    close=price,
+<span class="ln"> 265 </span>    size=pyopt_size,
+<span class="ln"> 266 </span>    size_type=&#x27;targetpercent&#x27;,
+<span class="ln"> 267 </span>    group_by=True,
+<span class="ln"> 268 </span>    cash_sharing=True
+<span class="ln"> 269 </span>)
+<span class="ln"> 270 </span>
+<span class="ln"> 271 </span>print(len(pyopt_pf.orders))</pre></div>
+<div class="cell out"><div class="head">cell 48 · saved output</div><pre>3</pre></div>
+<div class="cell md"><div class="head">cell 49 · text</div><pre>Faster than stacking solution, but doesn&#x27;t let you compare weights.</pre></div>
+<div class="cell code"><div class="head">cell 50 · code · lines 272-272</div><pre><span class="ln"> 272 </span>print(pyopt_pf.stats())</pre></div>
+<div class="cell out"><div class="head">cell 50 · saved output</div><pre>Start                         2017-01-03 00:00:00+00:00
+End                           2019-12-31 00:00:00+00:00
+Period                                754 days 00:00:00
+Start Value                                       100.0
+End Value                                    259.637702
+Total Return [%]                             159.637702
+Benchmark Return [%]                         121.870057
+Max Gross Exposure [%]                        99.999615
+Total Fees Paid                                     0.0
+Max Drawdown [%]                               35.25499
+Max Drawdown Duration                 266 days 00:00:00
+Total Trades                                          3
+Total Closed Trades                                   0
+Total Open Trades                                     3
+Open Trade PnL                               159.637702
+Win Rate [%]                                        NaN
+Best Trade [%]                                      NaN
+Worst Trade [%]                                     NaN
+Avg Winning Trade [%]                               NaN
+Avg Losing Trade [%]                                NaN
+Avg Winning Trade Duration                          NaT
+Avg Losing Trade Duration                           NaT
+Profit Factor                                       NaN
+Expectancy                                          NaN
+Sharpe Ratio                                   1.495774
+Calmar Ratio                                   1.065352
+Omega Ratio                                    1.311767
+Sortino Ratio                                  2.186792
+Name: group, dtype: object</pre></div>
+<div class="cell md"><div class="head">cell 51 · text</div><pre>### Search and rebalance monthly</pre></div>
+<div class="cell md"><div class="head">cell 52 · text</div><pre>You can&#x27;t use third-party optimization packages within Numba (yet).
+
+Here you have two choices:
+1) Use `os.environ[&#x27;NUMBA_DISABLE_JIT&#x27;] = &#x27;1&#x27;` before all imports to disable Numba completely
+2) Disable Numba for the function, but also for every other function in the stack that calls it
+
+We will demonstrate the second option.</pre></div>
+<div class="cell code"><div class="head">cell 53 · code · lines 273-286</div><pre><span class="ln"> 273 </span>def pyopt_find_weights(sc, price, num_tests):  # no @njit decorator = it&#x27;s a pure Python function
+<span class="ln"> 274 </span>    # Calculate expected returns and sample covariance matrix
+<span class="ln"> 275 </span>    price = pd.DataFrame(price, columns=symbols)
+<span class="ln"> 276 </span>    avg_returns = expected_returns.mean_historical_return(price)
+<span class="ln"> 277 </span>    cov_mat = risk_models.sample_cov(price)
+<span class="ln"> 278 </span>
+<span class="ln"> 279 </span>    # Get weights maximizing the Sharpe ratio
+<span class="ln"> 280 </span>    ef = EfficientFrontier(avg_returns, cov_mat)
+<span class="ln"> 281 </span>    weights = ef.max_sharpe()
+<span class="ln"> 282 </span>    clean_weights = ef.clean_weights()
+<span class="ln"> 283 </span>    weights = np.array([clean_weights[symbol] for symbol in symbols])
+<span class="ln"> 284 </span>    best_sharpe_ratio = base_optimizer.portfolio_performance(weights, avg_returns, cov_mat)[2]
+<span class="ln"> 285 </span>            
+<span class="ln"> 286 </span>    return best_sharpe_ratio, weights</pre></div>
+<div class="cell code"><div class="head">cell 54 · code · lines 287-300</div><pre><span class="ln"> 287 </span>pyopt_srb_sharpe = np.full(price.shape[0], np.nan)
+<span class="ln"> 288 </span>
+<span class="ln"> 289 </span># Run simulation with a custom order function
+<span class="ln"> 290 </span>pyopt_srb_pf = vbt.Portfolio.from_order_func(
+<span class="ln"> 291 </span>    price,
+<span class="ln"> 292 </span>    order_func_nb,
+<span class="ln"> 293 </span>    pre_sim_func_nb=pre_sim_func_nb,
+<span class="ln"> 294 </span>    pre_sim_args=(30,),
+<span class="ln"> 295 </span>    pre_segment_func_nb=pre_segment_func_nb.py_func,  # run pre_segment_func_nb as pure Python function
+<span class="ln"> 296 </span>    pre_segment_args=(pyopt_find_weights, -1, ann_factor, num_tests, pyopt_srb_sharpe),
+<span class="ln"> 297 </span>    cash_sharing=True, 
+<span class="ln"> 298 </span>    group_by=True,
+<span class="ln"> 299 </span>    use_numba=False  # run simulate_nb as pure Python function
+<span class="ln"> 300 </span>)</pre></div>
+<div class="cell code"><div class="head">cell 55 · code · lines 301-301</div><pre><span class="ln"> 301 </span>pd.Series(pyopt_srb_sharpe, index=price.index).vbt.scatterplot(trace_kwargs=dict(mode=&#x27;markers&#x27;)).show_svg()</pre></div>
+<div class="cell out"><div class="head">cell 55 · saved output</div><pre>[figure]</pre></div>
+<div class="cell code"><div class="head">cell 56 · code · lines 302-302</div><pre><span class="ln"> 302 </span>print(pyopt_srb_pf.stats())</pre></div>
+<div class="cell out"><div class="head">cell 56 · saved output</div><pre>Start                         2017-01-03 00:00:00+00:00
+End                           2019-12-31 00:00:00+00:00
+Period                                754 days 00:00:00
+Start Value                                       100.0
+End Value                                    166.711167
+Total Return [%]                              66.711167
+Benchmark Return [%]                         121.870057
+Max Gross Exposure [%]                            100.0
+Total Fees Paid                                     0.0
+Max Drawdown [%]                              35.363921
+Max Drawdown Duration                 333 days 00:00:00
+Total Trades                                         44
+Total Closed Trades                                  41
+Total Open Trades                                     3
+Open Trade PnL                                27.442055
+Win Rate [%]                                   78.04878
+Best Trade [%]                                35.953901
+Worst Trade [%]                              -30.635401
+Avg Winning Trade [%]                         12.751618
+Avg Losing Trade [%]                          -9.885814
+Avg Winning Trade Duration            195 days 22:30:00
+Avg Losing Trade Duration             173 days 08:00:00
+Profit Factor                                  3.224386
+Expectancy                                     0.957783
+Sharpe Ratio                                   0.808511
+Calmar Ratio                                   0.526731
+Omega Ratio                                    1.160979
+Sortino Ratio                                  1.148531
+Name: group, dtype: object</pre></div>
+<div class="cell code"><div class="head">cell 57 · code · lines 303-303</div><pre><span class="ln"> 303 </span>plot_allocation(pyopt_srb_pf)</pre></div>
+<div class="cell out"><div class="head">cell 57 · saved output</div><pre>[figure]</pre></div>
+<div class="cell code"><div class="head">cell 58 · code · lines 304-304</div><pre><span class="ln"> 304 </span></pre></div>

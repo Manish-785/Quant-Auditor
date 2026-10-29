@@ -1,0 +1,176 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>19 backtest_example</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>19 · backtest_example</h1><div class='meta'><b>cuemacro/finmarketpy</b> · cuemacro_finmarketpy/finmarketpy_examples/finmarketpy_notebooks/backtest_example.ipynb<br>library <b>?</b> · platform <b>none</b> · data <b>?</b> · 7 code cells, 100 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># Backtesting a simple trend following strategy
+
+Saeed Amen - saeed@cuemacro.com
+
+Here, we demonstrate how to develop a trading strategy in finmarketpy (https://www.github.com/cuemacro/finmarketpy). In this example, we show how to do a backtest of a simple trend following strategy using the `Backtest` class. The trading strategy involves buying spot, when it is above the 200D simple moving average and selling spot, when it below the 200D simple moving average.
+
+First, let&#x27;s do all the imports.</pre></div>
+<div class="cell code"><div class="head">cell 2 · code · lines 1-16</div><pre><span class="ln">   1 </span>import warnings
+<span class="ln">   2 </span>warnings.simplefilter(action=&#x27;ignore&#x27;, category=FutureWarning)
+<span class="ln">   3 </span>
+<span class="ln">   4 </span># for backtest and loading data
+<span class="ln">   5 </span>from finmarketpy.backtest import BacktestRequest, Backtest
+<span class="ln">   6 </span>from findatapy.market import Market, MarketDataRequest, MarketDataGenerator
+<span class="ln">   7 </span>from findatapy.util.fxconv import FXConv
+<span class="ln">   8 </span>
+<span class="ln">   9 </span># for logging
+<span class="ln">  10 </span>from findatapy.util.loggermanager import LoggerManager
+<span class="ln">  11 </span>
+<span class="ln">  12 </span># for signal generation
+<span class="ln">  13 </span>from finmarketpy.economics import TechIndicator, TechParams
+<span class="ln">  14 </span>
+<span class="ln">  15 </span># for plotting
+<span class="ln">  16 </span>from chartpy import Chart, Style</pre></div>
+<div class="cell md"><div class="head">cell 3 · text</div><pre>Create a logger.</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 17-20</div><pre><span class="ln">  17 </span># housekeeping
+<span class="ln">  18 </span>logger = LoggerManager().getLogger(__name__)
+<span class="ln">  19 </span>
+<span class="ln">  20 </span>import datetime</pre></div>
+<div class="cell md"><div class="head">cell 5 · text</div><pre>Let&#x27;s load up market data. Note you will need to type in your FRED API key below (or set it as an environment variable before running this Jupyter notebook). You can get a free API key from FRED, once you sign up for a free account.</pre></div>
+<div class="cell code"><div class="head">cell 6 · code · lines 21-54</div><pre><span class="ln">  21 </span>try:
+<span class="ln">  22 </span>    import os
+<span class="ln">  23 </span>    
+<span class="ln">  24 </span>    FRED_API_KEY = os.environ[&#x27;FRED_API_KEY&#x27;]
+<span class="ln">  25 </span>except:
+<span class="ln">  26 </span>    FRED_API_KEY = &#x27;TYPE_YOUR_KEY_HERE&#x27;
+<span class="ln">  27 </span>
+<span class="ln">  28 </span># pick USD crosses in G10 FX
+<span class="ln">  29 </span># note: we are calculating returns from spot (it is much better to use to total return
+<span class="ln">  30 </span># indices for FX, which include carry)
+<span class="ln">  31 </span>logger.info(&quot;Loading asset data...&quot;)
+<span class="ln">  32 </span>
+<span class="ln">  33 </span>tickers = [&#x27;EURUSD&#x27;, &#x27;USDJPY&#x27;, &#x27;GBPUSD&#x27;, &#x27;AUDUSD&#x27;, &#x27;USDCAD&#x27;,
+<span class="ln">  34 </span>        &#x27;NZDUSD&#x27;, &#x27;USDCHF&#x27;, &#x27;USDNOK&#x27;, &#x27;USDSEK&#x27;]
+<span class="ln">  35 </span>
+<span class="ln">  36 </span>vendor_tickers = [&#x27;DEXUSEU&#x27;, &#x27;DEXJPUS&#x27;, &#x27;DEXUSUK&#x27;, &#x27;DEXUSAL&#x27;, &#x27;DEXCAUS&#x27;,
+<span class="ln">  37 </span>                &#x27;DEXUSNZ&#x27;, &#x27;DEXSZUS&#x27;, &#x27;DEXNOUS&#x27;, &#x27;DEXSDUS&#x27;]
+<span class="ln">  38 </span>
+<span class="ln">  39 </span>md_request = MarketDataRequest(
+<span class="ln">  40 </span>    start_date=&quot;01 Jan 1989&quot;,  # start date
+<span class="ln">  41 </span>    finish_date=datetime.date.today(),  # finish date
+<span class="ln">  42 </span>    freq=&#x27;daily&#x27;,  # daily data
+<span class="ln">  43 </span>    data_source=&#x27;alfred&#x27;,  # use FRED as data source
+<span class="ln">  44 </span>    tickers=tickers,  # ticker (findatapy)
+<span class="ln">  45 </span>    fields=[&#x27;close&#x27;],  # which fields to download
+<span class="ln">  46 </span>    vendor_tickers=vendor_tickers,  # ticker
+<span class="ln">  47 </span>    vendor_fields=[&#x27;close&#x27;],  # which Bloomberg fields to download
+<span class="ln">  48 </span>    cache_algo=&#x27;internet_load_return&#x27;,
+<span class="ln">  49 </span>    fred_api_key=FRED_API_KEY)  # how to return data
+<span class="ln">  50 </span>
+<span class="ln">  51 </span>market = Market(market_data_generator=MarketDataGenerator())
+<span class="ln">  52 </span>
+<span class="ln">  53 </span>asset_df = market.fetch_market(md_request)
+<span class="ln">  54 </span>spot_df = asset_df</pre></div>
+<div class="cell out"><div class="head">cell 6 · saved output</div><pre>2024-11-09 16:52:06,996 - __main__ - INFO - Loading asset data...
+2024-11-09 16:52:07,531 - findatapy.market.datavendorweb - INFO - Request ALFRED/FRED data
+2024-11-09 16:52:07,532 - findatapy.market.datavendorweb - INFO - Request ALFRED/FRED data
+2024-11-09 16:52:07,532 - findatapy.market.datavendorweb - INFO - Request ALFRED/FRED data
+2024-11-09 16:52:08,509 - findatapy.market.datavendorweb - INFO - Completed request from ALFRED/FRED for [&#x27;EURUSD.close&#x27;]
+2024-11-09 16:52:08,691 - findatapy.market.datavendorweb - INFO - Request ALFRED/FRED data
+2024-11-09 16:52:08,782 - findatapy.market.datavendorweb - INFO - Completed request from ALFRED/FRED for [&#x27;GBPUSD.close&#x27;]
+2024-11-09 16:52:08,785 - findatapy.market.datavendorweb - INFO - Request ALFRED/FRED data
+2024-11-09 16:52:10,481 - findatapy.market.datavendorweb - INFO - Completed request from ALFRED/FRED for [&#x27;USDJPY.close&#x27;]
+2024-11-09 16:52:10,484 - findatapy.market.datavendorweb - INFO - Request ALFRED/FRED data
+2024-11-09 16:52:10,577 - findatapy.market.datavendorweb - INFO - Completed request from ALFRED/FRED for [&#x27;AUDUSD.close&#x27;]
+2024-11-09 16:52:10,580 - findatapy.market.datavendorweb - INFO - Request ALFRED/FRED data
+2024-11-09 16:52:10,867 - findatapy.market.datavendorweb - INFO - Completed request from ALFRED/FRED for [&#x27;USDCAD.close&#x27;]
+2024-11-09 16:52:10,869 - findatapy.market.datavendorweb - INFO - Request ALFRED/FRED data
+2024-11-09 16:52:10,979 - findatapy.market.datavendorweb - INFO - Completed request from ALFRED/FRED for [&#x27;NZDUSD.close&#x27;]
+2024-11-09 16:52:12,276 - findatapy.market.datavendorweb - INFO - Completed request from ALFRED/FRED for [&#x27;USDCHF.close&#x27;]
+2024-11-09 16:52:12,350 - findatapy.market.datavendorweb - INFO - Completed request from ALFRED/FRED for [&#x27;USDNOK.close&#x27;]
+2024-11-09 16:52:12,435 - findatapy.market.datavendorweb - INFO - Completed request from ALFRED/FRED for [&#x27;USDSEK.close&#x27;]
+2024-11-09 16:52:12,449 - findatapy.market.ioengine - WARNING - Could not push MarketDataRequest_1190__abstract_curve_key-None__arcticdb_dict-{&#x27;prune_previous_versions&#x27;: False, &#x27;write_style&#x27;: &#x27;write&#x27;, &#x27;force_create_library&#x27;: Fal... to Redis: Error 61 connecting to 127.0.0.1:6379. Connection refused.</pre></div>
+<div class="cell md"><div class="head">cell 7 · text</div><pre>Let&#x27;s define all the parameters for the backtest, start/finish dates, technical indicator we&#x27;ll use etc.</pre></div>
+<div class="cell code"><div class="head">cell 8 · code · lines 55-76</div><pre><span class="ln">  55 </span>backtest = Backtest()
+<span class="ln">  56 </span>br = BacktestRequest()
+<span class="ln">  57 </span>fxconv = FXConv()
+<span class="ln">  58 </span>
+<span class="ln">  59 </span># get all asset data
+<span class="ln">  60 </span>br.start_date = &quot;02 Jan 1990&quot;
+<span class="ln">  61 </span>br.finish_date = datetime.datetime.utcnow()
+<span class="ln">  62 </span>br.spot_tc_bp = 0  # 2.5 bps bid/ask spread
+<span class="ln">  63 </span>br.ann_factor = 252
+<span class="ln">  64 </span>
+<span class="ln">  65 </span># have vol target for each signal
+<span class="ln">  66 </span>br.signal_vol_adjust = True
+<span class="ln">  67 </span>br.signal_vol_target = 0.05
+<span class="ln">  68 </span>br.signal_vol_max_leverage = 3
+<span class="ln">  69 </span>br.signal_vol_periods = 60
+<span class="ln">  70 </span>br.signal_vol_obs_in_year = 252
+<span class="ln">  71 </span>br.signal_vol_rebalance_freq = &#x27;BM&#x27;
+<span class="ln">  72 </span>br.signal_vol_resample_freq = None
+<span class="ln">  73 </span>
+<span class="ln">  74 </span>tech_params = TechParams();
+<span class="ln">  75 </span>tech_params.sma_period = 200;
+<span class="ln">  76 </span>indicator = &#x27;SMA&#x27;</pre></div>
+<div class="cell md"><div class="head">cell 9 · text</div><pre>Calculate the technical indicator and the trading signal.</pre></div>
+<div class="cell code"><div class="head">cell 10 · code · lines 77-83</div><pre><span class="ln">  77 </span>logger.info(&quot;Running backtest...&quot;)
+<span class="ln">  78 </span>
+<span class="ln">  79 </span># use technical indicator to create signals
+<span class="ln">  80 </span># (we could obviously create whatever function we wanted for generating the signal dataframe)
+<span class="ln">  81 </span>tech_ind = TechIndicator()
+<span class="ln">  82 </span>tech_ind.create_tech_ind(spot_df, indicator, tech_params);
+<span class="ln">  83 </span>signal_df = tech_ind.get_signal()</pre></div>
+<div class="cell out"><div class="head">cell 10 · saved output</div><pre>2024-11-09 16:52:12,461 - __main__ - INFO - Running backtest...</pre></div>
+<div class="cell md"><div class="head">cell 11 · text</div><pre>Run the backtest using the market data, signal etc.</pre></div>
+<div class="cell code"><div class="head">cell 12 · code · lines 84-93</div><pre><span class="ln">  84 </span>contract_value_df = None
+<span class="ln">  85 </span>
+<span class="ln">  86 </span># use the same data for generating signals
+<span class="ln">  87 </span>backtest.calculate_trading_PnL(br, asset_df, signal_df, contract_value_df, run_in_parallel=False)
+<span class="ln">  88 </span>port = backtest.portfolio_cum()
+<span class="ln">  89 </span>port.columns = [indicator + &#x27; = &#x27; + str(tech_params.sma_period) + &#x27; &#x27; + str(backtest.portfolio_pnl_desc()[0])]
+<span class="ln">  90 </span>signals = backtest.portfolio_signal()
+<span class="ln">  91 </span>
+<span class="ln">  92 </span># print the last positions (we could also save as CSV etc.)
+<span class="ln">  93 </span>print(signals.tail(1))</pre></div>
+<div class="cell out"><div class="head">cell 12 · saved output</div><pre>2024-11-09 16:52:12,475 - finmarketpy.backtest.backtestengine - INFO - Calculating trading P&amp;L...
+2024-11-09 16:52:12,500 - finmarketpy.backtest.backtestengine - INFO - Cumulative index calculations
+2024-11-09 16:52:12,505 - finmarketpy.backtest.backtestengine - INFO - Completed cumulative index calculations
+            EURUSD.close SMA Signal  USDJPY.close SMA Signal  \
+Date                                                           
+2024-11-01                -0.109763                 0.044111   
+
+            GBPUSD.close SMA Signal  AUDUSD.close SMA Signal  \
+Date                                                           
+2024-11-01                 0.095455                -0.074988   
+
+            USDCAD.close SMA Signal  NZDUSD.close SMA Signal  \
+Date                                                           
+2024-11-01                 0.149951                -0.062678   
+
+            USDCHF.close SMA Signal  USDNOK.close SMA Signal  \
+Date                                                           
+2024-11-01                -0.074267                 0.054605   
+
+            USDSEK.close SMA Signal  
+Date                                 
+2024-11-01                 0.065421  </pre></div>
+<div class="cell md"><div class="head">cell 13 · text</div><pre>Finally display the portfolio cumulative index.</pre></div>
+<div class="cell code"><div class="head">cell 14 · code · lines 94-100</div><pre><span class="ln">  94 </span>style = Style()
+<span class="ln">  95 </span>style.title = &quot;FX trend strategy&quot;
+<span class="ln">  96 </span>style.source = &#x27;FRED&#x27;
+<span class="ln">  97 </span>style.scale_factor = 1
+<span class="ln">  98 </span>style.file_output = &#x27;fx-trend-example.png&#x27;
+<span class="ln">  99 </span>
+<span class="ln"> 100 </span>Chart().plot(port, style=style)</pre></div>
+<div class="cell out"><div class="head">cell 14 · saved output</div><pre>&lt;Figure size 600x400 with 1 Axes&gt;</pre></div>

@@ -1,0 +1,335 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>122 15. Multiple Time Intervals</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>122 · 15. Multiple Time Intervals</h1><div class='meta'><b>edtechre_pybroker</b> · edtechre_pybroker/docs/source/notebooks/15. Multiple Time Intervals.ipynb<br>library <b>pybroker</b> · platform <b>none</b> · data <b>yfinance</b> · 8 code cells, 104 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># Multiple Time Intervals
+
+You may want to make trading decisions on a different timeframe than your underlying data source. For instance, you might choose to execute trades on daily bars after confirming the trend on weekly or monthly bars. **PyBroker v2** supports compressing backtest data into longer intervals and making those compressed bars available to your strategy.</pre></div>
+<div class="cell md"><div class="head">cell 2 · text</div><pre>## Interval Types
+
+You can define an interval using any of these three formats:
+
+*   **Every-n-bars** (`int` greater than `1`): Compresses every `n` base bars into one bar. Using `5` on daily data produces one bar per five trading days.
+*   **Duration** (`str`): A fixed time span written as digits followed by a single unit letter (`s`, `m`, `h`, or `d`). Passing `&quot;5m&quot;` compresses 1-minute bars into 5-minute bars.
+*   **Calendar** (`str`): Aligns compressed bars to calendar boundaries using one of the following options:
+
+| Calendar String | Boundary Alignment |
+| :--- | :--- |
+| `&quot;daily&quot;` | Standard daily boundary. |
+| `&quot;weekly&quot;` | Starts on Monday. |
+| `&quot;monthly&quot;` | Starts on the 1st of the month. |
+| `&quot;quarterly&quot;` | Begins in January, April, July, and October. |
+| `&quot;yearly&quot;` | Starts on January 1. |
+
+Your chosen interval must always be longer than the bars being compressed. For example, if you fetch daily bars from [YFinance](https://www.pybroker.com/en/latest/reference/pybroker.data.html#pybroker.data.YFinance), then `&quot;weekly&quot;` and `&quot;monthly&quot;` are valid intervals. Attempting to use `&quot;daily&quot;` or `&quot;1h&quot;` will raise a `ValueError`.
+
+Before using intervals in a strategy, let&#x27;s build some intuition by compressing bars directly. We will start by downloading daily data:</pre></div>
+<div class="cell code"><div class="head">cell 3 · code · lines 1-10</div><pre><span class="ln">   1 </span>import pybroker
+<span class="ln">   2 </span>from pybroker import Strategy, YFinance
+<span class="ln">   3 </span>
+<span class="ln">   4 </span>pybroker.enable_data_source_cache(&quot;multiple_time_intervals&quot;)
+<span class="ln">   5 </span>
+<span class="ln">   6 </span>yfinance = YFinance()
+<span class="ln">   7 </span>df = yfinance.query(
+<span class="ln">   8 </span>    [&quot;AMD&quot;, &quot;NVDA&quot;, &quot;INTC&quot;], start_date=&quot;1/1/2021&quot;, end_date=&quot;1/1/2026&quot;
+<span class="ln">   9 </span>)
+<span class="ln">  10 </span>df.head()</pre></div>
+<div class="cell out"><div class="head">cell 3 · saved output</div><pre>Loading bar data...
+
+
+[                       0%                       ]
+
+[**********************67%*******                ]  2 of 3 completed
+
+[*********************100%***********************]  3 of 3 completed
+
+
+Loaded bar data: 0:00:00 
+
+
+        date symbol       open       high        low      close     volume  \
+0 2021-01-04    AMD  92.110001  96.059998  90.919998  92.300003   51802600   
+1 2021-01-04   INTC  49.889999  51.389999  49.400002  49.669998   46102500   
+2 2021-01-04   NVDA  13.104250  13.652500  12.962500  13.113500  560640000   
+3 2021-01-05    AMD  92.099998  93.209999  91.410004  92.769997   34208000   
+4 2021-01-05   INTC  49.450001  50.830002  49.330002  50.610001   24866600   
+
+   adj_close  
+0  92.300003  
+1  44.902931  
+2  13.060796  
+3  92.769997  
+4  45.752716  </pre></div>
+<div class="cell md"><div class="head">cell 4 · text</div><pre>## Compressing Bars
+
+The [compress_bars](https://www.pybroker.com/en/latest/reference/pybroker.interval.html#pybroker.interval.compress_bars) function converts OHLCV data (either a [Pandas DataFrame](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html) or [BarData](https://www.pybroker.com/en/latest/reference/pybroker.common.html#pybroker.common.BarData)) to a longer interval, returning the result as a new [BarData](https://www.pybroker.com/en/latest/reference/pybroker.common.html#pybroker.common.BarData) object. Every compressed bar is timestamped with the date of the last base bar it contains.
+
+When grouping base bars into a compressed bar, the data is aggregated as follows:
+*   **Open:** Taken from the first base bar.
+*   **High / Low:** The highest high and lowest low.
+*   **Close:** Taken from the last base bar.
+*   **Volume:** The sum of the volumes.
+*   **VWAP:** The volume-weighted average.
+*   **Custom columns:** The last value in the period (e.g., [YFinance](https://www.pybroker.com/en/latest/reference/pybroker.data.html#pybroker.data.YFinance)&#x27;s `adj_close`).
+
+You must also supply the `base_timeframe` parameter to declare the spacing of your input bars (for example, `&quot;1d&quot;` for daily data). 
+
+Let&#x27;s compress AMD into calendar weeks and view the result as a [Pandas DataFrame](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.html) with [bars_to_df](https://www.pybroker.com/en/latest/reference/pybroker.common.html#pybroker.common.bars_to_df):</pre></div>
+<div class="cell code"><div class="head">cell 5 · code · lines 11-16</div><pre><span class="ln">  11 </span>from pybroker import compress_bars
+<span class="ln">  12 </span>from pybroker.common import bars_to_df
+<span class="ln">  13 </span>
+<span class="ln">  14 </span>
+<span class="ln">  15 </span>amd_df = df[df[&quot;symbol&quot;] == &quot;AMD&quot;]
+<span class="ln">  16 </span>bars_to_df(compress_bars(amd_df, &quot;weekly&quot;, base_timeframe=&quot;1d&quot;)).head()</pre></div>
+<div class="cell out"><div class="head">cell 5 · saved output</div><pre>        date       open       high        low      close       volume  \
+0 2021-01-08  92.110001  96.400002  89.459999  94.580002  220635900.0   
+1 2021-01-15  94.029999  99.230003  87.860001  88.209999  279733900.0   
+2 2021-01-22  89.559998  95.949997  87.239998  92.790001  205817500.0   
+3 2021-01-29  94.139999  95.739998  85.019997  85.639999  291661400.0   
+4 2021-02-05  86.830002  89.480003  84.660004  87.900002  169582500.0   
+
+   adj_close  
+0  94.580002  
+1  88.209999  
+2  92.790001  
+3  85.639999  
+4  87.900002  </pre></div>
+<div class="cell md"><div class="head">cell 6 · text</div><pre>Every-n-bars compression works the same way. In this example, every `5` daily bars become one bar:</pre></div>
+<div class="cell code"><div class="head">cell 7 · code · lines 17-17</div><pre><span class="ln">  17 </span>bars_to_df(compress_bars(amd_df, 5, base_timeframe=&quot;1d&quot;)).head()</pre></div>
+<div class="cell out"><div class="head">cell 7 · saved output</div><pre>        date       open       high        low      close       volume  \
+0 2021-01-08  92.110001  96.400002  89.459999  94.580002  220635900.0   
+1 2021-01-15  94.029999  99.230003  87.860001  88.209999  279733900.0   
+2 2021-01-25  89.559998  95.949997  87.239998  94.129997  260904400.0   
+3 2021-02-01  94.910004  95.720001  84.660004  87.660004  278933800.0   
+4 2021-02-08  88.489998  91.989998  86.879997  91.470001  174863100.0   
+
+   adj_close  
+0  94.580002  
+1  88.209999  
+2  94.129997  
+3  87.660004  
+4  91.470001  </pre></div>
+<div class="cell md"><div class="head">cell 8 · text</div><pre>## A Multi-Timeframe Strategy
+
+To use higher timeframes in your backtest, pass the `intervals` parameter to [add_execution](https://www.pybroker.com/en/latest/reference/pybroker.strategy.html#pybroker.strategy.Strategy.add_execution). Your execution function can then access the compressed bars through [ctx.interval](https://www.pybroker.com/en/latest/reference/pybroker.context.html#pybroker.context.ExecContext.interval), which returns a read-only [IntervalContext](https://www.pybroker.com/en/latest/reference/pybroker.context.html#pybroker.context.IntervalContext). 
+
+Using the `intervals` parameter provides compressed bars only. Indicators and models are never computed on these intervals unless you bind them explicitly, as shown later in this notebook.
+
+To prevent look-ahead bias, [ctx.interval](https://www.pybroker.com/en/latest/reference/pybroker.context.html#pybroker.context.ExecContext.interval) only ever exposes *completed* bars. For example, the week or month that is currently forming is never visible, ensuring that future data cannot leak into your daily trading decisions.
+
+In the following strategy, we will execute trades on daily bars while using longer intervals to generate different trading signals:
+
+*   **Monthly (Regime):** Only enter when the last completed monthly close is higher than the close from three months ago.
+*   **Weekly (Trend):** Only enter when the last completed weekly close is higher than the close from ten weeks ago, and exit when it falls below.
+*   **Daily (Timing):** Enter on the first daily close above the last completed weekly close.
+</pre></div>
+<div class="cell code"><div class="head">cell 9 · code · lines 18-40</div><pre><span class="ln">  18 </span>def buy_with_trend(ctx):
+<span class="ln">  19 </span>    weekly = ctx.interval(&quot;weekly&quot;)
+<span class="ln">  20 </span>    monthly = ctx.interval(&quot;monthly&quot;)
+<span class="ln">  21 </span>    # Wait until enough completed weekly and monthly bars exist.
+<span class="ln">  22 </span>    if len(weekly.close) &lt; 10 or len(monthly.close) &lt; 4:
+<span class="ln">  23 </span>        return
+<span class="ln">  24 </span>    regime_up = monthly.close[-1] &gt; monthly.close[-4]
+<span class="ln">  25 </span>    trend_up = weekly.close[-1] &gt; weekly.close[-10]
+<span class="ln">  26 </span>    pos = ctx.long_pos()
+<span class="ln">  27 </span>    if not pos and regime_up and trend_up and ctx.close[-1] &gt; weekly.close[-1]:
+<span class="ln">  28 </span>        ctx.buy_shares = 100
+<span class="ln">  29 </span>    elif pos and not trend_up:
+<span class="ln">  30 </span>        ctx.sell_all_shares()
+<span class="ln">  31 </span>
+<span class="ln">  32 </span>
+<span class="ln">  33 </span>strategy = Strategy(yfinance, start_date=&quot;1/1/2021&quot;, end_date=&quot;1/1/2026&quot;)
+<span class="ln">  34 </span>strategy.add_execution(
+<span class="ln">  35 </span>    buy_with_trend,
+<span class="ln">  36 </span>    [&quot;AMD&quot;, &quot;NVDA&quot;, &quot;INTC&quot;],
+<span class="ln">  37 </span>    intervals=[&quot;weekly&quot;, &quot;monthly&quot;],
+<span class="ln">  38 </span>)
+<span class="ln">  39 </span>result = strategy.backtest(timeframe=&quot;1d&quot;)
+<span class="ln">  40 </span>result.metrics_df.head(20)</pre></div>
+<div class="cell out"><div class="head">cell 9 · saved output</div><pre>Backtesting: 2021-01-01 00:00:00 to 2026-01-01 00:00:00
+
+
+Loaded cached bar data.
+
+
+Test split: 2021-01-04 00:00:00 to 2025-12-31 00:00:00
+
+
+[38;2;255;0;0m  0%[39m [38;2;255;0;0m(0 of 1255)[39m |                       | Elapsed Time: 0:00:00 ETA:  --:--:--
+
+[38;2;187;255;0m 81%[39m [38;2;187;255;0m(1021 of 1255)[39m |################    | Elapsed Time: 0:00:00 ETA:   0:00:00
+
+[38;2;0;255;0m100%[39m [38;2;0;255;0m(1255 of 1255)[39m |####################| Elapsed Time: 0:00:00 Time:  0:00:00
+
+
+
+
+Finished backtest: 0:00:00
+
+                    name                value
+0            trade_count                   25
+1   initial_market_value             100000.0
+2       end_market_value             118433.0
+3              total_pnl              18433.0
+4         unrealized_pnl                  0.0
+5       total_return_pct               18.433
+6           total_profit              28083.0
+7             total_loss              -9650.0
+8             total_fees                  0.0
+... (11 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 10 · text</div><pre>## Binding an Indicator to an Interval
+
+To compute an indicator on compressed bars, bind it to one or more intervals with [Indicator.intervals(...)](https://www.pybroker.com/en/latest/reference/pybroker.indicator.html#pybroker.indicator.Indicator.intervals).
+
+The example below updates the weekly trend rule to compare the weekly close against a 10-bar SMA calculated from the weekly bars:</pre></div>
+<div class="cell code"><div class="head">cell 11 · code · lines 41-68</div><pre><span class="ln">  41 </span>from pybroker.vect import sumv
+<span class="ln">  42 </span>
+<span class="ln">  43 </span>sma_10 = pybroker.indicator(&quot;sma_10&quot;, lambda data: sumv(data.close, 10) / 10)
+<span class="ln">  44 </span>
+<span class="ln">  45 </span>
+<span class="ln">  46 </span>def buy_with_indicator(ctx):
+<span class="ln">  47 </span>    weekly = ctx.interval(&quot;weekly&quot;)
+<span class="ln">  48 </span>    monthly = ctx.interval(&quot;monthly&quot;)
+<span class="ln">  49 </span>    # Wait until enough completed weekly and monthly bars exist.
+<span class="ln">  50 </span>    if len(weekly.close) &lt; 10 or len(monthly.close) &lt; 4:
+<span class="ln">  51 </span>        return
+<span class="ln">  52 </span>    wk_sma = weekly.indicator(&quot;sma_10&quot;)
+<span class="ln">  53 </span>    regime_up = monthly.close[-1] &gt; monthly.close[-4]
+<span class="ln">  54 </span>    trend_up = weekly.close[-1] &gt; wk_sma[-1]
+<span class="ln">  55 </span>    pos = ctx.long_pos()
+<span class="ln">  56 </span>    if not pos and regime_up and trend_up and ctx.close[-1] &gt; wk_sma[-1]:
+<span class="ln">  57 </span>        ctx.buy_shares = 100
+<span class="ln">  58 </span>    elif pos and not trend_up:
+<span class="ln">  59 </span>        ctx.sell_all_shares()
+<span class="ln">  60 </span>
+<span class="ln">  61 </span>
+<span class="ln">  62 </span>strategy = Strategy(yfinance, start_date=&quot;1/1/2021&quot;, end_date=&quot;1/1/2026&quot;)
+<span class="ln">  63 </span>strategy.add_execution(
+<span class="ln">  64 </span>    buy_with_indicator,
+<span class="ln">  65 </span>    [&quot;AMD&quot;, &quot;NVDA&quot;, &quot;INTC&quot;],
+<span class="ln">  66 </span>    indicators=sma_10.intervals(&quot;weekly&quot;),
+<span class="ln">  67 </span>    intervals=&quot;monthly&quot;,
+<span class="ln">  68 </span>)</pre></div>
+<div class="cell md"><div class="head">cell 12 · text</div><pre>**PyBroker** automatically combines bound intervals with those in the execution&#x27;s `intervals` parameter. Here, the `&quot;weekly&quot;` interval is made accessible via [ctx.interval(&quot;weekly&quot;)](https://www.pybroker.com/en/latest/reference/pybroker.context.html#pybroker.context.ExecContext.interval) and the `intervals` parameter only needs to specify `&quot;monthly&quot;` for the raw monthly bars.
+
+Note that the binding will override also computing the indicator on the base timeframe of the data source. To also compute the indicator on the base timeframe of the data source, pass `&quot;base&quot;` to [Indicator.intervals()](https://www.pybroker.com/en/latest/reference/pybroker.indicator.html#pybroker.indicator.Indicator.intervals).</pre></div>
+<div class="cell code"><div class="head">cell 13 · code · lines 69-70</div><pre><span class="ln">  69 </span>result = strategy.backtest(timeframe=&quot;1d&quot;)
+<span class="ln">  70 </span>result.metrics_df.head(20)</pre></div>
+<div class="cell out"><div class="head">cell 13 · saved output</div><pre>Backtesting: 2021-01-01 00:00:00 to 2026-01-01 00:00:00
+
+
+Loaded cached bar data.
+
+
+Computing indicators...
+
+
+[38;2;255;0;0m  0%[39m [38;2;255;0;0m(0 of 3)[39m |                          | Elapsed Time: 0:00:00 ETA:  --:--:--
+
+[38;2;0;255;0m100%[39m [38;2;0;255;0m(3 of 3)[39m |##########################| Elapsed Time: 0:00:00 Time:  0:00:00
+
+
+
+
+Test split: 2021-01-04 00:00:00 to 2025-12-31 00:00:00
+
+
+[38;2;255;0;0m  0%[39m [38;2;255;0;0m(0 of 1255)[39m |                       | Elapsed Time: 0:00:00 ETA:  --:--:--
+
+[38;2;200;255;0m 76%[39m [38;2;200;255;0m(961 of 1255)[39m |################     | Elapsed Time: 0:00:00 ETA:   0:00:00
+
+[38;2;0;255;0m100%[39m [38;2;0;255;0m(1255 of 1255)[39m |####################| Elapsed Time: 0:00:00 Time:  0:00:00
+
+
+
+
+Finished backtest: 0:00:00
+
+... (21 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 14 · text</div><pre>## Training a Model on an Interval
+
+You can bind models in the same way with [ModelSource.intervals(...)](https://www.pybroker.com/en/latest/reference/pybroker.model.html#pybroker.model.ModelSource.intervals). **PyBroker** will then train models for each interval using the interval&#x27;s compressed bars and any registered indicators. You can then access the per-interval predictions by calling the [preds](https://www.pybroker.com/en/latest/reference/pybroker.context.html#pybroker.context.IntervalContext.preds) method on that interval&#x27;s context.
+
+This example trains a [LinearRegression](https://scikit-learn.org/stable/modules/generated/sklearn.linear_model.LinearRegression.html) model to predict the next weekly return from the weekly close:</pre></div>
+<div class="cell code"><div class="head">cell 15 · code · lines 71-102</div><pre><span class="ln">  71 </span>from sklearn.linear_model import LinearRegression
+<span class="ln">  72 </span>
+<span class="ln">  73 </span>
+<span class="ln">  74 </span>def train_weekly(symbol, train_data, test_data):
+<span class="ln">  75 </span>    # Predict the next weekly return from the weekly close.
+<span class="ln">  76 </span>    returns = train_data[&quot;close&quot;].pct_change().shift(-1)
+<span class="ln">  77 </span>    train_rows = train_data.assign(pred=returns).dropna()
+<span class="ln">  78 </span>    model = LinearRegression()
+<span class="ln">  79 </span>    model.fit(train_rows[[&quot;close&quot;]], train_rows[[&quot;pred&quot;]])
+<span class="ln">  80 </span>    return model, [&quot;close&quot;]
+<span class="ln">  81 </span>
+<span class="ln">  82 </span>
+<span class="ln">  83 </span>model_weekly = pybroker.model(&quot;weekly_slr&quot;, train_weekly)
+<span class="ln">  84 </span>
+<span class="ln">  85 </span>
+<span class="ln">  86 </span>def hold_with_model(ctx):
+<span class="ln">  87 </span>    preds = ctx.interval(&quot;weekly&quot;).preds(&quot;weekly_slr&quot;)
+<span class="ln">  88 </span>    if len(preds) == 0:
+<span class="ln">  89 </span>        return
+<span class="ln">  90 </span>    if not ctx.long_pos():
+<span class="ln">  91 </span>        if preds[-1] &gt; 0:
+<span class="ln">  92 </span>            ctx.buy_shares = 100
+<span class="ln">  93 </span>    elif preds[-1] &lt; 0:
+<span class="ln">  94 </span>        ctx.sell_all_shares()
+<span class="ln">  95 </span>
+<span class="ln">  96 </span>
+<span class="ln">  97 </span>strategy = Strategy(yfinance, start_date=&quot;1/1/2021&quot;, end_date=&quot;1/1/2026&quot;)
+<span class="ln">  98 </span>strategy.add_execution(
+<span class="ln">  99 </span>    hold_with_model,
+<span class="ln"> 100 </span>    [&quot;AMD&quot;, &quot;NVDA&quot;, &quot;INTC&quot;],
+<span class="ln"> 101 </span>    models=model_weekly.intervals(&quot;weekly&quot;),
+<span class="ln"> 102 </span>)</pre></div>
+<div class="cell md"><div class="head">cell 16 · text</div><pre>During [Walkforward Analysis](https://www.pybroker.com/en/latest/reference/pybroker.strategy.html#pybroker.strategy.Strategy.walkforward), the `lookahead` between an interval model&#x27;s train and test data is enforced using the compressed bar units in order to prevent future leakage.</pre></div>
+<div class="cell code"><div class="head">cell 17 · code · lines 103-104</div><pre><span class="ln"> 103 </span>result = strategy.walkforward(windows=3, train_size=0.5, timeframe=&quot;1d&quot;)
+<span class="ln"> 104 </span>result.metrics_df.head(20)</pre></div>
+<div class="cell out"><div class="head">cell 17 · saved output</div><pre>Backtesting: 2021-01-01 00:00:00 to 2026-01-01 00:00:00
+
+
+Loaded cached bar data.
+
+
+Train split: 2021-01-07 00:00:00 to 2022-04-04 00:00:00
+
+Finished training models: 0:00:00 
+
+
+Test split: 2022-04-05 00:00:00 to 2023-07-05 00:00:00
+
+
+[38;2;255;0;0m  0%[39m [38;2;255;0;0m(0 of 313)[39m |                        | Elapsed Time: 0:00:00 ETA:  --:--:--
+
+[38;2;0;255;0m100%[39m [38;2;0;255;0m(313 of 313)[39m |######################| Elapsed Time: 0:00:00 Time:  0:00:00
+
+
+
+
+Train split: 2022-04-05 00:00:00 to 2023-07-05 00:00:00
+
+Finished training models: 0:00:00 
+
+
+Test split: 2023-07-06 00:00:00 to 2024-10-01 00:00:00
+
+
+[38;2;255;0;0m  0%[39m [38;2;255;0;0m(0 of 313)[39m |                        | Elapsed Time: 0:00:00 ETA:  --:--:--
+... (44 more lines)</pre></div>

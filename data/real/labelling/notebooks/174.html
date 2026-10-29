@@ -1,0 +1,185 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>174 commodity_basis_momentum</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>174 · commodity_basis_momentum</h1><div class='meta'><b>rolling-panda-san_notebooks</b> · rolling-panda-san_notebooks/commodity_basis_momentum.ipynb<br>library <b>pandas</b> · platform <b>none</b> · data <b>library/none</b> · 15 code cells, 75 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># Commodity basis momentum
+
+In this notebook, we try to replicate the basis momentum effect studied in Boons 2019. They found that the basis momentum (spread between momentum in the 1st contract and the one in 2nd contract) predicts the cross-sectional return of commodity returns.</pre></div>
+<div class="cell code"><div class="head">cell 2 · code · lines 1-18</div><pre><span class="ln">   1 </span>from datetime import datetime
+<span class="ln">   2 </span>from itertools import product
+<span class="ln">   3 </span>import logging
+<span class="ln">   4 </span>import warnings
+<span class="ln">   5 </span>warnings.simplefilter(action=&#x27;ignore&#x27;, category=FutureWarning)
+<span class="ln">   6 </span>
+<span class="ln">   7 </span>import pandas as pd
+<span class="ln">   8 </span>import pytz
+<span class="ln">   9 </span>import matplotlib.pyplot as plt
+<span class="ln">  10 </span>import matplotlib.ticker as mticker
+<span class="ln">  11 </span>plt.style.use(&#x27;bmh&#x27;)
+<span class="ln">  12 </span>
+<span class="ln">  13 </span>from vivace.backtest import signal
+<span class="ln">  14 </span>from vivace.backtest.analytics import rebase
+<span class="ln">  15 </span>from vivace.backtest.contract import all_futures_boons2019, InstrumentDef
+<span class="ln">  16 </span>from vivace.backtest.engine import BacktestEngine
+<span class="ln">  17 </span>from vivace.backtest.stats import Performance
+<span class="ln">  18 </span>from vivace.enums import Strategy</pre></div>
+<div class="cell md"><div class="head">cell 3 · text</div><pre># Data
+
+We look at the following 27 commodity futures. Note that this set is slightly smaller than the one in the original paper. Some commodities are removed due to data availability.</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 19-19</div><pre><span class="ln">  19 </span>all_futures_boons2019</pre></div>
+<div class="cell out"><div class="head">cell 4 · saved output</div><pre>                   name
+ticker                 
+CL        WTI Crude Oil
+CO      Brent Crude Oil
+HO          Heating Oil
+NG          Natural Gas
+QS              Gas Oil
+RR           Rough Rice
+SB                Sugar
+C                  Corn
+ZO                 Oats
+W                 Wheat
+RS               Canola
+CT               Cotton
+FC        Feeder Cattle
+LC          Live Cattle
+LH             Lean Hog
+GC                 Gold
+SI               Silver
+HG               Copper
+PA            Palladium
+PL             Platinum
+BO          Soybean Oil
+SM         Soybean Meal
+S               Soybean
+KC               Coffee
+OJ         Orange Juice
+CC                Cocoa
+DA                 Milk</pre></div>
+<div class="cell md"><div class="head">cell 5 · text</div><pre># Performance</pre></div>
+<div class="cell md"><div class="head">cell 6 · text</div><pre>## Outright returns
+
+The basis momentum is a cross-sectional strategy where every month commodities with highest basis momentum are bought and ones with lowest are sold. Concretely, the basis momentum signal is defined as the follows:
+
+$$
+BM_t = \Pi_{s=t-11}^t \left(1 + R_{fut, s}^{T_1}\right) - \Pi_{s=t-11}^t \left(1 + R_{fut, s}^{T_2}\right)
+$$
+
+where
+- $R_{fut, s}^{T_1}$ is the monthly return of the 1st futures contract
+- $R_{fut, s}^{T_2}$ is the monthly return of the 2nd futures contract
+
+In the paper, the authors state that futures are rolled in such a way that the time to expiration is always at least one month. The parameter `roll_schedule=21` ensures that futures are rolled 21 days prior to their respective first notice dates, providing sufficient leeway before contracts become deliverable. 
+
+Following the methodology of the original study, we take long positions in the top four commodities and short positions in the bottom four, based on the selection criteria. Once selected, these positions are held for the remainder of the month. Each commodity is assigned an equal dollar notional weight.</pre></div>
+<div class="cell code"><div class="head">cell 7 · code · lines 20-26</div><pre><span class="ln">  20 </span>engine_outright = BacktestEngine(
+<span class="ln">  21 </span>    strategy=Strategy.DELTA_ONE.value,
+<span class="ln">  22 </span>    instrument=[InstrumentDef(i, roll_schedule=21, max_nth_expiry=2) for i in all_futures_boons2019.index],
+<span class="ln">  23 </span>    signal=signal.XSBasisMomentum(),
+<span class="ln">  24 </span>    log_level=logging.ERROR,
+<span class="ln">  25 </span>)
+<span class="ln">  26 </span>engine_outright.run()</pre></div>
+<div class="cell code"><div class="head">cell 8 · code · lines 27-28</div><pre><span class="ln">  27 </span>outright_return = (engine_outright.calculate_equity_curve(calculate_net=False)
+<span class="ln">  28 </span>                   .rename(&#x27;Commodity basis momentum (outright)&#x27;))</pre></div>
+<div class="cell code"><div class="head">cell 9 · code · lines 29-32</div><pre><span class="ln">  29 </span>fig, ax = plt.subplots(figsize=(8, 4.5))
+<span class="ln">  30 </span>outright_return.plot(ax=ax, logy=True);
+<span class="ln">  31 </span>ax.set_title(&#x27;Commodity basis momentum (outright)&#x27;)
+<span class="ln">  32 </span>ax.set_ylabel(&#x27;Cumulative returns&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 9 · saved output</div><pre>&lt;Figure size 800x450 with 1 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 10 · code · lines 33-33</div><pre><span class="ln">  33 </span>outright_return.pipe(Performance).summary()</pre></div>
+<div class="cell out"><div class="head">cell 10 · saved output</div><pre>                 Commodity basis momentum (outright)
+CAGR                                        0.010441
+Annualised vol                              0.225261
+Sharpe ratio                                0.046353
+Max drawdown                                0.944221
+Calmar ratio                                0.011058
+Skewness                                   -0.156445
+Kurtosis                                    3.232786
+Worst return                               -0.126640
+Worst 1d return                            -0.126640
+Worst 1w return                            -0.392788
+Worst 1m return                            -0.425850</pre></div>
+<div class="cell md"><div class="head">cell 11 · text</div><pre>## Spread returns
+
+Similar to the outright basis momentum strategy mentioned above, each commodity is selected based on $BM_t$. However in this case we enter a spread position (long 1st and short 2nd) for commodities with the highest basis momentum signal, and sell a spread position (short 1st and long 2nd) for ones with the lowest signal.</pre></div>
+<div class="cell code"><div class="head">cell 12 · code · lines 34-44</div><pre><span class="ln">  34 </span>engine_spread = BacktestEngine(
+<span class="ln">  35 </span>    strategy=Strategy.DELTA_ONE.value,
+<span class="ln">  36 </span>    instrument=[InstrumentDef(i, roll_schedule=21, nth_expiry=j, id=f&#x27;{i}_{j}&#x27;) 
+<span class="ln">  37 </span>                for i, j in product(all_futures_boons2019.index, [1, 2])],
+<span class="ln">  38 </span>    signal=signal.XSBasisMomentumSpread(
+<span class="ln">  39 </span>        signal_def={i: (f&#x27;{i}_1&#x27;, f&#x27;{i}_2&#x27;) for i in all_futures_boons2019.index},
+<span class="ln">  40 </span>        instr_to_signal={f&#x27;{i}_{j}&#x27;: (f&#x27;{i}&#x27;, True if j == 1 else False) for i, j in product(all_futures_boons2019.index, [1, 2])},
+<span class="ln">  41 </span>    ),
+<span class="ln">  42 </span>    log_level=logging.WARN,
+<span class="ln">  43 </span>)
+<span class="ln">  44 </span>engine_spread.run()</pre></div>
+<div class="cell code"><div class="head">cell 13 · code · lines 45-46</div><pre><span class="ln">  45 </span>spread_return = (engine_spread.calculate_equity_curve(calculate_net=False)
+<span class="ln">  46 </span>                 .rename(&#x27;Commodity basis momentum (spread)&#x27;))</pre></div>
+<div class="cell code"><div class="head">cell 14 · code · lines 47-50</div><pre><span class="ln">  47 </span>fig, ax = plt.subplots(figsize=(8, 4.5))
+<span class="ln">  48 </span>spread_return.plot(ax=ax, logy=True);
+<span class="ln">  49 </span>ax.set_title(&#x27;Commodity basis momentum (spread)&#x27;)
+<span class="ln">  50 </span>ax.set_ylabel(&#x27;Cumulative returns&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 14 · saved output</div><pre>&lt;Figure size 800x450 with 1 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 15 · code · lines 51-51</div><pre><span class="ln">  51 </span>spread_return.pipe(Performance).summary()</pre></div>
+<div class="cell out"><div class="head">cell 15 · saved output</div><pre>                 Commodity basis momentum (spread)
+CAGR                                      0.031930
+Annualised vol                            0.072501
+Sharpe ratio                              0.440398
+Max drawdown                              0.245780
+Calmar ratio                              0.129911
+Skewness                                 -0.401695
+Kurtosis                                 27.031869
+Worst return                             -0.093471
+Worst 1d return                          -0.093471
+Worst 1w return                          -0.090546
+Worst 1m return                          -0.095228</pre></div>
+<div class="cell md"><div class="head">cell 16 · text</div><pre># Post publication</pre></div>
+<div class="cell code"><div class="head">cell 17 · code · lines 52-55</div><pre><span class="ln">  52 </span>portfolio_return = pd.concat((
+<span class="ln">  53 </span>    outright_return,
+<span class="ln">  54 </span>    spread_return
+<span class="ln">  55 </span>), axis=1)</pre></div>
+<div class="cell code"><div class="head">cell 18 · code · lines 56-66</div><pre><span class="ln">  56 </span>publication_date = datetime(2018, 10, 24)
+<span class="ln">  57 </span>
+<span class="ln">  58 </span>fig, ax = plt.subplots(1, 2, figsize=(14, 4))
+<span class="ln">  59 </span>portfolio_return.plot(ax=ax[0], logy=True);
+<span class="ln">  60 </span>ax[0].set_title(&#x27;Commodity basis momentum&#x27;)
+<span class="ln">  61 </span>ax[0].set_ylabel(&#x27;Cumulative returns&#x27;);
+<span class="ln">  62 </span>ax[0].axvline(publication_date, lw=1, ls=&#x27;--&#x27;, color=&#x27;black&#x27;)
+<span class="ln">  63 </span>ax[0].text(publication_date, 100, &#x27;Publication date &#x27;, ha=&#x27;right&#x27;)
+<span class="ln">  64 </span>
+<span class="ln">  65 </span>portfolio_return.loc[publication_date:].pipe(rebase).plot(ax=ax[1], logy=True);
+<span class="ln">  66 </span>ax[1].set_title(&#x27;Commodity basis momentum (post publication)&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 18 · saved output</div><pre>&lt;Figure size 1400x400 with 2 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 19 · text</div><pre>The authors used data up to Feb-2014. Since then both portfolios suffered for a while although more recently in 2020s they are coming back.</pre></div>
+<div class="cell code"><div class="head">cell 20 · code · lines 67-70</div><pre><span class="ln">  67 </span>fig, ax = plt.subplots(figsize=(8, 4.5))
+<span class="ln">  68 </span>portfolio_return[:&#x27;2014-02&#x27;].pipe(rebase).plot(ax=ax, logy=True);
+<span class="ln">  69 </span>ax.set_title(&#x27;Commodity basis momentum&#x27;)
+<span class="ln">  70 </span>ax.set_ylabel(&#x27;Cumulative returns&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 20 · saved output</div><pre>&lt;Figure size 800x450 with 1 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 21 · text</div><pre># Recent performance</pre></div>
+<div class="cell code"><div class="head">cell 22 · code · lines 71-74</div><pre><span class="ln">  71 </span>fig, ax = plt.subplots(figsize=(8, 4.5))
+<span class="ln">  72 </span>portfolio_return.tail(252 * 2).pipe(rebase).plot(ax=ax, logy=True);
+<span class="ln">  73 </span>ax.set_title(&#x27;Commodity basis momentum&#x27;)
+<span class="ln">  74 </span>ax.set_ylabel(&#x27;Cumulative returns&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 22 · saved output</div><pre>&lt;Figure size 800x450 with 1 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 23 · text</div><pre># Reference
+
+- Boons, M. and Prado, M.P., 2019. Basis‐momentum. _The Journal of Finance_, _74_(1), pp.239-279.</pre></div>
+<div class="cell code"><div class="head">cell 24 · code · lines 75-75</div><pre><span class="ln">  75 </span>print(f&#x27;Updated: {datetime.now(pytz.utc).strftime(&quot;%d-%b-%Y %H:%M&quot;)}&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 24 · saved output</div><pre>Updated: 09-Oct-2026 00:09</pre></div>

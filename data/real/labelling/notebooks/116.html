@@ -1,0 +1,252 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>116 market_data_example</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>116 · market_data_example</h1><div class='meta'><b>cuemacro_finmarketpy</b> · cuemacro_finmarketpy/finmarketpy_examples/finmarketpy_notebooks/market_data_example.ipynb<br>library <b>finmarketpy</b> · platform <b>none</b> · data <b>quandl</b> · 15 code cells, 90 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># Downloading market data examples
+
+Saeed Amen - saeed@cuemacro.com
+
+Getting market data using findatapy for a number of different data sources. findatapy is used extensively in finmarketpy. The idea is that we use a common API for all these different data sources, which makes it easier to combine them together in our analysis. Here we&#x27;ll show some examples of downloading data from `quandl` and `bloomberg`.
+
+findatapy also has ticker mapping functionality that allows you to use your own nicknames for tickers, rather than the vendor tickers. There are lots of in built ticker mappings already (defined in CSV files which you can edit in the config folder). Later we show, how to download our predefined ticker mappings and also how to query them, to extract the original vendor tickers. Most of the predefined tickers involve FX markets, given the focus of Cuemacro.
+
+Let&#x27;s first do some imports for objects we&#x27;ll use later from `chartpy`, `findatapy` and `finmarketpy`. We&#x27;ll also disable the log output.</pre></div>
+<div class="cell code"><div class="head">cell 2 · code · lines 1-14</div><pre><span class="ln">   1 </span>import datetime
+<span class="ln">   2 </span>
+<span class="ln">   3 </span>from chartpy import Chart, Style
+<span class="ln">   4 </span>from findatapy.market import Market, MarketDataGenerator, MarketDataRequest
+<span class="ln">   5 </span>
+<span class="ln">   6 </span># So we don&#x27;t see deprecated warnings... when you&#x27;re coding it&#x27;s usually good to leave these!
+<span class="ln">   7 </span>import warnings
+<span class="ln">   8 </span>warnings.filterwarnings(&#x27;ignore&#x27;)
+<span class="ln">   9 </span>
+<span class="ln">  10 </span># Disable logging messages, to make output tidier
+<span class="ln">  11 </span>import logging
+<span class="ln">  12 </span>import sys
+<span class="ln">  13 </span>
+<span class="ln">  14 </span>logging.disable(sys.maxsize)</pre></div>
+<div class="cell md"><div class="head">cell 3 · text</div><pre>Set the engine to output the chart. One of the engines we can use is `matplotlib` and `plotly` is also supported. Create the `Market` object for fetching data in conjunction with `MarketDataRequest` objects.</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 15-16</div><pre><span class="ln">  15 </span>chart = Chart(engine=&#x27;matplotlib&#x27;)
+<span class="ln">  16 </span>market = Market(market_data_generator=MarketDataGenerator())</pre></div>
+<div class="cell md"><div class="head">cell 5 · text</div><pre>## What is the MarketDataRequest?
+
+`MarketDataRequest` is used to request market data from a data vendor/external source. Below we mention some of the properties.
+
+`freq` represents the frequency of the data we want to download. Note that not every data vendor will provide high frequency data for every ticker.
+
+* `daily` - daily data (default)
+* `tick` - tick data (eg. `dukascopy`, `fxcm`, `bloomberg`, `eikon`)
+* `intraday` - minute data (eg. `bloomberg`, `eikon`)
+
+findatapy supports many different `data_source` from a number of different vendors (both traditional market data and cryptocurrencies). Here we write a selection. We are continually adding more sources. If you&#x27;d like to sponsor the addition of a new data source let us know!
+
+* `bloomberg` - Bloomberg terminal/blpapi (paid) 
+* `eikon` - Refinitiv Eikon (paid)
+* `quandl` - Quandl data (paid)
+* `dukascopy` - retail FX tick data (free) 
+* `fxcm` - retail FX tick data (free)
+* `alfred` - ALFRED/FRED mostly economic data (free)
+* `yahoo` - equities data (free)
+* `bitcoincharts`, `poloniex`, `binance`, `bitfinex`, `gdax`, `kraken`, `bitmex`, `alphavantage`, `huobi` - crypto data
+
+Or  we can give `MarketDataRequest` a `csv` or `parquet` file as a source
+
+* `tickers`: (can be list) eg. `EURUSD` - our nickname for tickers to use internally in findatapy
+* `vendor_tickers`: (can be list) eg. `EURUSD Curncy` - the particular vendor ticker to use for that same asset
+* `fields`: (can be list) eg. `close` - our nickname for the field
+* `vendor_fields`: (can be list) eg. `PX_LAST` - the particular vendor field
+* `cache_algo` (eg. internet, memory) eg. `internet_load_return` - internet will forcibly download from the internet
+* `quandl_api_key`: insert API key from Quandl</pre></div>
+<div class="cell md"><div class="head">cell 6 · text</div><pre>## Downloading from Quandl example
+
+In the below example, we download the monthly average interest rate for UK resident monetary financial institutions, using Quandl.</pre></div>
+<div class="cell code"><div class="head">cell 7 · code · lines 17-34</div><pre><span class="ln">  17 </span>try:
+<span class="ln">  18 </span>    import os
+<span class="ln">  19 </span>    QUANDL_API_KEY = os.environ[&#x27;QUANDL_API_KEY&#x27;]
+<span class="ln">  20 </span>except:
+<span class="ln">  21 </span>    QUANDL_API_KEY = &#x27;TYPE_YOUR_KEY_HERE&#x27;
+<span class="ln">  22 </span>
+<span class="ln">  23 </span># Monthly average of UK resident monetary financial institutions&#x27; (excl. Central Bank) sterling
+<span class="ln">  24 </span># Weighted average interest rate, other loans, new advances, on a fixed rate to private non-financial corporations (in percent)
+<span class="ln">  25 </span># not seasonally adjusted
+<span class="ln">  26 </span>md_request = MarketDataRequest(
+<span class="ln">  27 </span>    start_date=&quot;01 Jan 2005&quot;,  # start date
+<span class="ln">  28 </span>    data_source=&#x27;quandl&#x27;,      # use Quandl as data source
+<span class="ln">  29 </span>    tickers=[&#x27;Weighted interest rate&#x27;],
+<span class="ln">  30 </span>    fields=[&#x27;close&#x27;],         # which fields to download
+<span class="ln">  31 </span>    vendor_tickers=[&#x27;BOE/CFMBJ84&#x27;],  # ticker (Bloomberg)
+<span class="ln">  32 </span>    vendor_fields=[&#x27;close&#x27;],  # which Bloomberg fields to download
+<span class="ln">  33 </span>    cache_algo=&#x27;internet_load_return&#x27;,
+<span class="ln">  34 </span>    quandl_api_key=QUANDL_API_KEY)  # how to return data</pre></div>
+<div class="cell md"><div class="head">cell 8 · text</div><pre>We&#x27;ve defined the `MarketDataRequest` and now we can download it.</pre></div>
+<div class="cell code"><div class="head">cell 9 · code · lines 35-35</div><pre><span class="ln">  35 </span>df = market.fetch_market(md_request)</pre></div>
+<div class="cell md"><div class="head">cell 10 · text</div><pre>Set style for graph, axis labels and plot. Creates an object with essentially the same characteristics as a matplotlib graph.</pre></div>
+<div class="cell code"><div class="head">cell 11 · code · lines 36-41</div><pre><span class="ln">  36 </span>style = Style()
+<span class="ln">  37 </span>
+<span class="ln">  38 </span>style.title = &#x27;BoE weighted interest rate&#x27;
+<span class="ln">  39 </span>style.scale_factor = 3
+<span class="ln">  40 </span>style.file_output = &quot;boe-rate.png&quot;
+<span class="ln">  41 </span>style.source = &#x27;Quandl/BoE&#x27;</pre></div>
+<div class="cell md"><div class="head">cell 12 · text</div><pre>Now plot it!</pre></div>
+<div class="cell code"><div class="head">cell 13 · code · lines 42-42</div><pre><span class="ln">  42 </span>chart.plot(df, style=style)</pre></div>
+<div class="cell out"><div class="head">cell 13 · saved output</div><pre>&lt;Figure size 1800x1200 with 1 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 14 · text</div><pre># Using strings to make data requests
+
+We noted that we have predefined tickers already in our ticker mapping framework. We also showed how to use `MarketDataRequest` to download market data, whether it is predefined or not. Here we are downloading EURUSD data from Bloomberg with NY close, but rather than using a `MarketDataRequest` we just use a single string, which obviously has a lot less boilerplate code. By default it will select one week. Note for this section to work, you will need to run this on a machine with `blpapi` installed, and a Bloomberg Terminal subscription on there.</pre></div>
+<div class="cell code"><div class="head">cell 15 · code · lines 43-44</div><pre><span class="ln">  43 </span>df = market.fetch_market(&quot;fx.bloomberg.daily.NYC.EURUSD.close&quot;)
+<span class="ln">  44 </span>print(df)</pre></div>
+<div class="cell out"><div class="head">cell 15 · saved output</div><pre>            EURUSD.close
+Date                    
+2021-01-27        1.2111
+2021-01-28        1.2122
+2021-01-29        1.2136
+2021-02-01        1.2060
+2021-02-02        1.2044
+...                  ...
+2022-01-20        1.1312
+2022-01-21        1.1344
+2022-01-24        1.1326
+2022-01-25        1.1301
+2022-01-26        1.1285
+
+[261 rows x 1 columns]</pre></div>
+<div class="cell md"><div class="head">cell 16 · text</div><pre>Let&#x27;s download intraday EURUSD data in the same way, which is a predefined ticker (underneath this will map to `vendor_tickers` for Bloomberg `EURUSD CMPN Curncy`.</pre></div>
+<div class="cell code"><div class="head">cell 17 · code · lines 45-46</div><pre><span class="ln">  45 </span>df = market.fetch_market(&quot;fx.bloomberg.intraday.NYC.EURUSD.close&quot;, start_date=&#x27;week&#x27;)
+<span class="ln">  46 </span>print(df)</pre></div>
+<div class="cell out"><div class="head">cell 17 · saved output</div><pre>                           EURUSD.close
+Date                                   
+2022-01-19 15:57:00+00:00        1.1344
+2022-01-19 15:58:00+00:00        1.1345
+2022-01-19 15:59:00+00:00        1.1345
+2022-01-19 16:00:00+00:00        1.1347
+2022-01-19 16:01:00+00:00        1.1345
+...                                 ...
+2022-01-26 15:52:00+00:00        1.1282
+2022-01-26 15:53:00+00:00        1.1281
+2022-01-26 15:54:00+00:00        1.1281
+2022-01-26 15:55:00+00:00        1.1281
+2022-01-26 15:56:00+00:00        1.1282
+
+[7200 rows x 1 columns]</pre></div>
+<div class="cell md"><div class="head">cell 18 · text</div><pre>We can download arbitrary tickers, which are not predefined too in our CSV files, using the `raw` keyword, and select whatever tickers we want. We haven&#x27;t specified all the parameters like `freq` or `fields`, in which case the defaults we use. Here it would be `daily` and `close` on Bloomberg which corresponds to `PX_LAST`.</pre></div>
+<div class="cell code"><div class="head">cell 19 · code · lines 47-49</div><pre><span class="ln">  47 </span>df = market.fetch_market(&quot;raw.data_source.bloomberg.tickers.VIX.vendor_tickers.VIX Index&quot;, start_date=&#x27;week&#x27;)
+<span class="ln">  48 </span>
+<span class="ln">  49 </span>print(df)</pre></div>
+<div class="cell out"><div class="head">cell 19 · saved output</div><pre>            VIX.close
+Date                 
+2022-01-20  25.590000
+2022-01-21  28.850000
+2022-01-24  29.900000
+2022-01-25  31.160000
+2022-01-26  29.700001</pre></div>
+<div class="cell md"><div class="head">cell 20 · text</div><pre># Querying for predefined tickers
+
+We can also download all the tickers in our predefined tickers list (which are defined in our CSV files), which has this format, and will likely contain many tickers.
+
+`category.data_source.freq.cut`
+
+We can also specify individual predefined tickers and fields as follows:
+
+`category.data_source.freq.cut.tickers.fields`
+
+Let&#x27;s get all the predefined tickers/categories, which are from `quandl` and a few from `bloomberg`.</pre></div>
+<div class="cell code"><div class="head">cell 21 · code · lines 50-63</div><pre><span class="ln">  50 </span>from findatapy.util import ConfigManager
+<span class="ln">  51 </span>cm = ConfigManager().get_instance()
+<span class="ln">  52 </span>
+<span class="ln">  53 </span># Get all the categories for raw data (note this won&#x27;t include generated categories like fx-vol-market,
+<span class="ln">  54 </span># which aggregate from many other categories)
+<span class="ln">  55 </span>categories = list(cm.get_categories_from_tickers())
+<span class="ln">  56 </span>
+<span class="ln">  57 </span># Filter those categories which include quandl
+<span class="ln">  58 </span>quandl_category = [x for x in categories if &#x27;quandl&#x27; in x]
+<span class="ln">  59 </span>print(quandl_category)
+<span class="ln">  60 </span>
+<span class="ln">  61 </span># Filter those categories which include bloomberg and print the first few
+<span class="ln">  62 </span>bloomberg_category = [x for x in categories if &#x27;bloomberg&#x27; in x][0:10]
+<span class="ln">  63 </span>print(bloomberg_category)</pre></div>
+<div class="cell out"><div class="head">cell 21 · saved output</div><pre>[&#x27;fx.quandl.daily.NYC&#x27;, &#x27;fx-spot-volume.quandl.daily.LOC&#x27;]
+[&#x27;fx.bloomberg.daily.BGN&#x27;, &#x27;fx.bloomberg.daily.BSTP&#x27;, &#x27;fx.bloomberg.daily.NYC&#x27;, &#x27;fx.bloomberg.daily.TOK&#x27;, &#x27;fx.bloomberg.daily.LDN&#x27;, &#x27;fx.bloomberg.daily.10AM&#x27;, &#x27;fx-tot.bloomberg.daily.NYC&#x27;, &#x27;fx-tot-forwards.bloomberg.daily.NYC&#x27;, &#x27;fx.bloomberg.intraday.NYC&#x27;, &#x27;fx.bloomberg.intraday.BGNE&#x27;]</pre></div>
+<div class="cell md"><div class="head">cell 22 · text</div><pre>Let&#x27;s download all the tickers in the category/data_source/freq/cut for `fx.quandl.daily.NYC`.</pre></div>
+<div class="cell code"><div class="head">cell 23 · code · lines 64-72</div><pre><span class="ln">  64 </span>try:
+<span class="ln">  65 </span>    import os
+<span class="ln">  66 </span>    QUANDL_API_KEY = os.environ[&#x27;QUANDL_API_KEY&#x27;]
+<span class="ln">  67 </span>except:
+<span class="ln">  68 </span>    QUANDL_API_KEY = &#x27;TYPE_YOUR_KEY_HERE&#x27;
+<span class="ln">  69 </span>
+<span class="ln">  70 </span>df = market.fetch_market(md_request_str=&quot;fx.quandl.daily.NYC&quot;, start_date=&#x27;year&#x27;,
+<span class="ln">  71 </span>                         md_request=MarketDataRequest(quandl_api_key=QUANDL_API_KEY))
+<span class="ln">  72 </span>print(df.head(5))</pre></div>
+<div class="cell out"><div class="head">cell 23 · saved output</div><pre>            EURUSD.close  GBPUSD.close  AUDUSD.close  NZDUSD.close  \
+Date                                                                 
+2020-05-05        1.0844        1.2449        0.6458        0.6065   
+2020-05-06        1.0806        1.2347        0.6414        0.6019   
+2020-05-07        1.0815        1.2349        0.6500        0.6086   
+2020-05-08        1.0854        1.2436        0.6543        0.6147   
+2020-05-11        1.0818        1.2330        0.6472        0.6065   
+
+            USDCAD.close  USDCHF.close  USDNOK.close  USDSEK.close  \
+Date                                                                 
+2020-05-05        1.4025        0.9721       10.2603        9.8296   
+2020-05-06        1.4143        0.9745       10.2799        9.8486   
+2020-05-07        1.3972        0.9746       10.2274        9.8128   
+2020-05-08        1.3910        0.9699       10.1864        9.7590   
+2020-05-11        1.4024        0.9722       10.2850        9.8649   
+
+            USDJPY.close  
+Date                      
+2020-05-05    106.519997  
+2020-05-06    106.070000  
+2020-05-07    106.360001  
+2020-05-08    106.500000  
+2020-05-11    107.699997  </pre></div>
+<div class="cell md"><div class="head">cell 24 · text</div><pre>We can also query this category combination too for all available tickers/fields/vendor tickers.</pre></div>
+<div class="cell code"><div class="head">cell 25 · code · lines 73-82</div><pre><span class="ln">  73 </span># For this category, get all the tickers, vendor_tickers and fields which are available
+<span class="ln">  74 </span>tickers = cm.get_tickers_list_for_category_str(categories[0])
+<span class="ln">  75 </span>fields = cm.get_fields_list_for_category_str(categories[0])
+<span class="ln">  76 </span>vendor_tickers = cm.get_vendor_tickers_list_for_category_str(&quot;fx.quandl.daily.NYC&quot;)
+<span class="ln">  77 </span>
+<span class="ln">  78 </span># We don&#x27;t need to add the environment (eg. backtest)
+<span class="ln">  79 </span>print(&quot;For category &quot; + quandl_category[0])
+<span class="ln">  80 </span>print(&quot;tickers = &quot; + str(tickers))
+<span class="ln">  81 </span>print(&quot;vendor_tickers = &quot; + str(vendor_tickers))
+<span class="ln">  82 </span>print(&quot;fields = &quot; + str(fields))</pre></div>
+<div class="cell out"><div class="head">cell 25 · saved output</div><pre>For category fx.quandl.daily.NYC
+tickers = [&#x27;EURUSD&#x27;, &#x27;GBPUSD&#x27;, &#x27;AUDUSD&#x27;, &#x27;NZDUSD&#x27;, &#x27;USDCAD&#x27;, &#x27;USDCHF&#x27;, &#x27;USDNOK&#x27;, &#x27;USDSEK&#x27;, &#x27;USDJPY&#x27;]
+vendor_tickers = [&#x27;FRED/DEXUSEU&#x27;, &#x27;FRED/DEXUSUK&#x27;, &#x27;FRED/DEXUSAL&#x27;, &#x27;FRED/DEXUSNZ&#x27;, &#x27;FRED/DEXCAUS&#x27;, &#x27;FRED/DEXSZUS&#x27;, &#x27;FRED/DEXNOUS&#x27;, &#x27;FRED/DEXSDUS&#x27;, &#x27;FRED/DEXJPUS&#x27;]
+fields = [&#x27;close&#x27;]</pre></div>
+<div class="cell md"><div class="head">cell 26 · text</div><pre>Let&#x27;s download EURUSD from Quandl, using our predefined mapping.</pre></div>
+<div class="cell code"><div class="head">cell 27 · code · lines 83-85</div><pre><span class="ln">  83 </span>df = market.fetch_market(md_request_str=&quot;fx.quandl.daily.NYC.EURUSD&quot;, start_date=&#x27;year&#x27;,
+<span class="ln">  84 </span>                         md_request=MarketDataRequest(quandl_api_key=QUANDL_API_KEY))
+<span class="ln">  85 </span>print(df.head(5))</pre></div>
+<div class="cell out"><div class="head">cell 27 · saved output</div><pre>            EURUSD.close
+Date                    
+2020-05-05        1.0844
+2020-05-06        1.0806
+2020-05-07        1.0815
+2020-05-08        1.0854
+2020-05-11        1.0818</pre></div>
+<div class="cell md"><div class="head">cell 28 · text</div><pre>We can extract the `vendor_tickers` for our predefined ticker, not just for large categories.</pre></div>
+<div class="cell code"><div class="head">cell 29 · code · lines 86-88</div><pre><span class="ln">  86 </span>vendor_tickers = cm.convert_library_to_vendor_ticker_str(&quot;fx.quandl.daily.NYC.EURUSD&quot;)
+<span class="ln">  87 </span>
+<span class="ln">  88 </span>print(vendor_tickers)</pre></div>
+<div class="cell out"><div class="head">cell 29 · saved output</div><pre>FRED/DEXUSEU</pre></div>
+<div class="cell md"><div class="head">cell 30 · text</div><pre>We can convert from our predefined fields to the vendor field. Here we show that our `close` field for `bloomberg` is `PX_LAST` on Bloomberg.</pre></div>
+<div class="cell code"><div class="head">cell 31 · code · lines 89-90</div><pre><span class="ln">  89 </span>vendor_fields = cm.convert_library_to_vendor_field(&#x27;bloomberg&#x27;, &#x27;close&#x27;)
+<span class="ln">  90 </span>print(vendor_fields)</pre></div>
+<div class="cell out"><div class="head">cell 31 · saved output</div><pre>PX_LAST</pre></div>

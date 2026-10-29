@@ -1,0 +1,664 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>106 06_statistical_arbitrage_with_cointegrated_pairs</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>106 · 06_statistical_arbitrage_with_cointegrated_pairs</h1><div class='meta'><b>PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition</b> · PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition/09_time_series_models/06_statistical_arbitrage_with_cointegrated_pairs.ipynb<br>library <b>pandas</b> · platform <b>none</b> · data <b>local_file</b> · 56 code cells, 297 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># Statistical arbitrage with Cointegration</pre></div>
+<div class="cell md"><div class="head">cell 2 · text</div><pre>## Pairs Trading &amp; Statistical Arbitrage
+
+Statistical arbitrage refers to strategies that employ some statistical model or method to take
+advantage of what appears to be relative mispricing of assets, while maintaining a level of
+market neutrality.
+
+Pairs trading is a conceptually straightforward strategy that has been employed by algorithmic traders since at least the mid-eighties ([Gatev, Goetzmann, and Rouwenhorst 2006](http://www-stat.wharton.upenn.edu/~steele/Courses/434/434Context/PairsTrading/PairsTradingGGR.pdf)). The goal is to find two assets whose prices have historically moved together, track the spread (the difference between their prices), and, once the spread widens, buy the
+loser that has dropped below the common trend and short the winner. If the relationship persists, the long and/or the short leg will deliver profits as prices converge and the positions are closed.
+
+This approach extends to a multivariate context by forming baskets from multiple securities and trading one asset against a basket of two baskets against each other.
+
+## Pairs Trading in Practice
+
+In practice, the strategy requires two steps:
+
+1. **Formation phase**: Identify securities that have a long-term mean-reverting relationship. Ideally, the spread should have a high variance to allow for frequent profitable trades while reliably reverting to the common trend.
+2. **Trading phase**: Trigger entry and exit trading rules as price movements cause thespread to diverge and converge.
+
+Several approaches to the formation and trading phases have emerged from increasingly active research in this area, across multiple asset classes, over the last several years. The book outlines the key differences between them; the notebook dives into an example application.</pre></div>
+<div class="cell md"><div class="head">cell 3 · text</div><pre>## Imports &amp; Settings</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 1-2</div><pre><span class="ln">   1 </span>import warnings
+<span class="ln">   2 </span>warnings.filterwarnings(&#x27;ignore&#x27;)</pre></div>
+<div class="cell code"><div class="head">cell 5 · code · lines 3-17</div><pre><span class="ln">   3 </span>from collections import Counter
+<span class="ln">   4 </span>
+<span class="ln">   5 </span>from time import time
+<span class="ln">   6 </span>from pathlib import Path
+<span class="ln">   7 </span>
+<span class="ln">   8 </span>import numpy as np
+<span class="ln">   9 </span>import pandas as pd
+<span class="ln">  10 </span>
+<span class="ln">  11 </span>from pykalman import KalmanFilter
+<span class="ln">  12 </span>from statsmodels.tsa.stattools import coint
+<span class="ln">  13 </span>from statsmodels.tsa.vector_ar.vecm import coint_johansen
+<span class="ln">  14 </span>from statsmodels.tsa.api import VAR
+<span class="ln">  15 </span>
+<span class="ln">  16 </span>import matplotlib.pyplot as plt
+<span class="ln">  17 </span>import seaborn as sns</pre></div>
+<div class="cell code"><div class="head">cell 6 · code · lines 18-19</div><pre><span class="ln">  18 </span>idx = pd.IndexSlice
+<span class="ln">  19 </span>sns.set_style(&#x27;whitegrid&#x27;)</pre></div>
+<div class="cell code"><div class="head">cell 7 · code · lines 20-23</div><pre><span class="ln">  20 </span>def format_time(t):
+<span class="ln">  21 </span>    m_, s = divmod(t, 60)
+<span class="ln">  22 </span>    h, m = divmod(m_, 60)
+<span class="ln">  23 </span>    return f&#x27;{h:&gt;02.0f}:{m:&gt;02.0f}:{s:&gt;02.0f}&#x27;</pre></div>
+<div class="cell md"><div class="head">cell 8 · text</div><pre>### Johansen Test Critical Values</pre></div>
+<div class="cell code"><div class="head">cell 9 · code · lines 24-25</div><pre><span class="ln">  24 </span>critical_values = {0: {.9: 13.4294, .95: 15.4943, .99: 19.9349},
+<span class="ln">  25 </span>                   1: {.9: 2.7055, .95: 3.8415, .99: 6.6349}}</pre></div>
+<div class="cell code"><div class="head">cell 10 · code · lines 26-27</div><pre><span class="ln">  26 </span>trace0_cv = critical_values[0][.95] # critical value for 0 cointegration relationships
+<span class="ln">  27 </span>trace1_cv = critical_values[1][.95] # critical value for 1 cointegration relationship</pre></div>
+<div class="cell md"><div class="head">cell 11 · text</div><pre>## Load Data</pre></div>
+<div class="cell code"><div class="head">cell 12 · code · lines 28-29</div><pre><span class="ln">  28 </span>DATA_PATH = Path(&#x27;..&#x27;, &#x27;data&#x27;) 
+<span class="ln">  29 </span>STORE = DATA_PATH / &#x27;assets.h5&#x27;</pre></div>
+<div class="cell md"><div class="head">cell 13 · text</div><pre>### Get backtest prices</pre></div>
+<div class="cell md"><div class="head">cell 14 · text</div><pre>Combine OHLCV prices for relevant stock and ETF tickers.</pre></div>
+<div class="cell code"><div class="head">cell 15 · code · lines 30-44</div><pre><span class="ln">  30 </span>def get_backtest_prices():
+<span class="ln">  31 </span>    with pd.HDFStore(&#x27;data.h5&#x27;) as store:
+<span class="ln">  32 </span>        tickers = store[&#x27;tickers&#x27;]
+<span class="ln">  33 </span>
+<span class="ln">  34 </span>    with pd.HDFStore(STORE) as store:
+<span class="ln">  35 </span>        prices = (pd.concat([
+<span class="ln">  36 </span>            store[&#x27;stooq/us/nyse/stocks/prices&#x27;],
+<span class="ln">  37 </span>            store[&#x27;stooq/us/nyse/etfs/prices&#x27;],
+<span class="ln">  38 </span>            store[&#x27;stooq/us/nasdaq/etfs/prices&#x27;],
+<span class="ln">  39 </span>            store[&#x27;stooq/us/nasdaq/stocks/prices&#x27;]])
+<span class="ln">  40 </span>                  .sort_index()
+<span class="ln">  41 </span>                  .loc[idx[tickers.index, &#x27;2016&#x27;:&#x27;2019&#x27;], :])
+<span class="ln">  42 </span>    print(prices.info(null_counts=True))
+<span class="ln">  43 </span>    prices.to_hdf(&#x27;backtest.h5&#x27;, &#x27;prices&#x27;)
+<span class="ln">  44 </span>    tickers.to_hdf(&#x27;backtest.h5&#x27;, &#x27;tickers&#x27;)</pre></div>
+<div class="cell code"><div class="head">cell 16 · code · lines 45-45</div><pre><span class="ln">  45 </span>get_backtest_prices()</pre></div>
+<div class="cell out"><div class="head">cell 16 · saved output</div><pre>&lt;class &#x27;pandas.core.frame.DataFrame&#x27;&gt;
+MultiIndex: 312863 entries, (&#x27;AA.US&#x27;, Timestamp(&#x27;2016-01-04 00:00:00&#x27;)) to (&#x27;YUM.US&#x27;, Timestamp(&#x27;2019-12-31 00:00:00&#x27;))
+Data columns (total 5 columns):
+ #   Column  Non-Null Count   Dtype  
+---  ------  --------------   -----  
+ 0   open    312863 non-null  float64
+ 1   high    312863 non-null  float64
+ 2   low     312863 non-null  float64
+ 3   close   312863 non-null  float64
+ 4   volume  312863 non-null  int64  
+dtypes: float64(4), int64(1)
+memory usage: 13.2+ MB
+None</pre></div>
+<div class="cell md"><div class="head">cell 17 · text</div><pre>### Load Stock Prices</pre></div>
+<div class="cell code"><div class="head">cell 18 · code · lines 46-48</div><pre><span class="ln">  46 </span># see notebook 05_cointagration_tests
+<span class="ln">  47 </span>stocks = pd.read_hdf(&#x27;data.h5&#x27;, &#x27;stocks/close&#x27;).loc[&#x27;2015&#x27;:]
+<span class="ln">  48 </span>stocks.info()</pre></div>
+<div class="cell out"><div class="head">cell 18 · saved output</div><pre>&lt;class &#x27;pandas.core.frame.DataFrame&#x27;&gt;
+DatetimeIndex: 1258 entries, 2015-01-02 to 2019-12-31
+Columns: 172 entries, AA.US to YUM.US
+dtypes: float64(172)
+memory usage: 1.7 MB</pre></div>
+<div class="cell md"><div class="head">cell 19 · text</div><pre>### Load ETF Data</pre></div>
+<div class="cell code"><div class="head">cell 20 · code · lines 49-51</div><pre><span class="ln">  49 </span># see notebook 05_cointagration_tests
+<span class="ln">  50 </span>etfs = pd.read_hdf(&#x27;data.h5&#x27;, &#x27;etfs/close&#x27;).loc[&#x27;2015&#x27;:]
+<span class="ln">  51 </span>etfs.info()</pre></div>
+<div class="cell out"><div class="head">cell 20 · saved output</div><pre>&lt;class &#x27;pandas.core.frame.DataFrame&#x27;&gt;
+DatetimeIndex: 1258 entries, 2015-01-02 to 2019-12-31
+Columns: 139 entries, AAXJ.US to YCS.US
+dtypes: float64(139)
+memory usage: 1.3 MB</pre></div>
+<div class="cell md"><div class="head">cell 21 · text</div><pre>### Load Ticker Dictionary</pre></div>
+<div class="cell code"><div class="head">cell 22 · code · lines 52-52</div><pre><span class="ln">  52 </span>names = pd.read_hdf(&#x27;data.h5&#x27;, &#x27;tickers&#x27;).to_dict()</pre></div>
+<div class="cell code"><div class="head">cell 23 · code · lines 53-53</div><pre><span class="ln">  53 </span>pd.Series(names).count()</pre></div>
+<div class="cell out"><div class="head">cell 23 · saved output</div><pre>311</pre></div>
+<div class="cell md"><div class="head">cell 24 · text</div><pre>## Precompute Cointegration</pre></div>
+<div class="cell code"><div class="head">cell 25 · code · lines 54-82</div><pre><span class="ln">  54 </span>def test_cointegration(etfs, stocks, test_end, lookback=2):
+<span class="ln">  55 </span>    start = time()
+<span class="ln">  56 </span>    results = []
+<span class="ln">  57 </span>    test_start = test_end - pd.DateOffset(years=lookback) + pd.DateOffset(days=1)
+<span class="ln">  58 </span>    etf_tickers = etfs.columns.tolist()
+<span class="ln">  59 </span>    etf_data = etfs.loc[str(test_start):str(test_end)]
+<span class="ln">  60 </span>
+<span class="ln">  61 </span>    stock_tickers = stocks.columns.tolist()
+<span class="ln">  62 </span>    stock_data = stocks.loc[str(test_start):str(test_end)]
+<span class="ln">  63 </span>    n = len(etf_tickers) * len(stock_tickers)
+<span class="ln">  64 </span>    j = 0
+<span class="ln">  65 </span>    for i, s1 in enumerate(etf_tickers, 1):
+<span class="ln">  66 </span>        for s2 in stock_tickers:
+<span class="ln">  67 </span>            j += 1
+<span class="ln">  68 </span>            if j % 1000 == 0:
+<span class="ln">  69 </span>                print(f&#x27;\t{j:5,.0f} ({j/n:3.1%}) | {time() - start:.2f}&#x27;)
+<span class="ln">  70 </span>            df = etf_data.loc[:, [s1]].dropna().join(stock_data.loc[:, [s2]].dropna(), how=&#x27;inner&#x27;)
+<span class="ln">  71 </span>            with warnings.catch_warnings():
+<span class="ln">  72 </span>                warnings.simplefilter(&#x27;ignore&#x27;)
+<span class="ln">  73 </span>                var = VAR(df)
+<span class="ln">  74 </span>                lags = var.select_order()
+<span class="ln">  75 </span>                result = [test_end, s1, s2]
+<span class="ln">  76 </span>                order = lags.selected_orders[&#x27;aic&#x27;]
+<span class="ln">  77 </span>                result += [coint(df[s1], df[s2], trend=&#x27;c&#x27;)[1], coint(df[s2], df[s1], trend=&#x27;c&#x27;)[1]]
+<span class="ln">  78 </span>
+<span class="ln">  79 </span>            cj = coint_johansen(df, det_order=0, k_ar_diff=order)
+<span class="ln">  80 </span>            result += (list(cj.lr1) + list(cj.lr2) + list(cj.evec[:, cj.ind[0]]))
+<span class="ln">  81 </span>            results.append(result)
+<span class="ln">  82 </span>    return results</pre></div>
+<div class="cell md"><div class="head">cell 26 · text</div><pre>### Define Test Periods</pre></div>
+<div class="cell code"><div class="head">cell 27 · code · lines 83-84</div><pre><span class="ln">  83 </span>dates = stocks.loc[&#x27;2016-12&#x27;:&#x27;2019-6&#x27;].resample(&#x27;Q&#x27;).last().index
+<span class="ln">  84 </span>dates</pre></div>
+<div class="cell out"><div class="head">cell 27 · saved output</div><pre>DatetimeIndex([&#x27;2016-12-31&#x27;, &#x27;2017-03-31&#x27;, &#x27;2017-06-30&#x27;, &#x27;2017-09-30&#x27;,
+               &#x27;2017-12-31&#x27;, &#x27;2018-03-31&#x27;, &#x27;2018-06-30&#x27;, &#x27;2018-09-30&#x27;,
+               &#x27;2018-12-31&#x27;, &#x27;2019-03-31&#x27;, &#x27;2019-06-30&#x27;],
+              dtype=&#x27;datetime64[ns]&#x27;, name=&#x27;date&#x27;, freq=&#x27;Q-DEC&#x27;)</pre></div>
+<div class="cell md"><div class="head">cell 28 · text</div><pre>### Run Tests</pre></div>
+<div class="cell code"><div class="head">cell 29 · code · lines 85-94</div><pre><span class="ln">  85 </span>test_results = []
+<span class="ln">  86 </span>columns = [&#x27;test_end&#x27;, &#x27;s1&#x27;, &#x27;s2&#x27;, &#x27;eg1&#x27;, &#x27;eg2&#x27;,
+<span class="ln">  87 </span>           &#x27;trace0&#x27;, &#x27;trace1&#x27;, &#x27;eig0&#x27;, &#x27;eig1&#x27;, &#x27;w1&#x27;, &#x27;w2&#x27;]
+<span class="ln">  88 </span>
+<span class="ln">  89 </span>for test_end in dates:
+<span class="ln">  90 </span>    print(test_end)
+<span class="ln">  91 </span>    result = test_cointegration(etfs, stocks, test_end=test_end)
+<span class="ln">  92 </span>    test_results.append(pd.DataFrame(result, columns=columns))
+<span class="ln">  93 </span>
+<span class="ln">  94 </span>pd.concat(test_results).to_hdf(&#x27;backtest.h5&#x27;, &#x27;cointegration_test&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 29 · saved output</div><pre>2016-12-31 00:00:00
+	1,000 (4.2%) | 54.32
+	2,000 (8.4%) | 105.25
+	3,000 (12.5%) | 156.85
+	4,000 (16.7%) | 208.33
+	5,000 (20.9%) | 259.67
+	6,000 (25.1%) | 310.20
+	7,000 (29.3%) | 361.73
+	8,000 (33.5%) | 415.96
+	9,000 (37.6%) | 467.39
+	10,000 (41.8%) | 519.14
+	11,000 (46.0%) | 571.14
+	12,000 (50.2%) | 623.57
+	13,000 (54.4%) | 679.03
+	14,000 (58.6%) | 731.01
+	15,000 (62.7%) | 786.51
+	16,000 (66.9%) | 838.69
+	17,000 (71.1%) | 891.46
+	18,000 (75.3%) | 947.83
+	19,000 (79.5%) | 999.86
+	20,000 (83.7%) | 1051.32
+	21,000 (87.8%) | 1102.79
+	22,000 (92.0%) | 1155.83
+	23,000 (96.2%) | 1210.67
+2017-03-31 00:00:00
+	1,000 (4.2%) | 51.45
+	2,000 (8.4%) | 103.60
+	3,000 (12.5%) | 154.91
+	4,000 (16.7%) | 207.16
+	5,000 (20.9%) | 259.57
+... (234 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 30 · text</div><pre>#### Reload  Test Results</pre></div>
+<div class="cell code"><div class="head">cell 31 · code · lines 95-96</div><pre><span class="ln">  95 </span>test_results = pd.read_hdf(&#x27;backtest.h5&#x27;, &#x27;cointegration_test&#x27;)
+<span class="ln">  96 </span>test_results.info()</pre></div>
+<div class="cell out"><div class="head">cell 31 · saved output</div><pre>&lt;class &#x27;pandas.core.frame.DataFrame&#x27;&gt;
+Int64Index: 262988 entries, 0 to 23907
+Data columns (total 11 columns):
+ #   Column    Non-Null Count   Dtype         
+---  ------    --------------   -----         
+ 0   test_end  262988 non-null  datetime64[ns]
+ 1   s1        262988 non-null  object        
+ 2   s2        262988 non-null  object        
+ 3   eg1       262988 non-null  float64       
+ 4   eg2       262988 non-null  float64       
+ 5   trace0    262988 non-null  float64       
+ 6   trace1    262988 non-null  float64       
+ 7   eig0      262988 non-null  float64       
+ 8   eig1      262988 non-null  float64       
+ 9   w1        262988 non-null  float64       
+ 10  w2        262988 non-null  float64       
+dtypes: datetime64[ns](1), float64(8), object(2)
+memory usage: 24.1+ MB</pre></div>
+<div class="cell md"><div class="head">cell 32 · text</div><pre>## Identify Cointegrated Pairs</pre></div>
+<div class="cell md"><div class="head">cell 33 · text</div><pre>### Significant Johansen Trace Statistic</pre></div>
+<div class="cell code"><div class="head">cell 34 · code · lines 97-98</div><pre><span class="ln">  97 </span>test_results[&#x27;joh_sig&#x27;] = ((test_results.trace0 &gt; trace0_cv) &amp;
+<span class="ln">  98 </span>                           (test_results.trace1 &gt; trace1_cv))</pre></div>
+<div class="cell code"><div class="head">cell 35 · code · lines 99-99</div><pre><span class="ln">  99 </span>test_results.joh_sig.value_counts(normalize=True)</pre></div>
+<div class="cell out"><div class="head">cell 35 · saved output</div><pre>False    0.947211
+True     0.052789
+Name: joh_sig, dtype: float64</pre></div>
+<div class="cell md"><div class="head">cell 36 · text</div><pre>### Significant Engle Granger Test</pre></div>
+<div class="cell code"><div class="head">cell 37 · code · lines 100-102</div><pre><span class="ln"> 100 </span>test_results[&#x27;eg&#x27;] = test_results[[&#x27;eg1&#x27;, &#x27;eg2&#x27;]].min(axis=1)
+<span class="ln"> 101 </span>test_results[&#x27;s1_dep&#x27;] = test_results.eg1 &lt; test_results.eg2
+<span class="ln"> 102 </span>test_results[&#x27;eg_sig&#x27;] = (test_results.eg &lt; .05)</pre></div>
+<div class="cell code"><div class="head">cell 38 · code · lines 103-103</div><pre><span class="ln"> 103 </span>test_results.eg_sig.value_counts(normalize=True)</pre></div>
+<div class="cell out"><div class="head">cell 38 · saved output</div><pre>False    0.91157
+True     0.08843
+Name: eg_sig, dtype: float64</pre></div>
+<div class="cell md"><div class="head">cell 39 · text</div><pre>### Comparison Engle-Granger vs Johansen</pre></div>
+<div class="cell code"><div class="head">cell 40 · code · lines 104-105</div><pre><span class="ln"> 104 </span>test_results[&#x27;coint&#x27;] = (test_results.eg_sig &amp; test_results.joh_sig)
+<span class="ln"> 105 </span>test_results.coint.value_counts(normalize=True)</pre></div>
+<div class="cell out"><div class="head">cell 40 · saved output</div><pre>False    0.986775
+True     0.013225
+Name: coint, dtype: float64</pre></div>
+<div class="cell code"><div class="head">cell 41 · code · lines 106-107</div><pre><span class="ln"> 106 </span>test_results = test_results.drop([&#x27;eg1&#x27;, &#x27;eg2&#x27;, &#x27;trace0&#x27;, &#x27;trace1&#x27;, &#x27;eig0&#x27;, &#x27;eig1&#x27;], axis=1)
+<span class="ln"> 107 </span>test_results.info()</pre></div>
+<div class="cell out"><div class="head">cell 41 · saved output</div><pre>&lt;class &#x27;pandas.core.frame.DataFrame&#x27;&gt;
+Int64Index: 262988 entries, 0 to 23907
+Data columns (total 10 columns):
+ #   Column    Non-Null Count   Dtype         
+---  ------    --------------   -----         
+ 0   test_end  262988 non-null  datetime64[ns]
+ 1   s1        262988 non-null  object        
+ 2   s2        262988 non-null  object        
+ 3   w1        262988 non-null  float64       
+ 4   w2        262988 non-null  float64       
+ 5   joh_sig   262988 non-null  bool          
+ 6   eg        262988 non-null  float64       
+ 7   s1_dep    262988 non-null  bool          
+ 8   eg_sig    262988 non-null  bool          
+ 9   coint     262988 non-null  bool          
+dtypes: bool(4), datetime64[ns](1), float64(3), object(2)
+memory usage: 15.0+ MB</pre></div>
+<div class="cell md"><div class="head">cell 42 · text</div><pre>### Comparison</pre></div>
+<div class="cell code"><div class="head">cell 43 · code · lines 108-109</div><pre><span class="ln"> 108 </span>ax = test_results.groupby(&#x27;test_end&#x27;).coint.mean().to_frame(&#x27;# Pairs&#x27;).plot()
+<span class="ln"> 109 </span>ax.axhline(.05, lw=1, ls=&#x27;--&#x27;, c=&#x27;k&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 43 · saved output</div><pre>&lt;Figure size 432x288 with 1 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 44 · text</div><pre>### Select Candidate Pairs</pre></div>
+<div class="cell code"><div class="head">cell 45 · code · lines 110-114</div><pre><span class="ln"> 110 </span>def select_candidate_pairs(data):
+<span class="ln"> 111 </span>    candidates = data[data.joh_sig | data.eg_sig]
+<span class="ln"> 112 </span>    candidates[&#x27;y&#x27;] = candidates.apply(lambda x: x.s1 if x.s1_dep else x.s2, axis=1)
+<span class="ln"> 113 </span>    candidates[&#x27;x&#x27;] = candidates.apply(lambda x: x.s2 if x.s1_dep else x.s1, axis=1)
+<span class="ln"> 114 </span>    return candidates.drop([&#x27;s1_dep&#x27;, &#x27;s1&#x27;, &#x27;s2&#x27;], axis=1)</pre></div>
+<div class="cell code"><div class="head">cell 46 · code · lines 115-115</div><pre><span class="ln"> 115 </span>candidates = select_candidate_pairs(test_results)</pre></div>
+<div class="cell code"><div class="head">cell 47 · code · lines 116-116</div><pre><span class="ln"> 116 </span>candidates.to_hdf(&#x27;backtest.h5&#x27;, &#x27;candidates&#x27;)</pre></div>
+<div class="cell code"><div class="head">cell 48 · code · lines 117-118</div><pre><span class="ln"> 117 </span>candidates = pd.read_hdf(&#x27;backtest.h5&#x27;, &#x27;candidates&#x27;)
+<span class="ln"> 118 </span>candidates.info()</pre></div>
+<div class="cell out"><div class="head">cell 48 · saved output</div><pre>&lt;class &#x27;pandas.core.frame.DataFrame&#x27;&gt;
+Int64Index: 33661 entries, 7 to 23906
+Data columns (total 9 columns):
+ #   Column    Non-Null Count  Dtype         
+---  ------    --------------  -----         
+ 0   test_end  33661 non-null  datetime64[ns]
+ 1   w1        33661 non-null  float64       
+ 2   w2        33661 non-null  float64       
+ 3   joh_sig   33661 non-null  bool          
+ 4   eg        33661 non-null  float64       
+ 5   eg_sig    33661 non-null  bool          
+ 6   coint     33661 non-null  bool          
+ 7   y         33661 non-null  object        
+ 8   x         33661 non-null  object        
+dtypes: bool(3), datetime64[ns](1), float64(3), object(2)
+memory usage: 1.9+ MB</pre></div>
+<div class="cell md"><div class="head">cell 49 · text</div><pre>#### # Candidates over Time</pre></div>
+<div class="cell code"><div class="head">cell 50 · code · lines 119-119</div><pre><span class="ln"> 119 </span>candidates.groupby(&#x27;test_end&#x27;).size().plot(figsize=(8, 5))</pre></div>
+<div class="cell out"><div class="head">cell 50 · saved output</div><pre>&lt;Figure size 576x360 with 1 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 51 · text</div><pre>#### Most Common Pairs </pre></div>
+<div class="cell code"><div class="head">cell 52 · code · lines 120-122</div><pre><span class="ln"> 120 </span>with pd.HDFStore(&#x27;data.h5&#x27;) as store:
+<span class="ln"> 121 </span>    print(store.info())
+<span class="ln"> 122 </span>    tickers = store[&#x27;tickers&#x27;]</pre></div>
+<div class="cell out"><div class="head">cell 52 · saved output</div><pre>&lt;class &#x27;pandas.io.pytables.HDFStore&#x27;&gt;
+File path: data.h5
+/etfs/close              frame        (shape-&gt;[2516,139])
+/stocks/close            frame        (shape-&gt;[2516,172])
+/tickers                 series       (shape-&gt;[1])       </pre></div>
+<div class="cell code"><div class="head">cell 53 · code · lines 123-124</div><pre><span class="ln"> 123 </span>with pd.HDFStore(&#x27;backtest.h5&#x27;) as store:
+<span class="ln"> 124 </span>    print(store.info())</pre></div>
+<div class="cell out"><div class="head">cell 53 · saved output</div><pre>&lt;class &#x27;pandas.io.pytables.HDFStore&#x27;&gt;
+File path: backtest.h5
+/candidates                    frame        (shape-&gt;[33661,9])  
+/cointegration_test            frame        (shape-&gt;[262988,11])</pre></div>
+<div class="cell code"><div class="head">cell 54 · code · lines 125-131</div><pre><span class="ln"> 125 </span>counter = Counter()
+<span class="ln"> 126 </span>for s1, s2 in zip(candidates[candidates.joh_sig &amp; candidates.eg_sig].y, 
+<span class="ln"> 127 </span>                  candidates[candidates.joh_sig &amp; candidates.eg_sig].x):
+<span class="ln"> 128 </span>    if s1 &gt; s2:
+<span class="ln"> 129 </span>        counter[(s2, s1)] += 1
+<span class="ln"> 130 </span>    else: 
+<span class="ln"> 131 </span>        counter[(s1, s2)] += 1</pre></div>
+<div class="cell code"><div class="head">cell 55 · code · lines 132-134</div><pre><span class="ln"> 132 </span>most_common_pairs = pd.DataFrame(counter.most_common(10))
+<span class="ln"> 133 </span>most_common_pairs = pd.DataFrame(most_common_pairs[0].values.tolist(), columns=[&#x27;s1&#x27;, &#x27;s2&#x27;])
+<span class="ln"> 134 </span>most_common_pairs</pre></div>
+<div class="cell out"><div class="head">cell 55 · saved output</div><pre>       s1       s2
+0    T.US   VOX.US
+1  FXF.US  MDLZ.US
+2  FXF.US   NOV.US
+3  FXF.US   RIG.US
+4  AMJ.US  MDLZ.US
+5  DIG.US  MDLZ.US
+6  DJP.US  MDLZ.US
+7  ERX.US  MDLZ.US
+8  FXN.US  MDLZ.US
+9  IYE.US  MDLZ.US</pre></div>
+<div class="cell code"><div class="head">cell 56 · code · lines 135-137</div><pre><span class="ln"> 135 </span>with pd.HDFStore(&#x27;backtest.h5&#x27;) as store:
+<span class="ln"> 136 </span>    prices = store[&#x27;prices&#x27;].close.unstack(&#x27;ticker&#x27;).ffill(limit=5)
+<span class="ln"> 137 </span>    tickers = store[&#x27;tickers&#x27;].to_dict()</pre></div>
+<div class="cell code"><div class="head">cell 57 · code · lines 138-142</div><pre><span class="ln"> 138 </span>cnt = pd.Series(counter).reset_index()
+<span class="ln"> 139 </span>cnt.columns = [&#x27;s1&#x27;, &#x27;s2&#x27;, &#x27;n&#x27;]
+<span class="ln"> 140 </span>cnt[&#x27;name1&#x27;] = cnt.s1.map(tickers)
+<span class="ln"> 141 </span>cnt[&#x27;name2&#x27;] = cnt.s2.map(tickers)
+<span class="ln"> 142 </span>cnt.nlargest(10, columns=&#x27;n&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 57 · saved output</div><pre>          s1       s2  n                                     name1  \
+1352    T.US   VOX.US  6                                      AT&amp;T   
+384   FXF.US  MDLZ.US  5  INVESCO CURRENCYSHARES SWISS FRANC TRUST   
+388   FXF.US   NOV.US  5  INVESCO CURRENCYSHARES SWISS FRANC TRUST   
+391   FXF.US   RIG.US  5  INVESCO CURRENCYSHARES SWISS FRANC TRUST   
+532   AMJ.US  MDLZ.US  5            JPMORGAN ALERIAN MLP INDEX ETN   
+547   DIG.US  MDLZ.US  5                 PROSHARES ULTRA OIL &amp; GAS   
+549   DJP.US  MDLZ.US  5    IPATH BLOOMBERG COMMODITY INDEX TR ETN   
+571   ERX.US  MDLZ.US  5      DIREXION DAILY ENERGY BULL 2X SHARES   
+630   FXN.US  MDLZ.US  5          FIRST TRUST ENERGY ALPHADEX FUND   
+644   IYE.US  MDLZ.US  5                     ISHARES US ENERGY ETF   
+
+                                    name2  
+1352  VANGUARD COMMUNICATION SERVICES ETF  
+384                          MONDELEZ INT  
+388                NATIONAL OILWELL VARCO  
+391                            TRANSOCEAN  
+532                          MONDELEZ INT  
+547                          MONDELEZ INT  
+549                          MONDELEZ INT  
+571                          MONDELEZ INT  
+630                          MONDELEZ INT  
+644                          MONDELEZ INT  </pre></div>
+<div class="cell code"><div class="head">cell 58 · code · lines 143-153</div><pre><span class="ln"> 143 </span>fig, axes = plt.subplots(ncols=2, figsize=(14, 5))
+<span class="ln"> 144 </span>for i in [0, 1]:
+<span class="ln"> 145 </span>    s1, s2 = most_common_pairs.at[i, &#x27;s1&#x27;], most_common_pairs.at[i, &#x27;s2&#x27;]
+<span class="ln"> 146 </span>    prices.loc[:, [s1, s2]].rename(columns=tickers).plot(secondary_y=tickers[s2],
+<span class="ln"> 147 </span>                                                         ax=axes[i],
+<span class="ln"> 148 </span>                                                         rot=0)
+<span class="ln"> 149 </span>    axes[i].grid(False)
+<span class="ln"> 150 </span>    axes[i].set_xlabel(&#x27;&#x27;)
+<span class="ln"> 151 </span>
+<span class="ln"> 152 </span>sns.despine()
+<span class="ln"> 153 </span>fig.tight_layout()</pre></div>
+<div class="cell out"><div class="head">cell 58 · saved output</div><pre>&lt;Figure size 1008x360 with 4 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 59 · text</div><pre>## Get Entry and Exit Dates </pre></div>
+<div class="cell md"><div class="head">cell 60 · text</div><pre>### Smooth prices using Kalman filter</pre></div>
+<div class="cell code"><div class="head">cell 61 · code · lines 154-166</div><pre><span class="ln"> 154 </span>def KFSmoother(prices):
+<span class="ln"> 155 </span>    &quot;&quot;&quot;Estimate rolling mean&quot;&quot;&quot;
+<span class="ln"> 156 </span>    
+<span class="ln"> 157 </span>    kf = KalmanFilter(transition_matrices=np.eye(1),
+<span class="ln"> 158 </span>                      observation_matrices=np.eye(1),
+<span class="ln"> 159 </span>                      initial_state_mean=0,
+<span class="ln"> 160 </span>                      initial_state_covariance=1,
+<span class="ln"> 161 </span>                      observation_covariance=1,
+<span class="ln"> 162 </span>                      transition_covariance=.05)
+<span class="ln"> 163 </span>
+<span class="ln"> 164 </span>    state_means, _ = kf.filter(prices.values)
+<span class="ln"> 165 </span>    return pd.Series(state_means.flatten(),
+<span class="ln"> 166 </span>                     index=prices.index)</pre></div>
+<div class="cell code"><div class="head">cell 62 · code · lines 167-168</div><pre><span class="ln"> 167 </span>smoothed_prices = prices.apply(KFSmoother)
+<span class="ln"> 168 </span>smoothed_prices.to_hdf(&#x27;tmp.h5&#x27;, &#x27;smoothed&#x27;)</pre></div>
+<div class="cell code"><div class="head">cell 63 · code · lines 169-169</div><pre><span class="ln"> 169 </span>smoothed_prices = pd.read_hdf(&#x27;tmp.h5&#x27;, &#x27;smoothed&#x27;)</pre></div>
+<div class="cell md"><div class="head">cell 64 · text</div><pre>### Compute rolling hedge ratio using Kalman Filter</pre></div>
+<div class="cell code"><div class="head">cell 65 · code · lines 170-185</div><pre><span class="ln"> 170 </span>def KFHedgeRatio(x, y):
+<span class="ln"> 171 </span>    &quot;&quot;&quot;Estimate Hedge Ratio&quot;&quot;&quot;
+<span class="ln"> 172 </span>    delta = 1e-3
+<span class="ln"> 173 </span>    trans_cov = delta / (1 - delta) * np.eye(2)
+<span class="ln"> 174 </span>    obs_mat = np.expand_dims(np.vstack([[x], [np.ones(len(x))]]).T, axis=1)
+<span class="ln"> 175 </span>
+<span class="ln"> 176 </span>    kf = KalmanFilter(n_dim_obs=1, n_dim_state=2,
+<span class="ln"> 177 </span>                      initial_state_mean=[0, 0],
+<span class="ln"> 178 </span>                      initial_state_covariance=np.ones((2, 2)),
+<span class="ln"> 179 </span>                      transition_matrices=np.eye(2),
+<span class="ln"> 180 </span>                      observation_matrices=obs_mat,
+<span class="ln"> 181 </span>                      observation_covariance=2,
+<span class="ln"> 182 </span>                      transition_covariance=trans_cov)
+<span class="ln"> 183 </span>
+<span class="ln"> 184 </span>    state_means, _ = kf.filter(y.values)
+<span class="ln"> 185 </span>    return -state_means</pre></div>
+<div class="cell md"><div class="head">cell 66 · text</div><pre>### Estimate mean reversion half life</pre></div>
+<div class="cell code"><div class="head">cell 67 · code · lines 186-191</div><pre><span class="ln"> 186 </span>def estimate_half_life(spread):
+<span class="ln"> 187 </span>    X = spread.shift().iloc[1:].to_frame().assign(const=1)
+<span class="ln"> 188 </span>    y = spread.diff().iloc[1:]
+<span class="ln"> 189 </span>    beta = (np.linalg.inv(X.T @ X) @ X.T @ y).iloc[0]
+<span class="ln"> 190 </span>    halflife = int(round(-np.log(2) / beta, 0))
+<span class="ln"> 191 </span>    return max(halflife, 1)</pre></div>
+<div class="cell md"><div class="head">cell 68 · text</div><pre>### Compute Spread &amp; Bollinger Bands</pre></div>
+<div class="cell code"><div class="head">cell 69 · code · lines 192-222</div><pre><span class="ln"> 192 </span>def get_spread(candidates, prices):
+<span class="ln"> 193 </span>    pairs = []
+<span class="ln"> 194 </span>    half_lives = []
+<span class="ln"> 195 </span>
+<span class="ln"> 196 </span>    periods = pd.DatetimeIndex(sorted(candidates.test_end.unique()))
+<span class="ln"> 197 </span>    start = time()
+<span class="ln"> 198 </span>    for p, test_end in enumerate(periods, 1):
+<span class="ln"> 199 </span>        start_iteration = time()
+<span class="ln"> 200 </span>
+<span class="ln"> 201 </span>        period_candidates = candidates.loc[candidates.test_end == test_end, [&#x27;y&#x27;, &#x27;x&#x27;]]
+<span class="ln"> 202 </span>        trading_start = test_end + pd.DateOffset(days=1)
+<span class="ln"> 203 </span>        t = trading_start - pd.DateOffset(years=2)
+<span class="ln"> 204 </span>        T = trading_start + pd.DateOffset(months=6) - pd.DateOffset(days=1)
+<span class="ln"> 205 </span>        max_window = len(prices.loc[t: test_end].index)
+<span class="ln"> 206 </span>        print(test_end.date(), len(period_candidates))
+<span class="ln"> 207 </span>        for i, (y, x) in enumerate(zip(period_candidates.y, period_candidates.x), 1):
+<span class="ln"> 208 </span>            if i % 1000 == 0:
+<span class="ln"> 209 </span>                msg = f&#x27;{i:5.0f} | {time() - start_iteration:7.1f} | {time() - start:10.1f}&#x27;
+<span class="ln"> 210 </span>                print(msg)
+<span class="ln"> 211 </span>            pair = prices.loc[t: T, [y, x]]
+<span class="ln"> 212 </span>            pair[&#x27;hedge_ratio&#x27;] = KFHedgeRatio(y=KFSmoother(prices.loc[t: T, y]),
+<span class="ln"> 213 </span>                                               x=KFSmoother(prices.loc[t: T, x]))[:, 0]
+<span class="ln"> 214 </span>            pair[&#x27;spread&#x27;] = pair[y].add(pair[x].mul(pair.hedge_ratio))
+<span class="ln"> 215 </span>            half_life = estimate_half_life(pair.spread.loc[t: test_end])                
+<span class="ln"> 216 </span>
+<span class="ln"> 217 </span>            spread = pair.spread.rolling(window=min(2 * half_life, max_window))
+<span class="ln"> 218 </span>            pair[&#x27;z_score&#x27;] = pair.spread.sub(spread.mean()).div(spread.std())
+<span class="ln"> 219 </span>            pairs.append(pair.loc[trading_start: T].assign(s1=y, s2=x, period=p, pair=i).drop([x, y], axis=1))
+<span class="ln"> 220 </span>
+<span class="ln"> 221 </span>            half_lives.append([test_end, y, x, half_life])
+<span class="ln"> 222 </span>    return pairs, half_lives</pre></div>
+<div class="cell code"><div class="head">cell 70 · code · lines 223-224</div><pre><span class="ln"> 223 </span>candidates = pd.read_hdf(&#x27;backtest.h5&#x27;, &#x27;candidates&#x27;)
+<span class="ln"> 224 </span>candidates.info()</pre></div>
+<div class="cell out"><div class="head">cell 70 · saved output</div><pre>&lt;class &#x27;pandas.core.frame.DataFrame&#x27;&gt;
+Int64Index: 33661 entries, 7 to 23906
+Data columns (total 9 columns):
+ #   Column    Non-Null Count  Dtype         
+---  ------    --------------  -----         
+ 0   test_end  33661 non-null  datetime64[ns]
+ 1   w1        33661 non-null  float64       
+ 2   w2        33661 non-null  float64       
+ 3   joh_sig   33661 non-null  bool          
+ 4   eg        33661 non-null  float64       
+ 5   eg_sig    33661 non-null  bool          
+ 6   coint     33661 non-null  bool          
+ 7   y         33661 non-null  object        
+ 8   x         33661 non-null  object        
+dtypes: bool(3), datetime64[ns](1), float64(3), object(2)
+memory usage: 1.9+ MB</pre></div>
+<div class="cell code"><div class="head">cell 71 · code · lines 225-225</div><pre><span class="ln"> 225 </span>pairs, half_lives = get_spread(candidates, smoothed_prices)</pre></div>
+<div class="cell out"><div class="head">cell 71 · saved output</div><pre>2016-12-31 3793
+ 1000 |   180.5 |      180.5
+ 2000 |   360.7 |      360.7
+ 3000 |   536.6 |      536.6
+2017-03-31 2118
+ 1000 |   206.2 |      883.1
+ 2000 |   415.7 |     1092.6
+2017-06-30 4311
+ 1000 |   244.6 |     1363.1
+ 2000 |   486.8 |     1605.3
+ 3000 |   750.6 |     1869.1
+ 4000 |   989.5 |     2108.0
+2017-09-30 2379
+ 1000 |   271.5 |     2481.2
+ 2000 |   538.0 |     2747.7
+2017-12-31 3260
+ 1000 |   706.0 |     3554.9
+ 2000 |  2552.6 |     5401.5
+ 3000 |  2927.6 |     5776.4
+2018-03-31 3819
+ 1000 |   354.2 |     6228.5
+ 2000 |   652.1 |     6526.5
+ 3000 |   954.5 |     6828.9
+2018-06-30 2742
+ 1000 |   299.7 |     7372.7
+ 2000 |   595.4 |     7668.4
+2018-09-30 3010
+ 1000 |   292.7 |     8182.6
+ 2000 |   588.5 |     8478.3
+ 3000 |   883.9 |     8773.7
+... (9 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 72 · text</div><pre>### Collect Results</pre></div>
+<div class="cell md"><div class="head">cell 73 · text</div><pre>#### Half Lives</pre></div>
+<div class="cell code"><div class="head">cell 74 · code · lines 226-227</div><pre><span class="ln"> 226 </span>hl = pd.DataFrame(half_lives, columns=[&#x27;test_end&#x27;, &#x27;s1&#x27;, &#x27;s2&#x27;, &#x27;half_life&#x27;])
+<span class="ln"> 227 </span>hl.info()</pre></div>
+<div class="cell out"><div class="head">cell 74 · saved output</div><pre>&lt;class &#x27;pandas.core.frame.DataFrame&#x27;&gt;
+RangeIndex: 33661 entries, 0 to 33660
+Data columns (total 4 columns):
+ #   Column     Non-Null Count  Dtype         
+---  ------     --------------  -----         
+ 0   test_end   33661 non-null  datetime64[ns]
+ 1   s1         33661 non-null  object        
+ 2   s2         33661 non-null  object        
+ 3   half_life  33661 non-null  int64         
+dtypes: datetime64[ns](1), int64(1), object(2)
+memory usage: 1.0+ MB</pre></div>
+<div class="cell code"><div class="head">cell 75 · code · lines 228-228</div><pre><span class="ln"> 228 </span>hl.half_life.describe()</pre></div>
+<div class="cell out"><div class="head">cell 75 · saved output</div><pre>count    33661.000000
+mean        25.199519
+std         10.223437
+min          1.000000
+25%         20.000000
+50%         24.000000
+75%         28.000000
+max       1057.000000
+Name: half_life, dtype: float64</pre></div>
+<div class="cell code"><div class="head">cell 76 · code · lines 229-229</div><pre><span class="ln"> 229 </span>hl.to_hdf(&#x27;backtest.h5&#x27;, &#x27;half_lives&#x27;)</pre></div>
+<div class="cell md"><div class="head">cell 77 · text</div><pre>#### Pair Data</pre></div>
+<div class="cell code"><div class="head">cell 78 · code · lines 230-231</div><pre><span class="ln"> 230 </span>pair_data = pd.concat(pairs)
+<span class="ln"> 231 </span>pair_data.info(null_counts=True)</pre></div>
+<div class="cell out"><div class="head">cell 78 · saved output</div><pre>&lt;class &#x27;pandas.core.frame.DataFrame&#x27;&gt;
+DatetimeIndex: 4229473 entries, 2017-01-03 to 2019-12-31
+Data columns (total 7 columns):
+ #   Column       Non-Null Count    Dtype  
+---  ------       --------------    -----  
+ 0   hedge_ratio  4229473 non-null  float64
+ 1   spread       4229473 non-null  float64
+ 2   z_score      4229473 non-null  float64
+ 3   s1           4229473 non-null  object 
+ 4   s2           4229473 non-null  object 
+ 5   period       4229473 non-null  int64  
+ 6   pair         4229473 non-null  int64  
+dtypes: float64(3), int64(2), object(2)
+memory usage: 258.1+ MB</pre></div>
+<div class="cell code"><div class="head">cell 79 · code · lines 232-232</div><pre><span class="ln"> 232 </span>pair_data.to_hdf(&#x27;backtest.h5&#x27;, &#x27;pair_data&#x27;)</pre></div>
+<div class="cell code"><div class="head">cell 80 · code · lines 233-233</div><pre><span class="ln"> 233 </span>pair_data = pd.read_hdf(&#x27;backtest.h5&#x27;, &#x27;pair_data&#x27;)</pre></div>
+<div class="cell md"><div class="head">cell 81 · text</div><pre>### Identify Long &amp; Short Entry and Exit Dates</pre></div>
+<div class="cell code"><div class="head">cell 82 · code · lines 234-287</div><pre><span class="ln"> 234 </span>def get_trades(data):
+<span class="ln"> 235 </span>    pair_trades = []
+<span class="ln"> 236 </span>    for i, ((period, s1, s2), pair) in enumerate(data.groupby([&#x27;period&#x27;, &#x27;s1&#x27;, &#x27;s2&#x27;]), 1):
+<span class="ln"> 237 </span>        if i % 100 == 0:
+<span class="ln"> 238 </span>            print(i)
+<span class="ln"> 239 </span>
+<span class="ln"> 240 </span>        first3m = pair.first(&#x27;3M&#x27;).index
+<span class="ln"> 241 </span>        last3m = pair.last(&#x27;3M&#x27;).index
+<span class="ln"> 242 </span>
+<span class="ln"> 243 </span>        entry = pair.z_score.abs() &gt; 2
+<span class="ln"> 244 </span>        entry = ((entry.shift() != entry)
+<span class="ln"> 245 </span>                 .mul(np.sign(pair.z_score))
+<span class="ln"> 246 </span>                 .fillna(0)
+<span class="ln"> 247 </span>                 .astype(int)
+<span class="ln"> 248 </span>                 .sub(2))
+<span class="ln"> 249 </span>
+<span class="ln"> 250 </span>        exit = (np.sign(pair.z_score.shift().fillna(method=&#x27;bfill&#x27;))
+<span class="ln"> 251 </span>                != np.sign(pair.z_score)).astype(int) - 1
+<span class="ln"> 252 </span>
+<span class="ln"> 253 </span>        trades = (entry[entry != -2].append(exit[exit == 0])
+<span class="ln"> 254 </span>                  .to_frame(&#x27;side&#x27;)
+<span class="ln"> 255 </span>                  .sort_values([&#x27;date&#x27;, &#x27;side&#x27;])
+<span class="ln"> 256 </span>                  .squeeze())
+<span class="ln"> 257 </span>        if not isinstance(trades, pd.Series):
+<span class="ln"> 258 </span>            continue
+<span class="ln"> 259 </span>        try:
+<span class="ln"> 260 </span>            trades.loc[trades &lt; 0] += 2
+<span class="ln"> 261 </span>        except:
+<span class="ln"> 262 </span>            print(type(trades))
+<span class="ln"> 263 </span>            print(trades)
+<span class="ln"> 264 </span>            print(pair.z_score.describe())
+<span class="ln"> 265 </span>            break
+<span class="ln"> 266 </span>
+<span class="ln"> 267 </span>        trades = trades[trades.abs().shift() != trades.abs()]
+<span class="ln"> 268 </span>        window = trades.loc[first3m.min():first3m.max()]
+<span class="ln"> 269 </span>        extra = trades.loc[last3m.min():last3m.max()]
+<span class="ln"> 270 </span>        n = len(trades)
+<span class="ln"> 271 </span>
+<span class="ln"> 272 </span>        if window.iloc[0] == 0:
+<span class="ln"> 273 </span>            if n &gt; 1:
+<span class="ln"> 274 </span>                print(&#x27;shift&#x27;)
+<span class="ln"> 275 </span>                window = window.iloc[1:]
+<span class="ln"> 276 </span>        if window.iloc[-1] != 0:
+<span class="ln"> 277 </span>            extra_exits = extra[extra == 0].head(1)
+<span class="ln"> 278 </span>            if extra_exits.empty:
+<span class="ln"> 279 </span>                continue
+<span class="ln"> 280 </span>            else:
+<span class="ln"> 281 </span>                window = window.append(extra_exits)
+<span class="ln"> 282 </span>
+<span class="ln"> 283 </span>        trades = pair[[&#x27;s1&#x27;, &#x27;s2&#x27;, &#x27;hedge_ratio&#x27;, &#x27;period&#x27;, &#x27;pair&#x27;]].join(window.to_frame(&#x27;side&#x27;), how=&#x27;right&#x27;)
+<span class="ln"> 284 </span>        trades.loc[trades.side == 0, &#x27;hedge_ratio&#x27;] = np.nan
+<span class="ln"> 285 </span>        trades.hedge_ratio = trades.hedge_ratio.ffill()
+<span class="ln"> 286 </span>        pair_trades.append(trades)
+<span class="ln"> 287 </span>    return pair_trades</pre></div>
+<div class="cell code"><div class="head">cell 83 · code · lines 288-288</div><pre><span class="ln"> 288 </span>pair_trades = get_trades(pair_data)</pre></div>
+<div class="cell out"><div class="head">cell 83 · saved output</div><pre>100
+200
+300
+400
+500
+600
+700
+800
+900
+1000
+1100
+1200
+1300
+1400
+1500
+1600
+1700
+1800
+1900
+2000
+2100
+2200
+2300
+2400
+2500
+2600
+2700
+2800
+2900
+3000
+... (306 more lines)</pre></div>
+<div class="cell code"><div class="head">cell 84 · code · lines 289-290</div><pre><span class="ln"> 289 </span>pair_trade_data = pd.concat(pair_trades)
+<span class="ln"> 290 </span>pair_trade_data.info()</pre></div>
+<div class="cell out"><div class="head">cell 84 · saved output</div><pre>&lt;class &#x27;pandas.core.frame.DataFrame&#x27;&gt;
+DatetimeIndex: 134450 entries, 2017-01-03 to 2019-10-04
+Data columns (total 6 columns):
+ #   Column       Non-Null Count   Dtype  
+---  ------       --------------   -----  
+ 0   s1           134450 non-null  object 
+ 1   s2           134450 non-null  object 
+ 2   hedge_ratio  134450 non-null  float64
+ 3   period       134450 non-null  int64  
+ 4   pair         134450 non-null  int64  
+ 5   side         134450 non-null  int64  
+dtypes: float64(1), int64(3), object(2)
+memory usage: 7.2+ MB</pre></div>
+<div class="cell code"><div class="head">cell 85 · code · lines 291-291</div><pre><span class="ln"> 291 </span>pair_trade_data.head()</pre></div>
+<div class="cell out"><div class="head">cell 85 · saved output</div><pre>               s1       s2  hedge_ratio  period  pair  side
+date                                                       
+2017-01-03  AA.US  ACWI.US    -0.533861       1    16    -1
+2017-01-12  AA.US  ACWI.US    -0.533861       1    16     0
+2017-01-03  AA.US  ACWX.US    -0.799916       1    54    -1
+2017-01-12  AA.US  ACWX.US    -0.799916       1    54     0
+2017-01-03  AA.US   DEM.US    -0.896395       1   376    -1</pre></div>
+<div class="cell code"><div class="head">cell 86 · code · lines 292-296</div><pre><span class="ln"> 292 </span>trades = pair_trade_data[&#x27;side&#x27;].copy()
+<span class="ln"> 293 </span>trades.loc[trades != 0] = 1
+<span class="ln"> 294 </span>trades.loc[trades == 0] = -1
+<span class="ln"> 295 </span>trades.sort_index().cumsum().plot(figsize=(14, 4))
+<span class="ln"> 296 </span>sns.despine()</pre></div>
+<div class="cell out"><div class="head">cell 86 · saved output</div><pre>&lt;Figure size 1008x288 with 1 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 87 · code · lines 297-297</div><pre><span class="ln"> 297 </span>pair_trade_data.to_hdf(&#x27;backtest.h5&#x27;, &#x27;pair_trades&#x27;)</pre></div>

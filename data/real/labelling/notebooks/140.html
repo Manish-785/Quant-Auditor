@@ -1,0 +1,517 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>140 StopSignals</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>140 · StopSignals</h1><div class='meta'><b>polakowo_vectorbt</b> · polakowo_vectorbt/examples/StopSignals.ipynb<br>library <b>vectorbt</b> · platform <b>none</b> · data <b>library/none</b> · 28 code cells, 348 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre>Notebook for the article [Stop Loss, Trailing Stop, or Take Profit? 2 Million Backtests Shed Light](https://polakowo.medium.com/stop-loss-trailing-stop-or-take-profit-2-million-backtests-shed-light-dde23bda40be).</pre></div>
+<div class="cell code"><div class="head">cell 2 · code · lines 1-45</div><pre><span class="ln">   1 </span>import vectorbt as vbt
+<span class="ln">   2 </span>
+<span class="ln">   3 </span>import numpy as np
+<span class="ln">   4 </span>import pandas as pd
+<span class="ln">   5 </span>import itertools
+<span class="ln">   6 </span>from datetime import datetime, timedelta
+<span class="ln">   7 </span>import pytz
+<span class="ln">   8 </span>from numba import njit
+<span class="ln">   9 </span>import ipywidgets
+<span class="ln">  10 </span>
+<span class="ln">  11 </span>seed = 42
+<span class="ln">  12 </span>symbols = [
+<span class="ln">  13 </span>    &#x27;BTC-USD&#x27;, &#x27;ETH-USD&#x27;, &#x27;XRP-USD&#x27;, &#x27;BCH-USD&#x27;, &#x27;LTC-USD&#x27;, 
+<span class="ln">  14 </span>    &#x27;BNB-USD&#x27;, &#x27;EOS-USD&#x27;, &#x27;XLM-USD&#x27;, &#x27;XMR-USD&#x27;, &#x27;ADA-USD&#x27;
+<span class="ln">  15 </span>]
+<span class="ln">  16 </span>start_date = datetime(2018, 1, 1, tzinfo=pytz.utc)
+<span class="ln">  17 </span>end_date = datetime(2021, 1, 1, tzinfo=pytz.utc)
+<span class="ln">  18 </span>time_delta = end_date - start_date
+<span class="ln">  19 </span>window_len = timedelta(days=180)
+<span class="ln">  20 </span>window_count = 400
+<span class="ln">  21 </span>exit_types = [&#x27;SL&#x27;, &#x27;TS&#x27;, &#x27;TP&#x27;, &#x27;Random&#x27;, &#x27;Holding&#x27;]
+<span class="ln">  22 </span>step = 0.01  # 1%
+<span class="ln">  23 </span>stops = np.arange(step, 1 + step, step)
+<span class="ln">  24 </span>
+<span class="ln">  25 </span>vbt.settings.array_wrapper[&#x27;freq&#x27;] = &#x27;d&#x27;
+<span class="ln">  26 </span>vbt.settings.plotting[&#x27;layout&#x27;][&#x27;template&#x27;] = &#x27;vbt_dark&#x27;
+<span class="ln">  27 </span>vbt.settings.portfolio[&#x27;init_cash&#x27;] = 100.  # 100$
+<span class="ln">  28 </span>vbt.settings.portfolio[&#x27;fees&#x27;] = 0.0025  # 0.25%
+<span class="ln">  29 </span>vbt.settings.portfolio[&#x27;slippage&#x27;] = 0.0025  # 0.25%
+<span class="ln">  30 </span>
+<span class="ln">  31 </span>print(pd.Series({
+<span class="ln">  32 </span>    &#x27;Start date&#x27;: start_date,
+<span class="ln">  33 </span>    &#x27;End date&#x27;: end_date,
+<span class="ln">  34 </span>    &#x27;Time period (days)&#x27;: time_delta.days,
+<span class="ln">  35 </span>    &#x27;Assets&#x27;: len(symbols),
+<span class="ln">  36 </span>    &#x27;Window length&#x27;: window_len,
+<span class="ln">  37 </span>    &#x27;Windows&#x27;: window_count,
+<span class="ln">  38 </span>    &#x27;Exit types&#x27;: len(exit_types),
+<span class="ln">  39 </span>    &#x27;Stop values&#x27;: len(stops),
+<span class="ln">  40 </span>    &#x27;Tests per asset&#x27;: window_count * len(stops) * len(exit_types),
+<span class="ln">  41 </span>    &#x27;Tests per window&#x27;: len(symbols) * len(stops) * len(exit_types),
+<span class="ln">  42 </span>    &#x27;Tests per exit type&#x27;: len(symbols) * window_count * len(stops),
+<span class="ln">  43 </span>    &#x27;Tests per stop type and value&#x27;: len(symbols) * window_count,
+<span class="ln">  44 </span>    &#x27;Tests total&#x27;: len(symbols) * window_count * len(stops) * len(exit_types)
+<span class="ln">  45 </span>}))</pre></div>
+<div class="cell out"><div class="head">cell 2 · saved output</div><pre>Start date                       2018-01-01 00:00:00+00:00
+End date                         2021-01-01 00:00:00+00:00
+Time period (days)                                    1096
+Assets                                                  10
+Window length                            180 days, 0:00:00
+Windows                                                400
+Exit types                                               5
+Stop values                                            100
+Tests per asset                                     200000
+Tests per window                                      5000
+Tests per exit type                                 400000
+Tests per stop type and value                         4000
+Tests total                                        2000000
+dtype: object</pre></div>
+<div class="cell code"><div class="head">cell 3 · code · lines 46-50</div><pre><span class="ln">  46 </span>cols = [&#x27;Open&#x27;, &#x27;Low&#x27;, &#x27;High&#x27;, &#x27;Close&#x27;, &#x27;Volume&#x27;]
+<span class="ln">  47 </span>yfdata = vbt.YFData.download(symbols, start=start_date, end=end_date)
+<span class="ln">  48 </span>
+<span class="ln">  49 </span>print(yfdata.data.keys())
+<span class="ln">  50 </span>print(yfdata.data[&#x27;BTC-USD&#x27;].shape)</pre></div>
+<div class="cell out"><div class="head">cell 3 · saved output</div><pre>dict_keys([&#x27;BTC-USD&#x27;, &#x27;ETH-USD&#x27;, &#x27;XRP-USD&#x27;, &#x27;BCH-USD&#x27;, &#x27;LTC-USD&#x27;, &#x27;BNB-USD&#x27;, &#x27;EOS-USD&#x27;, &#x27;XLM-USD&#x27;, &#x27;XMR-USD&#x27;, &#x27;ADA-USD&#x27;])
+(1093, 7)</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 51-51</div><pre><span class="ln">  51 </span>yfdata.data[&#x27;BTC-USD&#x27;].vbt.ohlcv.plot().show_svg()</pre></div>
+<div class="cell out"><div class="head">cell 4 · saved output</div><pre>[figure]</pre></div>
+<div class="cell code"><div class="head">cell 5 · code · lines 52-55</div><pre><span class="ln">  52 </span>ohlcv = yfdata.concat()
+<span class="ln">  53 </span>
+<span class="ln">  54 </span>print(ohlcv.keys())
+<span class="ln">  55 </span>print(ohlcv[&#x27;Open&#x27;].shape)</pre></div>
+<div class="cell out"><div class="head">cell 5 · saved output</div><pre>dict_keys([&#x27;Open&#x27;, &#x27;High&#x27;, &#x27;Low&#x27;, &#x27;Close&#x27;, &#x27;Volume&#x27;, &#x27;Dividends&#x27;, &#x27;Stock Splits&#x27;])
+(1093, 10)</pre></div>
+<div class="cell code"><div class="head">cell 6 · code · lines 56-62</div><pre><span class="ln">  56 </span>split_ohlcv = {}
+<span class="ln">  57 </span>for k, v in ohlcv.items():
+<span class="ln">  58 </span>    split_df, split_indexes = v.vbt.range_split(range_len=window_len.days, n=window_count) 
+<span class="ln">  59 </span>    split_ohlcv[k] = split_df
+<span class="ln">  60 </span>ohlcv = split_ohlcv
+<span class="ln">  61 </span>    
+<span class="ln">  62 </span>print(ohlcv[&#x27;Open&#x27;].shape)</pre></div>
+<div class="cell out"><div class="head">cell 6 · saved output</div><pre>(180, 4000)</pre></div>
+<div class="cell code"><div class="head">cell 7 · code · lines 63-63</div><pre><span class="ln">  63 </span>print(ohlcv[&#x27;Open&#x27;].columns)</pre></div>
+<div class="cell out"><div class="head">cell 7 · saved output</div><pre>MultiIndex([(  0, &#x27;BTC-USD&#x27;),
+            (  0, &#x27;ETH-USD&#x27;),
+            (  0, &#x27;XRP-USD&#x27;),
+            (  0, &#x27;BCH-USD&#x27;),
+            (  0, &#x27;LTC-USD&#x27;),
+            (  0, &#x27;BNB-USD&#x27;),
+            (  0, &#x27;EOS-USD&#x27;),
+            (  0, &#x27;XLM-USD&#x27;),
+            (  0, &#x27;XMR-USD&#x27;),
+            (  0, &#x27;ADA-USD&#x27;),
+            ...
+            (399, &#x27;BTC-USD&#x27;),
+            (399, &#x27;ETH-USD&#x27;),
+            (399, &#x27;XRP-USD&#x27;),
+            (399, &#x27;BCH-USD&#x27;),
+            (399, &#x27;LTC-USD&#x27;),
+            (399, &#x27;BNB-USD&#x27;),
+            (399, &#x27;EOS-USD&#x27;),
+            (399, &#x27;XLM-USD&#x27;),
+            (399, &#x27;XMR-USD&#x27;),
+            (399, &#x27;ADA-USD&#x27;)],
+           names=[&#x27;split_idx&#x27;, &#x27;symbol&#x27;], length=4000)</pre></div>
+<div class="cell code"><div class="head">cell 8 · code · lines 64-67</div><pre><span class="ln">  64 </span>entries = pd.DataFrame.vbt.signals.empty_like(ohlcv[&#x27;Open&#x27;])
+<span class="ln">  65 </span>entries.iloc[0, :] = True
+<span class="ln">  66 </span>
+<span class="ln">  67 </span>print(entries.shape)</pre></div>
+<div class="cell out"><div class="head">cell 8 · saved output</div><pre>(180, 4000)</pre></div>
+<div class="cell code"><div class="head">cell 9 · code · lines 68-103</div><pre><span class="ln">  68 </span># We use OHLCSTX instead of built-in stop-loss in Portfolio.from_signals
+<span class="ln">  69 </span># because we want to analyze signals before simulation + it&#x27;s easier to construct param grids
+<span class="ln">  70 </span># For reality check, run the same setup using Portfolio.from_signals alone
+<span class="ln">  71 </span>sl_exits = vbt.OHLCSTX.run(
+<span class="ln">  72 </span>    entries, 
+<span class="ln">  73 </span>    ohlcv[&#x27;Open&#x27;], 
+<span class="ln">  74 </span>    ohlcv[&#x27;High&#x27;], 
+<span class="ln">  75 </span>    ohlcv[&#x27;Low&#x27;], 
+<span class="ln">  76 </span>    ohlcv[&#x27;Close&#x27;], 
+<span class="ln">  77 </span>    sl_stop=list(stops),
+<span class="ln">  78 </span>    stop_type=None, 
+<span class="ln">  79 </span>    stop_price=None
+<span class="ln">  80 </span>).exits
+<span class="ln">  81 </span>ts_exits = vbt.OHLCSTX.run(
+<span class="ln">  82 </span>    entries, 
+<span class="ln">  83 </span>    ohlcv[&#x27;Open&#x27;], 
+<span class="ln">  84 </span>    ohlcv[&#x27;High&#x27;], 
+<span class="ln">  85 </span>    ohlcv[&#x27;Low&#x27;], 
+<span class="ln">  86 </span>    ohlcv[&#x27;Close&#x27;], 
+<span class="ln">  87 </span>    sl_stop=list(stops),
+<span class="ln">  88 </span>    sl_trail=True,
+<span class="ln">  89 </span>    stop_type=None, 
+<span class="ln">  90 </span>    stop_price=None
+<span class="ln">  91 </span>).exits
+<span class="ln">  92 </span>tp_exits = vbt.OHLCSTX.run(
+<span class="ln">  93 </span>    entries, 
+<span class="ln">  94 </span>    ohlcv[&#x27;Open&#x27;], 
+<span class="ln">  95 </span>    ohlcv[&#x27;High&#x27;], 
+<span class="ln">  96 </span>    ohlcv[&#x27;Low&#x27;], 
+<span class="ln">  97 </span>    ohlcv[&#x27;Close&#x27;], 
+<span class="ln">  98 </span>    tp_stop=list(stops),
+<span class="ln">  99 </span>    stop_type=None, 
+<span class="ln"> 100 </span>    stop_price=None
+<span class="ln"> 101 </span>).exits
+<span class="ln"> 102 </span>
+<span class="ln"> 103 </span>print(sl_exits.shape, ts_exits.shape, tp_exits.shape)</pre></div>
+<div class="cell out"><div class="head">cell 9 · saved output</div><pre>(180, 400000) (180, 400000) (180, 400000)</pre></div>
+<div class="cell code"><div class="head">cell 10 · code · lines 104-109</div><pre><span class="ln"> 104 </span>sl_exits.vbt.rename_levels({&#x27;ohlcstx_sl_stop&#x27;: &#x27;stop_value&#x27;}, inplace=True)
+<span class="ln"> 105 </span>ts_exits.vbt.rename_levels({&#x27;ohlcstx_sl_stop&#x27;: &#x27;stop_value&#x27;}, inplace=True)
+<span class="ln"> 106 </span>tp_exits.vbt.rename_levels({&#x27;ohlcstx_tp_stop&#x27;: &#x27;stop_value&#x27;}, inplace=True)
+<span class="ln"> 107 </span>ts_exits.vbt.drop_levels(&#x27;ohlcstx_sl_trail&#x27;, inplace=True)
+<span class="ln"> 108 </span>
+<span class="ln"> 109 </span>print(tp_exits.columns)</pre></div>
+<div class="cell out"><div class="head">cell 10 · saved output</div><pre>MultiIndex([(0.01,   0, &#x27;BTC-USD&#x27;),
+            (0.01,   0, &#x27;ETH-USD&#x27;),
+            (0.01,   0, &#x27;XRP-USD&#x27;),
+            (0.01,   0, &#x27;BCH-USD&#x27;),
+            (0.01,   0, &#x27;LTC-USD&#x27;),
+            (0.01,   0, &#x27;BNB-USD&#x27;),
+            (0.01,   0, &#x27;EOS-USD&#x27;),
+            (0.01,   0, &#x27;XLM-USD&#x27;),
+            (0.01,   0, &#x27;XMR-USD&#x27;),
+            (0.01,   0, &#x27;ADA-USD&#x27;),
+            ...
+            ( 1.0, 399, &#x27;BTC-USD&#x27;),
+            ( 1.0, 399, &#x27;ETH-USD&#x27;),
+            ( 1.0, 399, &#x27;XRP-USD&#x27;),
+            ( 1.0, 399, &#x27;BCH-USD&#x27;),
+            ( 1.0, 399, &#x27;LTC-USD&#x27;),
+            ( 1.0, 399, &#x27;BNB-USD&#x27;),
+            ( 1.0, 399, &#x27;EOS-USD&#x27;),
+            ( 1.0, 399, &#x27;XLM-USD&#x27;),
+            ( 1.0, 399, &#x27;XMR-USD&#x27;),
+            ( 1.0, 399, &#x27;ADA-USD&#x27;)],
+           names=[&#x27;stop_value&#x27;, &#x27;split_idx&#x27;, &#x27;symbol&#x27;], length=400000)</pre></div>
+<div class="cell code"><div class="head">cell 11 · code · lines 110-120</div><pre><span class="ln"> 110 </span>print(pd.Series({
+<span class="ln"> 111 </span>    &#x27;SL&#x27;: sl_exits.vbt.signals.total().mean(),
+<span class="ln"> 112 </span>    &#x27;TS&#x27;: ts_exits.vbt.signals.total().mean(),
+<span class="ln"> 113 </span>    &#x27;TP&#x27;: tp_exits.vbt.signals.total().mean()
+<span class="ln"> 114 </span>}, name=&#x27;avg_num_signals&#x27;))
+<span class="ln"> 115 </span>
+<span class="ln"> 116 </span>pd.DataFrame({
+<span class="ln"> 117 </span>    &#x27;Stop Loss&#x27;: sl_exits.vbt.signals.total().groupby(&#x27;stop_value&#x27;).mean(),
+<span class="ln"> 118 </span>    &#x27;Trailing Stop&#x27;: ts_exits.vbt.signals.total().groupby(&#x27;stop_value&#x27;).mean(),
+<span class="ln"> 119 </span>    &#x27;Take Profit&#x27;: tp_exits.vbt.signals.total().groupby(&#x27;stop_value&#x27;).mean()
+<span class="ln"> 120 </span>}).vbt.plot(xaxis_title=&#x27;Stop value&#x27;, yaxis_title=&#x27;Avg number of signals&#x27;).show_svg()</pre></div>
+<div class="cell out"><div class="head">cell 11 · saved output</div><pre>SL    0.430507
+TS    0.588858
+TP    0.519162
+Name: avg_num_signals, dtype: float64
+
+[figure]</pre></div>
+<div class="cell code"><div class="head">cell 12 · code · lines 121-134</div><pre><span class="ln"> 121 </span>sl_exits.iloc[-1, :] = True
+<span class="ln"> 122 </span>ts_exits.iloc[-1, :] = True
+<span class="ln"> 123 </span>tp_exits.iloc[-1, :] = True
+<span class="ln"> 124 </span>
+<span class="ln"> 125 </span># Select one exit between two entries
+<span class="ln"> 126 </span>sl_exits = sl_exits.vbt.signals.first(reset_by=entries, allow_gaps=True)
+<span class="ln"> 127 </span>ts_exits = ts_exits.vbt.signals.first(reset_by=entries, allow_gaps=True)
+<span class="ln"> 128 </span>tp_exits = tp_exits.vbt.signals.first(reset_by=entries, allow_gaps=True)
+<span class="ln"> 129 </span>
+<span class="ln"> 130 </span>print(pd.Series({
+<span class="ln"> 131 </span>    &#x27;SL&#x27;: sl_exits.vbt.signals.total().mean(),
+<span class="ln"> 132 </span>    &#x27;TS&#x27;: ts_exits.vbt.signals.total().mean(),
+<span class="ln"> 133 </span>    &#x27;TP&#x27;: tp_exits.vbt.signals.total().mean()
+<span class="ln"> 134 </span>}, name=&#x27;avg_num_signals&#x27;))</pre></div>
+<div class="cell out"><div class="head">cell 12 · saved output</div><pre>SL    1.0
+TS    1.0
+TP    1.0
+Name: avg_num_signals, dtype: float64</pre></div>
+<div class="cell code"><div class="head">cell 13 · code · lines 135-138</div><pre><span class="ln"> 135 </span>hold_exits = pd.DataFrame.vbt.signals.empty_like(sl_exits)
+<span class="ln"> 136 </span>hold_exits.iloc[-1, :] = True
+<span class="ln"> 137 </span>
+<span class="ln"> 138 </span>print(hold_exits.shape)</pre></div>
+<div class="cell out"><div class="head">cell 13 · saved output</div><pre>(180, 400000)</pre></div>
+<div class="cell code"><div class="head">cell 14 · code · lines 139-141</div><pre><span class="ln"> 139 </span>rand_exits = hold_exits.vbt.shuffle(seed=seed)
+<span class="ln"> 140 </span>
+<span class="ln"> 141 </span>print(rand_exits.shape)</pre></div>
+<div class="cell out"><div class="head">cell 14 · saved output</div><pre>(180, 400000)</pre></div>
+<div class="cell code"><div class="head">cell 15 · code · lines 142-151</div><pre><span class="ln"> 142 </span>exits = pd.DataFrame.vbt.concat(
+<span class="ln"> 143 </span>    sl_exits, 
+<span class="ln"> 144 </span>    ts_exits, 
+<span class="ln"> 145 </span>    tp_exits, 
+<span class="ln"> 146 </span>    rand_exits, 
+<span class="ln"> 147 </span>    hold_exits, 
+<span class="ln"> 148 </span>    keys=pd.Index(exit_types, name=&#x27;exit_type&#x27;)
+<span class="ln"> 149 </span>)
+<span class="ln"> 150 </span>
+<span class="ln"> 151 </span>print(exits.shape)</pre></div>
+<div class="cell out"><div class="head">cell 15 · saved output</div><pre>(180, 2000000)</pre></div>
+<div class="cell code"><div class="head">cell 16 · code · lines 152-152</div><pre><span class="ln"> 152 </span>print(exits.columns)</pre></div>
+<div class="cell out"><div class="head">cell 16 · saved output</div><pre>MultiIndex([(     &#x27;SL&#x27;, 0.01,   0, &#x27;BTC-USD&#x27;),
+            (     &#x27;SL&#x27;, 0.01,   0, &#x27;ETH-USD&#x27;),
+            (     &#x27;SL&#x27;, 0.01,   0, &#x27;XRP-USD&#x27;),
+            (     &#x27;SL&#x27;, 0.01,   0, &#x27;BCH-USD&#x27;),
+            (     &#x27;SL&#x27;, 0.01,   0, &#x27;LTC-USD&#x27;),
+            (     &#x27;SL&#x27;, 0.01,   0, &#x27;BNB-USD&#x27;),
+            (     &#x27;SL&#x27;, 0.01,   0, &#x27;EOS-USD&#x27;),
+            (     &#x27;SL&#x27;, 0.01,   0, &#x27;XLM-USD&#x27;),
+            (     &#x27;SL&#x27;, 0.01,   0, &#x27;XMR-USD&#x27;),
+            (     &#x27;SL&#x27;, 0.01,   0, &#x27;ADA-USD&#x27;),
+            ...
+            (&#x27;Holding&#x27;,  1.0, 399, &#x27;BTC-USD&#x27;),
+            (&#x27;Holding&#x27;,  1.0, 399, &#x27;ETH-USD&#x27;),
+            (&#x27;Holding&#x27;,  1.0, 399, &#x27;XRP-USD&#x27;),
+            (&#x27;Holding&#x27;,  1.0, 399, &#x27;BCH-USD&#x27;),
+            (&#x27;Holding&#x27;,  1.0, 399, &#x27;LTC-USD&#x27;),
+            (&#x27;Holding&#x27;,  1.0, 399, &#x27;BNB-USD&#x27;),
+            (&#x27;Holding&#x27;,  1.0, 399, &#x27;EOS-USD&#x27;),
+            (&#x27;Holding&#x27;,  1.0, 399, &#x27;XLM-USD&#x27;),
+            (&#x27;Holding&#x27;,  1.0, 399, &#x27;XMR-USD&#x27;),
+            (&#x27;Holding&#x27;,  1.0, 399, &#x27;ADA-USD&#x27;)],
+           names=[&#x27;exit_type&#x27;, &#x27;stop_value&#x27;, &#x27;split_idx&#x27;, &#x27;symbol&#x27;], length=2000000)</pre></div>
+<div class="cell code"><div class="head">cell 17 · code · lines 153-164</div><pre><span class="ln"> 153 </span>avg_distance = entries.vbt.signals.between_ranges(other=exits)\
+<span class="ln"> 154 </span>    .duration.mean()\
+<span class="ln"> 155 </span>    .groupby([&#x27;exit_type&#x27;, &#x27;stop_value&#x27;])\
+<span class="ln"> 156 </span>    .mean()\
+<span class="ln"> 157 </span>    .unstack(level=&#x27;exit_type&#x27;)
+<span class="ln"> 158 </span>
+<span class="ln"> 159 </span>print(avg_distance.mean())
+<span class="ln"> 160 </span>
+<span class="ln"> 161 </span>avg_distance[exit_types].vbt.plot(
+<span class="ln"> 162 </span>    xaxis_title=&#x27;Stop value&#x27;, 
+<span class="ln"> 163 </span>    yaxis_title=&#x27;Avg distance to entry&#x27;
+<span class="ln"> 164 </span>).show_svg()</pre></div>
+<div class="cell out"><div class="head">cell 17 · saved output</div><pre>exit_type
+Holding    179.000000
+Random      89.432010
+SL         124.180753
+TP         113.767080
+TS         103.644750
+dtype: float64
+
+[figure]</pre></div>
+<div class="cell code"><div class="head">cell 18 · code · lines 165-167</div><pre><span class="ln"> 165 </span># pf = vbt.Portfolio.from_signals(ohlcv[&#x27;Close&#x27;], entries, exits)
+<span class="ln"> 166 </span>
+<span class="ln"> 167 </span># print(len(pf.orders()))</pre></div>
+<div class="cell code"><div class="head">cell 19 · code · lines 168-186</div><pre><span class="ln"> 168 </span># del pf
+<span class="ln"> 169 </span>
+<span class="ln"> 170 </span>from tqdm.auto import tqdm
+<span class="ln"> 171 </span>import gc
+<span class="ln"> 172 </span>
+<span class="ln"> 173 </span>total_returns = []
+<span class="ln"> 174 </span>
+<span class="ln"> 175 </span>for i in tqdm(range(len(exit_types))):
+<span class="ln"> 176 </span>    chunk_mask = exits.columns.get_level_values(&#x27;exit_type&#x27;) == exit_types[i]
+<span class="ln"> 177 </span>    chunk_exits = exits.loc[:, chunk_mask]
+<span class="ln"> 178 </span>    chunk_pf = vbt.Portfolio.from_signals(ohlcv[&#x27;Close&#x27;], entries, chunk_exits)
+<span class="ln"> 179 </span>    total_returns.append(chunk_pf.total_return())
+<span class="ln"> 180 </span>    
+<span class="ln"> 181 </span>    del chunk_pf
+<span class="ln"> 182 </span>    gc.collect()
+<span class="ln"> 183 </span>    
+<span class="ln"> 184 </span>total_return = pd.concat(total_returns)
+<span class="ln"> 185 </span>
+<span class="ln"> 186 </span>print(total_return.shape)</pre></div>
+<div class="cell out"><div class="head">cell 19 · saved output</div><pre>  0%|          | 0/5 [00:00&lt;?, ?it/s]
+(2000000,)</pre></div>
+<div class="cell code"><div class="head">cell 20 · code · lines 187-196</div><pre><span class="ln"> 187 </span>total_return_by_type = total_return.unstack(level=&#x27;exit_type&#x27;)[exit_types]
+<span class="ln"> 188 </span>
+<span class="ln"> 189 </span>print(total_return_by_type[&#x27;Holding&#x27;].describe(percentiles=[]))
+<span class="ln"> 190 </span>
+<span class="ln"> 191 </span>total_return_by_type[&#x27;Holding&#x27;].vbt.histplot(
+<span class="ln"> 192 </span>    xaxis_title=&#x27;Total return&#x27;,
+<span class="ln"> 193 </span>    xaxis_tickformat=&#x27;%&#x27;,
+<span class="ln"> 194 </span>    yaxis_title=&#x27;Count&#x27;,
+<span class="ln"> 195 </span>    trace_kwargs=dict(marker_color=vbt.settings[&#x27;plotting&#x27;][&#x27;color_schema&#x27;][&#x27;purple&#x27;])
+<span class="ln"> 196 </span>).show_svg()</pre></div>
+<div class="cell out"><div class="head">cell 20 · saved output</div><pre>count    400000.000000
+mean          0.088176
+std           0.829036
+min          -0.915331
+50%          -0.140250
+max           6.526005
+Name: Holding, dtype: float64
+
+[figure]</pre></div>
+<div class="cell code"><div class="head">cell 21 · code · lines 197-206</div><pre><span class="ln"> 197 </span>print(pd.DataFrame({
+<span class="ln"> 198 </span>    &#x27;Mean&#x27;: total_return_by_type.mean(),
+<span class="ln"> 199 </span>    &#x27;Median&#x27;: total_return_by_type.median(),
+<span class="ln"> 200 </span>    &#x27;Std&#x27;: total_return_by_type.std(),
+<span class="ln"> 201 </span>}))
+<span class="ln"> 202 </span>
+<span class="ln"> 203 </span>total_return_by_type.vbt.boxplot(
+<span class="ln"> 204 </span>    yaxis_title=&#x27;Total return&#x27;,
+<span class="ln"> 205 </span>    yaxis_tickformat=&#x27;%&#x27;
+<span class="ln"> 206 </span>).show_svg()</pre></div>
+<div class="cell out"><div class="head">cell 21 · saved output</div><pre>               Mean    Median       Std
+exit_type                              
+SL         0.053530 -0.161138  0.764491
+TS         0.052619 -0.105519  0.696602
+TP         0.045477  0.078349  0.481381
+Random     0.025833 -0.073704  0.574401
+Holding    0.088176 -0.140250  0.829036
+
+[figure]</pre></div>
+<div class="cell code"><div class="head">cell 22 · code · lines 207-207</div><pre><span class="ln"> 207 </span>print((total_return_by_type &gt; 0).mean().rename(&#x27;win_rate&#x27;))</pre></div>
+<div class="cell out"><div class="head">cell 22 · saved output</div><pre>exit_type
+SL         0.318585
+TS         0.362335
+TP         0.573335
+Random     0.406438
+Holding    0.403000
+Name: win_rate, dtype: float64</pre></div>
+<div class="cell code"><div class="head">cell 23 · code · lines 208-224</div><pre><span class="ln"> 208 </span>init_cash = vbt.settings.portfolio[&#x27;init_cash&#x27;]
+<span class="ln"> 209 </span>
+<span class="ln"> 210 </span>def get_expectancy(total_return_by_type, level_name):
+<span class="ln"> 211 </span>    grouped = total_return_by_type.groupby(level_name, axis=0)
+<span class="ln"> 212 </span>    win_rate = grouped.apply(lambda x: (x &gt; 0).mean())
+<span class="ln"> 213 </span>    avg_win = grouped.apply(lambda x: init_cash * x[x &gt; 0].mean()).fillna(0)
+<span class="ln"> 214 </span>    avg_loss = grouped.apply(lambda x: init_cash * x[x &lt; 0].mean()).fillna(0)
+<span class="ln"> 215 </span>    return win_rate * avg_win - (1 - win_rate) * np.abs(avg_loss)
+<span class="ln"> 216 </span>    
+<span class="ln"> 217 </span>expectancy_by_stop = get_expectancy(total_return_by_type, &#x27;stop_value&#x27;)
+<span class="ln"> 218 </span>
+<span class="ln"> 219 </span>print(expectancy_by_stop.mean())
+<span class="ln"> 220 </span>
+<span class="ln"> 221 </span>expectancy_by_stop.vbt.plot(
+<span class="ln"> 222 </span>    xaxis_title=&#x27;Stop value&#x27;, 
+<span class="ln"> 223 </span>    yaxis_title=&#x27;Expectancy&#x27;
+<span class="ln"> 224 </span>).show_svg()</pre></div>
+<div class="cell out"><div class="head">cell 23 · saved output</div><pre>exit_type
+SL         5.352965
+TS         5.261949
+TP         4.547677
+Random     2.417796
+Holding    8.817578
+dtype: float64
+
+[figure]</pre></div>
+<div class="cell code"><div class="head">cell 24 · code · lines 225-243</div><pre><span class="ln"> 225 </span>return_values = np.sort(total_return_by_type[&#x27;Holding&#x27;].values)
+<span class="ln"> 226 </span>idxs = np.ceil(np.linspace(0, len(return_values) - 1, 21)).astype(int)
+<span class="ln"> 227 </span>bins = return_values[idxs][:-1]
+<span class="ln"> 228 </span>
+<span class="ln"> 229 </span>def bin_return(total_return_by_type):
+<span class="ln"> 230 </span>    classes = pd.cut(total_return_by_type[&#x27;Holding&#x27;], bins=bins, right=True)
+<span class="ln"> 231 </span>    new_level = pd.Index(np.array(classes.apply(lambda x: x.right)), name=&#x27;bin_right&#x27;)
+<span class="ln"> 232 </span>    return total_return_by_type.vbt.stack_index(new_level, axis=0)
+<span class="ln"> 233 </span>
+<span class="ln"> 234 </span>binned_total_return_by_type = bin_return(total_return_by_type)
+<span class="ln"> 235 </span>
+<span class="ln"> 236 </span>expectancy_by_bin = get_expectancy(binned_total_return_by_type, &#x27;bin_right&#x27;)
+<span class="ln"> 237 </span>
+<span class="ln"> 238 </span>expectancy_by_bin.vbt.plot(
+<span class="ln"> 239 </span>    trace_kwargs=dict(mode=&#x27;lines&#x27;),
+<span class="ln"> 240 </span>    xaxis_title=&#x27;Total return of holding&#x27;,
+<span class="ln"> 241 </span>    xaxis_tickformat=&#x27;%&#x27;,
+<span class="ln"> 242 </span>    yaxis_title=&#x27;Expectancy&#x27;
+<span class="ln"> 243 </span>).show_svg()</pre></div>
+<div class="cell out"><div class="head">cell 24 · saved output</div><pre>[figure]</pre></div>
+<div class="cell code"><div class="head">cell 25 · code · lines 244-295</div><pre><span class="ln"> 244 </span>range_starts = pd.DatetimeIndex(list(map(lambda x: x[0], split_indexes)))
+<span class="ln"> 245 </span>range_ends = pd.DatetimeIndex(list(map(lambda x: x[-1], split_indexes)))
+<span class="ln"> 246 </span>
+<span class="ln"> 247 </span>symbol_lvl = total_return_by_type.index.get_level_values(&#x27;symbol&#x27;)
+<span class="ln"> 248 </span>split_idx_lvl = total_return_by_type.index.get_level_values(&#x27;split_idx&#x27;)
+<span class="ln"> 249 </span>range_start_lvl = range_starts[split_idx_lvl]
+<span class="ln"> 250 </span>range_end_lvl = range_ends[split_idx_lvl]
+<span class="ln"> 251 </span>
+<span class="ln"> 252 </span>asset_multi_select = ipywidgets.SelectMultiple(
+<span class="ln"> 253 </span>    options=symbols,
+<span class="ln"> 254 </span>    value=symbols,
+<span class="ln"> 255 </span>    rows=len(symbols),
+<span class="ln"> 256 </span>    description=&#x27;Symbols&#x27;
+<span class="ln"> 257 </span>)
+<span class="ln"> 258 </span>dates = np.unique(yfdata.wrapper.index)
+<span class="ln"> 259 </span>date_range_slider = ipywidgets.SelectionRangeSlider(
+<span class="ln"> 260 </span>    options=dates,
+<span class="ln"> 261 </span>    index=(0, len(dates)-1),
+<span class="ln"> 262 </span>    orientation=&#x27;horizontal&#x27;,
+<span class="ln"> 263 </span>    readout=False,
+<span class="ln"> 264 </span>    continuous_update=False
+<span class="ln"> 265 </span>)
+<span class="ln"> 266 </span>range_start_label = ipywidgets.Label()
+<span class="ln"> 267 </span>range_end_label = ipywidgets.Label()
+<span class="ln"> 268 </span>metric_dropdown = ipywidgets.Dropdown(
+<span class="ln"> 269 </span>    options=[&#x27;Mean&#x27;, &#x27;Median&#x27;, &#x27;Win Rate&#x27;, &#x27;Expectancy&#x27;],
+<span class="ln"> 270 </span>    value=&#x27;Expectancy&#x27;
+<span class="ln"> 271 </span>)
+<span class="ln"> 272 </span>stop_scatter = vbt.plotting.Scatter(
+<span class="ln"> 273 </span>    trace_names=exit_types,
+<span class="ln"> 274 </span>    x_labels=stops, 
+<span class="ln"> 275 </span>    xaxis_title=&#x27;Stop value&#x27;, 
+<span class="ln"> 276 </span>    yaxis_title=&#x27;Expectancy&#x27;
+<span class="ln"> 277 </span>)
+<span class="ln"> 278 </span>stop_scatter_img = ipywidgets.Image(
+<span class="ln"> 279 </span>    format=&#x27;png&#x27;,
+<span class="ln"> 280 </span>    width=stop_scatter.fig.layout.width,
+<span class="ln"> 281 </span>    height=stop_scatter.fig.layout.height
+<span class="ln"> 282 </span>)
+<span class="ln"> 283 </span>bin_scatter = vbt.plotting.Scatter(
+<span class="ln"> 284 </span>    trace_names=exit_types,
+<span class="ln"> 285 </span>    x_labels=expectancy_by_bin.index, 
+<span class="ln"> 286 </span>    trace_kwargs=dict(mode=&#x27;lines&#x27;),
+<span class="ln"> 287 </span>    xaxis_title=&#x27;Total return of holding&#x27;,
+<span class="ln"> 288 </span>    xaxis_tickformat=&#x27;%&#x27;,
+<span class="ln"> 289 </span>    yaxis_title=&#x27;Expectancy&#x27;
+<span class="ln"> 290 </span>)
+<span class="ln"> 291 </span>bin_scatter_img = ipywidgets.Image(
+<span class="ln"> 292 </span>    format=&#x27;png&#x27;,
+<span class="ln"> 293 </span>    width=bin_scatter.fig.layout.width,
+<span class="ln"> 294 </span>    height=bin_scatter.fig.layout.height
+<span class="ln"> 295 </span>)</pre></div>
+<div class="cell code"><div class="head">cell 26 · code · lines 296-334</div><pre><span class="ln"> 296 </span>def update_scatter(*args, **kwargs):
+<span class="ln"> 297 </span>    _symbols = asset_multi_select.value
+<span class="ln"> 298 </span>    _from = date_range_slider.value[0]
+<span class="ln"> 299 </span>    _to = date_range_slider.value[1]
+<span class="ln"> 300 </span>    _metric_name = metric_dropdown.value
+<span class="ln"> 301 </span>    
+<span class="ln"> 302 </span>    range_mask = (range_start_lvl &gt;= _from) &amp; (range_end_lvl &lt;= _to)
+<span class="ln"> 303 </span>    asset_mask = symbol_lvl.isin(_symbols)
+<span class="ln"> 304 </span>    filtered = total_return_by_type[range_mask &amp; asset_mask]
+<span class="ln"> 305 </span>    
+<span class="ln"> 306 </span>    filtered_binned = bin_return(filtered)
+<span class="ln"> 307 </span>    if _metric_name == &#x27;Mean&#x27;:
+<span class="ln"> 308 </span>        filtered_metric = filtered.groupby(&#x27;stop_value&#x27;).mean()
+<span class="ln"> 309 </span>        filtered_bin_metric = filtered_binned.groupby(&#x27;bin_right&#x27;).mean()
+<span class="ln"> 310 </span>    elif _metric_name == &#x27;Median&#x27;:
+<span class="ln"> 311 </span>        filtered_metric = filtered.groupby(&#x27;stop_value&#x27;).median()
+<span class="ln"> 312 </span>        filtered_bin_metric = filtered_binned.groupby(&#x27;bin_right&#x27;).median()
+<span class="ln"> 313 </span>    elif _metric_name == &#x27;Win Rate&#x27;:
+<span class="ln"> 314 </span>        filtered_metric = (filtered &gt; 0).groupby(&#x27;stop_value&#x27;).mean()
+<span class="ln"> 315 </span>        filtered_bin_metric = (filtered_binned &gt; 0).groupby(&#x27;bin_right&#x27;).mean()
+<span class="ln"> 316 </span>    elif _metric_name == &#x27;Expectancy&#x27;:
+<span class="ln"> 317 </span>        filtered_metric = get_expectancy(filtered, &#x27;stop_value&#x27;)
+<span class="ln"> 318 </span>        filtered_bin_metric = get_expectancy(filtered_binned, &#x27;bin_right&#x27;)
+<span class="ln"> 319 </span>        
+<span class="ln"> 320 </span>    stop_scatter.fig.update_layout(yaxis_title=_metric_name)
+<span class="ln"> 321 </span>    stop_scatter.update(filtered_metric)
+<span class="ln"> 322 </span>    stop_scatter_img.value = stop_scatter.fig.to_image(format=&quot;png&quot;)
+<span class="ln"> 323 </span>    
+<span class="ln"> 324 </span>    bin_scatter.fig.update_layout(yaxis_title=_metric_name)
+<span class="ln"> 325 </span>    bin_scatter.update(filtered_bin_metric)
+<span class="ln"> 326 </span>    bin_scatter_img.value = bin_scatter.fig.to_image(format=&quot;png&quot;)
+<span class="ln"> 327 </span>    
+<span class="ln"> 328 </span>    range_start_label.value = np.datetime_as_string(_from.to_datetime64(), unit=&#x27;D&#x27;)
+<span class="ln"> 329 </span>    range_end_label.value = np.datetime_as_string(_to.to_datetime64(), unit=&#x27;D&#x27;)
+<span class="ln"> 330 </span>    
+<span class="ln"> 331 </span>asset_multi_select.observe(update_scatter, names=&#x27;value&#x27;)
+<span class="ln"> 332 </span>date_range_slider.observe(update_scatter, names=&#x27;value&#x27;)
+<span class="ln"> 333 </span>metric_dropdown.observe(update_scatter, names=&#x27;value&#x27;)
+<span class="ln"> 334 </span>update_scatter()</pre></div>
+<div class="cell code"><div class="head">cell 27 · code · lines 335-346</div><pre><span class="ln"> 335 </span>dashboard = ipywidgets.VBox([
+<span class="ln"> 336 </span>    asset_multi_select,
+<span class="ln"> 337 </span>    ipywidgets.HBox([
+<span class="ln"> 338 </span>        range_start_label,
+<span class="ln"> 339 </span>        date_range_slider,
+<span class="ln"> 340 </span>        range_end_label
+<span class="ln"> 341 </span>    ]),
+<span class="ln"> 342 </span>    metric_dropdown,
+<span class="ln"> 343 </span>    stop_scatter_img,
+<span class="ln"> 344 </span>    bin_scatter_img
+<span class="ln"> 345 </span>])
+<span class="ln"> 346 </span>dashboard</pre></div>
+<div class="cell out"><div class="head">cell 27 · saved output</div><pre>VBox(children=(SelectMultiple(description=&#x27;Symbols&#x27;, index=(0, 1, 2, 3, 4, 5, 6, 7, 8, 9), options=(&#x27;BTC-USD&#x27;,…</pre></div>
+<div class="cell code"><div class="head">cell 28 · code · lines 347-347</div><pre><span class="ln"> 347 </span>dashboard.close()</pre></div>
+<div class="cell code"><div class="head">cell 29 · code · lines 348-348</div><pre><span class="ln"> 348 </span></pre></div>

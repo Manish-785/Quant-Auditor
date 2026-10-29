@@ -1,0 +1,122 @@
+id,set,repo,notebook,path,page,labeller,double_label,similar_to,library,platform
+101,new,PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition,01_backtest_with_trades,PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition/05_strategy_evaluation/01_backtest_with_trades.ipynb,notebooks/101.html,all,yes,,zipline,
+102,new,PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition,02_backtest_with_pf_optimization,PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition/05_strategy_evaluation/02_backtest_with_pf_optimization.ipynb,notebooks/102.html,arpita,no,,zipline,
+103,new,PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition,03_pyfolio_demo,PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition/05_strategy_evaluation/03_pyfolio_demo.ipynb,notebooks/103.html,manish,no,,pandas,
+104,new,PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition,02_backtesting_with_zipline,PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition/08_ml4t_workflow/04_ml4t_workflow_with_zipline/02_backtesting_with_zipline.ipynb,notebooks/104.html,all,yes,,zipline,
+105,new,PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition,03_ml4t_with_zipline,PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition/08_ml4t_workflow/04_ml4t_workflow_with_zipline/03_ml4t_with_zipline.ipynb,notebooks/105.html,arpita,no,,zipline,
+106,new,PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition,06_statistical_arbitrage_with_cointegrated_pairs,PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition/09_time_series_models/06_statistical_arbitrage_with_cointegrated_pairs.ipynb,notebooks/106.html,manish,no,,pandas,
+107,new,PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition,07_backtesting_with_zipline,PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition/11_decision_trees_random_forests/07_backtesting_with_zipline.ipynb,notebooks/107.html,manish,no,,zipline,
+108,new,PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition,02_pf_optimization_with_hrp_zipline_benchmark,PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition/13_unsupervised_learning/04_hierarchical_risk_parity/02_pf_optimization_with_hrp_zipline_benchmark.ipynb,notebooks/108.html,all,yes,,zipline,
+109,new,PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition,05_backtesting_with_zipline,PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition/17_deep_learning/05_backtesting_with_zipline.ipynb,notebooks/109.html,manish,no,110,zipline,
+110,new,PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition,08_backtesting_with_zipline,PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition/18_convolutional_neural_nets/08_backtesting_with_zipline.ipynb,notebooks/110.html,arpita,no,109,zipline,
+111,new,QuantConnect_Research,02 Random Forest Regression,QuantConnect_Research/Research2Production/Python/02 Random Forest Regression.ipynb,notebooks/111.html,all,yes,,pandas,quantconnect
+112,new,QuantConnect_Research,Optimization Analysis - Draft,QuantConnect_Research/Scratch Notebooks/Optimization Analysis - Draft.ipynb,notebooks/112.html,all,yes,,pandas,
+113,new,QuantConnect_Research,20200601_airlinebuybacks_research,QuantConnect_Research/Topical/20200601_airlinebuybacks_research.ipynb,notebooks/113.html,all,yes,,pandas,quantconnect
+114,new,backtesting.py,Parameter Heatmap & Optimization,backtesting.py/doc/examples/Parameter Heatmap & Optimization.ipynb,notebooks/114.html,all,yes,,backtesting.py,
+115,new,cuemacro_finmarketpy,arcticdb_example,cuemacro_finmarketpy/finmarketpy_examples/finmarketpy_notebooks/arcticdb_example.ipynb,notebooks/115.html,all,yes,,finmarketpy,
+116,new,cuemacro_finmarketpy,market_data_example,cuemacro_finmarketpy/finmarketpy_examples/finmarketpy_notebooks/market_data_example.ipynb,notebooks/116.html,all,yes,,finmarketpy,
+117,new,cuemacro_finmarketpy,s3_bucket_example,cuemacro_finmarketpy/finmarketpy_examples/finmarketpy_notebooks/s3_bucket_example.ipynb,notebooks/117.html,all,yes,,finmarketpy,
+118,new,edtechre_pybroker,11. Configuring Parallelization,edtechre_pybroker/docs/source/notebooks/11. Configuring Parallelization.ipynb,notebooks/118.html,arpita,no,,pybroker,
+119,new,edtechre_pybroker,12. Parameter Optimization,edtechre_pybroker/docs/source/notebooks/12. Parameter Optimization.ipynb,notebooks/119.html,arpita,no,,pybroker,
+120,new,edtechre_pybroker,13. Margin Trading,edtechre_pybroker/docs/source/notebooks/13. Margin Trading.ipynb,notebooks/120.html,arpita,no,,pybroker,
+121,new,edtechre_pybroker,14. Modeling Slippage,edtechre_pybroker/docs/source/notebooks/14. Modeling Slippage.ipynb,notebooks/121.html,arpita,no,,pybroker,
+122,new,edtechre_pybroker,15. Multiple Time Intervals,edtechre_pybroker/docs/source/notebooks/15. Multiple Time Intervals.ipynb,notebooks/122.html,all,yes,,pybroker,
+123,new,edtechre_pybroker,3. Evaluating with Bootstrap Metrics,edtechre_pybroker/docs/source/notebooks/3. Evaluating with Bootstrap Metrics.ipynb,notebooks/123.html,manish,no,a14,pybroker,
+124,new,edtechre_pybroker,4. Ranking Long and Short Signals,edtechre_pybroker/docs/source/notebooks/4. Ranking Long and Short Signals.ipynb,notebooks/124.html,manish,no,,pybroker,
+125,new,edtechre_pybroker,5. Writing Indicators,edtechre_pybroker/docs/source/notebooks/5. Writing Indicators.ipynb,notebooks/125.html,manish,no,,pybroker,
+126,new,edtechre_pybroker,7. Creating a Custom Data Source,edtechre_pybroker/docs/source/notebooks/7. Creating a Custom Data Source.ipynb,notebooks/126.html,arpita,no,,pybroker,
+127,new,edtechre_pybroker,8. Applying Stops,edtechre_pybroker/docs/source/notebooks/8. Applying Stops.ipynb,notebooks/127.html,manish,no,,pybroker,
+128,new,edtechre_pybroker,9. Rebalancing Positions,edtechre_pybroker/docs/source/notebooks/9. Rebalancing Positions.ipynb,notebooks/128.html,manish,no,,pybroker,
+129,new,edtechre_pybroker,FAQs,edtechre_pybroker/docs/source/notebooks/FAQs.ipynb,notebooks/129.html,all,yes,,pybroker,
+130,new,enzoampil_fastquant,2020-04-20-backtest_with_grid_search,enzoampil_fastquant/examples/2020-04-20-backtest_with_grid_search.ipynb,notebooks/130.html,manish,no,,fastquant,
+131,new,enzoampil_fastquant,2020-10-26-user_defined_strategy,enzoampil_fastquant/examples/2020-10-26-user_defined_strategy.ipynb,notebooks/131.html,manish,no,,fastquant,
+132,new,enzoampil_fastquant,2021-12-07-backtest_crypto-hourly,enzoampil_fastquant/examples/2021-12-07-backtest_crypto-hourly.ipynb,notebooks/132.html,all,yes,a8,fastquant,
+133,new,enzoampil_fastquant,2022-02-24-backtest_crypto_exit,enzoampil_fastquant/examples/2022-02-24-backtest_crypto_exit.ipynb,notebooks/133.html,arpita,no,,fastquant,
+134,new,enzoampil_fastquant,2022-03-01-backtest_crypto_short,enzoampil_fastquant/examples/2022-03-01-backtest_crypto_short.ipynb,notebooks/134.html,all,yes,,fastquant,
+135,new,enzoampil_fastquant,backtest_disclosures,enzoampil_fastquant/examples/backtest_disclosures.ipynb,notebooks/135.html,arpita,no,,fastquant,
+136,new,enzoampil_fastquant,jfc_rsi,enzoampil_fastquant/examples/jfc_rsi.ipynb,notebooks/136.html,arpita,no,137,backtrader,
+137,new,enzoampil_fastquant,jfc_support_resistance,enzoampil_fastquant/examples/jfc_support_resistance.ipynb,notebooks/137.html,arpita,no,136,backtrader,
+138,new,enzoampil_fastquant,notif_bot_POC,enzoampil_fastquant/examples/notif_bot/notif_bot_POC.ipynb,notebooks/138.html,manish,no,,fastquant,
+139,new,polakowo_vectorbt,PortfolioOptimization,polakowo_vectorbt/examples/PortfolioOptimization.ipynb,notebooks/139.html,manish,no,,vectorbt,
+140,new,polakowo_vectorbt,StopSignals,polakowo_vectorbt/examples/StopSignals.ipynb,notebooks/140.html,all,yes,,vectorbt,
+141,new,polakowo_vectorbt,TradingSessions,polakowo_vectorbt/examples/TradingSessions.ipynb,notebooks/141.html,arpita,no,,vectorbt,
+142,new,polakowo_vectorbt,portfolio,polakowo_vectorbt/tests/notebooks/portfolio.ipynb,notebooks/142.html,all,yes,,vectorbt,
+143,new,polakowo_vectorbt,records,polakowo_vectorbt/tests/notebooks/records.ipynb,notebooks/143.html,arpita,no,,vectorbt,
+144,new,polakowo_vectorbt,shortcash,polakowo_vectorbt/tests/notebooks/shortcash.ipynb,notebooks/144.html,manish,no,,vectorbt,
+145,new,quantopian_research_public,Employee-to-Earnings-Efficiency,quantopian_research_public/advanced_sample_analyses/Employee-to-Earnings-Efficiency.ipynb,notebooks/145.html,manish,no,,zipline,quantopian
+146,new,quantopian_research_public,Fed-Sentiment-Volatility,quantopian_research_public/advanced_sample_analyses/Fed-Sentiment-Volatility.ipynb,notebooks/146.html,arpita,no,,pandas,quantopian
+147,new,quantopian_research_public,Macro-ETFs-and-Fed-Sentiment,quantopian_research_public/advanced_sample_analyses/Macro-ETFs-and-Fed-Sentiment.ipynb,notebooks/147.html,arpita,no,,pandas,quantopian
+148,new,quantopian_research_public,Stoploss-Moving-Window,quantopian_research_public/advanced_sample_analyses/Stoploss-Moving-Window.ipynb,notebooks/148.html,manish,no,,pandas,quantopian
+149,new,quantopian_research_public,TS MOM,quantopian_research_public/advanced_sample_analyses/TSMOM/TS MOM.ipynb,notebooks/149.html,manish,no,,pandas,quantopian
+150,new,quantopian_research_public,Tesla-and-Oil-(Short),quantopian_research_public/advanced_sample_analyses/Tesla-and-Oil-(Short).ipynb,notebooks/150.html,arpita,no,,pandas,quantopian
+151,new,quantopian_research_public,Markowitz-Quantopian-Research,quantopian_research_public/drafts/Markowitz-Quantopian-Research.ipynb,notebooks/151.html,manish,no,172,zipline,quantopian
+152,new,quantopian_research_public,Vanderbei,quantopian_research_public/drafts/Vanderbei.ipynb,notebooks/152.html,manish,no,,zipline,quantopian
+153,new,quantopian_research_public,notebook,quantopian_research_public/notebooks/data/accern.alphaone/notebook.ipynb,notebooks/153.html,manish,no,,pandas,quantopian
+154,new,quantopian_research_public,notebook,quantopian_research_public/notebooks/data/eventvestor._13d_filings/notebook.ipynb,notebooks/154.html,manish,no,,pandas,quantopian
+155,new,quantopian_research_public,notebook,quantopian_research_public/notebooks/data/eventvestor.buyback_auth/notebook.ipynb,notebooks/155.html,arpita,no,,pandas,quantopian
+156,new,quantopian_research_public,notebook,quantopian_research_public/notebooks/data/eventvestor.dividends/notebook.ipynb,notebooks/156.html,arpita,no,,pandas,quantopian
+157,new,quantopian_research_public,notebook,quantopian_research_public/notebooks/data/eventvestor.earnings_calendar/notebook.ipynb,notebooks/157.html,manish,no,,pandas,quantopian
+158,new,quantopian_research_public,notebook,quantopian_research_public/notebooks/data/eventvestor.issue_equity/notebook.ipynb,notebooks/158.html,manish,no,,pandas,quantopian
+159,new,quantopian_research_public,notebook,quantopian_research_public/notebooks/data/psychsignal.stocktwits/notebook.ipynb,notebooks/159.html,arpita,no,,pandas,quantopian
+160,new,quantopian_research_public,notebook,quantopian_research_public/notebooks/data/quandl.bundesbank_bbk01_wt5511/notebook.ipynb,notebooks/160.html,arpita,no,,pandas,quantopian
+161,new,quantopian_research_public,notebook,quantopian_research_public/notebooks/data/quandl.cboe_rvx/notebook.ipynb,notebooks/161.html,all,yes,,pandas,quantopian
+162,new,quantopian_research_public,notebook,quantopian_research_public/notebooks/data/quandl.yahoo_index_vix/notebook.ipynb,notebooks/162.html,manish,no,,pandas,quantopian
+163,new,quantopian_research_public,notebook,quantopian_research_public/notebooks/data/sentdex.sentiment/notebook.ipynb,notebooks/163.html,arpita,no,,pandas,quantopian
+164,new,quantopian_research_public,notebook,quantopian_research_public/notebooks/data/zacks.broker_ratings/notebook.ipynb,notebooks/164.html,manish,no,,pandas,quantopian
+165,new,quantopian_research_public,notebook,quantopian_research_public/notebooks/data/zacks.earnings_surprises/notebook.ipynb,notebooks/165.html,manish,no,,pandas,quantopian
+166,new,quantopian_research_public,notebook,quantopian_research_public/notebooks/lectures/Factor_Based_Risk_Management/notebook.ipynb,notebooks/166.html,manish,no,,pandas,quantopian
+167,new,quantopian_research_public,notebook,quantopian_research_public/notebooks/lectures/Leverage/notebook.ipynb,notebooks/167.html,manish,no,,pandas,
+168,new,quantopian_research_public,notebook,quantopian_research_public/notebooks/lectures/Long-Short_Equity/notebook.ipynb,notebooks/168.html,all,yes,,pandas,
+169,new,quantopian_research_public,notebook,quantopian_research_public/notebooks/lectures/Mean_Reversion_on_Futures/notebook.ipynb,notebooks/169.html,arpita,no,,pandas,quantopian
+170,new,quantopian_research_public,notebook,quantopian_research_public/notebooks/lectures/Portfolio_Analysis/notebook.ipynb,notebooks/170.html,arpita,no,,pandas,
+171,new,quantopian_research_public,notebook,quantopian_research_public/notebooks/tutorials/5_contest_lesson_11/notebook.ipynb,notebooks/171.html,arpita,no,,pandas,quantopian
+172,new,quantopian_research_public,LECTURE_Stanford_Quantopian_Tutorial_and_Markowitz_Optimization,quantopian_research_public/presentations/LECTURE_Stanford_Quantopian_Tutorial_and_Markowitz_Optimization.ipynb,notebooks/172.html,arpita,no,151,zipline,quantopian
+173,new,quantopian_research_public,dfs_quant_finance,quantopian_research_public/videos/miscellaneous/dfs/dfs_quant_finance.ipynb,notebooks/173.html,arpita,no,,pandas,quantopian
+174,new,rolling-panda-san_notebooks,commodity_basis_momentum,rolling-panda-san_notebooks/commodity_basis_momentum.ipynb,notebooks/174.html,arpita,no,,pandas,
+175,new,rolling-panda-san_notebooks,commodity_basis_reversal,rolling-panda-san_notebooks/commodity_basis_reversal.ipynb,notebooks/175.html,manish,no,,pandas,
+176,new,rolling-panda-san_notebooks,commodity_crack_spread_stat_arb,rolling-panda-san_notebooks/commodity_crack_spread_stat_arb.ipynb,notebooks/176.html,all,yes,,pandas,
+177,new,rolling-panda-san_notebooks,commodity_crush_spread_stat_arb,rolling-panda-san_notebooks/commodity_crush_spread_stat_arb.ipynb,notebooks/177.html,arpita,no,,pandas,
+178,new,rolling-panda-san_notebooks,commodity_intra_curve,rolling-panda-san_notebooks/commodity_intra_curve.ipynb,notebooks/178.html,manish,no,,pandas,
+179,new,rolling-panda-san_notebooks,commodity_momentum,rolling-panda-san_notebooks/commodity_momentum.ipynb,notebooks/179.html,arpita,no,180,pandas,
+180,new,rolling-panda-san_notebooks,commodity_skewness,rolling-panda-san_notebooks/commodity_skewness.ipynb,notebooks/180.html,manish,no,179,pandas,
+181,new,rolling-panda-san_notebooks,commodity_term_structure,rolling-panda-san_notebooks/commodity_term_structure.ipynb,notebooks/181.html,manish,no,,pandas,
+182,new,rolling-panda-san_notebooks,commodity_trend_following_chinese_futures,rolling-panda-san_notebooks/commodity_trend_following_chinese_futures.ipynb,notebooks/182.html,manish,no,,pandas,
+183,new,rolling-panda-san_notebooks,cross_asset_skewness,rolling-panda-san_notebooks/cross_asset_skewness.ipynb,notebooks/183.html,arpita,no,,pandas,
+184,new,rolling-panda-san_notebooks,futures_active_contracts,rolling-panda-san_notebooks/futures_active_contracts.ipynb,notebooks/184.html,manish,no,,pandas,
+185,new,rolling-panda-san_notebooks,futures_long_only,rolling-panda-san_notebooks/futures_long_only.ipynb,notebooks/185.html,manish,no,,pandas,
+186,new,rolling-panda-san_notebooks,fx_carry,rolling-panda-san_notebooks/fx_carry.ipynb,notebooks/186.html,arpita,no,,pandas,
+187,new,rolling-panda-san_notebooks,inverse_option,rolling-panda-san_notebooks/inverse_option.ipynb,notebooks/187.html,arpita,no,,pandas,
+188,new,rolling-panda-san_notebooks,overnight_returns,rolling-panda-san_notebooks/overnight_returns.ipynb,notebooks/188.html,manish,no,,pandas,
+189,new,rolling-panda-san_notebooks,realised_volatility,rolling-panda-san_notebooks/realised_volatility.ipynb,notebooks/189.html,arpita,no,,pandas,
+190,new,rolling-panda-san_notebooks,the_virtue_of_complexity_everywhere,rolling-panda-san_notebooks/the_virtue_of_complexity_everywhere.ipynb,notebooks/190.html,arpita,no,,pandas,
+191,new,rolling-panda-san_notebooks,trend_following_baltas2020,rolling-panda-san_notebooks/trend_following_baltas2020.ipynb,notebooks/191.html,arpita,no,,pandas,
+192,new,rolling-panda-san_notebooks,trend_following_breakout,rolling-panda-san_notebooks/trend_following_breakout.ipynb,notebooks/192.html,all,yes,,pandas,
+1,recheck,kernc/backtesting.py,Quick Start User Guide,backtesting.py/doc/examples/Quick Start User Guide.ipynb,notebooks/1.html,manish,no,,,
+2,recheck,kernc/backtesting.py,Strategies Library,backtesting.py/doc/examples/Strategies Library.ipynb,notebooks/2.html,arpita,no,,,
+3,recheck,kernc/backtesting.py,Trading with Machine Learning,backtesting.py/doc/examples/Trading with Machine Learning.ipynb,notebooks/3.html,manish,no,,,
+4,recheck,kernc/backtesting.py,Multiple Time Frames,backtesting.py/doc/examples/Multiple Time Frames.ipynb,notebooks/4.html,arpita,no,,,
+5,recheck,enzoampil/fastquant,2020-05-10-backtest_multi_strategy,enzoampil_fastquant/examples/2020-05-10-backtest_multi_strategy.ipynb,notebooks/5.html,manish,no,,,
+6,recheck,enzoampil/fastquant,2020-03-09-lesson2-backtest-your-trading-strategy,enzoampil_fastquant/lessons/2020-03-09-lesson2-backtest-your-trading-strategy.ipynb,notebooks/6.html,arpita,no,,fastquant,
+7,recheck,enzoampil/fastquant,backtest_news_sentiment,enzoampil_fastquant/examples/backtest_news_sentiment.ipynb,notebooks/7.html,manish,no,,,
+8,recheck,enzoampil/fastquant,2020-05-20-backtest_crypto,enzoampil_fastquant/examples/2020-05-20-backtest_crypto.ipynb,notebooks/8.html,arpita,no,132,,
+9,recheck,polakowo/vectorbt,BitcoinDMAC,polakowo_vectorbt/examples/BitcoinDMAC.ipynb,notebooks/9.html,manish,no,,,
+10,recheck,polakowo/vectorbt,MACDVolume,polakowo_vectorbt/examples/MACDVolume.ipynb,notebooks/10.html,arpita,no,,,
+11,recheck,polakowo/vectorbt,PairsTrading,polakowo_vectorbt/examples/PairsTrading.ipynb,notebooks/11.html,manish,no,,,
+12,recheck,polakowo/vectorbt,WalkForwardOptimization,polakowo_vectorbt/examples/WalkForwardOptimization.ipynb,notebooks/12.html,arpita,no,,,
+13,recheck,polakowo/vectorbt,PortingBTStrategy,polakowo_vectorbt/examples/PortingBTStrategy.ipynb,notebooks/13.html,manish,no,,,
+14,recheck,edtechre/pybroker,2. Backtesting a Strategy,edtechre_pybroker/docs/source/notebooks/2. Backtesting a Strategy.ipynb,notebooks/14.html,arpita,no,123,,
+15,recheck,edtechre/pybroker,6. Training a Model,edtechre_pybroker/docs/source/notebooks/6. Training a Model.ipynb,notebooks/15.html,manish,no,,,
+16,recheck,edtechre/pybroker,10. Rotational Trading,edtechre_pybroker/docs/source/notebooks/10. Rotational Trading.ipynb,notebooks/16.html,arpita,no,,,
+17,recheck,quantopian/zipline,tutorial,quantopian_zipline/docs/notebooks/tutorial.ipynb,notebooks/17.html,manish,no,,,
+18,recheck,mementum/backtrader,backtrader-pyfolio,mementum_backtrader/samples/pyfoliotest/backtrader-pyfolio.ipynb,notebooks/18.html,arpita,no,,,
+19,recheck,cuemacro/finmarketpy,backtest_example,cuemacro_finmarketpy/finmarketpy_examples/finmarketpy_notebooks/backtest_example.ipynb,notebooks/19.html,manish,no,,,
+20,recheck,QuantConnect/Research,04 EMA Cross Strategy Based on VXX,QuantConnect_Research/Analysis/04 EMA Cross Strategy Based on VXX.ipynb,notebooks/20.html,arpita,no,,pandas,quantconnect
+21,recheck,PacktPublishing/ML4T 2nd ed,02_vectorized_backtest,PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition/08_ml4t_workflow/02_vectorized_backtest.ipynb,notebooks/21.html,manish,no,,,
+22,recheck,PacktPublishing/ML4T 2nd ed,03_backtesting_with_backtrader,PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition/08_ml4t_workflow/03_backtesting_with_backtrader.ipynb,notebooks/22.html,arpita,no,,,
+23,recheck,PacktPublishing/ML4T 2nd ed,07_pairs_trading_backtest,PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition/09_time_series_models/07_pairs_trading_backtest.ipynb,notebooks/23.html,manish,no,,,
+24,recheck,PacktPublishing/ML4T 2nd ed,09_backtesting_with_zipline,PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition/12_gradient_boosting_machines/09_backtesting_with_zipline.ipynb,notebooks/24.html,arpita,no,,,
+25,recheck,rolling-panda-san/notebooks,equity_short_term_trading_connors,rolling-panda-san_notebooks/equity_short_term_trading_connors.ipynb,notebooks/25.html,manish,no,,,
+26,recheck,rolling-panda-san/notebooks,trend_following_moskowitz2012,rolling-panda-san_notebooks/trend_following_moskowitz2012.ipynb,notebooks/26.html,arpita,no,,,
+27,recheck,rolling-panda-san/notebooks,equity_etf_intraday_momentum,rolling-panda-san_notebooks/equity_etf_intraday_momentum.ipynb,notebooks/27.html,manish,no,,,
+28,recheck,QuantConnect/Research,02 Kalman Filter Based Pairs Trading,QuantConnect_Research/Analysis/02 Kalman Filter Based Pairs Trading.ipynb,notebooks/28.html,arpita,no,,,
+29,recheck,quantopian/research_public,notebook,quantopian_research_public/notebooks/lectures/Introduction_to_Pairs_Trading/notebook.ipynb,notebooks/29.html,manish,no,,,

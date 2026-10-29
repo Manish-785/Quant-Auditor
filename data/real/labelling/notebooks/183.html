@@ -1,0 +1,252 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>183 cross_asset_skewness</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>183 · cross_asset_skewness</h1><div class='meta'><b>rolling-panda-san_notebooks</b> · rolling-panda-san_notebooks/cross_asset_skewness.ipynb<br>library <b>pandas</b> · platform <b>none</b> · data <b>library/none</b> · 21 code cells, 136 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># Cross-asset skewness
+
+This notebook analyses cross-asset cross-sectional skewness strategy. The strategy takes long positions on contracts with most negative historical skewness and short positions on ones with most positive skewness.</pre></div>
+<div class="cell code"><div class="head">cell 2 · code · lines 1-17</div><pre><span class="ln">   1 </span>from datetime import datetime
+<span class="ln">   2 </span>import logging
+<span class="ln">   3 </span>import warnings
+<span class="ln">   4 </span>warnings.simplefilter(action=&#x27;ignore&#x27;, category=FutureWarning)
+<span class="ln">   5 </span>
+<span class="ln">   6 </span>import pandas as pd
+<span class="ln">   7 </span>import pytz
+<span class="ln">   8 </span>import matplotlib.pyplot as plt
+<span class="ln">   9 </span>import matplotlib.ticker as mticker
+<span class="ln">  10 </span>plt.style.use(&#x27;bmh&#x27;)
+<span class="ln">  11 </span>
+<span class="ln">  12 </span>from vivace.backtest import signal
+<span class="ln">  13 </span>from vivace.backtest import processing
+<span class="ln">  14 </span>from vivace.backtest.contract import all_futures_baltas2019
+<span class="ln">  15 </span>from vivace.backtest.engine import BacktestEngine
+<span class="ln">  16 </span>from vivace.backtest.stats import Performance
+<span class="ln">  17 </span>from vivace.enums import Strategy</pre></div>
+<div class="cell md"><div class="head">cell 3 · text</div><pre># Data
+
+Various futures contracts in commodity, currency, government bond futures and equity index futures are tested. Some contracts are missing in this data set due to data availability.</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 18-18</div><pre><span class="ln">  18 </span>all_futures_baltas2019</pre></div>
+<div class="cell out"><div class="head">cell 4 · saved output</div><pre>                              name   asset_class
+ticker                                          
+LA                       Aluminium     commodity
+CO                 Brent Crude Oil     commodity
+CC                           Cocoa     commodity
+KC                          Coffee     commodity
+HG                          Copper     commodity
+C                             Corn     commodity
+CT                          Cotton     commodity
+CL                   WTI Crude Oil     commodity
+FC                   Feeder Cattle     commodity
+QS                         Gas Oil     commodity
+GC                            Gold     commodity
+HO                     Heating Oil     commodity
+LH                        Lean Hog     commodity
+LC                     Live Cattle     commodity
+NG                     Natural Gas     commodity
+LN                          Nickel     commodity
+SI                          Silver     commodity
+S                          Soybean     commodity
+SB                           Sugar     commodity
+XB                        Gasoline     commodity
+W                            Wheat     commodity
+KW                    Wheat Kansas     commodity
+LX                            Zinc     commodity
+AD               Australian Dollar      currency
+CD                 Canadian Dollar      currency
+SF                     Swiss Franc      currency
+EC                            Euro      currency
+BP                   British Pound      currency
+... (24 more lines)</pre></div>
+<div class="cell code"><div class="head">cell 5 · code · lines 19-19</div><pre><span class="ln">  19 </span>all_futures_baltas2019.shape</pre></div>
+<div class="cell out"><div class="head">cell 5 · saved output</div><pre>(52, 2)</pre></div>
+<div class="cell md"><div class="head">cell 6 · text</div><pre># Performance</pre></div>
+<div class="cell md"><div class="head">cell 7 · text</div><pre>## Run backtest
+
+For each asset class, a simple portfolio is constructed by using trailing 1-year returns of each futures. Unlike studies in equities, the recent 1-month is included in the formation period. Positions are rebalanced on a monthly basis.</pre></div>
+<div class="cell code"><div class="head">cell 8 · code · lines 20-30</div><pre><span class="ln">  20 </span>engine_commodity = BacktestEngine(
+<span class="ln">  21 </span>    strategy=Strategy.DELTA_ONE.value,
+<span class="ln">  22 </span>    instrument=all_futures_baltas2019.query(&#x27;asset_class == &quot;commodity&quot;&#x27;).index,
+<span class="ln">  23 </span>    signal=signal.XSSkewness(lookback=252, 
+<span class="ln">  24 </span>                             post_process=processing.Pipeline([
+<span class="ln">  25 </span>                                 processing.Negate(),
+<span class="ln">  26 </span>                                 processing.AsFreq(freq=&#x27;ME&#x27;, method=&#x27;pad&#x27;)
+<span class="ln">  27 </span>                             ])),
+<span class="ln">  28 </span>    log_level=logging.WARN,
+<span class="ln">  29 </span>)
+<span class="ln">  30 </span>engine_commodity.run()</pre></div>
+<div class="cell code"><div class="head">cell 9 · code · lines 31-32</div><pre><span class="ln">  31 </span>commodity_portfolio_return = (engine_commodity.calculate_equity_curve(calculate_net=False)
+<span class="ln">  32 </span>                              .rename(&#x27;Commodity skewness portfolio&#x27;))</pre></div>
+<div class="cell code"><div class="head">cell 10 · code · lines 33-43</div><pre><span class="ln">  33 </span>engine_equity = BacktestEngine(
+<span class="ln">  34 </span>    strategy=Strategy.DELTA_ONE.value,
+<span class="ln">  35 </span>    instrument=all_futures_baltas2019.query(&#x27;asset_class == &quot;equity&quot;&#x27;).index,
+<span class="ln">  36 </span>    signal=signal.XSSkewness(lookback=252, 
+<span class="ln">  37 </span>                             post_process=processing.Pipeline([
+<span class="ln">  38 </span>                                 processing.Negate(),
+<span class="ln">  39 </span>                                 processing.AsFreq(freq=&#x27;ME&#x27;, method=&#x27;pad&#x27;)
+<span class="ln">  40 </span>                             ])),
+<span class="ln">  41 </span>    log_level=logging.WARN,
+<span class="ln">  42 </span>)
+<span class="ln">  43 </span>engine_equity.run()</pre></div>
+<div class="cell code"><div class="head">cell 11 · code · lines 44-45</div><pre><span class="ln">  44 </span>equity_portfolio_return = (engine_equity.calculate_equity_curve(calculate_net=False)
+<span class="ln">  45 </span>                           .rename(&#x27;Equity skewness portfolio&#x27;))</pre></div>
+<div class="cell code"><div class="head">cell 12 · code · lines 46-56</div><pre><span class="ln">  46 </span>engine_fixed_income = BacktestEngine(
+<span class="ln">  47 </span>    strategy=Strategy.DELTA_ONE.value,
+<span class="ln">  48 </span>    instrument=all_futures_baltas2019.query(&#x27;asset_class == &quot;fixed_income&quot;&#x27;).index,
+<span class="ln">  49 </span>    signal=signal.XSSkewness(lookback=252, 
+<span class="ln">  50 </span>                             post_process=processing.Pipeline([
+<span class="ln">  51 </span>                                 processing.Negate(),
+<span class="ln">  52 </span>                                 processing.AsFreq(freq=&#x27;ME&#x27;, method=&#x27;pad&#x27;)
+<span class="ln">  53 </span>                             ])),
+<span class="ln">  54 </span>    log_level=logging.WARN,
+<span class="ln">  55 </span>)
+<span class="ln">  56 </span>engine_fixed_income.run()</pre></div>
+<div class="cell code"><div class="head">cell 13 · code · lines 57-58</div><pre><span class="ln">  57 </span>fixed_income_portfolio_return = (engine_fixed_income.calculate_equity_curve(calculate_net=False)
+<span class="ln">  58 </span>                                 .rename(&#x27;Fixed income skewness portfolio&#x27;))</pre></div>
+<div class="cell code"><div class="head">cell 14 · code · lines 59-69</div><pre><span class="ln">  59 </span>engine_currency = BacktestEngine(
+<span class="ln">  60 </span>    strategy=Strategy.DELTA_ONE.value,
+<span class="ln">  61 </span>    instrument=all_futures_baltas2019.query(&#x27;asset_class == &quot;currency&quot;&#x27;).index,
+<span class="ln">  62 </span>    signal=signal.XSSkewness(lookback=252, 
+<span class="ln">  63 </span>                             post_process=processing.Pipeline([
+<span class="ln">  64 </span>                                 processing.Negate(),
+<span class="ln">  65 </span>                                 processing.AsFreq(freq=&#x27;ME&#x27;, method=&#x27;pad&#x27;)
+<span class="ln">  66 </span>                             ])),
+<span class="ln">  67 </span>    log_level=logging.WARN,
+<span class="ln">  68 </span>)
+<span class="ln">  69 </span>engine_currency.run()</pre></div>
+<div class="cell code"><div class="head">cell 15 · code · lines 70-71</div><pre><span class="ln">  70 </span>currency_portfolio_return = (engine_currency.calculate_equity_curve(calculate_net=False)
+<span class="ln">  71 </span>                             .rename(&#x27;Currency skewness portfolio&#x27;))</pre></div>
+<div class="cell code"><div class="head">cell 16 · code · lines 72-83</div><pre><span class="ln">  72 </span>fig, ax = plt.subplots(2, 2, figsize=(14, 8), sharex=True)
+<span class="ln">  73 </span>commodity_portfolio_return.plot(ax=ax[0][0], logy=True)
+<span class="ln">  74 </span>equity_portfolio_return.plot(ax=ax[0][1], logy=True)
+<span class="ln">  75 </span>fixed_income_portfolio_return.plot(ax=ax[1][0], logy=True)
+<span class="ln">  76 </span>currency_portfolio_return.plot(ax=ax[1][1], logy=True)
+<span class="ln">  77 </span>
+<span class="ln">  78 </span>ax[0][0].set_title(&#x27;Commodity skewness portfolio&#x27;)
+<span class="ln">  79 </span>ax[0][1].set_title(&#x27;Equity skewness portfolio&#x27;)
+<span class="ln">  80 </span>ax[1][0].set_title(&#x27;Fixed income skewness portfolio&#x27;)
+<span class="ln">  81 </span>ax[1][1].set_title(&#x27;Currency skewness portfolio&#x27;)
+<span class="ln">  82 </span>ax[0][0].set_ylabel(&#x27;Cumulative returns&#x27;);
+<span class="ln">  83 </span>ax[1][0].set_ylabel(&#x27;Cumulative returns&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 16 · saved output</div><pre>&lt;Figure size 1400x800 with 4 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 17 · code · lines 84-89</div><pre><span class="ln">  84 </span>pd.concat((
+<span class="ln">  85 </span>    commodity_portfolio_return.pipe(Performance).summary(),
+<span class="ln">  86 </span>    equity_portfolio_return.pipe(Performance).summary(),
+<span class="ln">  87 </span>    fixed_income_portfolio_return.pipe(Performance).summary(),
+<span class="ln">  88 </span>    currency_portfolio_return.pipe(Performance).summary(),
+<span class="ln">  89 </span>), axis=1)</pre></div>
+<div class="cell out"><div class="head">cell 17 · saved output</div><pre>                 Commodity skewness portfolio  Equity skewness portfolio  \
+CAGR                                -0.012142                   0.016430   
+Annualised vol                       0.189329                   0.180319   
+Sharpe ratio                        -0.064133                   0.091115   
+Max drawdown                         0.983029                   0.494060   
+Calmar ratio                        -0.012352                   0.033255   
+Skewness                            -0.061356                   4.052976   
+Kurtosis                             4.511566                 209.428959   
+Worst return                        -0.135639                  -0.252194   
+Worst 1d return                     -0.135639                  -0.252194   
+Worst 1w return                     -0.142555                  -0.199777   
+Worst 1m return                     -0.243265                  -0.160835   
+
+                 Fixed income skewness portfolio  Currency skewness portfolio  
+CAGR                                    0.015815                     0.006516  
+Annualised vol                          0.048324                     0.090782  
+Sharpe ratio                            0.327264                     0.071777  
+Max drawdown                            0.209091                     0.693606  
+Calmar ratio                            0.075635                     0.009395  
+Skewness                                0.227250                    -0.290082  
+Kurtosis                                6.244207                     4.974759  
+Worst return                           -0.018644                    -0.049846  
+Worst 1d return                        -0.018644                    -0.049846  
+Worst 1w return                        -0.031681                    -0.099163  
+Worst 1m return                        -0.061681                    -0.142375  </pre></div>
+<div class="cell md"><div class="head">cell 18 · text</div><pre>## Performance since 1990
+In the original paper, performance since 1990 is reported. The result below confirms that all skewness based portfolios exhibited positive performance over time.
+Interestingly the equity portfolio somewhat performed weakly in the backtest. This could be due to the slightly different data set.</pre></div>
+<div class="cell code"><div class="head">cell 19 · code · lines 90-101</div><pre><span class="ln">  90 </span>fig, ax = plt.subplots(2, 2, figsize=(14, 8), sharex=True)
+<span class="ln">  91 </span>commodity_portfolio_return[&#x27;1990&#x27;:].plot(ax=ax[0][0], logy=True)
+<span class="ln">  92 </span>equity_portfolio_return[&#x27;1990&#x27;:].plot(ax=ax[0][1], logy=True)
+<span class="ln">  93 </span>fixed_income_portfolio_return[&#x27;1990&#x27;:].plot(ax=ax[1][0], logy=True)
+<span class="ln">  94 </span>currency_portfolio_return[&#x27;1990&#x27;:].plot(ax=ax[1][1], logy=True)
+<span class="ln">  95 </span>
+<span class="ln">  96 </span>ax[0][0].set_title(&#x27;Commodity skewness portfolio&#x27;)
+<span class="ln">  97 </span>ax[0][1].set_title(&#x27;Equity skewness portfolio&#x27;)
+<span class="ln">  98 </span>ax[1][0].set_title(&#x27;Fixed income skewness portfolio&#x27;)
+<span class="ln">  99 </span>ax[1][1].set_title(&#x27;Currency skewness portfolio&#x27;)
+<span class="ln"> 100 </span>ax[0][0].set_ylabel(&#x27;Cumulative returns&#x27;);
+<span class="ln"> 101 </span>ax[1][0].set_ylabel(&#x27;Cumulative returns&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 19 · saved output</div><pre>&lt;Figure size 1400x800 with 4 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 20 · text</div><pre>## GSF
+The authors defines the global skewness factor (GSF) by combining the 4 asset classes with equal vol weighting. Here, the 4 backtests are simply combined with each ex-post realised volatility.</pre></div>
+<div class="cell code"><div class="head">cell 21 · code · lines 102-103</div><pre><span class="ln"> 102 </span>def get_leverage(equity_curve: pd.Series) -&gt; float:
+<span class="ln"> 103 </span>    return 0.1 / (equity_curve.pct_change().std() * (252 ** 0.5))</pre></div>
+<div class="cell code"><div class="head">cell 22 · code · lines 104-110</div><pre><span class="ln"> 104 </span>gsf = pd.concat((
+<span class="ln"> 105 </span>    commodity_portfolio_return.pct_change() * get_leverage(commodity_portfolio_return),
+<span class="ln"> 106 </span>    equity_portfolio_return.pct_change() * get_leverage(equity_portfolio_return),
+<span class="ln"> 107 </span>    fixed_income_portfolio_return.pct_change() * get_leverage(fixed_income_portfolio_return),
+<span class="ln"> 108 </span>    currency_portfolio_return.pct_change() * get_leverage(currency_portfolio_return),
+<span class="ln"> 109 </span>), axis=1).mean(axis=1)
+<span class="ln"> 110 </span>gsf = gsf.fillna(0).add(1).cumprod().rename(&#x27;GSF&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 22 · saved output</div><pre>/tmp/ipykernel_24/714294694.py:1: Pandas4Warning: Sorting by default when concatenating all DatetimeIndex is deprecated.  In the future, pandas will respect the default of `sort=False`. Specify `sort=True` or `sort=False` to silence this message. If you see this warnings when not directly calling concat, report a bug to pandas.
+  gsf = pd.concat((</pre></div>
+<div class="cell code"><div class="head">cell 23 · code · lines 111-116</div><pre><span class="ln"> 111 </span>fig, ax = plt.subplots(1, 2, figsize=(14, 4))
+<span class="ln"> 112 </span>gsf.plot(ax=ax[0], logy=True);
+<span class="ln"> 113 </span>gsf[&#x27;1990&#x27;:].plot(ax=ax[1], logy=True);
+<span class="ln"> 114 </span>ax[0].set_title(&#x27;GSF portfolio&#x27;)
+<span class="ln"> 115 </span>ax[1].set_title(&#x27;Since 1990&#x27;)
+<span class="ln"> 116 </span>ax[0].set_ylabel(&#x27;Cumulative returns&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 23 · saved output</div><pre>&lt;Figure size 1400x400 with 2 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 24 · code · lines 117-120</div><pre><span class="ln"> 117 </span>pd.concat((
+<span class="ln"> 118 </span>    gsf.pipe(Performance).summary(),
+<span class="ln"> 119 </span>    gsf[&#x27;1990&#x27;:].pipe(Performance).summary().add_suffix(&#x27; (since 1990)&#x27;)
+<span class="ln"> 120 </span>), axis=1)</pre></div>
+<div class="cell out"><div class="head">cell 24 · saved output</div><pre>                      GSF  GSF (since 1990)
+CAGR             0.002135          0.025693
+Annualised vol   0.064189          0.043970
+Sharpe ratio     0.033267          0.584335
+Max drawdown     0.670212          0.117013
+Calmar ratio     0.003186          0.219578
+Skewness         0.054549         -0.180395
+Kurtosis         8.986754          2.568718
+Worst return    -0.039985         -0.021101
+Worst 1d return -0.039985         -0.021101
+Worst 1w return -0.077369         -0.029849
+Worst 1m return -0.134907         -0.044666</pre></div>
+<div class="cell md"><div class="head">cell 25 · text</div><pre>## Post publication</pre></div>
+<div class="cell code"><div class="head">cell 26 · code · lines 121-131</div><pre><span class="ln"> 121 </span>publication_date = datetime(2019, 12, 16)
+<span class="ln"> 122 </span>
+<span class="ln"> 123 </span>fig, ax = plt.subplots(1, 2, figsize=(14, 4))
+<span class="ln"> 124 </span>gsf.plot(ax=ax[0], logy=True);
+<span class="ln"> 125 </span>ax[0].set_title(&#x27;GSF portfolio&#x27;)
+<span class="ln"> 126 </span>ax[0].set_ylabel(&#x27;Cumulative returns&#x27;);
+<span class="ln"> 127 </span>ax[0].axvline(publication_date, lw=1, ls=&#x27;--&#x27;, color=&#x27;black&#x27;)
+<span class="ln"> 128 </span>ax[0].text(publication_date, 0.6, &#x27;Publication date &#x27;, ha=&#x27;right&#x27;)
+<span class="ln"> 129 </span>
+<span class="ln"> 130 </span>gsf.loc[publication_date:].plot(ax=ax[1], logy=True);
+<span class="ln"> 131 </span>ax[1].set_title(&#x27;GSF portfolio (post publication)&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 26 · saved output</div><pre>&lt;Figure size 1400x400 with 2 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 27 · text</div><pre>## Recent performance</pre></div>
+<div class="cell code"><div class="head">cell 28 · code · lines 132-135</div><pre><span class="ln"> 132 </span>fig, ax = plt.subplots(figsize=(8, 4.5))
+<span class="ln"> 133 </span>gsf.tail(252 * 2).plot(ax=ax, logy=True);
+<span class="ln"> 134 </span>ax.set_title(&#x27;GSF portfolio&#x27;)
+<span class="ln"> 135 </span>ax.set_ylabel(&#x27;Cumulative returns&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 28 · saved output</div><pre>&lt;Figure size 800x450 with 1 Axes&gt;</pre></div>
+<div class="cell md"><div class="head">cell 29 · text</div><pre># Reference
+- Baltas, N. and Salinas, G., 2019. Cross-Asset Skew. Available at SSRN.</pre></div>
+<div class="cell code"><div class="head">cell 30 · code · lines 136-136</div><pre><span class="ln"> 136 </span>print(f&#x27;Updated: {datetime.now(pytz.utc).strftime(&quot;%d-%b-%Y %H:%M&quot;)}&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 30 · saved output</div><pre>Updated: 09-Oct-2026 00:23</pre></div>

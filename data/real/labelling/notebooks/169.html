@@ -1,0 +1,228 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>169 notebook</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>169 · notebook</h1><div class='meta'><b>quantopian_research_public</b> · quantopian_research_public/notebooks/lectures/Mean_Reversion_on_Futures/notebook.ipynb<br>library <b>pandas</b> · platform <b>quantopian</b> · data <b>library/none</b> · 14 code cells, 79 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># Mean Reversion on Futures
+by Rob Reider and Maxwell Margenot
+
+Part of the Quantopian Lecture Series:
+
+* [www.quantopian.com/lectures](https://www.quantopian.com/lectures)
+* [github.com/quantopian/research_public](https://github.com/quantopian/research_public)
+
+</pre></div>
+<div class="cell md"><div class="head">cell 2 · text</div><pre>Introducing futures as an asset opens up trading opportunities that were previously unavailable.  In this lecture we will look at strategies involving one future against another. We will also look at strategies involving trades of futures and stocks at the same time. Other strategies, like trading calendar spreads (futures on the same commodity but with different delivery months) will be topics for future lectures.</pre></div>
+<div class="cell code"><div class="head">cell 3 · code · lines 1-7</div><pre><span class="ln">   1 </span>import numpy as np
+<span class="ln">   2 </span>import pandas as pd
+<span class="ln">   3 </span>import statsmodels.api as sm
+<span class="ln">   4 </span>from statsmodels.tsa.stattools import coint, adfuller
+<span class="ln">   5 </span>
+<span class="ln">   6 </span>import matplotlib.pyplot as plt
+<span class="ln">   7 </span>from quantopian.research.experimental import continuous_future, history</pre></div>
+<div class="cell md"><div class="head">cell 4 · text</div><pre>## Pairs of Futures (or Spreads)
+Before we look at trading pairs of futures contracts, let&#x27;s quickly review pairs trading in general and cointegration.  For full lectures on these topics individually, see the [lecture on stationarity and cointegration](https://www.quantopian.com/lectures/integration-cointegration-and-stationarity) and the [lecture on pairs trading](https://www.quantopian.com/lectures/introduction-to-pairs-trading).
+
+When markets are efficient, the prices of assets are often modeled as [random walks](https://en.wikipedia.org/wiki/Random_walk_hypothesis):
+
+$$P*t=\mu+P*{t-1}+\epsilon_t$$
+
+We can then take the difference of the prices to get white noise, stationary time series:
+
+$$r*t=P_t-P*{t-1}= \mu +\epsilon_t$$
+
+Of course, if prices follow a random walk, they are completely unforecastable, so the goal is to find returns that are correlated with something in the past.  For example, if we can find an asset whose price is a little mean-reverting (and therefore its returns are negatively autocorrelated), we can use that to forecast future returns.
+
+## Cointegration and Mean Reversion
+The idea behind cointegration is that even if the prices of two different assets both follow random walks, it is still possible that a linear combination of them is not a random walk. A common analogy is of a dog owner walking his dog with a retractable leash. If you look at the position of the dog owner, it may follow a random walk, and if you look at the dog separately, it also may follow a random walk, but the distance between them, the difference of their positions, may very well be mean reverting. If the dog is behind the owner, he may run to catch up and if the dog is ahead, the length of the leash may prevent him from getting too far away. 
+
+The dog and its owner are linked together and their distance is a mean reverting process.  In cointegration, we look for assets that are economically linked, so that if $P_t$ and $Q_t$ are both random walks, the linear combination, $P_t - b Q_t$, may not itself be a random walk and may be forecastable.
+
+## Finding a Feasible Spread
+For stocks, a natural starting point for identifying cointegrated pairs is looking at stocks in the same industry. However, competitors are not necessarily economic substitutes. Think of Apple and Blackberry.  It&#x27;s not always the case that when one of those company&#x27;s stock price jumps up, the other catches up. The economic link is fairly tenuous. Here it is more like the dog broke the leash and ran away from the owner.
+
+However, with pairs of futures, there may be economic forces that link the two prices. Consider heating oil and natural gas. Some power plants have the ability to use either one, depending on  which has become cheaper. So when heating oil has dipped below natural gas, increased demand for heating oil will push it back up. Platinum and Palladium are substitutes for some types of catalytic converters used for emission control. Corn and wheat are substitutes for animal feed. Corn and sugar are substitutes as sweeteners. There are many potential links to examine and test.
+
+Let&#x27;s go through a specific example of futures prices that might be cointegrated.  </pre></div>
+<div class="cell md"><div class="head">cell 5 · text</div><pre>## Soybean Crush
+The difference in price between soybeans and their refined products is referred to as the &quot;crush spread&quot;.  It represents the processing margin from &quot;crushing&quot; a soybean into its refined products. Note that we scale up the futures price of soybean oil so that it is the same magnitude as the price for soybean meal. It certainly seems from the plots that the prices of the refined products move together. </pre></div>
+<div class="cell code"><div class="head">cell 6 · code · lines 8-10</div><pre><span class="ln">   8 </span>soy_meal_mult = symbols(&#x27;SMF17&#x27;).multiplier
+<span class="ln">   9 </span>soy_oil_mult = symbols(&#x27;BOF17&#x27;).multiplier
+<span class="ln">  10 </span>soybean_mult = symbols(&#x27;SYF17&#x27;).multiplier</pre></div>
+<div class="cell code"><div class="head">cell 7 · code · lines 11-20</div><pre><span class="ln">  11 </span>sm_future = continuous_future(&#x27;SM&#x27;, offset=0, roll=&#x27;calendar&#x27;, adjustment=&#x27;mul&#x27;)
+<span class="ln">  12 </span>sm_price = history(sm_future, fields=&#x27;price&#x27;, start_date=&#x27;2014-01-01&#x27;, end_date=&#x27;2017-01-01&#x27;)
+<span class="ln">  13 </span>
+<span class="ln">  14 </span>bo_future = continuous_future(&#x27;BO&#x27;, offset=0, roll=&#x27;calendar&#x27;, adjustment=&#x27;mul&#x27;)
+<span class="ln">  15 </span>bo_price = history(bo_future, fields=&#x27;price&#x27;, start_date=&#x27;2014-01-01&#x27;, end_date=&#x27;2017-01-01&#x27;)
+<span class="ln">  16 </span>
+<span class="ln">  17 </span>sm_price.plot()
+<span class="ln">  18 </span>bo_price.multiply(soy_oil_mult//soy_meal_mult).plot()
+<span class="ln">  19 </span>plt.ylabel(&#x27;Price&#x27;)
+<span class="ln">  20 </span>plt.legend([&#x27;Soybean Meal&#x27;, &#x27;Soybean Oil&#x27;]);</pre></div>
+<div class="cell out"><div class="head">cell 7 · saved output</div><pre>&lt;matplotlib.figure.Figure at 0x7f56acf973d0&gt;</pre></div>
+<div class="cell md"><div class="head">cell 8 · text</div><pre>However, from looking at the p-value for our test, we conclude that soybean meal and soybean meal and soybean oil are not cointegrated.</pre></div>
+<div class="cell code"><div class="head">cell 9 · code · lines 21-21</div><pre><span class="ln">  21 </span>print &#x27;p-value: &#x27;, coint(sm_price, bo_price)[1]</pre></div>
+<div class="cell out"><div class="head">cell 9 · saved output</div><pre>p-value:  0.228842012164</pre></div>
+<div class="cell md"><div class="head">cell 10 · text</div><pre>We still have this compelling economic link, though. Both soybean oil and soybean meal have a root product in soybeans themselves. Let&#x27;s see if we can suss out any signal by creating a spread between soybean prices and the refined products together, by implementing the [crush spread](https://en.wikipedia.org/wiki/Crush_spread).</pre></div>
+<div class="cell code"><div class="head">cell 11 · code · lines 22-33</div><pre><span class="ln">  22 </span>sm_future = continuous_future(&#x27;SM&#x27;, offset=1, roll=&#x27;calendar&#x27;, adjustment=&#x27;mul&#x27;)
+<span class="ln">  23 </span>sm_price = history(sm_future, fields=&#x27;price&#x27;, start_date=&#x27;2014-01-01&#x27;, end_date=&#x27;2017-01-01&#x27;)
+<span class="ln">  24 </span>
+<span class="ln">  25 </span>bo_future = continuous_future(&#x27;BO&#x27;, offset=1, roll=&#x27;calendar&#x27;, adjustment=&#x27;mul&#x27;)
+<span class="ln">  26 </span>bo_price = history(bo_future, fields=&#x27;price&#x27;, start_date=&#x27;2014-01-01&#x27;, end_date=&#x27;2017-01-01&#x27;)
+<span class="ln">  27 </span>
+<span class="ln">  28 </span>sy_future = continuous_future(&#x27;SY&#x27;, offset=0, roll=&#x27;calendar&#x27;, adjustment=&#x27;mul&#x27;)
+<span class="ln">  29 </span>sy_price = history(sy_future, fields=&#x27;price&#x27;, start_date=&#x27;2014-01-01&#x27;, end_date=&#x27;2017-01-01&#x27;)
+<span class="ln">  30 </span>
+<span class="ln">  31 </span>crush = sy_price - (sm_price + bo_price)
+<span class="ln">  32 </span>crush.plot()
+<span class="ln">  33 </span>plt.ylabel(&#x27;Crush Spread&#x27;);</pre></div>
+<div class="cell out"><div class="head">cell 11 · saved output</div><pre>&lt;matplotlib.figure.Figure at 0x7f56ae7ce850&gt;</pre></div>
+<div class="cell md"><div class="head">cell 12 · text</div><pre>In the above plot, we offset the refined products by one month to roughly match the time it takes to crush the soybeans and we set `roll=&#x27;calendar&#x27;` so that all three contracts are rolled at the same time.
+
+To test whether this spread is stationary, we will use the augmented Dickey-Fuller test.</pre></div>
+<div class="cell code"><div class="head">cell 13 · code · lines 34-34</div><pre><span class="ln">  34 </span>print &#x27;p-value for stationarity: &#x27;, adfuller(crush)[1]</pre></div>
+<div class="cell out"><div class="head">cell 13 · saved output</div><pre>p-value for stationarity:  0.0253387237046</pre></div>
+<div class="cell md"><div class="head">cell 14 · text</div><pre>The test confirms that the spread is stationary. And it makes sense, economically, that the crush spread may exhibit some mean reversion due to simple supply and demand.
+
+Note that there is usually a little more finesse required to obtain a mean reverting spread. We usually find a linear combination that would make the spread between the assets stationary after discovering cointegration. For more details on this, see the [lecture on cointegration](https://www.quantopian.com/lectures/integration-cointegration-and-stationarity). We skipped these steps to test this known spread off the bat.</pre></div>
+<div class="cell md"><div class="head">cell 15 · text</div><pre>Here are a few other examples of economically-linked futures:
+
+* **3:2:1 Crack Spread**: Buy three crude oil, sell two gasoline, Sell one heating oil (this represents the profitability of oil refining)
+* **8:4:3 Cattle Crush** Buy 8 October live-cattle, Sell 4 May feeder cattle, Sell 3 July corn (this represents the profitability of fattening feeder cattle, where the 3 corn contracts are enough to feed the young feeder cattle)
+
+For widely-followed spreads like the crush spread or the crack spread, it would be surprising if the depth of mean reversion became so large that you could easily profit from it. If we consider futures that are linked to stocks, however, the number of potential pairs grows.
+
+## Futures and Stocks
+There are many examples of potential relationships between futures and stocks. We already discussed one of them - the relationship between the crush spread and the price of soybean processors. Here are several more, though this is not meant to be a complete list:
+
+* Crude oil futures and oil stocks
+* Gold futures and gold mining stocks
+* Crude oil futures and airline stocks
+* Currency futures and exporters
+* Interest rate futures and utilities
+* Interest rate futures and Real Estate Investment Trusts (REITs)
+* Corn futures and agricultural processing companies (e.g., ADM)
+
+Consider the relationship between ten-year interest rate futures and the price of EQR, a large REIT. Interest rates heavily influence the value of real estate, so there is a strong economic connection between the value of interest rate futures and the value of REITs.</pre></div>
+<div class="cell code"><div class="head">cell 16 · code · lines 35-44</div><pre><span class="ln">  35 </span>ty_future = continuous_future(&#x27;TY&#x27;, offset=0, roll=&#x27;calendar&#x27;, adjustment=&#x27;mul&#x27;)
+<span class="ln">  36 </span>ty_prices = history(ty_future, fields=&#x27;price&#x27;, start_date=&#x27;2009-01-01&#x27;, end_date=&#x27;2017-01-01&#x27;)
+<span class="ln">  37 </span>ty_prices.name = ty_future.root_symbol
+<span class="ln">  38 </span>
+<span class="ln">  39 </span>equities = symbols([&#x27;EQR&#x27;, &#x27;SPY&#x27;])
+<span class="ln">  40 </span>equity_prices = get_pricing(equities, fields=&#x27;price&#x27;, start_date=&#x27;2009-01-01&#x27;, end_date=&#x27;2017-01-01&#x27;)
+<span class="ln">  41 </span>equity_prices.columns = map(lambda x: x.symbol, equity_prices.columns)
+<span class="ln">  42 </span>
+<span class="ln">  43 </span>data = pd.concat([ty_prices, equity_prices], axis=1)
+<span class="ln">  44 </span>data = data.dropna()</pre></div>
+<div class="cell code"><div class="head">cell 17 · code · lines 45-46</div><pre><span class="ln">  45 </span>data.plot()
+<span class="ln">  46 </span>plt.legend();</pre></div>
+<div class="cell out"><div class="head">cell 17 · saved output</div><pre>&lt;matplotlib.figure.Figure at 0x7f56abf42710&gt;</pre></div>
+<div class="cell md"><div class="head">cell 18 · text</div><pre>If we apply a hypothesis test to the two price series we find that they are indeed cointegrated, corroborating our economic hypothesis.</pre></div>
+<div class="cell code"><div class="head">cell 19 · code · lines 47-47</div><pre><span class="ln">  47 </span>print &#x27;Cointegration test p-value: &#x27;, coint(data[&#x27;TY&#x27;], data[&#x27;EQR&#x27;])[1]</pre></div>
+<div class="cell out"><div class="head">cell 19 · saved output</div><pre>Cointegration test p-value:  0.0299261276671</pre></div>
+<div class="cell md"><div class="head">cell 20 · text</div><pre>The next step would be to test if this signal is viable once we include market impact by trading EQR against the futures contract as a pair in a backtest.</pre></div>
+<div class="cell md"><div class="head">cell 21 · text</div><pre>Trading strategies based on cointegrated pairs form buy and sell signals based on the *relative prices* of the pair.  We can also form trading signals based on *changes in prices*, or returns.  Of course we would expect that changes in futures prices to be contemporaneously correlated with stock prices, which is not forecastable.  If crude oil prices rise today, oil company stocks are likely to rise today also.  But perhaps there are lead/lag effects also between changes in futures and stocks returns.  We know there is evidence that the market can systematically underreact or overreact to other news releases, leading to trending and mean reversion.  Let&#x27;s look at a few examples with futures.
+
+The first example looks at crude oil futures and oil company stocks.</pre></div>
+<div class="cell code"><div class="head">cell 22 · code · lines 48-57</div><pre><span class="ln">  48 </span>cl_future = continuous_future(&#x27;CL&#x27;, offset=0, roll=&#x27;calendar&#x27;, adjustment=&#x27;mul&#x27;)
+<span class="ln">  49 </span>cl_prices = history(cl_future, fields=&#x27;price&#x27;, start_date=&#x27;2007-01-01&#x27;, end_date=&#x27;2017-04-06&#x27;)
+<span class="ln">  50 </span>cl_prices.name = cl_future.root_symbol
+<span class="ln">  51 </span>
+<span class="ln">  52 </span>equities = symbols([&#x27;XOM&#x27;, &#x27;SPY&#x27;])
+<span class="ln">  53 </span>equity_prices = get_pricing(equities, fields=&#x27;price&#x27;, start_date=&#x27;2007-01-01&#x27;, end_date=&#x27;2017-04-06&#x27;)
+<span class="ln">  54 </span>equity_prices.columns = map(lambda x: x.symbol, equity_prices.columns)
+<span class="ln">  55 </span>
+<span class="ln">  56 </span>data = pd.concat([cl_prices, equity_prices],axis=1)
+<span class="ln">  57 </span>data = data.dropna()</pre></div>
+<div class="cell code"><div class="head">cell 23 · code · lines 58-69</div><pre><span class="ln">  58 </span>#Take log of prices
+<span class="ln">  59 </span>data[&#x27;stock_ret&#x27;] = np.log(data[&#x27;XOM&#x27;]).diff()
+<span class="ln">  60 </span>data[&#x27;spy_ret&#x27;] = np.log(data[&#x27;SPY&#x27;]).diff()
+<span class="ln">  61 </span>data[&#x27;futures_ret&#x27;] = np.log(data[&#x27;CL&#x27;]).diff()
+<span class="ln">  62 </span>
+<span class="ln">  63 </span># Compute excess returns in excess of SPY
+<span class="ln">  64 </span>data[&#x27;stock_excess&#x27;] = data[&#x27;stock_ret&#x27;] - data[&#x27;spy_ret&#x27;]
+<span class="ln">  65 </span>
+<span class="ln">  66 </span>#Compute lagged futures returns
+<span class="ln">  67 </span>data[&#x27;futures_lag_diff&#x27;] = data[&#x27;futures_ret&#x27;].shift(1)
+<span class="ln">  68 </span>data = data[2:].dropna()
+<span class="ln">  69 </span>data.tail(5)</pre></div>
+<div class="cell out"><div class="head">cell 23 · saved output</div><pre>                              CL    XOM     SPY  stock_ret  futures_ret  \
+2017-03-31 00:00:00+00:00  50.85  82.00  235.72  -0.020281     0.010279   
+2017-04-03 00:00:00+00:00  50.25  82.08  235.37   0.000975    -0.011870   
+2017-04-04 00:00:00+00:00  51.13  82.35  235.50   0.003284     0.017361   
+2017-04-05 00:00:00+00:00  50.82  82.53  234.77   0.002183    -0.006081   
+2017-04-06 00:00:00+00:00  51.74  83.02  235.39   0.005920     0.017941   
+
+                            spy_ret  stock_excess  futures_lag  \
+2017-03-31 00:00:00+00:00 -0.002331     -0.017950     0.014610   
+2017-04-03 00:00:00+00:00 -0.001486      0.002461     0.010279   
+2017-04-04 00:00:00+00:00  0.000552      0.002732    -0.011870   
+2017-04-05 00:00:00+00:00 -0.003105      0.005288     0.017361   
+2017-04-06 00:00:00+00:00  0.002637      0.003282    -0.006081   
+
+                           futures_lag_diff  
+2017-03-31 00:00:00+00:00          0.014610  
+2017-04-03 00:00:00+00:00          0.010279  
+2017-04-04 00:00:00+00:00         -0.011870  
+2017-04-05 00:00:00+00:00          0.017361  
+2017-04-06 00:00:00+00:00         -0.006081  </pre></div>
+<div class="cell md"><div class="head">cell 24 · text</div><pre>We have a high positive contemporaneous correlation, but a slightly negative lagged correlation.</pre></div>
+<div class="cell code"><div class="head">cell 25 · code · lines 70-75</div><pre><span class="ln">  70 </span>#Compute contemporaneous correlation
+<span class="ln">  71 </span>contemp_corr = data[&#x27;stock_excess&#x27;].shift(1).corr(data[&#x27;futures_lag_diff&#x27;])
+<span class="ln">  72 </span>#Compute correlation of excess stock returns with lagged futures returns
+<span class="ln">  73 </span>lagged_corr = data[&#x27;stock_excess&#x27;].corr(data[&#x27;futures_lag_diff&#x27;])
+<span class="ln">  74 </span>print &#x27;Contemporaneous correlation: &#x27;, contemp_corr
+<span class="ln">  75 </span>print &#x27;Lagged correlation         : &#x27;, lagged_corr</pre></div>
+<div class="cell out"><div class="head">cell 25 · saved output</div><pre>Contemporaneous correlation:  0.257312975324
+Lagged correlation         :  -0.0519203748947</pre></div>
+<div class="cell md"><div class="head">cell 26 · text</div><pre>And when we form a linear regression of the excess returns of XOM on the lagged futures returns, the coefficient is significant and negative. This and the above correlations indicate that there might be a slight overreaction to the shift in oil prices.</pre></div>
+<div class="cell code"><div class="head">cell 27 · code · lines 76-77</div><pre><span class="ln">  76 </span>result = sm.OLS(data[&#x27;stock_excess&#x27;], sm.add_constant(data[&#x27;futures_lag_diff&#x27;])).fit()
+<span class="ln">  77 </span>result.summary2()</pre></div>
+<div class="cell out"><div class="head">cell 27 · saved output</div><pre>&lt;class &#x27;statsmodels.iolib.summary2.Summary&#x27;&gt;
+&quot;&quot;&quot;
+                   Results: Ordinary least squares
+====================================================================
+Model:              OLS              Adj. R-squared:     0.002      
+Dependent Variable: stock_excess     AIC:                -16587.6204
+Date:               2017-04-25 18:21 BIC:                -16575.9124
+No. Observations:   2576             Log-Likelihood:     8295.8     
+Df Model:           1                F-statistic:        6.958      
+Df Residuals:       2574             Prob (F-statistic): 0.00840    
+R-squared:          0.003            Scale:              9.3463e-05 
+--------------------------------------------------------------------
+                      Coef.  Std.Err.    t    P&gt;|t|   [0.025  0.975]
+--------------------------------------------------------------------
+const                -0.0001   0.0002 -0.6881 0.4914 -0.0005  0.0002
+futures_lag_diff     -0.0216   0.0082 -2.6377 0.0084 -0.0377 -0.0055
+--------------------------------------------------------------------
+Omnibus:              412.749       Durbin-Watson:          1.950   
+Prob(Omnibus):        0.000         Jarque-Bera (JB):       6879.407
+Skew:                 -0.156        Prob(JB):               0.000   
+Kurtosis:             11.000        Condition No.:          43      
+====================================================================
+
+&quot;&quot;&quot;</pre></div>
+<div class="cell md"><div class="head">cell 28 · text</div><pre>A coefficient of around $-0.02$ on the lagged futures return implies that if the oil price increased by 1% yesterday, the pure-play refiner is expected to go down by $2$ bp today. This would require more testing to formulate a functioning model, but it indicates that there might be some signal in drawing out the underreaction or overreaction of equity prices to changes in futures prices.
+
+This conjecture could be total data mining, but perhaps when the connection between the futures and stock is exceedingly obvious, like oil stocks and oil exploration companies or gold stocks and gold miners, the market overreacts to fundamental information, but when the relationship is more subtle, the market underreacts.
+
+Also, there may be other lead/lag effects over longer time scales than one-day, but as always, this could also lead to more data mining.</pre></div>
+<div class="cell code"><div class="head">cell 29 · code · lines 78-79</div><pre><span class="ln">  78 </span>data[&#x27;futures_lag_diff&#x27;].plot(alpha=0.50, legend=True)
+<span class="ln">  79 </span>data[&#x27;stock_excess&#x27;].plot(alpha=0.50, legend=True);</pre></div>
+<div class="cell out"><div class="head">cell 29 · saved output</div><pre>&lt;matplotlib.figure.Figure at 0x7f5693810ad0&gt;</pre></div>
+<div class="cell md"><div class="head">cell 30 · text</div><pre>*This presentation is for informational purposes only and does not constitute an offer to sell, a solicitation to buy, or a recommendation for any security; nor does it constitute an offer to provide investment advisory or other services by Quantopian, Inc. (&quot;Quantopian&quot;). Nothing contained herein constitutes investment advice or offers any opinion with respect to the suitability of any security, and any views expressed herein should not be taken as advice to buy, sell, or hold any security or as an endorsement of any security or company. In preparing the information contained herein, Quantopian, Inc. has not taken into account the investment needs, objectives, and financial circumstances of any particular investor. Any views expressed and data illustrated herein were prepared based upon information, believed to be reliable, available to Quantopian, Inc. at the time of publication. Quantopian makes no guarantees as to their accuracy or completeness. All information is subject to change and may quickly become unreliable for various reasons, including changes in market conditions or economic circumstances.*</pre></div>

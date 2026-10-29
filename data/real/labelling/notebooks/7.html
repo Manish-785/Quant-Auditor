@@ -1,0 +1,101 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>7 backtest_news_sentiment</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>7 · backtest_news_sentiment</h1><div class='meta'><b>enzoampil/fastquant</b> · enzoampil_fastquant/examples/backtest_news_sentiment.ipynb<br>library <b>?</b> · platform <b>none</b> · data <b>?</b> · 6 code cells, 18 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre>&lt;a href=&quot;https://colab.research.google.com/github/enzoampil/fastquant/blob/master/examples/backtest_news_sentiment.ipynb&quot; target=&quot;_parent&quot;&gt;&lt;img src=&quot;https://colab.research.google.com/assets/colab-badge.svg&quot; alt=&quot;Open In Colab&quot;/&gt;&lt;/a&gt;</pre></div>
+<div class="cell code"><div class="head">cell 2 · code · lines 1-2</div><pre><span class="ln">   1 </span># uncomment to install in colab
+<span class="ln">   2 </span># !pip install -e git+https://github.com/enzoampil/fastquant.git@master#egg=fastquant</pre></div>
+<div class="cell md"><div class="head">cell 3 · text</div><pre>## fetch stock data from yahoo finance</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 3-6</div><pre><span class="ln">   3 </span>from fastquant import get_yahoo_data
+<span class="ln">   4 </span>
+<span class="ln">   5 </span>#TESLA=TSLA in yahoo finance 
+<span class="ln">   6 </span>data = get_yahoo_data(&quot;TSLA&quot;, &quot;2020-01-01&quot;, &quot;2020-07-04&quot;)</pre></div>
+<div class="cell out"><div class="head">cell 4 · saved output</div><pre>[*********************100%***********************]  1 of 1 completed</pre></div>
+<div class="cell md"><div class="head">cell 5 · text</div><pre>## scrape news from business times website and compute sentiment</pre></div>
+<div class="cell code"><div class="head">cell 6 · code · lines 7-11</div><pre><span class="ln">   7 </span>from fastquant import get_bt_news_sentiment
+<span class="ln">   8 </span>
+<span class="ln">   9 </span>#scrape the first 3 pages of https://www.businesstimes.com.sg/search/tesla?page=1&amp;filter=headline_en
+<span class="ln">  10 </span>sentiments = get_bt_news_sentiment(keyword=&quot;tesla&quot;, page_nums=3)
+<span class="ln">  11 </span>sentiments</pre></div>
+<div class="cell out"><div class="head">cell 6 · saved output</div><pre>100%|██████████| 3/3 [02:55&lt;00:00, 55.83s/it]
+
+{datetime.date(2020, 7, 13): -0.95,
+ datetime.date(2020, 7, 11): 0.711,
+ datetime.date(2020, 7, 10): 0.873,
+ datetime.date(2020, 7, 7): 0.966,
+ datetime.date(2020, 7, 4): 0.969,
+ datetime.date(2020, 7, 3): 0.991,
+ datetime.date(2020, 6, 28): 0.21,
+ datetime.date(2020, 6, 13): -0.348,
+ datetime.date(2020, 6, 12): 0.09,
+ datetime.date(2020, 6, 6): 0.923,
+ datetime.date(2020, 6, 5): 0.945,
+ datetime.date(2020, 6, 4): 0.99,
+ datetime.date(2020, 6, 3): 0.952,
+ datetime.date(2020, 5, 30): 0.985,
+ datetime.date(2020, 5, 20): -0.546,
+ datetime.date(2020, 5, 18): -0.345,
+ datetime.date(2020, 5, 16): 0.566,
+ datetime.date(2020, 5, 15): -0.609,
+ datetime.date(2020, 5, 14): 0.287,
+ datetime.date(2020, 5, 13): -0.951,
+ datetime.date(2020, 5, 9): 0.168,
+ datetime.date(2020, 5, 7): 0.769,
+ datetime.date(2020, 5, 3): -0.365,
+ datetime.date(2020, 5, 2): -0.101,
+ datetime.date(2020, 5, 1): 0.216}</pre></div>
+<div class="cell md"><div class="head">cell 7 · text</div><pre>## run backtest</pre></div>
+<div class="cell code"><div class="head">cell 8 · code · lines 12-13</div><pre><span class="ln">  12 </span>import matplotlib.pyplot as pl
+<span class="ln">  13 </span>pl.style.use(&quot;default&quot;)</pre></div>
+<div class="cell code"><div class="head">cell 9 · code · lines 14-17</div><pre><span class="ln">  14 </span>from fastquant import backtest
+<span class="ln">  15 </span>
+<span class="ln">  16 </span>#initiate buy/sell if senti&gt;0.2/senti&lt;-0.2
+<span class="ln">  17 </span>backtest(&quot;sentiment&quot;, data, sentiments=sentiments, senti=0.2)</pre></div>
+<div class="cell out"><div class="head">cell 9 · saved output</div><pre>Starting Portfolio Value: 100000.00
+===Global level arguments===
+init_cash : 100000
+buy_prop : 1
+sell_prop : 1
+===Strategy level arguments===
+sentiment threshold : 0.2
+2020-05-01, BUY CREATE, 755.00
+2020-05-01, Cash: 100000.0
+2020-05-01, Price: 755.0
+2020-05-01, Buy prop size: 131
+2020-05-01, Afforded size: 131
+2020-05-01, Final size: 131
+2020-05-04, BUY EXECUTED, Price: 755.00, Cost: 98905.00, Comm 741.79
+2020-05-13, SELL CREATE, 780.00
+2020-05-14, SELL EXECUTED, Price: 780.00, Cost: 98905.00, Comm 766.35
+2020-05-14, OPERATION PROFIT, GROSS 3275.00, NET 1766.86
+2020-05-14, BUY CREATE, 780.00
+2020-05-14, Cash: 101766.86249999999
+2020-05-14, Price: 780.0
+2020-05-14, Buy prop size: 129
+2020-05-14, Afforded size: 129
+2020-05-14, Final size: 129
+2020-05-15, BUY EXECUTED, Price: 780.00, Cost: 100620.00, Comm 754.65
+2020-05-15, SELL CREATE, 827.78
+2020-05-18, SELL EXECUTED, Price: 827.78, Cost: 100620.00, Comm 800.88
+2020-05-18, OPERATION PROFIT, GROSS 6163.62, NET 4608.10
+2020-06-03, BUY CREATE, 888.12
+2020-06-03, Cash: 106374.95910095214
+2020-06-03, Price: 888.1199951171875
+... (28 more lines)</pre></div>
+<div class="cell code"><div class="head">cell 10 · code · lines 18-18</div><pre><span class="ln">  18 </span></pre></div>

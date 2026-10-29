@@ -1,0 +1,332 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>17 tutorial</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>17 · tutorial</h1><div class='meta'><b>quantopian/zipline</b> · quantopian_zipline/docs/notebooks/tutorial.ipynb<br>library <b>?</b> · platform <b>none</b> · data <b>?</b> · 11 code cells, 30 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre>Zipline Beginner Tutorial
+=========================
+
+Basics
+------
+
+Zipline is an open-source algorithmic trading simulator written in Python.
+
+The source can be found at: https://github.com/quantopian/zipline
+
+Some benefits include:
+
+* Realistic: slippage, transaction costs, order delays.
+* Stream-based: Process each event individually, avoids look-ahead bias.
+* Batteries included: Common transforms (moving average) as well as common risk calculations (Sharpe).
+* Developed and continuously updated by [Quantopian](https://www.quantopian.com) which provides an easy-to-use web-interface to Zipline, 10 years of minute-resolution historical US stock data, and live-trading capabilities. This tutorial is directed at users wishing to use Zipline without using Quantopian. If you instead want to get started on Quantopian, see [here](https://www.quantopian.com/faq#get-started).
+
+This tutorial assumes that you have zipline correctly installed, see the [installation instructions](https://github.com/quantopian/zipline#installation) if you haven&#x27;t set up zipline yet.
+
+Every `zipline` algorithm consists of two functions you have to define:
+* `initialize(context)`
+* `handle_data(context, data)`
+
+Before the start of the algorithm, `zipline` calls the `initialize()` function and passes in a `context` variable. `context` is a persistent namespace for you to store variables you need to access from one algorithm iteration to the next.
+
+After the algorithm has been initialized, `zipline` calls the `handle_data()` function once for each event. At every call, it passes the same `context` variable and an event-frame called `data` containing the current trading bar with open, high, low, and close (OHLC) prices as well as volume for each stock in your universe. For more information on these functions, see the [relevant part of the Quantopian docs](https://www.quantopian.com/help#api-toplevel).</pre></div>
+<div class="cell md"><div class="head">cell 2 · text</div><pre>My first algorithm
+----------------------
+
+Lets take a look at a very simple algorithm from the `examples` directory, `buyapple.py`:</pre></div>
+<div class="cell code"><div class="head">cell 3 · code · lines 1-8</div><pre><span class="ln">   1 </span># assuming you&#x27;re running this notebook in zipline/docs/notebooks
+<span class="ln">   2 </span>import os
+<span class="ln">   3 </span>
+<span class="ln">   4 </span>if os.name == &#x27;nt&#x27;:
+<span class="ln">   5 </span>    # windows doesn&#x27;t have the cat command, but uses &#x27;type&#x27; similarly
+<span class="ln">   6 </span>    pass  # sandbox: removed IPython-only line
+<span class="ln">   7 </span>else:
+<span class="ln">   8 </span>    pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 3 · saved output</div><pre>#!/usr/bin/env python
+#
+# Copyright 2014 Quantopian, Inc.
+#
+# Licensed under the Apache License, Version 2.0 (the &quot;License&quot;);
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an &quot;AS IS&quot; BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+from zipline.api import order, record, symbol
+from zipline.finance import commission
+
+
+def initialize(context):
+    context.asset = symbol(&#x27;AAPL&#x27;)
+
+    # Explicitly set the commission to the &quot;old&quot; value until we can
+    # rebuild example data.
+    # github.com/quantopian/zipline/blob/master/tests/resources/
+    # rebuild_example_data#L105
+    context.set_commission(commission.PerShare(cost=.0075, min_trade_cost=1.0))
+
+
+... (31 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 4 · text</div><pre>As you can see, we first have to import some functions we would like to use. All functions commonly used in your algorithm can be found in `zipline.api`. Here we are using `order()` which takes two arguments -- a security object, and a number specifying how many stocks you would like to order (if negative, `order()` will sell/short stocks). In this case we want to order 10 shares of Apple at each iteration. For more documentation on `order()`, see the [Quantopian docs](https://www.quantopian.com/help#api-order).
+
+Finally, the `record()` function allows you to save the value of a variable at each iteration. You provide it with a name for the variable together with the variable itself: `varname=var`. After the algorithm finished running you will have access to each variable value you tracked with `record()` under the name you provided (we will see this further below). You also see how we can access the current price data of the AAPL stock in the `data` event frame (for more information see [here](https://www.quantopian.com/help#api-event-properties)).</pre></div>
+<div class="cell md"><div class="head">cell 5 · text</div><pre>## Ingesting data for your algorithm
+
+Before we can run the algorithm, we&#x27;ll need some historical data for our algorithm to ingest, which we can get through a data bundle. A data bundle is a collection of pricing data, adjustment data, and an asset database. Bundles allow us to preload all of the data we will need to run backtests and store the data for future runs. Quantopian provides a default bundle called `quandl` which uses the [Quandl WIKI Dataset](https://www.quandl.com/data/WIKI-Wiki-EOD-Stock-Prices). You&#x27;ll need a [Quandl API Key](https://docs.quandl.com/docs#section-authentication), and then you can ingest that data by running:</pre></div>
+<div class="cell code"><div class="head">cell 6 · code · lines 9-9</div><pre><span class="ln">   9 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell md"><div class="head">cell 7 · text</div><pre>For more information on data bundles, such as building custom data bundles, you can look at the [zipline docs](https://www.zipline.io/bundles.html). </pre></div>
+<div class="cell md"><div class="head">cell 8 · text</div><pre>## Running the algorithm
+
+To now test this algorithm on financial data, `zipline` provides two interfaces. A command-line interface and an `IPython Notebook` interface.
+
+### Command line interface
+After you installed zipline you should be able to execute the following from your command line (e.g. `cmd.exe` on Windows, or the Terminal app on OSX):</pre></div>
+<div class="cell code"><div class="head">cell 9 · code · lines 10-10</div><pre><span class="ln">  10 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 9 · saved output</div><pre>Usage: zipline run [OPTIONS]
+
+  Run a backtest for the given algorithm.
+
+Options:
+  -f, --algofile FILENAME         The file that contains the algorithm to run.
+  -t, --algotext TEXT             The algorithm script to run.
+  -D, --define TEXT               Define a name to be bound in the namespace
+                                  before executing the algotext. For example
+                                  &#x27;-Dname=value&#x27;. The value may be any python
+                                  expression. These are evaluated in order so
+                                  they may refer to previously defined names.
+  --data-frequency [minute|daily]
+                                  The data frequency of the simulation.
+                                  [default: daily]
+  --capital-base FLOAT            The starting capital for the simulation.
+                                  [default: 10000000.0]
+  -b, --bundle BUNDLE-NAME        The data bundle to use for the simulation.
+                                  [default: quandl]
+  --bundle-timestamp TIMESTAMP    The date to lookup data on or before.
+                                  [default: &lt;current-time&gt;]
+  -s, --start DATE                The start date of the simulation.
+  -e, --end DATE                  The end date of the simulation.
+  -o, --output FILENAME           The location to write the perf data. If this
+                                  is &#x27;-&#x27; the perf will be written to stdout.
+                                  [default: -]
+  --trading-calendar TRADING-CALENDAR
+                                  The calendar you want to use e.g. LSE. NYSE
+                                  is the default.
+  --print-algo / --no-print-algo  Print the algorithm to stdout.
+... (1 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 10 · text</div><pre>Note that you have to omit the preceding &#x27;!&#x27; when you call `run_algo.py`, this is only required by the IPython Notebook in which this tutorial was written.
+
+As you can see there are a couple of flags that specify where to find your algorithm (`-f`) as well as the time-range (`--start` and `--end`). Finally, you&#x27;ll want to save the performance metrics of your algorithm so that you can analyze how it performed. This is done via the `--output` flag and will cause it to write the performance `DataFrame` in the pickle Python file format.
+
+Thus, to execute our algorithm from above and save the results to `buyapple_out.pickle` we would call `run_algo.py` as follows:</pre></div>
+<div class="cell code"><div class="head">cell 11 · code · lines 11-11</div><pre><span class="ln">  11 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 11 · saved output</div><pre>[2018-01-03 04:46:19.968831] WARNING: Loader: Refusing to download new benchmark data because a download succeeded at 2018-01-03 04:01:34+00:00.
+[2018-01-03 04:46:20.009540] WARNING: Loader: Refusing to download new treasury data because a download succeeded at 2018-01-03 04:01:35+00:00.
+[2018-01-03 04:46:21.720073] INFO: Performance: Simulated 503 trading days out of 503.
+[2018-01-03 04:46:21.720217] INFO: Performance: first open: 2016-01-04 14:31:00+00:00
+[2018-01-03 04:46:21.720308] INFO: Performance: last close: 2017-12-29 21:00:00+00:00
+Figure(1440x640)</pre></div>
+<div class="cell md"><div class="head">cell 12 · text</div><pre>`run_algo.py` first outputs the algorithm contents. It then uses historical price and volume data of Apple from the `quantopian-quandl` bundle in the desired time range, calls the `initialize()` function, and then streams the historical stock price day-by-day through `handle_data()`. After each call to `handle_data()` we instruct `zipline` to order 10 stocks of AAPL. After the call of the `order()` function, `zipline` enters the ordered stock and amount in the order book. After the `handle_data()` function has finished, `zipline` looks for any open orders and tries to fill them. If the trading volume is high enough for this stock, the order is executed after adding the commission and applying the slippage model which models the influence of your order on the stock price, so your algorithm will be charged more than just the stock price * 10. (Note, that you can also change the commission and slippage model that `zipline` uses, see the [Quantopian docs](https://www.quantopian.com/help#ide-slippage) for more information).
+
+Note that there is also an `analyze()` function printed. `run_algo.py` will try and look for a file with the ending with `_analyze.py` and the same name of the algorithm (so `buyapple_analyze.py`) or an `analyze()` function directly in the script. If an `analyze()` function is found it will be called *after* the simulation has finished and passed in the performance `DataFrame`. (The reason for allowing specification of an `analyze()` function in a separate file is that this way `buyapple.py` remains a valid Quantopian algorithm that you can copy&amp;paste to the platform).
+
+Lets take a quick look at the performance `DataFrame`. For this, we use `pandas` from inside the IPython Notebook and print the first ten rows. Note that `zipline` makes heavy usage of `pandas`, especially for data input and outputting so it&#x27;s worth spending some time to learn it.</pre></div>
+<div class="cell code"><div class="head">cell 13 · code · lines 12-14</div><pre><span class="ln">  12 </span>import pandas as pd
+<span class="ln">  13 </span>perf = pd.read_pickle(&#x27;buyapple_out.pickle&#x27;) # read in perf DataFrame
+<span class="ln">  14 </span>perf.head()</pre></div>
+<div class="cell out"><div class="head">cell 13 · saved output</div><pre>                             AAPL  algo_volatility  algorithm_period_return  \
+2016-01-04 21:00:00+00:00  105.35              NaN             0.000000e+00   
+2016-01-05 21:00:00+00:00  102.71         0.000001            -1.000000e-07   
+2016-01-06 21:00:00+00:00  100.70         0.000019            -2.210000e-06   
+2016-01-07 21:00:00+00:00   96.45         0.000064            -1.081000e-05   
+2016-01-08 21:00:00+00:00   96.96         0.000063            -9.380000e-06   
+
+                              alpha  benchmark_period_return  \
+2016-01-04 21:00:00+00:00       NaN                -0.013983   
+2016-01-05 21:00:00+00:00 -0.000022                -0.012312   
+2016-01-06 21:00:00+00:00 -0.000073                -0.024771   
+2016-01-07 21:00:00+00:00  0.000243                -0.048168   
+2016-01-08 21:00:00+00:00  0.000466                -0.058601   
+
+                           benchmark_volatility      beta  capital_used  \
+2016-01-04 21:00:00+00:00                   NaN       NaN           0.0   
+2016-01-05 21:00:00+00:00              0.175994 -0.000006       -1028.1   
+2016-01-06 21:00:00+00:00              0.137853  0.000054       -1008.0   
+2016-01-07 21:00:00+00:00              0.167868  0.000300        -965.5   
+2016-01-08 21:00:00+00:00              0.145654  0.000311        -970.6   
+
+                           ending_cash  ending_exposure  \
+2016-01-04 21:00:00+00:00   10000000.0              0.0   
+2016-01-05 21:00:00+00:00    9998971.9           1027.1   
+2016-01-06 21:00:00+00:00    9997963.9           2014.0   
+2016-01-07 21:00:00+00:00    9996998.4           2893.5   
+2016-01-08 21:00:00+00:00    9996027.8           3878.4   
+
+                                   ...            short_exposure  short_value  \
+2016-01-04 21:00:00+00:00          ...                         0            0   
+... (34 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 14 · text</div><pre>As you can see, there is a row for each trading day, starting on the first business day of 2016. In the columns you can find various information about the state of your algorithm. The very first column `AAPL` was placed there by the `record()` function mentioned earlier and allows us to plot the price of apple. For example, we could easily examine now how our portfolio value changed over time compared to the AAPL stock price.</pre></div>
+<div class="cell code"><div class="head">cell 15 · code · lines 15-24</div><pre><span class="ln">  15 </span>pass  # sandbox: removed IPython-only line
+<span class="ln">  16 </span>figsize(12, 12)
+<span class="ln">  17 </span>import matplotlib.pyplot as plt
+<span class="ln">  18 </span>
+<span class="ln">  19 </span>ax1 = plt.subplot(211)
+<span class="ln">  20 </span>perf.portfolio_value.plot(ax=ax1)
+<span class="ln">  21 </span>ax1.set_ylabel(&#x27;Portfolio Value&#x27;)
+<span class="ln">  22 </span>ax2 = plt.subplot(212, sharex=ax1)
+<span class="ln">  23 </span>perf.AAPL.plot(ax=ax2)
+<span class="ln">  24 </span>ax2.set_ylabel(&#x27;AAPL Stock Price&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 15 · saved output</div><pre>Populating the interactive namespace from numpy and matplotlib
+
+&lt;matplotlib.text.Text at 0x118d64438&gt;
+&lt;matplotlib.figure.Figure at 0x116d30198&gt;</pre></div>
+<div class="cell md"><div class="head">cell 16 · text</div><pre>As you can see, our algorithm performance as assessed by the `portfolio_value` closely matches that of the AAPL stock price. This is not surprising as our algorithm only bought AAPL every chance it got.</pre></div>
+<div class="cell md"><div class="head">cell 17 · text</div><pre>### IPython Notebook
+
+The [IPython Notebook](http://ipython.org/notebook.html) is a very powerful browser-based interface to a Python interpreter (this tutorial was written in it). As it is already the de-facto interface for most quantitative researchers `zipline` provides an easy way to run your algorithm inside the Notebook without requiring you to use the CLI. 
+
+To use it you have to write your algorithm in a cell and let `zipline` know that it is supposed to run this algorithm. This is done via the `%%zipline` IPython magic command that is available after you run `%load_ext zipline` in a separate cell. This magic takes the same arguments as the command line interface described above.</pre></div>
+<div class="cell code"><div class="head">cell 18 · code · lines 25-25</div><pre><span class="ln">  25 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell out"><div class="head">cell 18 · saved output</div><pre>The zipline extension is already loaded. To reload it, use:
+  %reload_ext zipline</pre></div>
+<div class="cell code"><div class="head">cell 19 · code · lines 26-26</div><pre><span class="ln">  26 </span></pre></div>
+<div class="cell out"><div class="head">cell 19 · saved output</div><pre>                              AAPL  algo_volatility  algorithm_period_return  \
+2016-01-04 21:00:00+00:00  105.350              NaN             0.000000e+00   
+2016-01-05 21:00:00+00:00  102.710     1.122497e-08            -1.000000e-09   
+2016-01-06 21:00:00+00:00  100.700     1.842654e-05            -2.012000e-06   
+2016-01-07 21:00:00+00:00   96.450     6.394658e-05            -1.051300e-05   
+2016-01-08 21:00:00+00:00   96.960     6.275294e-05            -8.984000e-06   
+2016-01-11 21:00:00+00:00   98.530     7.674349e-05            -2.705000e-06   
+2016-01-12 21:00:00+00:00   99.960     8.358973e-05             4.444000e-06   
+2016-01-13 21:00:00+00:00   97.390     1.187830e-04            -1.097700e-05   
+2016-01-14 21:00:00+00:00   99.520     1.405986e-04             3.932000e-06   
+2016-01-15 21:00:00+00:00   97.130     1.649569e-04            -1.518900e-05   
+2016-01-19 21:00:00+00:00   96.660     1.570293e-04            -1.942000e-05   
+2016-01-20 21:00:00+00:00   96.790     1.503787e-04            -1.812100e-05   
+2016-01-21 21:00:00+00:00   96.300     1.449871e-04            -2.351200e-05   
+2016-01-22 21:00:00+00:00  101.420     3.023445e-04             3.792700e-05   
+2016-01-25 21:00:00+00:00   99.440     3.138152e-04             1.218600e-05   
+2016-01-26 21:00:00+00:00   99.990     3.044035e-04             1.988500e-05   
+2016-01-27 21:00:00+00:00   93.420     4.842411e-04            -7.866600e-05   
+2016-01-28 21:00:00+00:00   94.090     4.732794e-04            -6.794700e-05   
+2016-01-29 21:00:00+00:00   97.340     5.077018e-04            -1.269800e-05   
+2016-02-01 21:00:00+00:00   96.430     4.972985e-04            -2.907900e-05   
+2016-02-02 21:00:00+00:00   94.480     5.001476e-04            -6.613000e-05   
+2016-02-03 21:00:00+00:00   96.350     5.070214e-04            -2.873100e-05   
+2016-02-04 21:00:00+00:00   96.600     4.958391e-04            -2.348200e-05   
+2016-02-05 21:00:00+00:00   94.020     5.174863e-04            -8.024300e-05   
+2016-02-08 21:00:00+00:00   95.010     5.133303e-04            -5.747400e-05   
+2016-02-09 21:00:00+00:00   94.990     5.029907e-04            -5.795500e-05   
+2016-02-10 21:00:00+00:00   94.270     4.955715e-04            -7.595600e-05   
+2016-02-11 21:00:00+00:00   93.700     4.876403e-04            -9.077700e-05   
+2016-02-12 21:00:00+00:00   93.990     4.799642e-04            -8.294800e-05   
+... (538 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 20 · text</div><pre>Note that we did not have to specify an input file as above since the magic will use the contents of the cell and look for your algorithm functions there.</pre></div>
+<div class="cell code"><div class="head">cell 21 · code · lines 27-27</div><pre><span class="ln">  27 </span>pd.read_pickle(&#x27;perf_ipython.pickle&#x27;).head()</pre></div>
+<div class="cell out"><div class="head">cell 21 · saved output</div><pre>                             AAPL  algo_volatility  algorithm_period_return  \
+2016-01-04 21:00:00+00:00  105.35              NaN             0.000000e+00   
+2016-01-05 21:00:00+00:00  102.71     1.122497e-08            -1.000000e-09   
+2016-01-06 21:00:00+00:00  100.70     1.842654e-05            -2.012000e-06   
+2016-01-07 21:00:00+00:00   96.45     6.394658e-05            -1.051300e-05   
+2016-01-08 21:00:00+00:00   96.96     6.275294e-05            -8.984000e-06   
+
+                                  alpha  benchmark_period_return  \
+2016-01-04 21:00:00+00:00           NaN                -0.013983   
+2016-01-05 21:00:00+00:00 -2.247510e-07                -0.012312   
+2016-01-06 21:00:00+00:00 -4.883861e-05                -0.024771   
+2016-01-07 21:00:00+00:00  2.633450e-04                -0.048168   
+2016-01-08 21:00:00+00:00  4.879306e-04                -0.058601   
+
+                           benchmark_volatility          beta  capital_used  \
+2016-01-04 21:00:00+00:00                   NaN           NaN          0.00   
+2016-01-05 21:00:00+00:00              0.175994 -6.378047e-08      -1027.11   
+2016-01-06 21:00:00+00:00              0.137853  5.744807e-05      -1007.01   
+2016-01-07 21:00:00+00:00              0.167868  3.005102e-04       -964.51   
+2016-01-08 21:00:00+00:00              0.145654  3.118401e-04       -969.61   
+
+                           ending_cash  ending_exposure  \
+2016-01-04 21:00:00+00:00  10000000.00              0.0   
+2016-01-05 21:00:00+00:00   9998972.89           1027.1   
+2016-01-06 21:00:00+00:00   9997965.88           2014.0   
+2016-01-07 21:00:00+00:00   9997001.37           2893.5   
+2016-01-08 21:00:00+00:00   9996031.76           3878.4   
+
+                                   ...            short_exposure  short_value  \
+2016-01-04 21:00:00+00:00          ...                         0            0   
+... (34 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 22 · text</div><pre>## Access to previous prices using `data.history()`
+
+### Working example: Dual Moving Average Cross-Over
+
+The Dual Moving Average (DMA) is a classic momentum strategy. It&#x27;s probably not used by any serious trader anymore but is still very instructive. The basic idea is that we compute two rolling or moving averages (mavg) -- one with a longer window that is supposed to capture long-term trends and one shorter window that is supposed to capture short-term trends. Once the short-mavg crosses the long-mavg from below we assume that the stock price has upwards momentum and long the stock. If the short-mavg crosses from above we exit the positions as we assume the stock to go down further.
+
+As we need to have access to previous prices to implement this strategy we need a new concept: History
+
+`data.history()` is a convenience function that keeps a rolling window of data for you. The first argument is the asset or iterable of assets you&#x27;re using, the second argument is the field you&#x27;re looking for i.e. price, open, volume, the third argument is the number of bars, and the fourth argument is your frequency (either `&#x27;1d&#x27;` for `&#x27;1m&#x27;` but note that you need to have minute-level data for using `1m`). 
+
+For a more detailed description of `data.history()`&#x27;s features, see the [Quantopian docs](https://www.quantopian.com/help#ide-history). Let&#x27;s look at the strategy which should make this clear:</pre></div>
+<div class="cell code"><div class="head">cell 23 · code · lines 28-29</div><pre><span class="ln">  28 </span>pass  # sandbox: removed IPython-only line
+<span class="ln">  29 </span>figsize(12, 12)</pre></div>
+<div class="cell out"><div class="head">cell 23 · saved output</div><pre>Populating the interactive namespace from numpy and matplotlib</pre></div>
+<div class="cell code"><div class="head">cell 24 · code · lines 30-30</div><pre><span class="ln">  30 </span></pre></div>
+<div class="cell out"><div class="head">cell 24 · saved output</div><pre>&lt;matplotlib.figure.Figure at 0x1172d3ac8&gt;
+                              AAPL  algo_volatility  algorithm_period_return  \
+2014-01-02 21:00:00+00:00      NaN              NaN                 0.000000   
+2014-01-03 21:00:00+00:00      NaN         0.000000                 0.000000   
+2014-01-06 21:00:00+00:00      NaN         0.000000                 0.000000   
+2014-01-07 21:00:00+00:00      NaN         0.000000                 0.000000   
+2014-01-08 21:00:00+00:00      NaN         0.000000                 0.000000   
+2014-01-09 21:00:00+00:00      NaN         0.000000                 0.000000   
+2014-01-10 21:00:00+00:00      NaN         0.000000                 0.000000   
+2014-01-13 21:00:00+00:00      NaN         0.000000                 0.000000   
+2014-01-14 21:00:00+00:00      NaN         0.000000                 0.000000   
+2014-01-15 21:00:00+00:00      NaN         0.000000                 0.000000   
+2014-01-16 21:00:00+00:00      NaN         0.000000                 0.000000   
+2014-01-17 21:00:00+00:00      NaN         0.000000                 0.000000   
+2014-01-21 21:00:00+00:00      NaN         0.000000                 0.000000   
+2014-01-22 21:00:00+00:00      NaN         0.000000                 0.000000   
+2014-01-23 21:00:00+00:00      NaN         0.000000                 0.000000   
+2014-01-24 21:00:00+00:00      NaN         0.000000                 0.000000   
+2014-01-27 21:00:00+00:00      NaN         0.000000                 0.000000   
+2014-01-28 21:00:00+00:00      NaN         0.000000                 0.000000   
+2014-01-29 21:00:00+00:00      NaN         0.000000                 0.000000   
+2014-01-30 21:00:00+00:00      NaN         0.000000                 0.000000   
+2014-01-31 21:00:00+00:00      NaN         0.000000                 0.000000   
+2014-02-03 21:00:00+00:00      NaN         0.000000                 0.000000   
+2014-02-04 21:00:00+00:00      NaN         0.000000                 0.000000   
+2014-02-05 21:00:00+00:00      NaN         0.000000                 0.000000   
+2014-02-06 21:00:00+00:00      NaN         0.000000                 0.000000   
+2014-02-07 21:00:00+00:00      NaN         0.000000                 0.000000   
+2014-02-10 21:00:00+00:00      NaN         0.000000                 0.000000   
+2014-02-11 21:00:00+00:00      NaN         0.000000                 0.000000   
+... (476 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 25 · text</div><pre>Here we are explicitly defining an `analyze()` function that gets automatically called once the backtest is done (this is not possible on Quantopian currently).
+
+Although it might not be directly apparent, the power of `history` (pun intended) can not be under-estimated as most algorithms make use of prior market developments in one form or another. You could easily devise a strategy that trains a classifier with [`scikit-learn`](http://scikit-learn.org/stable/) which tries to predict future market movements based on past prices (note, that most of the `scikit-learn` functions require `numpy.ndarray`s rather than `pandas.DataFrame`s, so you can simply pass the underlying `ndarray` of a `DataFrame` via `.values`).
+
+We also used the `order_target()` function above. This and other functions like it can make order management and portfolio rebalancing much easier. See the [Quantopian documentation on order functions](https://www.quantopian.com/help#api-order-methods) fore more details.
+
+# Conclusions
+
+We hope that this tutorial gave you a little insight into the architecture, API, and features of `zipline`. For next steps, check out some of the [examples](https://github.com/quantopian/zipline/tree/master/zipline/examples).
+
+Feel free to ask questions on [our mailing list](https://groups.google.com/forum/#!forum/zipline), report problems on our [GitHub issue tracker](https://github.com/quantopian/zipline/issues?state=open), [get involved](https://github.com/quantopian/zipline/wiki/Contribution-Requests), and [checkout Quantopian](https://quantopian.com).</pre></div>

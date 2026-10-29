@@ -1,0 +1,406 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>115 arcticdb_example</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>115 · arcticdb_example</h1><div class='meta'><b>cuemacro_finmarketpy</b> · cuemacro_finmarketpy/finmarketpy_examples/finmarketpy_notebooks/arcticdb_example.ipynb<br>library <b>finmarketpy</b> · platform <b>none</b> · data <b>library/none</b> · 14 code cells, 137 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># Using arcticdb to read/write market data with findatapy
+
+Apr 2024 - Saeed Amen - https://www.cuemacro.com - saeed@cuemacro.com</pre></div>
+<div class="cell md"><div class="head">cell 2 · text</div><pre>## What is findatapy
+
+I&#x27;ve been working on findatapy (and it&#x27;s associated libraries) and open sourced it nearly 10 years. The basic idea of findatapy is that it can be used to download market/economic data from many sources using the same interface, and there&#x27;s also ways to store this data using Parquet files and now, with ArcticDB, which I&#x27;ll talk about shortly. I use findatapy regularly both in my teaching and we also use it a lot for downloading data at Turnleaf Analytics (https://www.turnleafanalytics.com) where we forecast macro economic data, alongside many proprietary libraries. As a result, it&#x27;s been maintained quite regularly!</pre></div>
+<div class="cell md"><div class="head">cell 3 · text</div><pre>## What is ArcticDB?
+
+ArcticDB is a serverless database engine developed by the quant hedge fund Man-AHL which makes it easy to store Pandas DataFrames, which replaces Arctic (which used a MongoDB backend). What are the main reasons to use ArcticDB:
+
+* Fast
+    * It is super fast and can process millions of rows a second on disk
+* Flexible
+    * You don&#x27;t need to specify a schema to start, and it also supports versioning (ie. it is bitemporal), so you can see different vintages of the same data.
+    * This is particularly useful when it comes to storing point-in-time data which is frequently revised (eg. macroeconomic data)
+    * It supports many different disk storage backends including `lmdb` (local disk backend), `mem` (in memory mostly for testing) and various buckets (including `s3`, `azure` etc.)
+* Familiar
+    * If you already know Python and Pandas then it&#x27;s fairly straightforward
+
+Note, that it isn&#x27;t a transactional database, so it isn&#x27;t a replacement for databases like PostgresSQL or MySQL.
+
+The full documentation for ArcticDB can be found at https://docs.arcticdb.io/latest
+
+We&#x27;ve added support for ArcticDB in findatapy to make it easy to download market/economic data with findatapy and then store/retrieve in ArcticDB.</pre></div>
+<div class="cell md"><div class="head">cell 4 · text</div><pre>## Installing ArcticDB and findatapy/associated libraries
+
+If you want to try out ArcticDB, one easy way to do this is to create a new conda environment with Anaconda using the below commands in your Anaconda Prompt (note, it you don&#x27;t have to have Anaconda though!).</pre></div>
+<div class="cell md"><div class="head">cell 5 · text</div><pre>`conda create -n py310arcticdb python=3.10`
+
+`conda activate py310arcticdb`
+
+`conda install anaconda`
+
+`pip install arcticdb finmarketpy chartpy findatapy`</pre></div>
+<div class="cell md"><div class="head">cell 6 · text</div><pre>## Using ArcticDB with findatapy to store tick market data from Dukascopy
+
+In this notebook I&#x27;m going to show how to use ArcticDB to easily store market data using findatapy.
+
+Let&#x27;s download some tick data from `dukascopy` for USDJPY spot, which is a free data source using `findatapy`. Findatapy provides a uniform wrapper to download from many different data sources. We can predefine ticker mappings from our own nicknames for tickers to the vendor tickers. It already comes out of the box, with `dukascopy` ticker mappings predefined, but these are all customisable. Note, that we haven&#x27;t used the `data_engine` property. If this isn&#x27;t set, then findatapy will download from our data source directly.</pre></div>
+<div class="cell code"><div class="head">cell 7 · code · lines 1-3</div><pre><span class="ln">   1 </span># We can disable the log so the output is neater
+<span class="ln">   2 </span>import logging, sys
+<span class="ln">   3 </span>logging.disable(sys.maxsize)</pre></div>
+<div class="cell code"><div class="head">cell 8 · code · lines 4-24</div><pre><span class="ln">   4 </span>import datetime
+<span class="ln">   5 </span>
+<span class="ln">   6 </span>from findatapy.market import Market, MarketDataRequest
+<span class="ln">   7 </span>
+<span class="ln">   8 </span># In this case we are saving predefined tick tickers to disk, and then reading back
+<span class="ln">   9 </span>from findatapy.market.ioengine import IOEngine
+<span class="ln">  10 </span>
+<span class="ln">  11 </span>md_request_download = MarketDataRequest(
+<span class="ln">  12 </span>    start_date=&quot;04 Jan 2021&quot;,
+<span class="ln">  13 </span>    finish_date=&quot;05 Jan 2021&quot;,
+<span class="ln">  14 </span>    category=&quot;fx&quot;,
+<span class="ln">  15 </span>    data_source=&#x27;dukascopy&#x27;,
+<span class="ln">  16 </span>    freq=&quot;tick&quot;,
+<span class="ln">  17 </span>    tickers=[&quot;USDJPY&quot;],
+<span class="ln">  18 </span>    fields=[&quot;bid&quot;, &quot;ask&quot;, &quot;bidv&quot;, &quot;askv&quot;],
+<span class="ln">  19 </span>    data_engine=None
+<span class="ln">  20 </span>)
+<span class="ln">  21 </span>
+<span class="ln">  22 </span>market = Market()
+<span class="ln">  23 </span>
+<span class="ln">  24 </span>df_tick = market.fetch_market(md_request=md_request_download)</pre></div>
+<div class="cell md"><div class="head">cell 9 · text</div><pre>Let&#x27;s print the output...</pre></div>
+<div class="cell code"><div class="head">cell 10 · code · lines 25-25</div><pre><span class="ln">  25 </span>print(df_tick)</pre></div>
+<div class="cell out"><div class="head">cell 10 · saved output</div><pre>                                  USDJPY.bid  USDJPY.ask  USDJPY.bidv  \
+Date                                                                    
+2021-01-04 00:00:00.247000+00:00  103.247002  103.250000          1.0   
+2021-01-04 00:00:00.349000+00:00  103.247002  103.249001          1.0   
+2021-01-04 00:00:00.715000+00:00  103.246002  103.250999          1.0   
+2021-01-04 00:00:00.816000+00:00  103.247002  103.249001          1.0   
+2021-01-04 00:00:00.917000+00:00  103.247002  103.250000          1.0   
+...                                      ...         ...          ...   
+2021-01-04 23:59:51.574000+00:00  103.135002  103.138000          1.0   
+2021-01-04 23:59:56.131000+00:00  103.135002  103.136002          1.0   
+2021-01-04 23:59:57.569000+00:00  103.135002  103.138000          1.0   
+2021-01-04 23:59:57.771000+00:00  103.135002  103.138000          1.0   
+2021-01-04 23:59:59.314000+00:00  103.135002  103.138000          1.0   
+
+                                  USDJPY.askv  
+Date                                           
+2021-01-04 00:00:00.247000+00:00         3.32  
+2021-01-04 00:00:00.349000+00:00         1.35  
+2021-01-04 00:00:00.715000+00:00         3.35  
+2021-01-04 00:00:00.816000+00:00         1.35  
+2021-01-04 00:00:00.917000+00:00         2.15  
+...                                       ...  
+2021-01-04 23:59:51.574000+00:00         3.82  
+2021-01-04 23:59:56.131000+00:00         1.25  
+2021-01-04 23:59:57.569000+00:00         4.20  
+2021-01-04 23:59:57.771000+00:00         4.01  
+2021-01-04 23:59:59.314000+00:00         3.07  
+
+[69733 rows x 4 columns]</pre></div>
+<div class="cell md"><div class="head">cell 11 · text</div><pre>Type in our ArcticDB connection string, which you&#x27;ll need to change below. Note the use of `lmdb://` means we are using the local disk to manage our ArcticDB storage. We will be using a folder called `tempdatabase` in our working directory. In practice, you can obviously set a full path. To enable `findatapy` to identify it as an `arcticdb` instance, we need to write `arcticdb:` at the start. Note, that the rest of the connection string after that is precisely what you&#x27;d input into ArcticDB if you were calling it directly. The official documentation at https://docs.arcticdb.io/latest/ explains how to construct various connection strings for ArcticDB depending on the different backends. We&#x27;ve also illustrated how to put together a connection string for s3 buckets.</pre></div>
+<div class="cell code"><div class="head">cell 12 · code · lines 26-40</div><pre><span class="ln">  26 </span>local_storage = True
+<span class="ln">  27 </span>
+<span class="ln">  28 </span># To switch between local storage or s3, it&#x27;s a matter of changing the
+<span class="ln">  29 </span># connection string (also you need to make sure your AWS S3 authentication is set etc.)
+<span class="ln">  30 </span>if local_storage:
+<span class="ln">  31 </span>    arcticdb_conn_str = &quot;arcticdb:lmdb://tempdatabase?map_size=2GB&quot;
+<span class="ln">  32 </span>else:
+<span class="ln">  33 </span>    # https://docs.arcticdb.io/latest/#s3-configuration gives more details
+<span class="ln">  34 </span>    # Note we need to prefix arcticdb: to the front so findatapy
+<span class="ln">  35 </span>    # knows what backend engine to use
+<span class="ln">  36 </span>    region = &quot;eu-west-2&quot;
+<span class="ln">  37 </span>    bucket_name = &quot;burger_king_whopper&quot; # Not sure, if this name is taken :-)
+<span class="ln">  38 </span>    path_prefix = &quot;test&quot;
+<span class="ln">  39 </span>
+<span class="ln">  40 </span>    arcticdb_conn_str = f&quot;arcticdb:s3s://s3.{region}.amazonaws.com:{bucket_name}?path_prefix={path_prefix}&amp;aws_auth=true&quot;</pre></div>
+<div class="cell md"><div class="head">cell 13 · text</div><pre>Below we set some of the parameters for writing/appending to ArcticDB.</pre></div>
+<div class="cell code"><div class="head">cell 14 · code · lines 41-66</div><pre><span class="ln">  41 </span># Set various parameters to govern how we write to ArcticDB, to use
+<span class="ln">  42 </span># versioning
+<span class="ln">  43 </span>arcticdb_dict = {
+<span class="ln">  44 </span>    # If this is set to true removes previous versions (so we only record
+<span class="ln">  45 </span>    # the final version). Not pruning versions will take more disk space.
+<span class="ln">  46 </span>    &quot;prune_previous_versions&quot;: False,
+<span class="ln">  47 </span>
+<span class="ln">  48 </span>    # Do we want to append to existing records or write
+<span class="ln">  49 </span>    # If you attempt to append with an overlapping chunk, you&#x27;ll
+<span class="ln">  50 </span>    # get an assertion failure, &quot;update&quot; allows you to change existing data
+<span class="ln">  51 </span>    &quot;write_style&quot;: &quot;write&quot;, # &quot;write&quot; / &quot;append&quot; / &quot;update&quot;
+<span class="ln">  52 </span>
+<span class="ln">  53 </span>    # If set to true will remove any existing library, before writing (careful with this!!)
+<span class="ln">  54 </span>    &quot;force_create_library&quot;: False,
+<span class="ln">  55 </span>
+<span class="ln">  56 </span>    # This enables us to take advantage of ArcticDB&#x27;s filtering of columns/dates
+<span class="ln">  57 </span>    # otherwise we would download the full dataset, and then filter
+<span class="ln">  58 </span>    # in Pandas
+<span class="ln">  59 </span>    &quot;allow_on_disk_filter&quot;: True,
+<span class="ln">  60 </span>
+<span class="ln">  61 </span>    # You can also specify your own custom queries for ArcticDB
+<span class="ln">  62 </span>    &quot;query_builder&quot;: None
+<span class="ln">  63 </span>}
+<span class="ln">  64 </span>
+<span class="ln">  65 </span># Set the ArcticDB parameters for our MarketDataRequest
+<span class="ln">  66 </span>md_request_download.arcticdb_dict = arcticdb_dict</pre></div>
+<div class="cell md"><div class="head">cell 15 · text</div><pre>We can write our tick data DataFrame into ArcticDB. We can give it the `MarketDataRequest` we used for fetching the data, which basically creates the filename in the format of `environment.category.data_source.freq.tickers` for high frequency data or in the format of `environment.category.data_source.freq` for daily data. This will enable us to more easily fetch the data using the same `MarketDataRequest` and `Market` interface. The whole point of using findatapy is that it can store ticker mappings for us, and retrieve from many different market data sources using the same interface.
+
+In this case, the symbol/table we will use for storing in ArcticDB is listed below.
+
+* `backtest.fx.tick.dukascopy.NYC.EURUSD`
+* ie. the environment of our data is `backtest`
+* the `category` is `fx`
+* the `data_source` is `dukascopy`
+* the `freq` is `tick`
+* the `cut` (or time of close) is `NYC`
+* the `tickers` is `EURUSD`</pre></div>
+<div class="cell md"><div class="head">cell 16 · text</div><pre>## `write` to ArcticDB
+
+The Jupyter notebook [market_data_example.ipynb](../market_data_example.ipynb) explains in more detail this ticker format and the concept of a `MarketDataRequest`. We dump it disk using the `IOEngine` class. Note that the `write_time_series_cache_to_disk` and `read_time_series_from_disk` reads/writes from ArcticDB. We need to make sure that when we&#x27;re writing to disk, we have a data licence to do so (and this will clearly vary between data vendors), and in particular, that only those who read from the disk are authorised to use that data. Note, that we do not need to fill the `fname` parameter, because that will automatically get constructed from the `MarketDataRequest`. We are doing a `write` to ArcticDB is in this instance.</pre></div>
+<div class="cell code"><div class="head">cell 17 · code · lines 67-70</div><pre><span class="ln">  67 </span>IOEngine().write_time_series_cache_to_disk(data_frame=df_tick, engine=arcticdb_conn_str, md_request=md_request_download)
+<span class="ln">  68 </span>
+<span class="ln">  69 </span># Snap the time, so we can fetch this vintage later
+<span class="ln">  70 </span>earlier_download_time = datetime.datetime.now().utcnow()</pre></div>
+<div class="cell md"><div class="head">cell 18 · text</div><pre>We could fetch the data directly from ArcticDB using the symbol/table name ie. `backtest.fx.dukascopy.tick.NYC.USDJPY` and `IOEngine`</pre></div>
+<div class="cell code"><div class="head">cell 19 · code · lines 71-74</div><pre><span class="ln">  71 </span>symbol = &quot;backtest.fx.dukascopy.tick.NYC.USDJPY&quot; 
+<span class="ln">  72 </span>df_read_tick = IOEngine().read_time_series_cache_from_disk(symbol, engine=arcticdb_conn_str)
+<span class="ln">  73 </span>
+<span class="ln">  74 </span>print(df_read_tick)</pre></div>
+<div class="cell out"><div class="head">cell 19 · saved output</div><pre>                                  USDJPY.bid  USDJPY.ask  USDJPY.bidv  \
+Date                                                                    
+2021-01-04 00:00:00.247000+00:00  103.247002  103.250000          1.0   
+2021-01-04 00:00:00.349000+00:00  103.247002  103.249001          1.0   
+2021-01-04 00:00:00.715000+00:00  103.246002  103.250999          1.0   
+2021-01-04 00:00:00.816000+00:00  103.247002  103.249001          1.0   
+2021-01-04 00:00:00.917000+00:00  103.247002  103.250000          1.0   
+...                                      ...         ...          ...   
+2021-01-04 23:59:51.574000+00:00  103.135002  103.138000          1.0   
+2021-01-04 23:59:56.131000+00:00  103.135002  103.136002          1.0   
+2021-01-04 23:59:57.569000+00:00  103.135002  103.138000          1.0   
+2021-01-04 23:59:57.771000+00:00  103.135002  103.138000          1.0   
+2021-01-04 23:59:59.314000+00:00  103.135002  103.138000          1.0   
+
+                                  USDJPY.askv  
+Date                                           
+2021-01-04 00:00:00.247000+00:00         3.32  
+2021-01-04 00:00:00.349000+00:00         1.35  
+2021-01-04 00:00:00.715000+00:00         3.35  
+2021-01-04 00:00:00.816000+00:00         1.35  
+2021-01-04 00:00:00.917000+00:00         2.15  
+...                                       ...  
+2021-01-04 23:59:51.574000+00:00         3.82  
+2021-01-04 23:59:56.131000+00:00         1.25  
+2021-01-04 23:59:57.569000+00:00         4.20  
+2021-01-04 23:59:57.771000+00:00         4.01  
+2021-01-04 23:59:59.314000+00:00         3.07  
+
+[69733 rows x 4 columns]</pre></div>
+<div class="cell md"><div class="head">cell 20 · text</div><pre>## `append` to ArcticDB
+
+Or we can just use the `MarketDataRequest` object we populated earlier. To make it fetch from ArcticDB instead of Dukascopy, we just need to set the `data_engine` property to give it the ArcticDB connection string. Note that we are downloading data strictly after the initial data we wrote, so it won&#x27;t overlap.</pre></div>
+<div class="cell code"><div class="head">cell 21 · code · lines 75-89</div><pre><span class="ln">  75 </span># Now download a second set of data and write it for &quot;append&quot;
+<span class="ln">  76 </span># Note: we&#x27;ll get an assertion error, if we try to append before the end
+<span class="ln">  77 </span># of the existing time series on disk
+<span class="ln">  78 </span>md_request_download.start_date = &quot;06 Jan 2021&quot;
+<span class="ln">  79 </span>md_request_download.finish_date = &quot;07 Jan 2021&quot;
+<span class="ln">  80 </span>md_request_download.arcticdb_dict[&quot;write_style&quot;] = &quot;append&quot;
+<span class="ln">  81 </span>
+<span class="ln">  82 </span>df_tick_later = market.fetch_market(md_request=md_request_download)
+<span class="ln">  83 </span>IOEngine().write_time_series_cache_to_disk(data_frame=df_tick_later,
+<span class="ln">  84 </span>                                           engine=arcticdb_conn_str,
+<span class="ln">  85 </span>                                           md_request=md_request_download)
+<span class="ln">  86 </span>
+<span class="ln">  87 </span># This time we use the Market wrapper to download data
+<span class="ln">  88 </span># Given we don&#x27;t specify an &quot;as_of&quot; property, we&#x27;ll get the later version
+<span class="ln">  89 </span>later_download_time = datetime.datetime.now().utcnow()</pre></div>
+<div class="cell md"><div class="head">cell 22 · text</div><pre>We will now fetch back the data, using the `Market` interface. Note, that this data straddles our initial download and the second one which we appended.</pre></div>
+<div class="cell code"><div class="head">cell 23 · code · lines 90-99</div><pre><span class="ln">  90 </span>md_request_local_cache = MarketDataRequest(
+<span class="ln">  91 </span>    md_request=md_request_download
+<span class="ln">  92 </span>)
+<span class="ln">  93 </span>
+<span class="ln">  94 </span>md_request_local_cache.start_date = &quot;04 Jan 2021 10:00&quot;
+<span class="ln">  95 </span>md_request_local_cache.finish_date = &quot;06 Jan 2021 14:00&quot;
+<span class="ln">  96 </span>md_request_local_cache.data_engine = arcticdb_conn_str
+<span class="ln">  97 </span>md_request_local_cache.cache_algo = &quot;cache_algo_return&quot;
+<span class="ln">  98 </span>
+<span class="ln">  99 </span>df_read_tick = Market().fetch_market(md_request=md_request_local_cache)</pre></div>
+<div class="cell code"><div class="head">cell 24 · code · lines 100-102</div><pre><span class="ln"> 100 </span> # We should see the 1st write and 2nd append combined, ie. latest write
+<span class="ln"> 101 </span>print(&quot;No as_of specified, so we&#x27;ll get the latest write!&quot;)
+<span class="ln"> 102 </span>print(df_read_tick)</pre></div>
+<div class="cell out"><div class="head">cell 24 · saved output</div><pre>No as_of specified, so we&#x27;ll get the latest write!
+                                  USDJPY.bid  USDJPY.ask  USDJPY.bidv  \
+Date                                                                    
+2021-01-04 10:00:00.092000+00:00  102.742996  102.745003         1.00   
+2021-01-04 10:00:00.198000+00:00  102.741997  102.745003         1.50   
+2021-01-04 10:00:00.403000+00:00  102.742996  102.746002         1.00   
+2021-01-04 10:00:00.966000+00:00  102.744003  102.747002         1.00   
+2021-01-04 10:00:01.220000+00:00  102.746002  102.748001         1.00   
+...                                      ...         ...          ...   
+2021-01-06 13:59:59.100000+00:00  103.176003  103.178001         1.31   
+2021-01-06 13:59:59.252000+00:00  103.174004  103.178001         4.87   
+2021-01-06 13:59:59.404000+00:00  103.174004  103.177002         1.87   
+2021-01-06 13:59:59.860000+00:00  103.175003  103.178001         1.50   
+2021-01-06 13:59:59.961000+00:00  103.174004  103.177002         4.62   
+
+                                  USDJPY.askv  
+Date                                           
+2021-01-04 10:00:00.092000+00:00         1.25  
+2021-01-04 10:00:00.198000+00:00         1.06  
+2021-01-04 10:00:00.403000+00:00         1.12  
+2021-01-04 10:00:00.966000+00:00         3.31  
+2021-01-04 10:00:01.220000+00:00         2.56  
+...                                       ...  
+2021-01-06 13:59:59.100000+00:00         1.00  
+2021-01-06 13:59:59.252000+00:00         1.69  
+2021-01-06 13:59:59.404000+00:00         1.69  
+2021-01-06 13:59:59.860000+00:00         1.50  
+2021-01-06 13:59:59.961000+00:00         1.00  
+
+[96784 rows x 4 columns]</pre></div>
+<div class="cell md"><div class="head">cell 25 · text</div><pre>## Using `as_of` parameter to fetch different vintages
+
+We can also try reading from our earlier vintage, by setting the `as_of` parameter.</pre></div>
+<div class="cell code"><div class="head">cell 26 · code · lines 103-109</div><pre><span class="ln"> 103 </span># Let&#x27;s instead take the first vintage
+<span class="ln"> 104 </span>md_request_local_cache.as_of = earlier_download_time
+<span class="ln"> 105 </span>df_read_tick = Market().fetch_market(md_request=md_request_local_cache)
+<span class="ln"> 106 </span>
+<span class="ln"> 107 </span># We should only see the earlier vintage
+<span class="ln"> 108 </span>print(&quot;See the earlier vintage write!&quot;)
+<span class="ln"> 109 </span>print(df_read_tick)</pre></div>
+<div class="cell out"><div class="head">cell 26 · saved output</div><pre>See the earlier vintage write!
+                                  USDJPY.bid  USDJPY.ask  USDJPY.bidv  \
+Date                                                                    
+2021-01-04 10:00:00.092000+00:00  102.742996  102.745003          1.0   
+2021-01-04 10:00:00.198000+00:00  102.741997  102.745003          1.5   
+2021-01-04 10:00:00.403000+00:00  102.742996  102.746002          1.0   
+2021-01-04 10:00:00.966000+00:00  102.744003  102.747002          1.0   
+2021-01-04 10:00:01.220000+00:00  102.746002  102.748001          1.0   
+...                                      ...         ...          ...   
+2021-01-04 23:59:51.574000+00:00  103.135002  103.138000          1.0   
+2021-01-04 23:59:56.131000+00:00  103.135002  103.136002          1.0   
+2021-01-04 23:59:57.569000+00:00  103.135002  103.138000          1.0   
+2021-01-04 23:59:57.771000+00:00  103.135002  103.138000          1.0   
+2021-01-04 23:59:59.314000+00:00  103.135002  103.138000          1.0   
+
+                                  USDJPY.askv  
+Date                                           
+2021-01-04 10:00:00.092000+00:00         1.25  
+2021-01-04 10:00:00.198000+00:00         1.06  
+2021-01-04 10:00:00.403000+00:00         1.12  
+2021-01-04 10:00:00.966000+00:00         3.31  
+2021-01-04 10:00:01.220000+00:00         2.56  
+...                                       ...  
+2021-01-04 23:59:51.574000+00:00         3.82  
+2021-01-04 23:59:56.131000+00:00         1.25  
+2021-01-04 23:59:57.569000+00:00         4.20  
+2021-01-04 23:59:57.771000+00:00         4.01  
+2021-01-04 23:59:59.314000+00:00         3.07  
+
+[42771 rows x 4 columns]</pre></div>
+<div class="cell md"><div class="head">cell 27 · text</div><pre>We can now try to get the later vintage.</pre></div>
+<div class="cell code"><div class="head">cell 28 · code · lines 110-116</div><pre><span class="ln"> 110 </span># We can also specify the later write time
+<span class="ln"> 111 </span>md_request_local_cache.as_of = later_download_time
+<span class="ln"> 112 </span>df_read_tick = Market().fetch_market(md_request=md_request_local_cache)
+<span class="ln"> 113 </span>
+<span class="ln"> 114 </span># We should only see the latest vintage
+<span class="ln"> 115 </span>print(&quot;See the latest vintage write!&quot;)
+<span class="ln"> 116 </span>print(df_read_tick)</pre></div>
+<div class="cell out"><div class="head">cell 28 · saved output</div><pre>See the latest vintage write!
+                                  USDJPY.bid  USDJPY.ask  USDJPY.bidv  \
+Date                                                                    
+2021-01-04 10:00:00.092000+00:00  102.742996  102.745003         1.00   
+2021-01-04 10:00:00.198000+00:00  102.741997  102.745003         1.50   
+2021-01-04 10:00:00.403000+00:00  102.742996  102.746002         1.00   
+2021-01-04 10:00:00.966000+00:00  102.744003  102.747002         1.00   
+2021-01-04 10:00:01.220000+00:00  102.746002  102.748001         1.00   
+...                                      ...         ...          ...   
+2021-01-06 13:59:59.100000+00:00  103.176003  103.178001         1.31   
+2021-01-06 13:59:59.252000+00:00  103.174004  103.178001         4.87   
+2021-01-06 13:59:59.404000+00:00  103.174004  103.177002         1.87   
+2021-01-06 13:59:59.860000+00:00  103.175003  103.178001         1.50   
+2021-01-06 13:59:59.961000+00:00  103.174004  103.177002         4.62   
+
+                                  USDJPY.askv  
+Date                                           
+2021-01-04 10:00:00.092000+00:00         1.25  
+2021-01-04 10:00:00.198000+00:00         1.06  
+2021-01-04 10:00:00.403000+00:00         1.12  
+2021-01-04 10:00:00.966000+00:00         3.31  
+2021-01-04 10:00:01.220000+00:00         2.56  
+...                                       ...  
+2021-01-06 13:59:59.100000+00:00         1.00  
+2021-01-06 13:59:59.252000+00:00         1.69  
+2021-01-06 13:59:59.404000+00:00         1.69  
+2021-01-06 13:59:59.860000+00:00         1.50  
+2021-01-06 13:59:59.961000+00:00         1.00  
+
+[96784 rows x 4 columns]</pre></div>
+<div class="cell md"><div class="head">cell 29 · text</div><pre>## `update` to ArcticDB
+
+Download date for `6 Jan 2021` and then write to disk as an `update` (after multiplying it), modifying an exisitng chunk of data already on disk.</pre></div>
+<div class="cell code"><div class="head">cell 30 · code · lines 117-130</div><pre><span class="ln"> 117 </span># Finally let&#x27;s try doing an update of an existing continuous chunk
+<span class="ln"> 118 </span># Note: if part of our update ends up being before/after the existing
+<span class="ln"> 119 </span># dataset, it will fail
+<span class="ln"> 120 </span>md_request_download.start_date = &quot;06 Jan 2021&quot;
+<span class="ln"> 121 </span>md_request_download.finish_date = &quot;07 Jan 2021&quot;
+<span class="ln"> 122 </span>md_request_download.arcticdb_dict[&quot;write_style&quot;] = &quot;update&quot;
+<span class="ln"> 123 </span>
+<span class="ln"> 124 </span>df_tick_later = market.fetch_market(md_request=md_request_download)
+<span class="ln"> 125 </span>
+<span class="ln"> 126 </span># Modify the data, so we can see the obvious difference, when reading back later!
+<span class="ln"> 127 </span>df_tick_later = df_tick_later * 10.0
+<span class="ln"> 128 </span>IOEngine().write_time_series_cache_to_disk(data_frame=df_tick_later,
+<span class="ln"> 129 </span>                                           engine=arcticdb_conn_str,
+<span class="ln"> 130 </span>                                           md_request=md_request_download)</pre></div>
+<div class="cell md"><div class="head">cell 31 · text</div><pre>Let&#x27;s read back from an earlier chunk, including the updating section. Given we don&#x27;t specify the `as_of` it will just give us the latest version.</pre></div>
+<div class="cell code"><div class="head">cell 32 · code · lines 131-137</div><pre><span class="ln"> 131 </span>md_request_local_cache.start_date = &quot;04 Jan 2021 10:00&quot;
+<span class="ln"> 132 </span>md_request_local_cache.finish_date = &quot;08 Jan 2021 14:00&quot;
+<span class="ln"> 133 </span>md_request_local_cache.as_of = None
+<span class="ln"> 134 </span>df_read_updated_tick = Market().fetch_market(md_request=md_request_local_cache)
+<span class="ln"> 135 </span>
+<span class="ln"> 136 </span>print(&quot;Updated tick (should be 10 larger!)&quot;)
+<span class="ln"> 137 </span>print(df_read_updated_tick)</pre></div>
+<div class="cell out"><div class="head">cell 32 · saved output</div><pre>Updated tick (should be 10 larger!)
+                                   USDJPY.bid   USDJPY.ask  USDJPY.bidv  \
+Date                                                                      
+2021-01-04 10:00:00.092000+00:00   102.742996   102.745003          1.0   
+2021-01-04 10:00:00.198000+00:00   102.741997   102.745003          1.5   
+2021-01-04 10:00:00.403000+00:00   102.742996   102.746002          1.0   
+2021-01-04 10:00:00.966000+00:00   102.744003   102.747002          1.0   
+2021-01-04 10:00:01.220000+00:00   102.746002   102.748001          1.0   
+...                                       ...          ...          ...   
+2021-01-06 23:59:40.194000+00:00  1030.250000  1030.280029         12.5   
+2021-01-06 23:59:40.295000+00:00  1030.250000  1030.270020         10.0   
+2021-01-06 23:59:40.598000+00:00  1030.250000  1030.270020         10.0   
+2021-01-06 23:59:40.700000+00:00  1030.219971  1030.270020         10.0   
+2021-01-06 23:59:44.474000+00:00  1030.229980  1030.260010         10.0   
+
+                                  USDJPY.askv  
+Date                                           
+2021-01-04 10:00:00.092000+00:00     1.250000  
+2021-01-04 10:00:00.198000+00:00     1.060000  
+2021-01-04 10:00:00.403000+00:00     1.120000  
+2021-01-04 10:00:00.966000+00:00     3.310000  
+2021-01-04 10:00:01.220000+00:00     2.560000  
+...                                       ...  
+2021-01-06 23:59:40.194000+00:00    13.900000  
+2021-01-06 23:59:40.295000+00:00    24.400002  
+2021-01-06 23:59:40.598000+00:00    29.500000  
+2021-01-06 23:59:40.700000+00:00    28.900002  
+2021-01-06 23:59:44.474000+00:00    37.000000  
+
+[131522 rows x 4 columns]</pre></div>
+<div class="cell md"><div class="head">cell 33 · text</div><pre>## Conclusion</pre></div>
+<div class="cell md"><div class="head">cell 34 · text</div><pre>We have seen how we can use findatapy combined with ArcticDB, to download market data pretty easy and also how to write/read this same data from ArcticDB. We have seen the different types of writing, notable `write`, `append` and `update`.</pre></div>

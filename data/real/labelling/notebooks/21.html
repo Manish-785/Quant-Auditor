@@ -1,0 +1,117 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>21 02_vectorized_backtest</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>21 · 02_vectorized_backtest</h1><div class='meta'><b>PacktPublishing/ML4T 2nd ed</b> · PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition/08_ml4t_workflow/02_vectorized_backtest.ipynb<br>library <b>?</b> · platform <b>none</b> · data <b>?</b> · 17 code cells, 51 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># Vectorized Backtest</pre></div>
+<div class="cell code"><div class="head">cell 2 · code · lines 1-2</div><pre><span class="ln">   1 </span>import warnings
+<span class="ln">   2 </span>warnings.filterwarnings(&#x27;ignore&#x27;)</pre></div>
+<div class="cell code"><div class="head">cell 3 · code · lines 3-15</div><pre><span class="ln">   3 </span>from pathlib import Path
+<span class="ln">   4 </span>from time import time
+<span class="ln">   5 </span>import datetime
+<span class="ln">   6 </span>
+<span class="ln">   7 </span>import numpy as np
+<span class="ln">   8 </span>import pandas as pd
+<span class="ln">   9 </span>import pandas_datareader.data as web
+<span class="ln">  10 </span>
+<span class="ln">  11 </span>from scipy.stats import spearmanr
+<span class="ln">  12 </span>
+<span class="ln">  13 </span>import matplotlib.pyplot as plt
+<span class="ln">  14 </span>from matplotlib.ticker import FuncFormatter
+<span class="ln">  15 </span>import seaborn as sns</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 16-17</div><pre><span class="ln">  16 </span>sns.set_style(&#x27;whitegrid&#x27;)
+<span class="ln">  17 </span>np.random.seed(42)</pre></div>
+<div class="cell md"><div class="head">cell 5 · text</div><pre>## Load Data</pre></div>
+<div class="cell md"><div class="head">cell 6 · text</div><pre>### Return Predictions</pre></div>
+<div class="cell code"><div class="head">cell 7 · code · lines 18-18</div><pre><span class="ln">  18 </span>DATA_DIR = Path(&#x27;..&#x27;, &#x27;data&#x27;)</pre></div>
+<div class="cell code"><div class="head">cell 8 · code · lines 19-20</div><pre><span class="ln">  19 </span>data = pd.read_hdf(&#x27;00_data/backtest.h5&#x27;, &#x27;data&#x27;)
+<span class="ln">  20 </span>data.info()</pre></div>
+<div class="cell out"><div class="head">cell 8 · saved output</div><pre>&lt;class &#x27;pandas.core.frame.DataFrame&#x27;&gt;
+MultiIndex: 190451 entries, (&#x27;AAL&#x27;, Timestamp(&#x27;2014-12-09 00:00:00&#x27;)) to (&#x27;YUM&#x27;, Timestamp(&#x27;2017-11-30 00:00:00&#x27;))
+Data columns (total 6 columns):
+ #   Column     Non-Null Count   Dtype  
+---  ------     --------------   -----  
+ 0   predicted  74054 non-null   float64
+ 1   open       190451 non-null  float64
+ 2   high       190451 non-null  float64
+ 3   low        190451 non-null  float64
+ 4   close      190451 non-null  float64
+ 5   volume     190451 non-null  float64
+dtypes: float64(6)
+memory usage: 10.2+ MB</pre></div>
+<div class="cell md"><div class="head">cell 9 · text</div><pre>### SP500 Benchmark</pre></div>
+<div class="cell code"><div class="head">cell 10 · code · lines 21-21</div><pre><span class="ln">  21 </span>sp500 = web.DataReader(&#x27;SP500&#x27;, &#x27;fred&#x27;, &#x27;2014&#x27;, &#x27;2018&#x27;).pct_change()</pre></div>
+<div class="cell code"><div class="head">cell 11 · code · lines 22-22</div><pre><span class="ln">  22 </span>sp500.info()</pre></div>
+<div class="cell out"><div class="head">cell 11 · saved output</div><pre>&lt;class &#x27;pandas.core.frame.DataFrame&#x27;&gt;
+DatetimeIndex: 1044 entries, 2014-01-01 to 2018-01-01
+Data columns (total 1 columns):
+ #   Column  Non-Null Count  Dtype  
+---  ------  --------------  -----  
+ 0   SP500   1042 non-null   float64
+dtypes: float64(1)
+memory usage: 16.3 KB</pre></div>
+<div class="cell md"><div class="head">cell 12 · text</div><pre>## Compute Forward Returns</pre></div>
+<div class="cell code"><div class="head">cell 13 · code · lines 23-24</div><pre><span class="ln">  23 </span>daily_returns = data.open.unstack(&#x27;ticker&#x27;).sort_index().pct_change()
+<span class="ln">  24 </span>daily_returns.info()</pre></div>
+<div class="cell out"><div class="head">cell 13 · saved output</div><pre>&lt;class &#x27;pandas.core.frame.DataFrame&#x27;&gt;
+DatetimeIndex: 751 entries, 2014-12-09 to 2017-11-30
+Columns: 257 entries, AAL to YUM
+dtypes: float64(257)
+memory usage: 1.5 MB</pre></div>
+<div class="cell code"><div class="head">cell 14 · code · lines 25-25</div><pre><span class="ln">  25 </span>fwd_returns = daily_returns.shift(-1)</pre></div>
+<div class="cell md"><div class="head">cell 15 · text</div><pre>## Generate Signals</pre></div>
+<div class="cell code"><div class="head">cell 16 · code · lines 26-27</div><pre><span class="ln">  26 </span>predictions = data.predicted.unstack(&#x27;ticker&#x27;)
+<span class="ln">  27 </span>predictions.info()</pre></div>
+<div class="cell out"><div class="head">cell 16 · saved output</div><pre>&lt;class &#x27;pandas.core.frame.DataFrame&#x27;&gt;
+DatetimeIndex: 751 entries, 2014-12-09 to 2017-04-14
+Columns: 257 entries, AAL to YUM
+dtypes: float64(257)
+memory usage: 1.5 MB</pre></div>
+<div class="cell code"><div class="head">cell 17 · code · lines 28-28</div><pre><span class="ln">  28 </span>N_LONG = N_SHORT = 15</pre></div>
+<div class="cell code"><div class="head">cell 18 · code · lines 29-36</div><pre><span class="ln">  29 </span>long_signals = ((predictions
+<span class="ln">  30 </span>                .where(predictions &gt; 0)
+<span class="ln">  31 </span>                .rank(axis=1, ascending=False) &gt; N_LONG)
+<span class="ln">  32 </span>                .astype(int))
+<span class="ln">  33 </span>short_signals = ((predictions
+<span class="ln">  34 </span>                  .where(predictions &lt; 0)
+<span class="ln">  35 </span>                  .rank(axis=1) &gt; N_SHORT)
+<span class="ln">  36 </span>                 .astype(int))</pre></div>
+<div class="cell md"><div class="head">cell 19 · text</div><pre>## Compute Portfolio Returns</pre></div>
+<div class="cell code"><div class="head">cell 20 · code · lines 37-39</div><pre><span class="ln">  37 </span>long_returns = long_signals.mul(fwd_returns).mean(axis=1)
+<span class="ln">  38 </span>short_returns = short_signals.mul(-fwd_returns).mean(axis=1)
+<span class="ln">  39 </span>strategy = long_returns.add(short_returns).to_frame(&#x27;Strategy&#x27;)</pre></div>
+<div class="cell md"><div class="head">cell 21 · text</div><pre>## Plot results</pre></div>
+<div class="cell code"><div class="head">cell 22 · code · lines 40-48</div><pre><span class="ln">  40 </span>fig, axes = plt.subplots(ncols=2, figsize=(14,5))
+<span class="ln">  41 </span>strategy.join(sp500).add(1).cumprod().sub(1).plot(ax=axes[0], title=&#x27;Cumulative Return&#x27;)
+<span class="ln">  42 </span>sns.distplot(strategy.dropna(), ax=axes[1], hist=False, label=&#x27;Strategy&#x27;)
+<span class="ln">  43 </span>sns.distplot(sp500, ax=axes[1], hist=False, label=&#x27;SP500&#x27;)
+<span class="ln">  44 </span>axes[1].set_title(&#x27;Daily Standard Deviation&#x27;)
+<span class="ln">  45 </span>axes[0].yaxis.set_major_formatter(FuncFormatter(lambda y, _: &#x27;{:.0%}&#x27;.format(y))) 
+<span class="ln">  46 </span>axes[1].xaxis.set_major_formatter(FuncFormatter(lambda y, _: &#x27;{:.0%}&#x27;.format(y))) 
+<span class="ln">  47 </span>sns.despine()
+<span class="ln">  48 </span>fig.tight_layout();</pre></div>
+<div class="cell out"><div class="head">cell 22 · saved output</div><pre>&lt;Figure size 1008x360 with 2 Axes&gt;</pre></div>
+<div class="cell code"><div class="head">cell 23 · code · lines 49-49</div><pre><span class="ln">  49 </span>res = strategy.join(sp500).dropna()</pre></div>
+<div class="cell code"><div class="head">cell 24 · code · lines 50-50</div><pre><span class="ln">  50 </span>res.std()</pre></div>
+<div class="cell out"><div class="head">cell 24 · saved output</div><pre>Strategy    0.001981
+SP500       0.007923
+dtype: float64</pre></div>
+<div class="cell code"><div class="head">cell 25 · code · lines 51-51</div><pre><span class="ln">  51 </span>res.corr()</pre></div>
+<div class="cell out"><div class="head">cell 25 · saved output</div><pre>          Strategy   SP500
+Strategy    1.0000 -0.1184
+SP500      -0.1184  1.0000</pre></div>

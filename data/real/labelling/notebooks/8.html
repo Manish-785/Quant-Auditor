@@ -1,0 +1,403 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>8 2020-05-20-backtest_crypto</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>8 · 2020-05-20-backtest_crypto</h1><div class='meta'><b>enzoampil/fastquant</b> · enzoampil_fastquant/examples/2020-05-20-backtest_crypto.ipynb<br>library <b>?</b> · platform <b>none</b> · data <b>?</b> · 26 code cells, 123 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># &quot;backtesting crypto&quot;
+&gt; &quot;How to fetch and backtest crypto data using fastquant&quot;
+
+- toc: true
+- branch: master
+- badges: true
+- comments: true
+- author: Jerome de Leon
+- categories: [crypto, backtest, grid search]</pre></div>
+<div class="cell md"><div class="head">cell 2 · text</div><pre>&lt;a href=&quot;https://colab.research.google.com/github/enzoampil/fastquant/blob/master/examples/2020-05-20-backtest_crypto.ipynb&quot; target=&quot;_parent&quot;&gt;&lt;img src=&quot;https://colab.research.google.com/assets/colab-badge.svg&quot; alt=&quot;Open In Colab&quot;/&gt;&lt;/a&gt;</pre></div>
+<div class="cell code"><div class="head">cell 3 · code · lines 1-3</div><pre><span class="ln">   1 </span># uncomment to install in colab
+<span class="ln">   2 </span># !pip3 install fastquant --update
+<span class="ln">   3 </span># or pip install git+https://www.github.com/enzoampil/fastquant.git@history</pre></div>
+<div class="cell md"><div class="head">cell 4 · text</div><pre>## fetch data from binance</pre></div>
+<div class="cell code"><div class="head">cell 5 · code · lines 4-10</div><pre><span class="ln">   4 </span>from fastquant import get_crypto_data
+<span class="ln">   5 </span>
+<span class="ln">   6 </span>crypto = get_crypto_data(&quot;BTC/USDT&quot;, 
+<span class="ln">   7 </span>                         &quot;2018-12-01&quot;, 
+<span class="ln">   8 </span>                         &quot;2019-12-31&quot;,
+<span class="ln">   9 </span>                         time_resolution=&#x27;1d&#x27;
+<span class="ln">  10 </span>                        )</pre></div>
+<div class="cell code"><div class="head">cell 6 · code · lines 11-11</div><pre><span class="ln">  11 </span>crypto.tail()</pre></div>
+<div class="cell out"><div class="head">cell 6 · saved output</div><pre>               open     high      low    close        volume
+dt                                                          
+2019-12-27  7202.00  7275.86  7076.42  7254.74  33642.701861
+2019-12-28  7254.77  7365.01  7238.67  7316.14  26848.982199
+2019-12-29  7315.36  7528.45  7288.00  7388.24  31387.106085
+2019-12-30  7388.43  7408.24  7220.00  7246.00  29605.911782
+2019-12-31  7246.00  7320.00  7145.01  7195.23  25954.453533</pre></div>
+<div class="cell md"><div class="head">cell 7 · text</div><pre>## run backtest with a grid of values</pre></div>
+<div class="cell code"><div class="head">cell 8 · code · lines 12-20</div><pre><span class="ln">  12 </span>from fastquant import backtest
+<span class="ln">  13 </span>
+<span class="ln">  14 </span>results = backtest(&#x27;smac&#x27;, 
+<span class="ln">  15 </span>                   crypto, 
+<span class="ln">  16 </span>                   fast_period=[7,14,21,28], 
+<span class="ln">  17 </span>                   slow_period=[30,45,60,75],
+<span class="ln">  18 </span>                   plot=False,
+<span class="ln">  19 </span>                   verbose=False
+<span class="ln">  20 </span>                  )</pre></div>
+<div class="cell out"><div class="head">cell 8 · saved output</div><pre>===Global level arguments===
+init_cash : 100000
+buy_prop : 1
+sell_prop : 1
+commission : 0.0075
+===Strategy level arguments===
+fast_period : 7
+slow_period : 30
+Final Portfolio Value: 167957.05730000004
+Final PnL: 67957.06
+===Global level arguments===
+init_cash : 100000
+buy_prop : 1
+sell_prop : 1
+commission : 0.0075
+===Strategy level arguments===
+fast_period : 7
+slow_period : 45
+Final Portfolio Value: 200109.894525
+Final PnL: 100109.89
+===Global level arguments===
+init_cash : 100000
+buy_prop : 1
+sell_prop : 1
+commission : 0.0075
+===Strategy level arguments===
+fast_period : 7
+slow_period : 60
+Final Portfolio Value: 189298.80590000006
+Final PnL: 89298.81
+... (133 more lines)</pre></div>
+<div class="cell code"><div class="head">cell 9 · code · lines 21-21</div><pre><span class="ln">  21 </span>results.head()</pre></div>
+<div class="cell out"><div class="head">cell 9 · saved output</div><pre>   strat_id  init_cash  buy_prop  sell_prop  commission execution_type  \
+0         3     100000         1          1      0.0075          close   
+1        14     100000         1          1      0.0075          close   
+2         7     100000         1          1      0.0075          close   
+3        11     100000         1          1      0.0075          close   
+4        15     100000         1          1      0.0075          close   
+
+  channel symbol  fast_period  slow_period      rtot      ravg     rnorm  \
+0    None   None            7           75  0.949014  0.002397  0.829272   
+1    None   None           28           60  0.931504  0.002352  0.809002   
+2    None   None           14           75  0.830975  0.002098  0.696898   
+3    None   None           21           75  0.782243  0.001975  0.645083   
+4    None   None           28           75  0.769574  0.001943  0.631874   
+
+    rnorm100  sharperatio        pnl    final_value  
+0  82.927229     0.987367  158316.23  258316.234050  
+1  80.900205     0.986999  153832.42  253832.420400  
+2  69.689847     0.984563  129555.54  229555.539175  
+3  64.508323     0.983142  118637.07  218637.072700  
+4  63.187426     0.982741  115884.74  215884.739100  </pre></div>
+<div class="cell md"><div class="head">cell 10 · text</div><pre>That&#x27;s a 258% maximum profit using only SMAC because bitcoin was bullish all time long!</pre></div>
+<div class="cell code"><div class="head">cell 11 · code · lines 22-24</div><pre><span class="ln">  22 </span>#get best parameters on top row 
+<span class="ln">  23 </span>fast_best, slow_best = results.iloc[0][[&quot;fast_period&quot;,&quot;slow_period&quot;]]
+<span class="ln">  24 </span>fast_best, slow_best</pre></div>
+<div class="cell out"><div class="head">cell 11 · saved output</div><pre>(7, 75)</pre></div>
+<div class="cell md"><div class="head">cell 12 · text</div><pre>## run backtest using optimum values</pre></div>
+<div class="cell code"><div class="head">cell 13 · code · lines 25-27</div><pre><span class="ln">  25 </span>import matplotlib as pl
+<span class="ln">  26 </span>pl.style.use(&quot;default&quot;)
+<span class="ln">  27 </span>pl.rcParams[&quot;figure.figsize&quot;] = (9,5)</pre></div>
+<div class="cell code"><div class="head">cell 14 · code · lines 28-34</div><pre><span class="ln">  28 </span>results = backtest(&#x27;smac&#x27;, 
+<span class="ln">  29 </span>                   crypto, 
+<span class="ln">  30 </span>                   fast_period=fast_best, 
+<span class="ln">  31 </span>                   slow_period=slow_best,
+<span class="ln">  32 </span>                   plot=True,
+<span class="ln">  33 </span>                   verbose=False
+<span class="ln">  34 </span>                  )</pre></div>
+<div class="cell out"><div class="head">cell 14 · saved output</div><pre>===Global level arguments===
+init_cash : 100000
+buy_prop : 1
+sell_prop : 1
+commission : 0.0075
+===Strategy level arguments===
+fast_period : 7
+slow_period : 75
+Final Portfolio Value: 258316.23405000006
+Final PnL: 158316.23
+Time used (seconds): 0.10248279571533203
+Optimal parameters: {&#x27;init_cash&#x27;: 100000, &#x27;buy_prop&#x27;: 1, &#x27;sell_prop&#x27;: 1, &#x27;commission&#x27;: 0.0075, &#x27;execution_type&#x27;: &#x27;close&#x27;, &#x27;channel&#x27;: None, &#x27;symbol&#x27;: None, &#x27;fast_period&#x27;: 7, &#x27;slow_period&#x27;: 75}
+Optimal metrics: {&#x27;rtot&#x27;: 0.9490143617322465, &#x27;ravg&#x27;: 0.002396500913465269, &#x27;rnorm&#x27;: 0.8292722866407841, &#x27;rnorm100&#x27;: 82.92722866407841, &#x27;sharperatio&#x27;: 0.9873670567519415, &#x27;pnl&#x27;: 158316.23, &#x27;final_value&#x27;: 258316.23405000006}
+
+&lt;IPython.core.display.Javascript object&gt;
+&lt;IPython.core.display.HTML object&gt;</pre></div>
+<div class="cell md"><div class="head">cell 15 · text</div><pre>## accessing history of transactions</pre></div>
+<div class="cell md"><div class="head">cell 16 · text</div><pre>This is done by setting `return_history`=True.</pre></div>
+<div class="cell md"><div class="head">cell 17 · text</div><pre>### single strategy</pre></div>
+<div class="cell code"><div class="head">cell 18 · code · lines 35-42</div><pre><span class="ln">  35 </span>results, history = backtest(&#x27;smac&#x27;, 
+<span class="ln">  36 </span>                               crypto, 
+<span class="ln">  37 </span>                               fast_period=fast_best, 
+<span class="ln">  38 </span>                               slow_period=slow_best,
+<span class="ln">  39 </span>                               plot=False,
+<span class="ln">  40 </span>                               verbose=False,
+<span class="ln">  41 </span>                               return_history=True
+<span class="ln">  42 </span>                              )</pre></div>
+<div class="cell out"><div class="head">cell 18 · saved output</div><pre>===Global level arguments===
+init_cash : 100000
+buy_prop : 1
+sell_prop : 1
+commission : 0.0075
+===Strategy level arguments===
+fast_period : 7
+slow_period : 75
+Final Portfolio Value: 258316.23405000006
+Final PnL: 158316.23
+Time used (seconds): 0.10444140434265137
+Optimal parameters: {&#x27;init_cash&#x27;: 100000, &#x27;buy_prop&#x27;: 1, &#x27;sell_prop&#x27;: 1, &#x27;commission&#x27;: 0.0075, &#x27;execution_type&#x27;: &#x27;close&#x27;, &#x27;channel&#x27;: None, &#x27;symbol&#x27;: None, &#x27;fast_period&#x27;: 7, &#x27;slow_period&#x27;: 75}
+Optimal metrics: {&#x27;rtot&#x27;: 0.9490143617322465, &#x27;ravg&#x27;: 0.002396500913465269, &#x27;rnorm&#x27;: 0.8292722866407841, &#x27;rnorm100&#x27;: 82.92722866407841, &#x27;sharperatio&#x27;: 0.9873670567519415, &#x27;pnl&#x27;: 158316.23, &#x27;final_value&#x27;: 258316.23405000006}</pre></div>
+<div class="cell code"><div class="head">cell 19 · code · lines 43-43</div><pre><span class="ln">  43 </span>results</pre></div>
+<div class="cell out"><div class="head">cell 19 · saved output</div><pre>   strat_id  init_cash  buy_prop  sell_prop  commission execution_type  \
+0         0     100000         1          1      0.0075          close   
+
+  channel symbol  fast_period  slow_period      rtot      ravg     rnorm  \
+0    None   None            7           75  0.949014  0.002397  0.829272   
+
+    rnorm100  sharperatio        pnl   final_value  
+0  82.927229     0.987367  158316.23  258316.23405  </pre></div>
+<div class="cell code"><div class="head">cell 20 · code · lines 44-44</div><pre><span class="ln">  44 </span>history.keys()</pre></div>
+<div class="cell out"><div class="head">cell 20 · saved output</div><pre>dict_keys([&#x27;orders&#x27;, &#x27;periodic&#x27;])</pre></div>
+<div class="cell code"><div class="head">cell 21 · code · lines 45-46</div><pre><span class="ln">  45 </span>orders = history[&#x27;orders&#x27;]
+<span class="ln">  46 </span>orders</pre></div>
+<div class="cell out"><div class="head">cell 21 · saved output</div><pre>   strat_id                  strat_name         dt  type     price  size  \
+0         0  fast_period7_slow_period75 2019-02-15   buy   3590.56    27   
+1         0  fast_period7_slow_period75 2019-08-21  sell  10142.57   -27   
+2         0  fast_period7_slow_period75 2019-11-02   buy   9231.61    29   
+3         0  fast_period7_slow_period75 2019-11-12  sell   8821.94   -29   
+
+       value   commission        pnl  
+0   96945.12   727.088400       0.00  
+1   96945.12  2053.870425  176904.27  
+2  267716.69  2007.875175       0.00  
+3  267716.69  1918.771950  -11880.43  </pre></div>
+<div class="cell md"><div class="head">cell 22 · text</div><pre>The final value in `results` can be calculated from the `commission` and `pnl` (profit &amp; loss) of all the closed (bought and sold) transactions in history:</pre></div>
+<div class="cell code"><div class="head">cell 23 · code · lines 47-48</div><pre><span class="ln">  47 </span>r = results.squeeze()
+<span class="ln">  48 </span>r.final_value</pre></div>
+<div class="cell out"><div class="head">cell 23 · saved output</div><pre>258316.23405000006</pre></div>
+<div class="cell code"><div class="head">cell 24 · code · lines 49-49</div><pre><span class="ln">  49 </span>r.init_cash + orders.pnl.sum() - orders.commission.sum()</pre></div>
+<div class="cell out"><div class="head">cell 24 · saved output</div><pre>258316.23405000003</pre></div>
+<div class="cell md"><div class="head">cell 25 · text</div><pre>### single signal strategy with grid search</pre></div>
+<div class="cell code"><div class="head">cell 26 · code · lines 50-57</div><pre><span class="ln">  50 </span>results, history = backtest(&#x27;smac&#x27;, 
+<span class="ln">  51 </span>                               crypto, 
+<span class="ln">  52 </span>                               fast_period=[7,14,21], 
+<span class="ln">  53 </span>                               slow_period=[30,45,60],
+<span class="ln">  54 </span>                               plot=False,
+<span class="ln">  55 </span>                               verbose=False,
+<span class="ln">  56 </span>                               return_history=True
+<span class="ln">  57 </span>                              )</pre></div>
+<div class="cell out"><div class="head">cell 26 · saved output</div><pre>===Global level arguments===
+init_cash : 100000
+buy_prop : 1
+sell_prop : 1
+commission : 0.0075
+===Strategy level arguments===
+fast_period : 7
+slow_period : 30
+Final Portfolio Value: 167957.05730000004
+Final PnL: 67957.06
+===Global level arguments===
+init_cash : 100000
+buy_prop : 1
+sell_prop : 1
+commission : 0.0075
+===Strategy level arguments===
+fast_period : 7
+slow_period : 45
+Final Portfolio Value: 200109.894525
+Final PnL: 100109.89
+===Global level arguments===
+init_cash : 100000
+buy_prop : 1
+sell_prop : 1
+commission : 0.0075
+===Strategy level arguments===
+fast_period : 7
+slow_period : 60
+Final Portfolio Value: 189298.80590000006
+Final PnL: 89298.81
+... (63 more lines)</pre></div>
+<div class="cell code"><div class="head">cell 27 · code · lines 58-59</div><pre><span class="ln">  58 </span>orders = history[&#x27;orders&#x27;]
+<span class="ln">  59 </span>orders.strat_id.unique(), orders.strat_name.unique()</pre></div>
+<div class="cell out"><div class="head">cell 27 · saved output</div><pre>(array([0, 1, 2, 3, 4, 5, 6, 7, 8]),
+ array([&#x27;fast_period7_slow_period30&#x27;, &#x27;fast_period7_slow_period45&#x27;,
+        &#x27;fast_period7_slow_period60&#x27;, &#x27;fast_period14_slow_period30&#x27;,
+        &#x27;fast_period14_slow_period45&#x27;, &#x27;fast_period14_slow_period60&#x27;,
+        &#x27;fast_period21_slow_period30&#x27;, &#x27;fast_period21_slow_period45&#x27;,
+        &#x27;fast_period21_slow_period60&#x27;], dtype=object))</pre></div>
+<div class="cell code"><div class="head">cell 28 · code · lines 60-65</div><pre><span class="ln">  60 </span>key = &#x27;strat_id&#x27;
+<span class="ln">  61 </span>periodic = history[&#x27;periodic&#x27;]
+<span class="ln">  62 </span>g = periodic.set_index(&#x27;dt&#x27;).groupby(key)
+<span class="ln">  63 </span>axs = g.portfolio_value.plot(legend=key)
+<span class="ln">  64 </span>axs[0].set_ylabel(&#x27;Returns&#x27;)
+<span class="ln">  65 </span>axs[0].legend(g.groups, title=key, bbox_to_anchor=(1.01, 1), loc=&#x27;upper left&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 28 · saved output</div><pre>&lt;matplotlib.legend.Legend at 0x7fd996d8cd90&gt;</pre></div>
+<div class="cell md"><div class="head">cell 29 · text</div><pre>### multi signal strategy</pre></div>
+<div class="cell code"><div class="head">cell 30 · code · lines 66-84</div><pre><span class="ln">  66 </span>from fastquant import backtest
+<span class="ln">  67 </span>
+<span class="ln">  68 </span>strats= {
+<span class="ln">  69 </span>       &#x27;smac&#x27;: {
+<span class="ln">  70 </span>           &#x27;fast_period&#x27;: 7, 
+<span class="ln">  71 </span>           &#x27;slow_period&#x27;: 60
+<span class="ln">  72 </span>            },
+<span class="ln">  73 </span>        &#x27;rsi&#x27;: {
+<span class="ln">  74 </span>            &#x27;rsi_upper&#x27;: 70,
+<span class="ln">  75 </span>            &#x27;rsi_lower&#x27;: 30 
+<span class="ln">  76 </span>        }
+<span class="ln">  77 </span>   }
+<span class="ln">  78 </span>results, history = backtest(&#x27;multi&#x27;, 
+<span class="ln">  79 </span>                               crypto, 
+<span class="ln">  80 </span>                               strats=strats,
+<span class="ln">  81 </span>                               plot=False,
+<span class="ln">  82 </span>                               verbose=False,
+<span class="ln">  83 </span>                               return_history=True
+<span class="ln">  84 </span>                              )</pre></div>
+<div class="cell out"><div class="head">cell 30 · saved output</div><pre>===Global level arguments===
+init_cash : 100000
+buy_prop : 1
+sell_prop : 1
+commission : 0.0075
+===Strategy level arguments===
+fast_period : 7
+slow_period : 60
+===Global level arguments===
+init_cash : 100000
+buy_prop : 1
+sell_prop : 1
+commission : 0.0075
+===Strategy level arguments===
+rsi_period : 14
+rsi_upper : 70
+rsi_lower : 30
+Final Portfolio Value: 96154.84370000003
+Final PnL: -3845.16
+Final Portfolio Value: 96154.84370000003
+Final PnL: -3845.16
+Time used (seconds): 0.12853026390075684
+Optimal parameters: {&#x27;init_cash&#x27;: 100000, &#x27;buy_prop&#x27;: 1, &#x27;sell_prop&#x27;: 1, &#x27;smac.commission&#x27;: 0.0075, &#x27;execution_type&#x27;: &#x27;close&#x27;, &#x27;smac.channel&#x27;: None, &#x27;smac.symbol&#x27;: None, &#x27;smac.fast_period&#x27;: 7, &#x27;smac.slow_period&#x27;: 60, &#x27;rsi.commission&#x27;: 0.0075, &#x27;rsi.channel&#x27;: None, &#x27;rsi.symbol&#x27;: None, &#x27;rsi.rsi_period&#x27;: 14, &#x27;rsi.rsi_upper&#x27;: 70, &#x27;rsi.rsi_lower&#x27;: 30}
+Optimal metrics: {&#x27;rtot&#x27;: -0.039210338727095576, &#x27;ravg&#x27;: -9.901600688660499e-05, &#x27;rnorm&#x27;: -0.024643304876387637, &#x27;rnorm100&#x27;: -2.464330487638764, &#x27;sharperatio&#x27;: -0.12300657942849803, &#x27;pnl&#x27;: -3845.16, &#x27;final_value&#x27;: 96154.84370000003}</pre></div>
+<div class="cell code"><div class="head">cell 31 · code · lines 85-85</div><pre><span class="ln">  85 </span>results</pre></div>
+<div class="cell out"><div class="head">cell 31 · saved output</div><pre>   strat_id  init_cash  buy_prop  sell_prop  smac.commission execution_type  \
+0         0     100000         1          1           0.0075          close   
+
+  smac.channel smac.symbol  smac.fast_period  smac.slow_period  ...  \
+0         None        None                 7                60  ...   
+
+   rsi.rsi_period rsi.rsi_upper rsi.rsi_lower     rtot      ravg     rnorm  \
+0              14            70            30 -0.03921 -0.000099 -0.024643   
+
+   rnorm100  sharperatio      pnl  final_value  
+0  -2.46433    -0.123007 -3845.16   96154.8437  
+
+[1 rows x 23 columns]</pre></div>
+<div class="cell code"><div class="head">cell 32 · code · lines 86-87</div><pre><span class="ln">  86 </span>orders = history[&#x27;orders&#x27;]
+<span class="ln">  87 </span>orders.strat_id.unique(), orders.strat_name.unique()</pre></div>
+<div class="cell out"><div class="head">cell 32 · saved output</div><pre>(array([0]),
+ array([&#x27;smac.fast_period7_slow_period60&#x27;, &#x27;rsi.rsi_upper70_rsi_lower30&#x27;],
+       dtype=object))</pre></div>
+<div class="cell code"><div class="head">cell 33 · code · lines 88-106</div><pre><span class="ln">  88 </span>from fastquant import backtest
+<span class="ln">  89 </span>
+<span class="ln">  90 </span>strats= {
+<span class="ln">  91 </span>       &#x27;smac&#x27;: {
+<span class="ln">  92 </span>           &#x27;fast_period&#x27;: [7,14], 
+<span class="ln">  93 </span>           &#x27;slow_period&#x27;: [30,60]
+<span class="ln">  94 </span>            },
+<span class="ln">  95 </span>        &#x27;rsi&#x27;: {
+<span class="ln">  96 </span>            &#x27;rsi_upper&#x27;: [70,80],
+<span class="ln">  97 </span>            &#x27;rsi_lower&#x27;: [20,30] 
+<span class="ln">  98 </span>        }
+<span class="ln">  99 </span>   }
+<span class="ln"> 100 </span>results, history = backtest(&#x27;multi&#x27;, 
+<span class="ln"> 101 </span>                               crypto, 
+<span class="ln"> 102 </span>                               strats=strats,
+<span class="ln"> 103 </span>                               plot=False,
+<span class="ln"> 104 </span>                               verbose=False,
+<span class="ln"> 105 </span>                               return_history=True
+<span class="ln"> 106 </span>                              )</pre></div>
+<div class="cell out"><div class="head">cell 33 · saved output</div><pre>===Global level arguments===
+init_cash : 100000
+buy_prop : 1
+sell_prop : 1
+commission : 0.0075
+===Strategy level arguments===
+fast_period : 7
+slow_period : 30
+===Global level arguments===
+init_cash : 100000
+buy_prop : 1
+sell_prop : 1
+commission : 0.0075
+===Strategy level arguments===
+rsi_period : 14
+rsi_upper : 70
+rsi_lower : 20
+Final Portfolio Value: 101479.475225
+Final PnL: 1479.48
+Final Portfolio Value: 101479.475225
+Final PnL: 1479.48
+===Global level arguments===
+init_cash : 100000
+buy_prop : 1
+sell_prop : 1
+commission : 0.0075
+===Strategy level arguments===
+fast_period : 7
+slow_period : 30
+===Global level arguments===
+... (309 more lines)</pre></div>
+<div class="cell code"><div class="head">cell 34 · code · lines 107-108</div><pre><span class="ln"> 107 </span>orders = history[&#x27;orders&#x27;]
+<span class="ln"> 108 </span>orders.strat_id.unique(), orders.strat_name.unique()</pre></div>
+<div class="cell out"><div class="head">cell 34 · saved output</div><pre>(array([ 0,  1,  2,  3,  4,  5,  6,  7,  8,  9, 10, 11, 12, 13, 14, 15]),
+ array([&#x27;smac.fast_period7_slow_period30&#x27;, &#x27;rsi.rsi_upper70_rsi_lower20&#x27;,
+        &#x27;rsi.rsi_upper70_rsi_lower30&#x27;, &#x27;rsi.rsi_upper80_rsi_lower20&#x27;,
+        &#x27;rsi.rsi_upper80_rsi_lower30&#x27;, &#x27;smac.fast_period7_slow_period60&#x27;,
+        &#x27;smac.fast_period14_slow_period30&#x27;,
+        &#x27;smac.fast_period14_slow_period60&#x27;], dtype=object))</pre></div>
+<div class="cell md"><div class="head">cell 35 · text</div><pre>### custom strategy</pre></div>
+<div class="cell code"><div class="head">cell 36 · code · lines 109-112</div><pre><span class="ln"> 109 </span>import numpy as np
+<span class="ln"> 110 </span>
+<span class="ln"> 111 </span>#add a column which is a proxy buy/sell indicator for custom strategy
+<span class="ln"> 112 </span>crypto[&quot;custom&quot;] = crypto.close.pct_change()</pre></div>
+<div class="cell code"><div class="head">cell 37 · code · lines 113-120</div><pre><span class="ln"> 113 </span>results, history = backtest(&#x27;custom&#x27;, 
+<span class="ln"> 114 </span>                                crypto, 
+<span class="ln"> 115 </span>                                upper_limit=0.05, 
+<span class="ln"> 116 </span>                                lower_limit=-0.05,
+<span class="ln"> 117 </span>                                plot=False,
+<span class="ln"> 118 </span>                                verbose=False,
+<span class="ln"> 119 </span>                                return_history=True
+<span class="ln"> 120 </span>                                )</pre></div>
+<div class="cell out"><div class="head">cell 37 · saved output</div><pre>===Global level arguments===
+init_cash : 100000
+buy_prop : 1
+sell_prop : 1
+commission : 0.0075
+===Strategy level arguments===
+Upper limit:  0.05
+Lower limit:  -0.05
+Final Portfolio Value: 165576.88775000008
+Final PnL: 65576.89
+Time used (seconds): 0.12016487121582031
+Optimal parameters: {&#x27;init_cash&#x27;: 100000, &#x27;buy_prop&#x27;: 1, &#x27;sell_prop&#x27;: 1, &#x27;commission&#x27;: 0.0075, &#x27;execution_type&#x27;: &#x27;close&#x27;, &#x27;channel&#x27;: None, &#x27;symbol&#x27;: None, &#x27;upper_limit&#x27;: 0.05, &#x27;lower_limit&#x27;: -0.05, &#x27;custom_column&#x27;: &#x27;custom&#x27;}
+Optimal metrics: {&#x27;rtot&#x27;: 0.5042654794956734, &#x27;ravg&#x27;: 0.0012733976754941247, &#x27;rnorm&#x27;: 0.3783625190470573, &#x27;rnorm100&#x27;: 37.83625190470573, &#x27;sharperatio&#x27;: 0.7416913074113402, &#x27;pnl&#x27;: 65576.89, &#x27;final_value&#x27;: 165576.88775000008}</pre></div>
+<div class="cell code"><div class="head">cell 38 · code · lines 121-122</div><pre><span class="ln"> 121 </span>orders = history[&#x27;orders&#x27;]
+<span class="ln"> 122 </span>orders.strat_id.unique(), orders.strat_name.unique()</pre></div>
+<div class="cell out"><div class="head">cell 38 · saved output</div><pre>(array([0]), array([&#x27;upper_limit0.05_lower_limit-0.05&#x27;], dtype=object))</pre></div>
+<div class="cell code"><div class="head">cell 39 · code · lines 123-123</div><pre><span class="ln"> 123 </span></pre></div>

@@ -1,0 +1,323 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>166 notebook</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>166 · notebook</h1><div class='meta'><b>quantopian_research_public</b> · quantopian_research_public/notebooks/lectures/Factor_Based_Risk_Management/notebook.ipynb<br>library <b>pandas</b> · platform <b>quantopian</b> · data <b>library/none</b> · 21 code cells, 152 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># Risk-Constrained Portfolio Optimization
+
+by Rene Zhang and Max Margenot
+
+Part of the Quantopian Lecture Series:
+* [www.quantopian.com/lectures](https://www.quantopian.com/lectures)
+* [https://github.com/quantopian/research_public](https://github.com/quantopian/research_public)
+
+---</pre></div>
+<div class="cell md"><div class="head">cell 2 · text</div><pre>Risk management is critical for constructing portfolios and building algorithms. Its main function is to improve the quality and consistency of returns by adequately accounting for risk. Any returns obtained by *unexpected* risks, which are always lurking within our portfolio, can usually not be relied upon to produce profits over a long time. By limiting the impact of or eliminating these unexpected risks, the portfolio should ideally only have exposure to the alpha we are pursuing. In this lecture, we will focus on how to use factor model in risk management. 
+
+## Factor Models
+We have written many lectures on [Factor Models](https://www.quantopian.com/lectures/the-capital-asset-pricing-model-and-arbitrage-pricing-theory) and the calculation of [Factor Risk Exposure](https://www.quantopian.com/lectures/factor-risk-exposure), as well as [how to analyze alpha factors](https://www.quantopian.com/lectures/factor-analysis). The notation we generally use when introducing a factor model is as follows:
+
+$$R_i = a_i + b_{i1} F_1 + b_{i2} F_2 + \ldots + b_{iK} F_k + \epsilon_i$$
+
+where:
+$$\begin{eqnarray}
+k &amp;=&amp; \text{the number of factors}\\
+R_i &amp;=&amp; \text{the return for company $i$}, \\
+a_i &amp;=&amp; \text{the intercept},\\
+F_j &amp;=&amp; \text{the return for factor $j$, $j \in [1,k]$}, \\
+b_{ij} &amp;=&amp; \text{the corresponding exposure to factor $j$, $j \in [1,k]$,} \\
+\epsilon_i &amp;=&amp; \text{specific fluctuation of company $i$.}\\
+\end{eqnarray}$$
+
+</pre></div>
+<div class="cell md"><div class="head">cell 3 · text</div><pre>To quantify unexpected risks and have acceptable risk levels in a given portfolio, we need to answer 3 questions:
+
+1. What proportion of the variance of my portfolio comes from common risk factors?
+      
+2. How do I limit this risk?
+   
+3. Where does the return/PNL of my portfolio come from, i.e., to what do I attribute the performance?</pre></div>
+<div class="cell md"><div class="head">cell 4 · text</div><pre>These risk factors can be:
+- Classical fundamental factors, such as those in the [CAPM](https://www.quantopian.com/lectures/the-capital-asset-pricing-model-and-arbitrage-pricing-theory) (market risk) or the [Fama-French 3-Factor Model](https://www.quantopian.com/lectures/fundamental-factor-models) (price-to-book (P/B) ratio, volatility)
+- Sector or industry exposure
+- Macroeconomic factors, such as inflation or interest rates
+- Statistical factors that are based on historical returns and derived from principal component
+  analysis</pre></div>
+<div class="cell md"><div class="head">cell 5 · text</div><pre>### Universe 
+
+The base universe of assets we use here is the QTradableStocksUS.</pre></div>
+<div class="cell code"><div class="head">cell 6 · code · lines 1-10</div><pre><span class="ln">   1 </span>import numpy as np
+<span class="ln">   2 </span>import pandas as pd
+<span class="ln">   3 </span>import matplotlib.pyplot as plt
+<span class="ln">   4 </span>import statsmodels.api as sm
+<span class="ln">   5 </span>from quantopian.pipeline import Pipeline
+<span class="ln">   6 </span>from quantopian.pipeline.data import Fundamentals
+<span class="ln">   7 </span>from quantopian.pipeline.data.builtin import USEquityPricing
+<span class="ln">   8 </span>from quantopian.pipeline.factors import CustomFactor, Returns
+<span class="ln">   9 </span>from quantopian.pipeline.filters import QTradableStocksUS
+<span class="ln">  10 </span>from quantopian.research import run_pipeline</pre></div>
+<div class="cell code"><div class="head">cell 7 · code · lines 11-13</div><pre><span class="ln">  11 </span># date range for building risk model
+<span class="ln">  12 </span>start = &quot;2009-01-01&quot;
+<span class="ln">  13 </span>end = &quot;2011-01-01&quot;</pre></div>
+<div class="cell md"><div class="head">cell 8 · text</div><pre>First we pull the returns of every asset in this universe across our desired time period.</pre></div>
+<div class="cell code"><div class="head">cell 9 · code · lines 14-30</div><pre><span class="ln">  14 </span>def qtus_returns(start_date, end_date):
+<span class="ln">  15 </span>    pipe = Pipeline(
+<span class="ln">  16 </span>        columns={&#x27;Close&#x27;: USEquityPricing.close.latest},
+<span class="ln">  17 </span>        screen = QTradableStocksUS()
+<span class="ln">  18 </span>    )
+<span class="ln">  19 </span>    stocks = run_pipeline(pipe, start_date, end_date)  
+<span class="ln">  20 </span>    unstacked_results = stocks.unstack()
+<span class="ln">  21 </span>    
+<span class="ln">  22 </span>    prices = (unstacked_results[&#x27;Close&#x27;].fillna(method=&#x27;ffill&#x27;).fillna(method=&#x27;bfill&#x27;)
+<span class="ln">  23 </span>                  .dropna(axis=1,how=&#x27;any&#x27;).shift(periods=-1).dropna())  
+<span class="ln">  24 </span>    qus_returns = prices.pct_change()[1:]
+<span class="ln">  25 </span>    return qus_returns
+<span class="ln">  26 </span>
+<span class="ln">  27 </span>
+<span class="ln">  28 </span>R = qtus_returns(start, end)
+<span class="ln">  29 </span>print &quot;The universe we define includes {} assets.&quot;.format(R.shape[1])
+<span class="ln">  30 </span>print &#x27;The number of timestamps is {} from {} to {}.&#x27;.format(R.shape[0], start, end)</pre></div>
+<div class="cell out"><div class="head">cell 9 · saved output</div><pre>The universe we define includes 2041 assets.
+The number of timestamps is 503 from 2009-01-01 to 2011-01-01.</pre></div>
+<div class="cell code"><div class="head">cell 10 · code · lines 31-31</div><pre><span class="ln">  31 </span>assets = R.columns</pre></div>
+<div class="cell md"><div class="head">cell 11 · text</div><pre>### Factor Returns and Exposures
+
+We will start with the classic Fama-French factors. The Fama-French factors are the market, company size, and company price-to-book (PB) ratio. We compute each asset&#x27;s exposures to these factors, computing the factors themselves using pipeline code borrowed from the [Fundamental Factor Models lecture](https://www.quantopian.com/lectures/fundamental-factor-models). </pre></div>
+<div class="cell code"><div class="head">cell 12 · code · lines 32-67</div><pre><span class="ln">  32 </span>def make_pipeline():
+<span class="ln">  33 </span>    &quot;&quot;&quot;
+<span class="ln">  34 </span>    Create and return our pipeline.
+<span class="ln">  35 </span>    
+<span class="ln">  36 </span>    We break this piece of logic out into its own function to make it easier to
+<span class="ln">  37 </span>    test and modify in isolation.
+<span class="ln">  38 </span>    
+<span class="ln">  39 </span>    In particular, this function can be copy/pasted into the backtester and run by itself.
+<span class="ln">  40 </span>    &quot;&quot;&quot;
+<span class="ln">  41 </span>    # Market Cap
+<span class="ln">  42 </span>    market_cap = Fundamentals.shares_outstanding.latest/USEquityPricing.close.latest
+<span class="ln">  43 </span>    # Book to Price ratio
+<span class="ln">  44 </span>    book_to_price = 1/Fundamentals.pb_ratio.latest
+<span class="ln">  45 </span>    
+<span class="ln">  46 </span>    # Build Filters representing the top and bottom 500 stocks by our combined ranking system.
+<span class="ln">  47 </span>    biggest = market_cap.top(500, mask=QTradableStocksUS())
+<span class="ln">  48 </span>    smallest = market_cap.bottom(500, mask=QTradableStocksUS())
+<span class="ln">  49 </span>    
+<span class="ln">  50 </span>    highpb = book_to_price.top(500, mask=QTradableStocksUS())
+<span class="ln">  51 </span>    lowpb = book_to_price.bottom(500, mask=QTradableStocksUS())
+<span class="ln">  52 </span>    
+<span class="ln">  53 </span>    universe = biggest | smallest | highpb | lowpb
+<span class="ln">  54 </span>    
+<span class="ln">  55 </span>    pipe = Pipeline(
+<span class="ln">  56 </span>        columns = {
+<span class="ln">  57 </span>            &#x27;returns&#x27; : Returns(window_length=2),
+<span class="ln">  58 </span>            &#x27;market_cap&#x27; : market_cap,
+<span class="ln">  59 </span>            &#x27;book_to_price&#x27; : book_to_price,
+<span class="ln">  60 </span>            &#x27;biggest&#x27; : biggest,
+<span class="ln">  61 </span>            &#x27;smallest&#x27; : smallest,
+<span class="ln">  62 </span>            &#x27;highpb&#x27; : highpb,
+<span class="ln">  63 </span>            &#x27;lowpb&#x27; : lowpb
+<span class="ln">  64 </span>        },
+<span class="ln">  65 </span>        screen=universe
+<span class="ln">  66 </span>    )
+<span class="ln">  67 </span>    return pipe</pre></div>
+<div class="cell md"><div class="head">cell 13 · text</div><pre>Here we run our pipeline and create the return streams for high-minus-low and small-minus-big.</pre></div>
+<div class="cell code"><div class="head">cell 14 · code · lines 68-88</div><pre><span class="ln">  68 </span>pipe = make_pipeline()
+<span class="ln">  69 </span># This takes a few minutes.
+<span class="ln">  70 </span>results = run_pipeline(pipe, start, end)
+<span class="ln">  71 </span>R_biggest = results[results.biggest][&#x27;returns&#x27;].groupby(level=0).mean()
+<span class="ln">  72 </span>R_smallest = results[results.smallest][&#x27;returns&#x27;].groupby(level=0).mean()
+<span class="ln">  73 </span>
+<span class="ln">  74 </span>R_highpb = results[results.highpb][&#x27;returns&#x27;].groupby(level=0).mean()
+<span class="ln">  75 </span>R_lowpb = results[results.lowpb][&#x27;returns&#x27;].groupby(level=0).mean()
+<span class="ln">  76 </span>
+<span class="ln">  77 </span>SMB = R_smallest - R_biggest
+<span class="ln">  78 </span>HML = R_highpb - R_lowpb
+<span class="ln">  79 </span>
+<span class="ln">  80 </span>df = pd.DataFrame({
+<span class="ln">  81 </span>         &#x27;SMB&#x27;: SMB, # company size
+<span class="ln">  82 </span>         &#x27;HML&#x27;: HML  # company PB ratio
+<span class="ln">  83 </span>    },columns =[&quot;SMB&quot;,&quot;HML&quot;]).shift(periods =-1).dropna()
+<span class="ln">  84 </span>
+<span class="ln">  85 </span>MKT = get_pricing(&#x27;SPY&#x27;, start_date=start, end_date=end, fields=&#x27;price&#x27;).pct_change()[1:]
+<span class="ln">  86 </span>MKT = pd.DataFrame({&#x27;MKT&#x27;:MKT})
+<span class="ln">  87 </span>
+<span class="ln">  88 </span>F = pd.concat([MKT,df],axis = 1).dropna()</pre></div>
+<div class="cell code"><div class="head">cell 15 · code · lines 89-93</div><pre><span class="ln">  89 </span>ax = ((F + 1).cumprod() - 1).plot(subplots=True, title=&#x27;Cumulative Fundamental Factors&#x27;)
+<span class="ln">  90 </span>ax[0].set(ylabel = &quot;daily returns&quot;)
+<span class="ln">  91 </span>ax[1].set(ylabel = &quot;daily returns&quot;)
+<span class="ln">  92 </span>ax[2].set(ylabel = &quot;daily returns&quot;)
+<span class="ln">  93 </span>plt.show()</pre></div>
+<div class="cell out"><div class="head">cell 15 · saved output</div><pre>&lt;matplotlib.figure.Figure at 0x7fc171a18650&gt;</pre></div>
+<div class="cell md"><div class="head">cell 16 · text</div><pre>### Calculating the Exposures
+
+Running a multiple linear regression on the fundamental factors for each asset in our universe, we can obtain the corresponding factor exposure for each asset. Here we express:
+
+$$ R_i = \alpha_i + \beta_{i, MKT} R_{i, MKT} + \beta_{i, HML} R_{i, HML} + \beta_{i, SMB} R_{i, SMB} + \epsilon_i$$
+
+for each asset $S_i$. This shows us how much of each individual security&#x27;s return is made up of these risk factors.
+
+We calculate the risk exposures on an asset-by-asset basis in order to get a more granular view of the risk of our portfolio. This approach requires that we know the holdings of the portfolio itself, on any given day, and is computationally expensive.</pre></div>
+<div class="cell code"><div class="head">cell 17 · code · lines 94-96</div><pre><span class="ln">  94 </span># factor exposure
+<span class="ln">  95 </span>B = pd.DataFrame(index=assets, dtype=np.float32)
+<span class="ln">  96 </span>epsilon = pd.DataFrame(index=R.index, dtype=np.float32)</pre></div>
+<div class="cell code"><div class="head">cell 18 · code · lines 97-112</div><pre><span class="ln">  97 </span>x = sm.add_constant(F)
+<span class="ln">  98 </span>
+<span class="ln">  99 </span>for i in assets:
+<span class="ln"> 100 </span>    y = R.loc[:,i]
+<span class="ln"> 101 </span>    y_inlier = y[np.abs(y - y.mean())&lt;=(3*y.std())]
+<span class="ln"> 102 </span>    x_inlier = x[np.abs(y - y.mean())&lt;=(3*y.std())]
+<span class="ln"> 103 </span>    result = sm.OLS(y_inlier, x_inlier).fit()
+<span class="ln"> 104 </span>
+<span class="ln"> 105 </span>    B.loc[i,&quot;MKT_beta&quot;] = result.params[1]
+<span class="ln"> 106 </span>    B.loc[i,&quot;SMB_beta&quot;] = result.params[2]
+<span class="ln"> 107 </span>    B.loc[i,&quot;HML_beta&quot;] = result.params[3]
+<span class="ln"> 108 </span>    epsilon.loc[:,i] = y - (x.iloc[:,0] * result.params[0] +
+<span class="ln"> 109 </span>                            x.iloc[:,1] * result.params[1] + 
+<span class="ln"> 110 </span>                            x.iloc[:,2] * result.params[2] +
+<span class="ln"> 111 </span>                            x.iloc[:,3] * result.params[3])
+<span class="ln"> 112 </span> </pre></div>
+<div class="cell md"><div class="head">cell 19 · text</div><pre>The factor exposures are shown as follows. Each individual asset in our universe will have a different exposure to the three included risk factors.</pre></div>
+<div class="cell code"><div class="head">cell 20 · code · lines 113-123</div><pre><span class="ln"> 113 </span>fig,axes = plt.subplots(3, 1)
+<span class="ln"> 114 </span>ax1,ax2,ax3 =axes
+<span class="ln"> 115 </span>
+<span class="ln"> 116 </span>B.iloc[0:10,0].plot.barh(ax=ax1, figsize=[15,15], title=B.columns[0])
+<span class="ln"> 117 </span>B.iloc[0:10,1].plot.barh(ax=ax2, figsize=[15,15], title=B.columns[1])
+<span class="ln"> 118 </span>B.iloc[0:10,2].plot.barh(ax=ax3, figsize=[15,15], title=B.columns[2])
+<span class="ln"> 119 </span>
+<span class="ln"> 120 </span>ax1.set(xlabel=&#x27;beta&#x27;)
+<span class="ln"> 121 </span>ax2.set(xlabel=&#x27;beta&#x27;)
+<span class="ln"> 122 </span>ax3.set(xlabel=&#x27;beta&#x27;)
+<span class="ln"> 123 </span>plt.show()</pre></div>
+<div class="cell out"><div class="head">cell 20 · saved output</div><pre>&lt;matplotlib.figure.Figure at 0x7fc1765ffe50&gt;</pre></div>
+<div class="cell code"><div class="head">cell 21 · code · lines 124-124</div><pre><span class="ln"> 124 </span>B.loc[symbols(&#x27;AAPL&#x27;),:]</pre></div>
+<div class="cell out"><div class="head">cell 21 · saved output</div><pre>MKT_beta    1.058299
+SMB_beta   -0.090008
+HML_beta   -0.337822
+Name: Equity(24 [AAPL]), dtype: float64</pre></div>
+<div class="cell md"><div class="head">cell 22 · text</div><pre>### Summary of the Setup:
+1. returns of assets in universe: `R`
+2. fundamental factors: `F`
+3. Exposures of these fundamental factors: `B`</pre></div>
+<div class="cell md"><div class="head">cell 23 · text</div><pre>Currently, the `F` DataFrame contains the return streams for MKT, SMB, and HML, by date.</pre></div>
+<div class="cell code"><div class="head">cell 24 · code · lines 125-125</div><pre><span class="ln"> 125 </span>F.head(3)</pre></div>
+<div class="cell out"><div class="head">cell 24 · saved output</div><pre>                                MKT       SMB       HML
+2009-01-05 00:00:00+00:00 -0.001829 -0.009132  0.014025
+2009-01-06 00:00:00+00:00  0.006891 -0.016682  0.026461
+2009-01-07 00:00:00+00:00 -0.029319  0.004960 -0.013101</pre></div>
+<div class="cell md"><div class="head">cell 25 · text</div><pre>While the `B` DataFrame contains point estimates of the beta exposures **to** MKT, SMB, and HML for every asset in our universe.</pre></div>
+<div class="cell code"><div class="head">cell 26 · code · lines 126-126</div><pre><span class="ln"> 126 </span>B.head(3)</pre></div>
+<div class="cell out"><div class="head">cell 26 · saved output</div><pre>                   MKT_beta  SMB_beta  HML_beta
+Equity(2 [ARNC])   1.414528 -1.260533  0.153812
+Equity(24 [AAPL])  1.058299 -0.090008 -0.337822
+Equity(31 [ABAX])  0.322672  0.094498 -0.221841</pre></div>
+<div class="cell md"><div class="head">cell 27 · text</div><pre>Now that we have these values, we can start to crack open the variance of any portfolio that contains these assets.</pre></div>
+<div class="cell md"><div class="head">cell 28 · text</div><pre>### Splitting Variance into Common Factor Risks
+
+The portfolio variance can be represented as:
+  
+  $$\sigma^2 = \omega BVB^{\top}\omega^{\top} + \omega D\omega^{\top}$$
+
+where:
+
+$$\begin{eqnarray}
+B &amp;=&amp; \text{the matrix of factor exposures of $n$ assets to the factors} \\
+    V &amp;=&amp; \text{the covariance matrix of factors} \\
+    D &amp;=&amp; \text{the specific variance} \\
+    \omega &amp;=&amp; \text{the vector of portfolio weights for $n$ assets}\\
+    \omega BVB^{\top}\omega^{\top} &amp;=&amp; \text{common factor variance} \\
+    \omega D\omega^{\top} &amp;=&amp; \text{specific variance} \\
+\end{eqnarray}$$</pre></div>
+<div class="cell md"><div class="head">cell 29 · text</div><pre>#### Computing Common Factor and Specific Variance:
+
+Here we build functions to break out the risk in our portfolio. Suppose that our portfolio consists of all stocks in the Q3000US, equally-weighted. Let&#x27;s have a look at how much of the variance of the returns in this universe are due to common factor risk.</pre></div>
+<div class="cell code"><div class="head">cell 30 · code · lines 127-127</div><pre><span class="ln"> 127 </span>w = np.ones([1,R.shape[1]])/R.shape[1]</pre></div>
+<div class="cell code"><div class="head">cell 31 · code · lines 128-136</div><pre><span class="ln"> 128 </span>def compute_common_factor_variance(factors, factor_exposures, w):   
+<span class="ln"> 129 </span>    B = np.asarray(factor_exposures)
+<span class="ln"> 130 </span>    F = np.asarray(factors)
+<span class="ln"> 131 </span>    V = np.asarray(factors.cov())
+<span class="ln"> 132 </span>    
+<span class="ln"> 133 </span>    return w.dot(B.dot(V).dot(B.T)).dot(w.T)
+<span class="ln"> 134 </span>
+<span class="ln"> 135 </span>common_factor_variance = compute_common_factor_variance(F, B, w)[0][0]
+<span class="ln"> 136 </span>print(&quot;Common Factor Variance: {0}&quot;.format(common_factor_variance))</pre></div>
+<div class="cell out"><div class="head">cell 31 · saved output</div><pre>Common Factor Variance: 0.000139911491552</pre></div>
+<div class="cell code"><div class="head">cell 32 · code · lines 137-144</div><pre><span class="ln"> 137 </span>def compute_specific_variance(epsilon, w):       
+<span class="ln"> 138 </span>    
+<span class="ln"> 139 </span>    D = np.diag(np.asarray(epsilon.var())) * epsilon.shape[0] / (epsilon.shape[0]-1)
+<span class="ln"> 140 </span>
+<span class="ln"> 141 </span>    return w.dot(D).dot(w.T)
+<span class="ln"> 142 </span>
+<span class="ln"> 143 </span>specific_variance = compute_specific_variance(epsilon, w)[0][0]
+<span class="ln"> 144 </span>print(&quot;Specific Variance: {0}&quot;.format(specific_variance))</pre></div>
+<div class="cell out"><div class="head">cell 32 · saved output</div><pre>Specific Variance: 2.33727878586e-07</pre></div>
+<div class="cell md"><div class="head">cell 33 · text</div><pre>In order to actually calculate the percentage of our portfolio variance that is made up of common factor risk, we do the following:
+
+
+$$\frac{\text{common factor variance}}{\text{common factor variance + specific variance}}$$</pre></div>
+<div class="cell code"><div class="head">cell 34 · code · lines 145-146</div><pre><span class="ln"> 145 </span>common_factor_pct = common_factor_variance/(common_factor_variance + specific_variance)*100.0
+<span class="ln"> 146 </span>print(&quot;Percentage of Portfolio Variance Due to Common Factor Risk: {0:.2f}%&quot;.format(common_factor_pct))</pre></div>
+<div class="cell out"><div class="head">cell 34 · saved output</div><pre>Percentage of Portfolio Variance Due to Common Factor Risk: 99.83%</pre></div>
+<div class="cell md"><div class="head">cell 35 · text</div><pre>So we see that if we just take every single security in the Q3000US and equally-weight them, we will end up possessing a portfolio that effectively only contains common risk.</pre></div>
+<div class="cell md"><div class="head">cell 36 · text</div><pre>### Risk-Constrained Optimization
+
+Currently we are operating with an equal-weighted portfolio. However, we can reapportion those weights in such a way that we minimize the common factor risk illustrated by our common factor exposures. This is a portfolio optimization problem to find the optimal weights.
+
+We define this problem as:
+
+\begin{array}{ll} \mbox{$\text{minimize/maximum}$}_{w} &amp; \text{objective function}\\
+\mbox{subject to} &amp; {\bf 1}^T \omega = 1, \quad f=B^T\omega\\
+&amp; \omega \in {\cal W}, \quad f \in {\cal F},
+\end{array}
+
+where the variable $w$ is the vector of allocations, the variable $f$ is weighted factor exposures, and  the variable ${\cal F}$ provides our constraints for $f$. We set ${\cal F}$ as a vector to bound the weighted factor exposures of the porfolio. These constraints allow us to reject weightings that do not fit our criteria. For example, we can set the maximum factor exposures that our portfolios can have by changing the value of ${\cal F}$. A value of $[1,1,1]$ would indicate that we want the maximum factor exposure of the portfolio to each factor to be less than $1$, rejecting any portfolios that do not meet that condition.
+
+We define the objective function as whichever business goal we value highest. This can be something such as maximizing the Sharpe ratio or minimizing the volatility. Ultimately, what we want to solve for in this optimization problem is the weights, $\omega$.
+
+Let&#x27;s quickly generate some random weights to see how the weighted factor exposures of the portfolio change.</pre></div>
+<div class="cell code"><div class="head">cell 37 · code · lines 147-148</div><pre><span class="ln"> 147 </span>w_0 = np.random.rand(R.shape[1])
+<span class="ln"> 148 </span>w_0 = w_0/np.sum(w_0)</pre></div>
+<div class="cell md"><div class="head">cell 38 · text</div><pre>The variable $f$ contains the weighted factor exposures of our portfolio, with size equal to the number of factors we have.  As we change $\omega$, our weights, our weighted exposures, $f$, also change.</pre></div>
+<div class="cell code"><div class="head">cell 39 · code · lines 149-150</div><pre><span class="ln"> 149 </span>f = B.T.dot(w_0)
+<span class="ln"> 150 </span>f</pre></div>
+<div class="cell out"><div class="head">cell 39 · saved output</div><pre>MKT_beta    0.888824
+SMB_beta    0.274632
+HML_beta    0.001556
+dtype: float64</pre></div>
+<div class="cell md"><div class="head">cell 40 · text</div><pre>A concrete example of this can be found [here](http://nbviewer.jupyter.org/github/cvxgrp/cvx_short_course/blob/master/applications/portfolio_optimization.ipynb), in the docs for CVXPY.</pre></div>
+<div class="cell md"><div class="head">cell 41 · text</div><pre>### Performance Attribution
+
+Let&#x27;s take a sample algo from the Quantopian forums and attribute its performance using pyfolio. This should give us an understanding of the specific and common risk associated with the algorithm&#x27;s return stream.</pre></div>
+<div class="cell code"><div class="head">cell 42 · code · lines 151-151</div><pre><span class="ln"> 151 </span>bt_wsj = get_backtest(&#x27;59232d19c931f1619e6423c9&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 42 · saved output</div><pre>100% Time: 0:00:03|###########################################################|</pre></div>
+<div class="cell md"><div class="head">cell 43 · text</div><pre>Now we&#x27;ll run the algorithm using [Quantopian&#x27;s built-in risk model](https://www.quantopian.com/posts/new-tool-for-quants-the-quantopian-risk-model) and performance attribution tearsheet. We extend beyond the Fama-French Factors, looking into common factor risk due to sectors and due to particular styles of investment that are common in the market.</pre></div>
+<div class="cell code"><div class="head">cell 44 · code · lines 152-152</div><pre><span class="ln"> 152 </span>bt_wsj.create_perf_attrib_tear_sheet();</pre></div>
+<div class="cell out"><div class="head">cell 44 · saved output</div><pre>/usr/local/lib/python2.7/dist-packages/pyfolio/perf_attrib.py:172: UserWarning: Could not determine risk exposures for some of this algorithm&#x27;s positions. Returns from the missing assets will not be properly accounted for in performance attribution.
+
+The following assets were missing factor loadings: [u&#x27;AGII-6276&#x27;].. Ignoring for exposure calculation and performance attribution. Ratio of assets missing: 0.001. Average allocation of missing assets:
+
+AGII-6276    1782.992195
+dtype: float64.
+
+  warnings.warn(missing_stocks_warning_msg)
+
+&lt;IPython.core.display.HTML object&gt;
+&lt;IPython.core.display.HTML object&gt;
+&lt;matplotlib.figure.Figure at 0x7fc164e9b990&gt;</pre></div>
+<div class="cell md"><div class="head">cell 45 · text</div><pre>## References
+* Qian, E.E., Hua, R.H. and Sorensen, E.H., 2007. *Quantitative equity portfolio management: modern techniques and applications*. CRC Press.
+* Narang, R.K., 2013. *Inside the Black Box: A Simple Guide to Quantitative and High Frequency Trading*. John Wiley &amp; Sons.</pre></div>
+<div class="cell md"><div class="head">cell 46 · text</div><pre>*This presentation is for informational purposes only and does not constitute an offer to sell, a solicitation to buy, or a recommendation for any security; nor does it constitute an offer to provide investment advisory or other services by Quantopian, Inc. (&quot;Quantopian&quot;). Nothing contained herein constitutes investment advice or offers any opinion with respect to the suitability of any security, and any views expressed herein should not be taken as advice to buy, sell, or hold any security or as an endorsement of any security or company. In preparing the information contained herein, Quantopian, Inc. has not taken into account the investment needs, objectives, and financial circumstances of any particular investor. Any views expressed and data illustrated herein were prepared based upon information, believed to be reliable, available to Quantopian, Inc. at the time of publication. Quantopian makes no guarantees as to their accuracy or completeness. All information is subject to change and may quickly become unreliable for various reasons, including changes in market conditions or economic circumstances.*</pre></div>

@@ -1,0 +1,601 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>13 PortingBTStrategy</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>13 · PortingBTStrategy</h1><div class='meta'><b>polakowo/vectorbt</b> · polakowo_vectorbt/examples/PortingBTStrategy.ipynb<br>library <b>?</b> · platform <b>none</b> · data <b>?</b> · 38 code cells, 340 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># Porting a backtrader strategy</pre></div>
+<div class="cell md"><div class="head">cell 2 · text</div><pre># Abstract
+
+In this notebook we&#x27;ll see how to port a strategy from Backtrader to Vectorbt.  
+We&#x27;ll also see how to compare and troubleshoot the two versions</pre></div>
+<div class="cell md"><div class="head">cell 3 · text</div><pre># Variables Setup
+We&#x27;ll setup some parameters here. Remember that you have to use a symbol available from the broker you&#x27;re going to download data from (Binance in this case).  
+As instance Binance provides a BTC/USDT symbol but doesn&#x27;t provide an BTC/USD</pre></div>
+<div class="cell code"><div class="head">cell 4 · code · lines 1-10</div><pre><span class="ln">   1 </span>import vectorbt as vbt
+<span class="ln">   2 </span>import backtrader as bt
+<span class="ln">   3 </span>from backtrader.sizers import PercentSizer
+<span class="ln">   4 </span>import numpy as np
+<span class="ln">   5 </span>import pandas as pd
+<span class="ln">   6 </span>import matplotlib.pyplot as plt
+<span class="ln">   7 </span>from datetime import datetime, timedelta, timezone
+<span class="ln">   8 </span>import pytz
+<span class="ln">   9 </span>
+<span class="ln">  10 </span>pass  # sandbox: removed IPython-only line</pre></div>
+<div class="cell code"><div class="head">cell 5 · code · lines 11-29</div><pre><span class="ln">  11 </span># Enter your parameters here
+<span class="ln">  12 </span>coin_target = &quot;BTC&quot;
+<span class="ln">  13 </span>coin_refer = &quot;USDT&quot;
+<span class="ln">  14 </span>symbol = &#x27;%s-%s&#x27; % (coin_target, coin_refer)
+<span class="ln">  15 </span>init_cash = 100
+<span class="ln">  16 </span>fees = 0.075 # in %
+<span class="ln">  17 </span>start_date = datetime(2021, 3, 4, tzinfo=pytz.utc)
+<span class="ln">  18 </span>end_date = datetime(2021, 3, 11, tzinfo=pytz.utc)
+<span class="ln">  19 </span>freq = &#x27;1m&#x27;
+<span class="ln">  20 </span>
+<span class="ln">  21 </span>rsi_bottom = 35
+<span class="ln">  22 </span>rsi_top = 70
+<span class="ln">  23 </span>fast_window = 10
+<span class="ln">  24 </span>slow_window = 100
+<span class="ln">  25 </span>
+<span class="ln">  26 </span>vbt.settings.portfolio[&#x27;freq&#x27;] = freq
+<span class="ln">  27 </span>vbt.settings.portfolio[&#x27;init_cash&#x27;] = init_cash
+<span class="ln">  28 </span>vbt.settings.portfolio[&#x27;fees&#x27;] = fees / 100
+<span class="ln">  29 </span>vbt.settings.portfolio[&#x27;slippage&#x27;] = 0</pre></div>
+<div class="cell md"><div class="head">cell 6 · text</div><pre># Download Data</pre></div>
+<div class="cell md"><div class="head">cell 7 · text</div><pre>You can either download data using the binance client...</pre></div>
+<div class="cell code"><div class="head">cell 8 · code · lines 30-37</div><pre><span class="ln">  30 </span>binance_data = vbt.BinanceData.download(
+<span class="ln">  31 </span>    &#x27;%s%s&#x27; % (coin_target, coin_refer),
+<span class="ln">  32 </span>    start=start_date,
+<span class="ln">  33 </span>    end=end_date,
+<span class="ln">  34 </span>    interval=&#x27;1m&#x27;,
+<span class="ln">  35 </span>    tqdm_kwargs=dict(ncols=&#x27;100%&#x27;)
+<span class="ln">  36 </span>)
+<span class="ln">  37 </span>data = binance_data.get()</pre></div>
+<div class="cell out"><div class="head">cell 8 · saved output</div><pre>0it [00:00, ?it/s]</pre></div>
+<div class="cell md"><div class="head">cell 9 · text</div><pre>...or using CCXT (here we&#x27;re using both for demonstration purposes but you can just pick the one you prefer)</pre></div>
+<div class="cell code"><div class="head">cell 10 · code · lines 38-45</div><pre><span class="ln">  38 </span>ccxt_data = vbt.CCXTData.download(
+<span class="ln">  39 </span>    &#x27;%s/%s&#x27; % (coin_target, coin_refer),
+<span class="ln">  40 </span>    start=start_date,
+<span class="ln">  41 </span>    end=end_date,
+<span class="ln">  42 </span>    timeframe=&#x27;1m&#x27;,
+<span class="ln">  43 </span>    tqdm_kwargs=dict(ncols=&#x27;100%&#x27;)
+<span class="ln">  44 </span>)
+<span class="ln">  45 </span>data = ccxt_data.get()</pre></div>
+<div class="cell out"><div class="head">cell 10 · saved output</div><pre>0it [00:00, ?it/s]</pre></div>
+<div class="cell md"><div class="head">cell 11 · text</div><pre>Let&#x27;s keep only the columns we&#x27;re interested into</pre></div>
+<div class="cell code"><div class="head">cell 12 · code · lines 46-52</div><pre><span class="ln">  46 </span>cols = [&#x27;Open&#x27;, &#x27;High&#x27;, &#x27;Low&#x27;, &#x27;Close&#x27;, &#x27;Volume&#x27;]
+<span class="ln">  47 </span>ohlcv_wbuf = data[cols]
+<span class="ln">  48 </span>
+<span class="ln">  49 </span>ohlcv_wbuf = ohlcv_wbuf.astype(np.float64)
+<span class="ln">  50 </span>    
+<span class="ln">  51 </span>print(ohlcv_wbuf.shape)
+<span class="ln">  52 </span>print(ohlcv_wbuf.columns)</pre></div>
+<div class="cell out"><div class="head">cell 12 · saved output</div><pre>(9990, 5)
+Index([&#x27;Open&#x27;, &#x27;High&#x27;, &#x27;Low&#x27;, &#x27;Close&#x27;, &#x27;Volume&#x27;], dtype=&#x27;object&#x27;)</pre></div>
+<div class="cell md"><div class="head">cell 13 · text</div><pre>And make sure the timeframe is the one we specified</pre></div>
+<div class="cell code"><div class="head">cell 14 · code · lines 53-55</div><pre><span class="ln">  53 </span>wobuf_mask = (ohlcv_wbuf.index &gt;= start_date) &amp; (ohlcv_wbuf.index &lt;= end_date) # mask without buffer
+<span class="ln">  54 </span>ohlcv = ohlcv_wbuf.loc[wobuf_mask, :]
+<span class="ln">  55 </span>print(ohlcv.shape)</pre></div>
+<div class="cell out"><div class="head">cell 14 · saved output</div><pre>(9990, 5)</pre></div>
+<div class="cell md"><div class="head">cell 15 · text</div><pre>Let&#x27;s plot the price graph!</pre></div>
+<div class="cell code"><div class="head">cell 16 · code · lines 56-58</div><pre><span class="ln">  56 </span># Plot the OHLC data
+<span class="ln">  57 </span>ohlcv_wbuf.vbt.ohlcv.plot().show_svg()
+<span class="ln">  58 </span># remove show_svg() to display interactive chart!</pre></div>
+<div class="cell out"><div class="head">cell 16 · saved output</div><pre>[figure]</pre></div>
+<div class="cell md"><div class="head">cell 17 · text</div><pre># Backtrader Strategy
+We start by backtasting a simple RSI strategy which buys when &lt; 35 and sell when &gt; 70.
+We&#x27;ll use backtrader as starting point.</pre></div>
+<div class="cell code"><div class="head">cell 18 · code · lines 59-81</div><pre><span class="ln">  59 </span>class FullMoney(PercentSizer):
+<span class="ln">  60 </span>    params = (
+<span class="ln">  61 </span>        (&#x27;percents&#x27;, 100 - fees),
+<span class="ln">  62 </span>    )
+<span class="ln">  63 </span>
+<span class="ln">  64 </span>data_bt = bt.feeds.PandasData(
+<span class="ln">  65 </span>    dataname=ohlcv_wbuf,
+<span class="ln">  66 </span>    openinterest=-1,
+<span class="ln">  67 </span>    datetime=None,
+<span class="ln">  68 </span>    timeframe=bt.TimeFrame.Minutes,
+<span class="ln">  69 </span>    compression=1
+<span class="ln">  70 </span> )
+<span class="ln">  71 </span>
+<span class="ln">  72 </span>cerebro = bt.Cerebro(quicknotify=True)
+<span class="ln">  73 </span>cerebro.adddata(data_bt)
+<span class="ln">  74 </span>broker = cerebro.getbroker()
+<span class="ln">  75 </span>broker.set_coc(True) # cheat-on-close
+<span class="ln">  76 </span>broker.setcommission(commission=fees/100)#, name=coin_target)
+<span class="ln">  77 </span>broker.setcash(init_cash)
+<span class="ln">  78 </span>cerebro.addsizer(FullMoney)
+<span class="ln">  79 </span>cerebro.addanalyzer(bt.analyzers.TradeAnalyzer, _name=&quot;ta&quot;)
+<span class="ln">  80 </span>cerebro.addanalyzer(bt.analyzers.SQN, _name=&quot;sqn&quot;)
+<span class="ln">  81 </span>cerebro.addanalyzer(bt.analyzers.Transactions, _name=&quot;transactions&quot;)</pre></div>
+<div class="cell md"><div class="head">cell 19 · text</div><pre>The StrategyBase will deal with most of the routine most common logic. The real trading decisions will be taken in the BasicRSI class.</pre></div>
+<div class="cell code"><div class="head">cell 20 · code · lines 82-169</div><pre><span class="ln">  82 </span>class StrategyBase(bt.Strategy):
+<span class="ln">  83 </span>    def __init__(self):
+<span class="ln">  84 </span>        self.order = None
+<span class="ln">  85 </span>        self.last_operation = &quot;SELL&quot;
+<span class="ln">  86 </span>        self.status = &quot;DISCONNECTED&quot;
+<span class="ln">  87 </span>        self.buy_price_close = None
+<span class="ln">  88 </span>        self.pending_order = False
+<span class="ln">  89 </span>        self.commissions = []
+<span class="ln">  90 </span>
+<span class="ln">  91 </span>    def notify_data(self, data, status, *args, **kwargs):
+<span class="ln">  92 </span>        self.status = data._getstatusname(status)
+<span class="ln">  93 </span>
+<span class="ln">  94 </span>    def short(self):
+<span class="ln">  95 </span>        self.sell()
+<span class="ln">  96 </span>
+<span class="ln">  97 </span>    def long(self):
+<span class="ln">  98 </span>        self.buy_price_close = self.data0.close[0]
+<span class="ln">  99 </span>        self.buy()
+<span class="ln"> 100 </span>
+<span class="ln"> 101 </span>    def notify_order(self, order):
+<span class="ln"> 102 </span>        self.pending_order = False
+<span class="ln"> 103 </span>        if order.status in [order.Submitted, order.Accepted]:
+<span class="ln"> 104 </span>            self.order = order
+<span class="ln"> 105 </span>            return
+<span class="ln"> 106 </span>
+<span class="ln"> 107 </span>        elif order.status in [order.Completed]:
+<span class="ln"> 108 </span>            self.commissions.append(order.executed.comm)
+<span class="ln"> 109 </span>            
+<span class="ln"> 110 </span>            if order.isbuy():
+<span class="ln"> 111 </span>                self.last_operation = &quot;BUY&quot;
+<span class="ln"> 112 </span>
+<span class="ln"> 113 </span>            else:  # Sell
+<span class="ln"> 114 </span>                self.buy_price_close = None
+<span class="ln"> 115 </span>                self.last_operation = &quot;SELL&quot;
+<span class="ln"> 116 </span>
+<span class="ln"> 117 </span>        self.order = None
+<span class="ln"> 118 </span>
+<span class="ln"> 119 </span>class BasicRSI(StrategyBase):
+<span class="ln"> 120 </span>    params = dict(
+<span class="ln"> 121 </span>        period_ema_fast=fast_window,
+<span class="ln"> 122 </span>        period_ema_slow=slow_window,
+<span class="ln"> 123 </span>        rsi_bottom_threshold=rsi_bottom,
+<span class="ln"> 124 </span>        rsi_top_threshold=rsi_top
+<span class="ln"> 125 </span>    )
+<span class="ln"> 126 </span>
+<span class="ln"> 127 </span>    def __init__(self):
+<span class="ln"> 128 </span>        StrategyBase.__init__(self)
+<span class="ln"> 129 </span>
+<span class="ln"> 130 </span>        self.ema_fast = bt.indicators.EMA(period=self.p.period_ema_fast)
+<span class="ln"> 131 </span>        self.ema_slow = bt.indicators.EMA(period=self.p.period_ema_slow)
+<span class="ln"> 132 </span>        self.rsi = bt.talib.RSI(self.data, timeperiod=14)
+<span class="ln"> 133 </span>        #self.rsi = bt.indicators.RelativeStrengthIndex()
+<span class="ln"> 134 </span>
+<span class="ln"> 135 </span>        self.profit = 0
+<span class="ln"> 136 </span>        self.stop_loss_flag = True
+<span class="ln"> 137 </span>
+<span class="ln"> 138 </span>    def update_indicators(self):
+<span class="ln"> 139 </span>        self.profit = 0
+<span class="ln"> 140 </span>        if self.buy_price_close and self.buy_price_close &gt; 0:
+<span class="ln"> 141 </span>            self.profit = float(
+<span class="ln"> 142 </span>                self.data0.close[0] - self.buy_price_close) / self.buy_price_close
+<span class="ln"> 143 </span>
+<span class="ln"> 144 </span>    def next(self):
+<span class="ln"> 145 </span>        self.update_indicators()
+<span class="ln"> 146 </span>
+<span class="ln"> 147 </span>        if self.order:  # waiting for pending order
+<span class="ln"> 148 </span>            return
+<span class="ln"> 149 </span>
+<span class="ln"> 150 </span>        # stop Loss
+<span class="ln"> 151 </span>        &#x27;&#x27;&#x27; if self.profit &lt; -0.03:
+<span class="ln"> 152 </span>            self.short() &#x27;&#x27;&#x27;
+<span class="ln"> 153 </span>
+<span class="ln"> 154 </span>        # take Profit
+<span class="ln"> 155 </span>        &#x27;&#x27;&#x27; if self.profit &gt; 0.03:
+<span class="ln"> 156 </span>            self.short() &#x27;&#x27;&#x27;
+<span class="ln"> 157 </span>
+<span class="ln"> 158 </span>        # reset stop loss flag
+<span class="ln"> 159 </span>        if self.rsi &gt; self.p.rsi_bottom_threshold:
+<span class="ln"> 160 </span>            self.stop_loss_flag = False
+<span class="ln"> 161 </span>
+<span class="ln"> 162 </span>        if self.last_operation != &quot;BUY&quot;:
+<span class="ln"> 163 </span>            # if self.rsi &lt; 30 and self.ema_fast &gt; self.ema_slow:
+<span class="ln"> 164 </span>            if self.rsi &lt; self.p.rsi_bottom_threshold:  # and not self.stop_loss_flag:
+<span class="ln"> 165 </span>                self.long()
+<span class="ln"> 166 </span>
+<span class="ln"> 167 </span>        if self.last_operation != &quot;SELL&quot;:
+<span class="ln"> 168 </span>            if self.rsi &gt; self.p.rsi_top_threshold:
+<span class="ln"> 169 </span>                self.short()</pre></div>
+<div class="cell md"><div class="head">cell 21 · text</div><pre>Remember to add the strategy to cerebro</pre></div>
+<div class="cell code"><div class="head">cell 22 · code · lines 170-170</div><pre><span class="ln"> 170 </span>cerebro.addstrategy(BasicRSI)</pre></div>
+<div class="cell out"><div class="head">cell 22 · saved output</div><pre>0</pre></div>
+<div class="cell md"><div class="head">cell 23 · text</div><pre>Run the backtesting</pre></div>
+<div class="cell code"><div class="head">cell 24 · code · lines 171-173</div><pre><span class="ln"> 171 </span>initial_value = cerebro.broker.getvalue()
+<span class="ln"> 172 </span>print(&#x27;Starting Portfolio Value: %.2f&#x27; % initial_value)
+<span class="ln"> 173 </span>result = cerebro.run()</pre></div>
+<div class="cell out"><div class="head">cell 24 · saved output</div><pre>Starting Portfolio Value: 100.00</pre></div>
+<div class="cell md"><div class="head">cell 25 · text</div><pre>Define some convenience functions for printing a report.  
+Let&#x27;s also print the actual report and plot a graph</pre></div>
+<div class="cell code"><div class="head">cell 26 · code · lines 174-222</div><pre><span class="ln"> 174 </span>def print_trade_analysis(analyzer):
+<span class="ln"> 175 </span>    # Get the results we are interested in
+<span class="ln"> 176 </span>    if not analyzer.get(&quot;total&quot;):
+<span class="ln"> 177 </span>        return
+<span class="ln"> 178 </span>
+<span class="ln"> 179 </span>    total_open = analyzer.total.open
+<span class="ln"> 180 </span>    total_closed = analyzer.total.closed
+<span class="ln"> 181 </span>    total_won = analyzer.won.total
+<span class="ln"> 182 </span>    total_lost = analyzer.lost.total
+<span class="ln"> 183 </span>    win_streak = analyzer.streak.won.longest
+<span class="ln"> 184 </span>    lose_streak = analyzer.streak.lost.longest
+<span class="ln"> 185 </span>    pnl_net = round(analyzer.pnl.net.total, 2)
+<span class="ln"> 186 </span>    strike_rate = round((total_won / total_closed) * 2)
+<span class="ln"> 187 </span>
+<span class="ln"> 188 </span>    # Designate the rows
+<span class="ln"> 189 </span>    h1 = [&#x27;Total Open&#x27;, &#x27;Total Closed&#x27;, &#x27;Total Won&#x27;, &#x27;Total Lost&#x27;]
+<span class="ln"> 190 </span>    h2 = [&#x27;Strike Rate&#x27;, &#x27;Win Streak&#x27;, &#x27;Losing Streak&#x27;, &#x27;PnL Net&#x27;]
+<span class="ln"> 191 </span>    r1 = [total_open, total_closed, total_won, total_lost]
+<span class="ln"> 192 </span>    r2 = [strike_rate, win_streak, lose_streak, pnl_net]
+<span class="ln"> 193 </span>
+<span class="ln"> 194 </span>    # Check which set of headers is the longest.
+<span class="ln"> 195 </span>    if len(h1) &gt; len(h2):
+<span class="ln"> 196 </span>        header_length = len(h1)
+<span class="ln"> 197 </span>    else:
+<span class="ln"> 198 </span>        header_length = len(h2)
+<span class="ln"> 199 </span>
+<span class="ln"> 200 </span>    # Print the rows
+<span class="ln"> 201 </span>    print_list = [h1, r1, h2, r2]
+<span class="ln"> 202 </span>    row_format = &quot;{:&lt;15}&quot; * (header_length + 1)
+<span class="ln"> 203 </span>    print(&quot;Trade Analysis Results:&quot;)
+<span class="ln"> 204 </span>    for row in print_list:
+<span class="ln"> 205 </span>        print(row_format.format(&#x27;&#x27;, *row))
+<span class="ln"> 206 </span>
+<span class="ln"> 207 </span>
+<span class="ln"> 208 </span>def print_sqn(analyzer):
+<span class="ln"> 209 </span>    sqn = round(analyzer.sqn, 2)
+<span class="ln"> 210 </span>    print(&#x27;SQN: {}&#x27;.format(sqn))
+<span class="ln"> 211 </span>
+<span class="ln"> 212 </span># Print analyzers - results
+<span class="ln"> 213 </span>final_value = cerebro.broker.getvalue()
+<span class="ln"> 214 </span>print(&#x27;Final Portfolio Value: %.2f&#x27; % final_value)
+<span class="ln"> 215 </span>print(&#x27;Profit %.3f%%&#x27; % ((final_value - initial_value) / initial_value * 100))
+<span class="ln"> 216 </span>print_trade_analysis(result[0].analyzers.ta.get_analysis())
+<span class="ln"> 217 </span>print_sqn(result[0].analyzers.sqn.get_analysis())
+<span class="ln"> 218 </span>
+<span class="ln"> 219 </span>data = result[0].analyzers.transactions.get_analysis()
+<span class="ln"> 220 </span>df = pd.DataFrame.from_dict(data, orient=&#x27;index&#x27;, columns=[&#x27;data&#x27;])
+<span class="ln"> 221 </span>bt_transactions = pd.DataFrame(df.data.values.tolist(), df.index.tz_localize(tz=&#x27;UTC&#x27;), columns=[
+<span class="ln"> 222 </span>                               &#x27;amount&#x27;, &#x27;price&#x27;, &#x27;sid&#x27;, &#x27;symbol&#x27;, &#x27;value&#x27;])</pre></div>
+<div class="cell out"><div class="head">cell 26 · saved output</div><pre>Final Portfolio Value: 103.75
+Profit 3.753%
+Trade Analysis Results:
+               Total Open     Total Closed   Total Won      Total Lost     
+               1              39             27             12             
+               Strike Rate    Win Streak     Losing Streak  PnL Net        
+               1              6              3              5.25           
+SQN: 0.73</pre></div>
+<div class="cell code"><div class="head">cell 27 · code · lines 223-227</div><pre><span class="ln"> 223 </span>pass  # sandbox: removed IPython-only line
+<span class="ln"> 224 </span>import matplotlib.pyplot as plt
+<span class="ln"> 225 </span>
+<span class="ln"> 226 </span>plt.rcParams[&quot;figure.figsize&quot;] = (13, 8)
+<span class="ln"> 227 </span>cerebro.plot(style=&#x27;bar&#x27;, iplot=False)</pre></div>
+<div class="cell out"><div class="head">cell 27 · saved output</div><pre>&lt;Figure size 936x576 with 5 Axes&gt;
+[[&lt;Figure size 936x576 with 5 Axes&gt;]]</pre></div>
+<div class="cell md"><div class="head">cell 28 · text</div><pre>Let&#x27;s create a vectorbt portfolio using the entries and exits from backtrader...</pre></div>
+<div class="cell code"><div class="head">cell 29 · code · lines 228-239</div><pre><span class="ln"> 228 </span>bt_entries_mask = bt_transactions[bt_transactions.amount &gt; 0]
+<span class="ln"> 229 </span>bt_entries_mask.index = bt_entries_mask.index
+<span class="ln"> 230 </span>bt_exits_mask = bt_transactions[bt_transactions.amount &lt; 0]
+<span class="ln"> 231 </span>bt_exits_mask.index = bt_exits_mask.index
+<span class="ln"> 232 </span>
+<span class="ln"> 233 </span>bt_entries = pd.Series.vbt.signals.empty_like(ohlcv[&#x27;Close&#x27;])
+<span class="ln"> 234 </span>bt_entries.loc[bt_entries_mask.index] = True
+<span class="ln"> 235 </span>bt_exits = pd.Series.vbt.signals.empty_like(ohlcv[&#x27;Close&#x27;])
+<span class="ln"> 236 </span>bt_exits.loc[bt_exits_mask.index] = True
+<span class="ln"> 237 </span>
+<span class="ln"> 238 </span>vbt.settings.portfolio[&#x27;fees&#x27;] = 0.075 / 100 #0.0025 # in %
+<span class="ln"> 239 </span>bt_pf = vbt.Portfolio.from_signals(ohlcv[&#x27;Close&#x27;], bt_entries, bt_exits, price=ohlcv[&#x27;Close&#x27;].vbt.fshift(1))</pre></div>
+<div class="cell md"><div class="head">cell 30 · text</div><pre>...and compare the commissions.</pre></div>
+<div class="cell code"><div class="head">cell 31 · code · lines 240-246</div><pre><span class="ln"> 240 </span>bt_commissions = pd.Series(result[0].commissions, index=bt_transactions.index)
+<span class="ln"> 241 </span>
+<span class="ln"> 242 </span>vbt_commissions = bt_pf.orders.records_readable.Fees
+<span class="ln"> 243 </span>vbt_commissions.index = bt_pf.orders.records_readable.Timestamp
+<span class="ln"> 244 </span>
+<span class="ln"> 245 </span>commissions_delta = bt_commissions - vbt_commissions
+<span class="ln"> 246 </span>commissions_delta.rename(&#x27;Commissions (Delta)&#x27;).vbt.plot().show_svg()</pre></div>
+<div class="cell out"><div class="head">cell 31 · saved output</div><pre>[figure]</pre></div>
+<div class="cell md"><div class="head">cell 32 · text</div><pre>We can see they are extremely close (zero dot, followed by 40 other zeros and finally some meaningful digits).  
+This is mostly because of rounding errors for example due to the order calculations are performed but is mostly negligible for our purposes. In fact if we print the portfolio report from both vectorbt and backtrader and we can see the result is almost identical</pre></div>
+<div class="cell code"><div class="head">cell 33 · code · lines 247-250</div><pre><span class="ln"> 247 </span>print(&#x27;Final Portfolio Value: %.5f&#x27; % final_value)
+<span class="ln"> 248 </span>print(&#x27;Profit %.3f%%&#x27; % ((final_value - initial_value) / initial_value * 100))
+<span class="ln"> 249 </span>print_trade_analysis(result[0].analyzers.ta.get_analysis())
+<span class="ln"> 250 </span>print(bt_pf.stats())</pre></div>
+<div class="cell out"><div class="head">cell 33 · saved output</div><pre>Final Portfolio Value: 103.75268
+Profit 3.753%
+Trade Analysis Results:
+               Total Open     Total Closed   Total Won      Total Lost     
+               1              39             27             12             
+               Strike Rate    Win Streak     Losing Streak  PnL Net        
+               1              6              3              5.25           
+Start                         2021-03-04 00:00:00+00:00
+End                           2021-03-10 23:59:00+00:00
+Period                                  6 days 22:30:00
+Start Value                                       100.0
+End Value                                    103.752684
+Total Return [%]                               3.752684
+Benchmark Return [%]                          11.452034
+Max Gross Exposure [%]                            100.0
+Total Fees Paid                                6.003376
+Max Drawdown [%]                               6.334598
+Max Drawdown Duration                   1 days 14:59:00
+Total Trades                                         40
+Total Closed Trades                                  39
+Total Open Trades                                     1
+Open Trade PnL                                -1.496004
+Win Rate [%]                                  69.230769
+Best Trade [%]                                 2.153345
+Worst Trade [%]                               -2.796592
+Avg Winning Trade [%]                          0.781395
+Avg Losing Trade [%]                          -1.309515
+Avg Winning Trade Duration              0 days 01:48:00
+Avg Losing Trade Duration               0 days 04:31:10
+Profit Factor                                  1.330172
+... (6 more lines)</pre></div>
+<div class="cell md"><div class="head">cell 34 · text</div><pre>Let&#x27;s plot a graph with the entries and exits </pre></div>
+<div class="cell code"><div class="head">cell 35 · code · lines 251-257</div><pre><span class="ln"> 251 </span>fig = vbt.make_subplots(specs=[[{&quot;secondary_y&quot;: True}]])
+<span class="ln"> 252 </span>fig = ohlcv[&#x27;Close&#x27;].vbt.plot(trace_kwargs=dict(name=&#x27;Price&#x27;), fig=fig)
+<span class="ln"> 253 </span>
+<span class="ln"> 254 </span>fig = bt_entries.vbt.signals.plot_as_entry_markers(ohlcv[&#x27;Close&#x27;], fig=fig)
+<span class="ln"> 255 </span>fig = bt_exits.vbt.signals.plot_as_exit_markers(ohlcv[&#x27;Close&#x27;], fig=fig)
+<span class="ln"> 256 </span>
+<span class="ln"> 257 </span>fig.show_svg()</pre></div>
+<div class="cell out"><div class="head">cell 35 · saved output</div><pre>[figure]</pre></div>
+<div class="cell md"><div class="head">cell 36 · text</div><pre># Pure vectorbt strategy
+We&#x27;ll try now to execute the same strategy but using only vectorbt.  
+Let&#x27;s start by creating an RSI indicator. It&#x27;ll be of course on a *rolling window*, meaning it will represent the value which the RSI would have been at that point in time (as opposed of being calculated considering the current timestamp or the last one as you would normally do in a realtime scenario)</pre></div>
+<div class="cell code"><div class="head">cell 37 · code · lines 258-261</div><pre><span class="ln"> 258 </span>RSI = vbt.IndicatorFactory.from_talib(&#x27;RSI&#x27;)
+<span class="ln"> 259 </span>rsi = RSI.run(ohlcv_wbuf[&#x27;Open&#x27;], timeperiod=[14])
+<span class="ln"> 260 </span>
+<span class="ln"> 261 </span>print(rsi.real.shape)</pre></div>
+<div class="cell out"><div class="head">cell 37 · saved output</div><pre>(9990,)</pre></div>
+<div class="cell md"><div class="head">cell 38 · text</div><pre>We plot entries and exists as before...</pre></div>
+<div class="cell code"><div class="head">cell 39 · code · lines 262-271</div><pre><span class="ln"> 262 </span>vbt_entries = rsi.real_crossed_below(rsi_bottom)
+<span class="ln"> 263 </span>vbt_exits = rsi.real_crossed_above(rsi_top)
+<span class="ln"> 264 </span>vbt_entries, vbt_exits = pd.DataFrame.vbt.signals.clean(vbt_entries, vbt_exits)
+<span class="ln"> 265 </span>
+<span class="ln"> 266 </span>fig = vbt.make_subplots(specs=[[{&quot;secondary_y&quot;: True}]])
+<span class="ln"> 267 </span>fig = ohlcv[&#x27;Open&#x27;].vbt.plot(trace_kwargs=dict(name=&#x27;Price&#x27;), fig=fig)
+<span class="ln"> 268 </span>fig = vbt_entries.vbt.signals.plot_as_entry_markers(ohlcv[&#x27;Open&#x27;], fig=fig)
+<span class="ln"> 269 </span>fig = vbt_exits.vbt.signals.plot_as_exit_markers(ohlcv[&#x27;Open&#x27;], fig=fig)
+<span class="ln"> 270 </span>
+<span class="ln"> 271 </span>fig.show_svg()</pre></div>
+<div class="cell out"><div class="head">cell 39 · saved output</div><pre>[figure]</pre></div>
+<div class="cell md"><div class="head">cell 40 · text</div><pre>...and print the Final Portfolio Value</pre></div>
+<div class="cell code"><div class="head">cell 41 · code · lines 272-274</div><pre><span class="ln"> 272 </span>vbt_pf = vbt.Portfolio.from_signals(ohlcv[&#x27;Close&#x27;], vbt_entries, vbt_exits, price=ohlcv[&#x27;Close&#x27;].vbt.fshift(1))
+<span class="ln"> 273 </span>print(&#x27;Final Portfolio Value   (Vectorbt): %.5f&#x27; % vbt_pf.final_value())
+<span class="ln"> 274 </span>print(&#x27;Final Portfolio Value (Backtrader): %.5f&#x27; % final_value)</pre></div>
+<div class="cell out"><div class="head">cell 41 · saved output</div><pre>Final Portfolio Value   (Vectorbt): 103.46965
+Final Portfolio Value (Backtrader): 103.75268</pre></div>
+<div class="cell md"><div class="head">cell 42 · text</div><pre>Something&#x27;s wrong! Why do we get a different result when using backtrader and vectorbt?  
+Let&#x27;s start by comparing the entries and exits  
+(&#x27;^&#x27; means XOR logical operator: It returns true when the two inputs are different)</pre></div>
+<div class="cell code"><div class="head">cell 43 · code · lines 275-276</div><pre><span class="ln"> 275 </span>(vbt_entries ^ bt_entries).rename(&#x27;Entries (Delta)&#x27;).vbt.signals.plot().show_svg()
+<span class="ln"> 276 </span>(vbt_exits ^ bt_exits).rename(&#x27;Exits (Delta)&#x27;).vbt.signals.plot().show_svg()</pre></div>
+<div class="cell out"><div class="head">cell 43 · saved output</div><pre>[figure]
+[figure]</pre></div>
+<div class="cell code"><div class="head">cell 44 · code · lines 277-281</div><pre><span class="ln"> 277 </span># create a selection mask for showing values which are different
+<span class="ln"> 278 </span>mask = vbt_exits ^ bt_exits
+<span class="ln"> 279 </span>print(vbt_exits[mask]) # show the different ones in vbt_exits
+<span class="ln"> 280 </span>print(bt_exits[mask]) # show the different ones in bt_exits
+<span class="ln"> 281 </span>print(rsi.real[mask]) # show the RSI value</pre></div>
+<div class="cell out"><div class="head">cell 44 · saved output</div><pre>Open time
+2021-03-08 19:15:00+00:00     True
+2021-03-08 19:16:00+00:00    False
+Name: (14, Open), dtype: bool
+Open time
+2021-03-08 19:15:00+00:00    False
+2021-03-08 19:16:00+00:00     True
+Name: Close, dtype: bool
+Open time
+2021-03-08 19:15:00+00:00    70.122480
+2021-03-08 19:16:00+00:00    73.657727
+Name: (14, Open), dtype: float64</pre></div>
+<div class="cell md"><div class="head">cell 45 · text</div><pre>Definitely some values are different and why backtrader did not exit with an RSI greater than 70?</pre></div>
+<div class="cell md"><div class="head">cell 46 · text</div><pre># vectorbt strategy with backtrader indicators
+Let&#x27;s dig deeper: We can compare the vectorbt and backtrader RSI indicator and see if there&#x27;s any difference.  
+We start by importing them as a dataframe </pre></div>
+<div class="cell code"><div class="head">cell 47 · code · lines 282-297</div><pre><span class="ln"> 282 </span>rsi_bt_df = pd.DataFrame({
+<span class="ln"> 283 </span>    &#x27;rsi&#x27;: result[0].rsi.get(size=len(result[0]))
+<span class="ln"> 284 </span>  }, index=[result[0].datas[0].num2date(x) for x in result[0].data.datetime.get(size=len(result[0]))])
+<span class="ln"> 285 </span>rsi_bt_df.index = rsi_bt_df.index.tz_localize(tz=&#x27;UTC&#x27;)
+<span class="ln"> 286 </span>rsi_bt_df.rsi = rsi_bt_df.rsi.shift(1)
+<span class="ln"> 287 </span>
+<span class="ln"> 288 </span>rsi_vbt_df = pd.DataFrame({
+<span class="ln"> 289 </span>  &#x27;rsi&#x27;: rsi.real.values
+<span class="ln"> 290 </span>}, index=rsi.real.index)
+<span class="ln"> 291 </span>rsi_vbt_df_mask = (rsi_vbt_df.index &gt;= start_date) &amp; (rsi_vbt_df.index &lt;= end_date) # mask without buffer
+<span class="ln"> 292 </span>rsi_vbt_df = rsi_vbt_df.loc[rsi_vbt_df_mask, :]
+<span class="ln"> 293 </span>
+<span class="ln"> 294 </span>print(rsi_bt_df.shape)
+<span class="ln"> 295 </span>print(rsi_vbt_df.shape)
+<span class="ln"> 296 </span>#rsi_bt_df.head(20)
+<span class="ln"> 297 </span>#rsi_vbt_df.head(20)</pre></div>
+<div class="cell out"><div class="head">cell 47 · saved output</div><pre>(9990, 1)
+(9990, 1)</pre></div>
+<div class="cell md"><div class="head">cell 48 · text</div><pre>And plot the difference results</pre></div>
+<div class="cell code"><div class="head">cell 49 · code · lines 298-300</div><pre><span class="ln"> 298 </span>rsi_delta = rsi_bt_df - rsi_vbt_df
+<span class="ln"> 299 </span>#rsi_delta.head(20)
+<span class="ln"> 300 </span>rsi_delta.rsi.rename(&#x27;RSI (Delta)&#x27;).vbt.plot().show_svg()</pre></div>
+<div class="cell out"><div class="head">cell 49 · saved output</div><pre>[figure]</pre></div>
+<div class="cell md"><div class="head">cell 50 · text</div><pre>We can clearly see there&#x27;s a ± ~2 difference in value overall. The initial spike is due to backtrader not having enough price info at the beginning, which are instead available to vectorbt as we trimmed the data _after_ generating the series of points.  
+We can print the signals both separately and overlapped</pre></div>
+<div class="cell code"><div class="head">cell 51 · code · lines 301-306</div><pre><span class="ln"> 301 </span># Overlapped
+<span class="ln"> 302 </span>pd.DataFrame({&#x27;RSI (VBT)&#x27;: rsi_vbt_df[&#x27;rsi&#x27;], &#x27;RSI (BT)&#x27;: rsi_bt_df[&#x27;rsi&#x27;]}).vbt.plot().show_svg()
+<span class="ln"> 303 </span># RSI signal from Backtrader
+<span class="ln"> 304 </span>rsi_bt_df.rsi.rename(&#x27;RSI (BT)&#x27;).vbt.plot().show_svg()
+<span class="ln"> 305 </span># RSI signal from Vectorbt
+<span class="ln"> 306 </span>rsi_vbt_df.rsi.rename(&#x27;RSI (VBT)&#x27;).vbt.plot().show_svg()</pre></div>
+<div class="cell out"><div class="head">cell 51 · saved output</div><pre>[figure]
+[figure]
+[figure]</pre></div>
+<div class="cell md"><div class="head">cell 52 · text</div><pre>No appreciable difference though.  
+So, how can we achieve the same results? We could try to feed backtrader&#x27;s RSI signal to vectorbt&#x27;s strategy</pre></div>
+<div class="cell code"><div class="head">cell 53 · code · lines 307-316</div><pre><span class="ln"> 307 </span>vbt_bt_entries = rsi_bt_df.rsi &lt; rsi_bottom
+<span class="ln"> 308 </span>vbt_bt_exits = rsi_bt_df.rsi &gt; rsi_top
+<span class="ln"> 309 </span>vbt_bt_entries, vbt_bt_exits = pd.DataFrame.vbt.signals.clean(vbt_bt_entries, vbt_bt_exits)
+<span class="ln"> 310 </span>
+<span class="ln"> 311 </span>fig = vbt.make_subplots(specs=[[{&quot;secondary_y&quot;: True}]])
+<span class="ln"> 312 </span>fig = ohlcv[&#x27;Open&#x27;].vbt.plot(trace_kwargs=dict(name=&#x27;Price&#x27;), fig=fig)
+<span class="ln"> 313 </span>fig = vbt_bt_entries.vbt.signals.plot_as_entry_markers(ohlcv[&#x27;Open&#x27;], fig=fig)
+<span class="ln"> 314 </span>fig = vbt_bt_exits.vbt.signals.plot_as_exit_markers(ohlcv[&#x27;Open&#x27;], fig=fig)
+<span class="ln"> 315 </span>
+<span class="ln"> 316 </span>fig.show_svg()</pre></div>
+<div class="cell out"><div class="head">cell 53 · saved output</div><pre>[figure]</pre></div>
+<div class="cell md"><div class="head">cell 54 · text</div><pre>and print the difference between entries and exits</pre></div>
+<div class="cell code"><div class="head">cell 55 · code · lines 317-318</div><pre><span class="ln"> 317 </span>(vbt_bt_entries ^ bt_entries).rename(&#x27;Entries (Delta)&#x27;).vbt.signals.plot().show_svg()
+<span class="ln"> 318 </span>(vbt_bt_exits ^ bt_exits).rename(&#x27;Exits (Delta)&#x27;).vbt.signals.plot().show_svg()</pre></div>
+<div class="cell out"><div class="head">cell 55 · saved output</div><pre>[figure]
+[figure]</pre></div>
+<div class="cell md"><div class="head">cell 56 · text</div><pre>Nice! no difference in entries and exits events.</pre></div>
+<div class="cell code"><div class="head">cell 57 · code · lines 319-323</div><pre><span class="ln"> 319 </span># create a selection mask for showing values which are different
+<span class="ln"> 320 </span>mask = vbt_bt_exits ^ bt_exits
+<span class="ln"> 321 </span>print(vbt_bt_exits[mask]) # show the different ones in vbt_bt_exits
+<span class="ln"> 322 </span>print(bt_exits[mask]) # show the different ones in bt_exits
+<span class="ln"> 323 </span>print(rsi_bt_df.rsi[mask]) # show the RSI value</pre></div>
+<div class="cell out"><div class="head">cell 57 · saved output</div><pre>Series([], Name: rsi, dtype: bool)
+Series([], Name: Close, dtype: bool)
+Series([], Name: rsi, dtype: float64)</pre></div>
+<div class="cell md"><div class="head">cell 58 · text</div><pre>We can print them on a binary Y axis as well</pre></div>
+<div class="cell code"><div class="head">cell 59 · code · lines 324-325</div><pre><span class="ln"> 324 </span>fig = vbt_bt_entries.vbt.signals.plot(trace_kwargs=dict(name=&#x27;Entries&#x27;))
+<span class="ln"> 325 </span>vbt_bt_exits.vbt.signals.plot(trace_kwargs=dict(name=&#x27;Exits&#x27;), fig=fig).show_svg()</pre></div>
+<div class="cell out"><div class="head">cell 59 · saved output</div><pre>[figure]</pre></div>
+<div class="cell md"><div class="head">cell 60 · text</div><pre>So now when we go and print the Final Portfolio Value...</pre></div>
+<div class="cell code"><div class="head">cell 61 · code · lines 326-328</div><pre><span class="ln"> 326 </span>vbt_bt_pf = vbt.Portfolio.from_signals(ohlcv[&#x27;Close&#x27;], vbt_bt_entries, vbt_bt_exits, price=ohlcv[&#x27;Close&#x27;].vbt.fshift(1))
+<span class="ln"> 327 </span>print(&#x27;Final Portfolio Value   (Vectorbt): %.5f&#x27; % vbt_bt_pf.final_value())
+<span class="ln"> 328 </span>print(&#x27;Final Portfolio Value (Backtrader): %.5f&#x27; % final_value)</pre></div>
+<div class="cell out"><div class="head">cell 61 · saved output</div><pre>Final Portfolio Value   (Vectorbt): 103.75268
+Final Portfolio Value (Backtrader): 103.75268</pre></div>
+<div class="cell md"><div class="head">cell 62 · text</div><pre>...we can indeed see the results are matching!  
+Let&#x27;s also plot the position trading windows</pre></div>
+<div class="cell code"><div class="head">cell 63 · code · lines 329-330</div><pre><span class="ln"> 329 </span>#print(vbt_bt_pf.trades.records)
+<span class="ln"> 330 </span>vbt_bt_pf.trades.plot().show_svg()</pre></div>
+<div class="cell out"><div class="head">cell 63 · saved output</div><pre>[figure]</pre></div>
+<div class="cell md"><div class="head">cell 64 · text</div><pre># Conclusions
+If we now create a portfolio from a simple holding strategy</pre></div>
+<div class="cell code"><div class="head">cell 65 · code · lines 331-331</div><pre><span class="ln"> 331 </span>hold_pf = vbt.Portfolio.from_holding(ohlcv[&#x27;Close&#x27;])</pre></div>
+<div class="cell md"><div class="head">cell 66 · text</div><pre>and plot the portfolio value on the same graph</pre></div>
+<div class="cell code"><div class="head">cell 67 · code · lines 332-335</div><pre><span class="ln"> 332 </span>fig = vbt_pf.value().vbt.plot(trace_kwargs=dict(name=&#x27;Value (pure vectorbt)&#x27;))
+<span class="ln"> 333 </span>fig = vbt_bt_pf.value().vbt.plot(trace_kwargs=dict(name=&#x27;Value (vectorbt w/ BT Ind.)&#x27;), fig=fig)
+<span class="ln"> 334 </span>fig = bt_pf.value().vbt.plot(trace_kwargs=dict(name=&#x27;Value (Backtrader)&#x27;), fig=fig)
+<span class="ln"> 335 </span>hold_pf.value().vbt.plot(trace_kwargs=dict(name=&#x27;Value (Hold)&#x27;), fig=fig).show_svg()</pre></div>
+<div class="cell out"><div class="head">cell 67 · saved output</div><pre>[figure]</pre></div>
+<div class="cell md"><div class="head">cell 68 · text</div><pre>We can see the portfolio generated with the _vectorbt + backtrader RSI signal_ exactly overlaps with the portfolio we generated from _pure backtrader strategy_. The _pure vectorbt_ portfolio is slightly off though as we find out.  
+This should remind you that tiny differences in the ways signal algorithms are implemented, can even generate different entries and exits events in your strategy!  </pre></div>
+<div class="cell md"><div class="head">cell 69 · text</div><pre># Bonus debugging snippets
+here are some snippets which might come in handy when debugging or troubleshooting strategies</pre></div>
+<div class="cell code"><div class="head">cell 70 · code · lines 336-336</div><pre><span class="ln"> 336 </span>vbt_pf.orders.records_readable</pre></div>
+<div class="cell out"><div class="head">cell 70 · saved output</div><pre>    Order Id  Column                 Timestamp      Size     Price      Fees  \
+0          0       0 2021-03-04 02:36:00+00:00  0.001951  51224.09  0.074944   
+1          1       0 2021-03-04 06:10:00+00:00  0.001951  49867.38  0.072959   
+2          2       0 2021-03-04 06:22:00+00:00  0.001967  49376.42  0.072849   
+3          3       0 2021-03-04 08:02:00+00:00  0.001967  50021.32  0.073801   
+4          4       0 2021-03-04 08:53:00+00:00  0.001959  50151.71  0.073690   
+..       ...     ...                       ...       ...       ...       ...   
+74        74       0 2021-03-10 17:37:00+00:00  0.001853  56631.53  0.078714   
+75        75       0 2021-03-10 18:42:00+00:00  0.001853  57057.06  0.079305   
+76        76       0 2021-03-10 19:43:00+00:00  0.001858  56817.36  0.079186   
+77        77       0 2021-03-10 21:31:00+00:00  0.001858  56526.06  0.078780   
+78        78       0 2021-03-10 23:03:00+00:00  0.001853  56614.45  0.078662   
+
+    Side  
+0    Buy  
+1   Sell  
+2    Buy  
+3   Sell  
+4    Buy  
+..   ...  
+74   Buy  
+75  Sell  
+76   Buy  
+77  Sell  
+78   Buy  
+
+[79 rows x 7 columns]</pre></div>
+<div class="cell code"><div class="head">cell 71 · code · lines 337-337</div><pre><span class="ln"> 337 </span>bt_pf.orders.records_readable</pre></div>
+<div class="cell out"><div class="head">cell 71 · saved output</div><pre>    Order Id Column                 Timestamp      Size     Price      Fees  \
+0          0  Close 2021-03-04 02:36:00+00:00  0.001951  51224.09  0.074944   
+1          1  Close 2021-03-04 06:10:00+00:00  0.001951  49867.38  0.072959   
+2          2  Close 2021-03-04 06:23:00+00:00  0.001971  49285.77  0.072849   
+3          3  Close 2021-03-04 08:02:00+00:00  0.001971  50021.32  0.073937   
+4          4  Close 2021-03-04 08:53:00+00:00  0.001963  50151.71  0.073826   
+..       ...    ...                       ...       ...       ...       ...   
+74        74  Close 2021-03-10 17:37:00+00:00  0.001858  56631.53  0.078929   
+75        75  Close 2021-03-10 18:42:00+00:00  0.001858  57057.06  0.079522   
+76        76  Close 2021-03-10 19:43:00+00:00  0.001863  56817.36  0.079403   
+77        77  Close 2021-03-10 21:31:00+00:00  0.001863  56526.06  0.078996   
+78        78  Close 2021-03-10 23:03:00+00:00  0.001858  56614.45  0.078877   
+
+    Side  
+0    Buy  
+1   Sell  
+2    Buy  
+3   Sell  
+4    Buy  
+..   ...  
+74   Buy  
+75  Sell  
+76   Buy  
+77  Sell  
+78   Buy  
+
+[79 rows x 7 columns]</pre></div>
+<div class="cell code"><div class="head">cell 72 · code · lines 338-338</div><pre><span class="ln"> 338 </span>bt_pf.value().iloc[150:].head(20)</pre></div>
+<div class="cell out"><div class="head">cell 72 · saved output</div><pre>Open time
+2021-03-04 02:30:00+00:00    100.000000
+2021-03-04 02:31:00+00:00    100.000000
+2021-03-04 02:32:00+00:00    100.000000
+2021-03-04 02:33:00+00:00    100.000000
+2021-03-04 02:34:00+00:00    100.000000
+2021-03-04 02:35:00+00:00    100.000000
+2021-03-04 02:36:00+00:00     99.922910
+2021-03-04 02:37:00+00:00     99.902525
+2021-03-04 02:38:00+00:00     99.893279
+2021-03-04 02:39:00+00:00     99.923983
+2021-03-04 02:40:00+00:00     99.870494
+2021-03-04 02:41:00+00:00     99.973942
+2021-03-04 02:42:00+00:00    100.044188
+2021-03-04 02:43:00+00:00    100.111742
+2021-03-04 02:44:00+00:00     99.982857
+2021-03-04 02:45:00+00:00    100.078697
+2021-03-04 02:46:00+00:00    100.170323
+2021-03-04 02:47:00+00:00    100.105188
+2021-03-04 02:48:00+00:00    100.087651
+2021-03-04 02:49:00+00:00    100.007280
+Name: Close, dtype: float64</pre></div>
+<div class="cell code"><div class="head">cell 73 · code · lines 339-339</div><pre><span class="ln"> 339 </span>vbt_pf.value().iloc[150:].head(20)</pre></div>
+<div class="cell out"><div class="head">cell 73 · saved output</div><pre>Open time
+2021-03-04 02:30:00+00:00    100.000000
+2021-03-04 02:31:00+00:00    100.000000
+2021-03-04 02:32:00+00:00    100.000000
+2021-03-04 02:33:00+00:00    100.000000
+2021-03-04 02:34:00+00:00    100.000000
+2021-03-04 02:35:00+00:00    100.000000
+2021-03-04 02:36:00+00:00     99.922910
+2021-03-04 02:37:00+00:00     99.902525
+2021-03-04 02:38:00+00:00     99.893279
+2021-03-04 02:39:00+00:00     99.923983
+2021-03-04 02:40:00+00:00     99.870494
+2021-03-04 02:41:00+00:00     99.973942
+2021-03-04 02:42:00+00:00    100.044188
+2021-03-04 02:43:00+00:00    100.111742
+2021-03-04 02:44:00+00:00     99.982857
+2021-03-04 02:45:00+00:00    100.078697
+2021-03-04 02:46:00+00:00    100.170323
+2021-03-04 02:47:00+00:00    100.105188
+2021-03-04 02:48:00+00:00    100.087651
+2021-03-04 02:49:00+00:00    100.007280
+dtype: float64</pre></div>
+<div class="cell code"><div class="head">cell 74 · code · lines 340-340</div><pre><span class="ln"> 340 </span></pre></div>

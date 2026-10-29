@@ -1,0 +1,355 @@
+<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>132 2021-12-07-backtest_crypto-hourly</title><style>
+:root { --bg:#fbfbf9; --fg:#1d1d1b; --muted:#6b6b66; --line:#e4e3de; --code:#f3f2ee;
+        --md:#f7f5ee; --out:#eef3f1; --accent:#2f5f8a; }
+@media (prefers-color-scheme: dark) { :root { --bg:#181817; --fg:#e8e6e1; --muted:#9a988f;
+        --line:#33322f; --code:#222220; --md:#24231f; --out:#1f2725; --accent:#86b3db; } }
+body { background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, sans-serif;
+       margin:0 auto; max-width:1100px; padding:16px; }
+a { color:var(--accent); } h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:13px; margin-bottom:16px; }
+.meta b { color:var(--fg); font-weight:600; }
+.cell { border:1px solid var(--line); border-radius:6px; margin:10px 0; overflow:hidden; }
+.cell .head { font-size:12px; color:var(--muted); padding:4px 10px; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:8px 10px; overflow-x:auto; font:13px/1.45 ui-monospace, Consolas, monospace; }
+.code pre { background:var(--code); } .md pre { background:var(--md); white-space:pre-wrap; }
+.out pre { background:var(--out); white-space:pre-wrap; }
+.ln { color:var(--muted); user-select:none; display:inline-block; width:4.5em; }
+table { border-collapse:collapse; width:100%; font-size:13px; }
+th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+th { position:sticky; top:0; background:var(--bg); }
+.tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+</style><p><a href='../index.html'>&larr; all notebooks</a> · <a href='../guide.html'>labelling guide</a></p><h1>132 · 2021-12-07-backtest_crypto-hourly</h1><div class='meta'><b>enzoampil_fastquant</b> · enzoampil_fastquant/examples/2021-12-07-backtest_crypto-hourly.ipynb<br>library <b>fastquant</b> · platform <b>none</b> · data <b>library/none</b> · 29 code cells, 128 code lines</div><div class="cell md"><div class="head">cell 1 · text</div><pre># &quot;backtesting crypto hourly intervals&quot;
+&gt; &quot;How to fetch and backtest crypto data using fastquant&quot;
+
+- toc: true
+- branch: master
+- badges: true
+- comments: true
+- author: Jerome de Leon (original), Mikee Jazmines (hourly)
+- categories: [crypto, backtest, grid search]</pre></div>
+<div class="cell md"><div class="head">cell 2 · text</div><pre>&lt;a href=&quot;https://colab.research.google.com/github/enzoampil/fastquant/blob/master/examples/2020-05-20-backtest_crypto.ipynb&quot; target=&quot;_parent&quot;&gt;&lt;img src=&quot;https://colab.research.google.com/assets/colab-badge.svg&quot; alt=&quot;Open In Colab&quot;/&gt;&lt;/a&gt;</pre></div>
+<div class="cell code"><div class="head">cell 3 · code · lines 1-3</div><pre><span class="ln">   1 </span># uncomment to install in colab
+<span class="ln">   2 </span># !pip3 install fastquant --update
+<span class="ln">   3 </span># or pip install git+https://www.github.com/enzoampil/fastquant.git@history</pre></div>
+<div class="cell md"><div class="head">cell 4 · text</div><pre>## fetch data from binance</pre></div>
+<div class="cell md"><div class="head">cell 5 · text</div><pre>### If a timestamp is given, it will return upto that timestamp</pre></div>
+<div class="cell code"><div class="head">cell 6 · code · lines 4-4</div><pre><span class="ln">   4 </span>from fastquant import get_crypto_data</pre></div>
+<div class="cell code"><div class="head">cell 7 · code · lines 5-9</div><pre><span class="ln">   5 </span>crypto = get_crypto_data(&quot;BTC/USDT&quot;, 
+<span class="ln">   6 </span>                         &quot;2020-11-01 00:00:00&quot;, 
+<span class="ln">   7 </span>                         &quot;2021-11-30 05:00:00&quot;,
+<span class="ln">   8 </span>                         time_resolution=&#x27;1h&#x27;
+<span class="ln">   9 </span>                        )</pre></div>
+<div class="cell code"><div class="head">cell 8 · code · lines 10-10</div><pre><span class="ln">  10 </span>crypto.tail()</pre></div>
+<div class="cell out"><div class="head">cell 8 · saved output</div><pre>                         open      high       low     close      volume
+dt                                                                     
+2021-11-30 01:00:00  57707.38  57775.70  57036.54  57260.06  2307.00578
+2021-11-30 02:00:00  57260.05  57512.41  57215.13  57357.85  1058.06476
+2021-11-30 03:00:00  57357.86  57414.11  56770.01  57092.92  1577.44633
+2021-11-30 04:00:00  57092.91  57277.33  56983.97  57205.00   928.50736
+2021-11-30 05:00:00  57205.00  57282.11  56280.37  56286.07  1646.18148</pre></div>
+<div class="cell md"><div class="head">cell 9 · text</div><pre>### If no timestamp is given, it will return upto 00:00:00</pre></div>
+<div class="cell code"><div class="head">cell 10 · code · lines 11-15</div><pre><span class="ln">  11 </span>crypto = get_crypto_data(&quot;BTC/USDT&quot;, 
+<span class="ln">  12 </span>                         &quot;2020-11-01&quot;, 
+<span class="ln">  13 </span>                         &quot;2021-11-30&quot;,
+<span class="ln">  14 </span>                         time_resolution=&#x27;1h&#x27;
+<span class="ln">  15 </span>                        )</pre></div>
+<div class="cell code"><div class="head">cell 11 · code · lines 16-16</div><pre><span class="ln">  16 </span>crypto.tail()</pre></div>
+<div class="cell out"><div class="head">cell 11 · saved output</div><pre>                         open      high       low     close      volume
+dt                                                                     
+2021-11-29 20:00:00  57880.67  58249.99  57703.57  58038.63  1210.67577
+2021-11-29 21:00:00  58034.21  58400.00  57987.82  58247.18  1430.54047
+2021-11-29 22:00:00  58247.17  58353.01  58020.25  58048.28  1303.51091
+2021-11-29 23:00:00  58048.27  58099.64  57667.00  57776.25  1203.66000
+2021-11-30 00:00:00  57776.25  57964.18  57515.38  57707.38  1404.65505</pre></div>
+<div class="cell md"><div class="head">cell 12 · text</div><pre>## run backtest with a grid of values</pre></div>
+<div class="cell code"><div class="head">cell 13 · code · lines 17-25</div><pre><span class="ln">  17 </span>from fastquant import backtest
+<span class="ln">  18 </span>
+<span class="ln">  19 </span>results = backtest(&#x27;smac&#x27;, 
+<span class="ln">  20 </span>                   crypto, 
+<span class="ln">  21 </span>                   fast_period=[7,14,21,28], 
+<span class="ln">  22 </span>                   slow_period=[30,45,60,75],
+<span class="ln">  23 </span>                   plot=False,
+<span class="ln">  24 </span>                   verbose=False
+<span class="ln">  25 </span>                  )</pre></div>
+<div class="cell code"><div class="head">cell 14 · code · lines 26-26</div><pre><span class="ln">  26 </span>results.head()</pre></div>
+<div class="cell out"><div class="head">cell 14 · saved output</div><pre>   strat_id  init_cash  buy_prop  sell_prop  fractional  commission  \
+0         2     100000         1          1       False           0   
+1         0     100000         1          1       False           0   
+2         3     100000         1          1       False           0   
+3         1     100000         1          1       False           0   
+4        11     100000         1          1       False           0   
+
+   stop_loss  stop_trail  take_profit execution_type  ... won lost  \
+0          0           0            0          close  ...  47   67   
+1          0           0            0          close  ...  80  127   
+2          0           0            0          close  ...  32   56   
+3          0           0            0          close  ...  56   98   
+4          0           0            0          close  ...  30   37   
+
+        won_avg  won_avg_prcnt     lost_avg lost_avg_prcnt   won_max  \
+0  11002.162979      11.002163 -4879.040000      -4.879040  44452.86   
+1   9914.955250       9.914955 -4755.445748      -4.755446  41070.12   
+2  15546.610625      15.546611 -5427.451607      -5.427452  52285.66   
+3  11869.059464      11.869059 -4863.816327      -4.863816  43645.77   
+4  13528.385333      13.528385 -7040.034324      -7.040034  41067.54   
+
+   won_max_prcnt  lost_max  lost_max_prcnt  
+0       44.45286 -20958.42       -20.95842  
+1       41.07012 -14097.00       -14.09700  
+2       52.28566 -22280.58       -22.28058  
+3       43.64577 -20649.60       -20.64960  
+4       41.06754 -22302.12       -22.30212  
+
+[5 rows x 44 columns]</pre></div>
+<div class="cell md"><div class="head">cell 15 · text</div><pre>That&#x27;s a 258% maximum profit using only SMAC because bitcoin was bullish all time long!</pre></div>
+<div class="cell code"><div class="head">cell 16 · code · lines 27-29</div><pre><span class="ln">  27 </span>#get best parameters on top row 
+<span class="ln">  28 </span>fast_best, slow_best = results.iloc[0][[&quot;fast_period&quot;,&quot;slow_period&quot;]]
+<span class="ln">  29 </span>fast_best, slow_best</pre></div>
+<div class="cell out"><div class="head">cell 16 · saved output</div><pre>(7, 60)</pre></div>
+<div class="cell md"><div class="head">cell 17 · text</div><pre>## run backtest using optimum values</pre></div>
+<div class="cell code"><div class="head">cell 18 · code · lines 30-32</div><pre><span class="ln">  30 </span>import matplotlib as pl
+<span class="ln">  31 </span>pl.style.use(&quot;default&quot;)
+<span class="ln">  32 </span>pl.rcParams[&quot;figure.figsize&quot;] = (9,5)</pre></div>
+<div class="cell code"><div class="head">cell 19 · code · lines 33-39</div><pre><span class="ln">  33 </span>results = backtest(&#x27;smac&#x27;, 
+<span class="ln">  34 </span>                   crypto, 
+<span class="ln">  35 </span>                   fast_period=fast_best, 
+<span class="ln">  36 </span>                   slow_period=slow_best,
+<span class="ln">  37 </span>                   plot=True,
+<span class="ln">  38 </span>                   verbose=False
+<span class="ln">  39 </span>                  )</pre></div>
+<div class="cell out"><div class="head">cell 19 · saved output</div><pre>&lt;IPython.core.display.Javascript object&gt;
+&lt;IPython.core.display.HTML object&gt;</pre></div>
+<div class="cell md"><div class="head">cell 20 · text</div><pre>## accessing history of transactions</pre></div>
+<div class="cell md"><div class="head">cell 21 · text</div><pre>This is done by setting `return_history`=True.</pre></div>
+<div class="cell md"><div class="head">cell 22 · text</div><pre>### single strategy</pre></div>
+<div class="cell code"><div class="head">cell 23 · code · lines 40-47</div><pre><span class="ln">  40 </span>results, history = backtest(&#x27;smac&#x27;, 
+<span class="ln">  41 </span>                               crypto, 
+<span class="ln">  42 </span>                               fast_period=fast_best, 
+<span class="ln">  43 </span>                               slow_period=slow_best,
+<span class="ln">  44 </span>                               plot=False,
+<span class="ln">  45 </span>                               verbose=False,
+<span class="ln">  46 </span>                               return_history=True
+<span class="ln">  47 </span>                              )</pre></div>
+<div class="cell code"><div class="head">cell 24 · code · lines 48-48</div><pre><span class="ln">  48 </span>results</pre></div>
+<div class="cell out"><div class="head">cell 24 · saved output</div><pre>   strat_id  init_cash  buy_prop  sell_prop  fractional  commission  \
+0         0     100000         1          1       False           0   
+
+   stop_loss  stop_trail  take_profit execution_type  ... won lost  \
+0          0           0            0          close  ...  47   67   
+
+        won_avg  won_avg_prcnt  lost_avg lost_avg_prcnt   won_max  \
+0  11002.162979      11.002163  -4879.04       -4.87904  44452.86   
+
+   won_max_prcnt  lost_max  lost_max_prcnt  
+0       44.45286 -20958.42       -20.95842  
+
+[1 rows x 44 columns]</pre></div>
+<div class="cell code"><div class="head">cell 25 · code · lines 49-49</div><pre><span class="ln">  49 </span>history.keys()</pre></div>
+<div class="cell out"><div class="head">cell 25 · saved output</div><pre>dict_keys([&#x27;orders&#x27;, &#x27;periodic&#x27;, &#x27;indicators&#x27;])</pre></div>
+<div class="cell code"><div class="head">cell 26 · code · lines 50-51</div><pre><span class="ln">  50 </span>orders = history[&#x27;orders&#x27;]
+<span class="ln">  51 </span>orders</pre></div>
+<div class="cell out"><div class="head">cell 26 · saved output</div><pre>     strat_id                  strat_name                  dt  type     price  \
+0           0  fast_period7_slow_period60 2020-11-03 17:00:00   buy  13716.87   
+1           0  fast_period7_slow_period60 2020-11-07 19:00:00  sell  14927.95   
+2           0  fast_period7_slow_period60 2020-11-08 18:00:00   buy  15574.19   
+3           0  fast_period7_slow_period60 2020-11-09 19:00:00  sell  15317.51   
+4           0  fast_period7_slow_period60 2020-11-09 23:00:00   buy  15242.61   
+..        ...                         ...                 ...   ...       ...   
+224         0  fast_period7_slow_period60 2021-11-23 23:00:00   buy  57561.23   
+225         0  fast_period7_slow_period60 2021-11-24 03:00:00  sell  56258.79   
+226         0  fast_period7_slow_period60 2021-11-24 22:00:00   buy  57308.82   
+227         0  fast_period7_slow_period60 2021-11-26 09:00:00  sell  55210.90   
+228         0  fast_period7_slow_period60 2021-11-28 22:00:00   buy  56273.23   
+
+     size      value  commission       pnl  
+0       7   96018.09         0.0      0.00  
+1      -7   96018.09         0.0   8477.56  
+2       6   93445.14         0.0      0.00  
+3      -6   93445.14         0.0  -1540.08  
+4       7  106698.27         0.0      0.00  
+..    ...        ...         ...       ...  
+224     5  287806.15         0.0      0.00  
+225    -5  287806.15         0.0  -6512.20  
+226     5  286544.10         0.0      0.00  
+227    -5  286544.10         0.0 -10489.60  
+228     5  281366.15         0.0      0.00  
+
+[229 rows x 9 columns]</pre></div>
+<div class="cell md"><div class="head">cell 27 · text</div><pre>The final value in `results` can be calculated from the `commission` and `pnl` (profit &amp; loss) of all the closed (bought and sold) transactions in history:</pre></div>
+<div class="cell code"><div class="head">cell 28 · code · lines 52-53</div><pre><span class="ln">  52 </span>r = results.squeeze()
+<span class="ln">  53 </span>r.final_value</pre></div>
+<div class="cell out"><div class="head">cell 28 · saved output</div><pre>297376.7300000001</pre></div>
+<div class="cell code"><div class="head">cell 29 · code · lines 54-54</div><pre><span class="ln">  54 </span>r.init_cash + orders.pnl.sum() - orders.commission.sum()</pre></div>
+<div class="cell out"><div class="head">cell 29 · saved output</div><pre>290205.98</pre></div>
+<div class="cell md"><div class="head">cell 30 · text</div><pre>### single signal strategy with grid search</pre></div>
+<div class="cell code"><div class="head">cell 31 · code · lines 55-62</div><pre><span class="ln">  55 </span>results, history = backtest(&#x27;smac&#x27;, 
+<span class="ln">  56 </span>                               crypto, 
+<span class="ln">  57 </span>                               fast_period=[7,14,21], 
+<span class="ln">  58 </span>                               slow_period=[30,45,60],
+<span class="ln">  59 </span>                               plot=False,
+<span class="ln">  60 </span>                               verbose=False,
+<span class="ln">  61 </span>                               return_history=True
+<span class="ln">  62 </span>                              )</pre></div>
+<div class="cell code"><div class="head">cell 32 · code · lines 63-64</div><pre><span class="ln">  63 </span>orders = history[&#x27;orders&#x27;]
+<span class="ln">  64 </span>orders.strat_id.unique(), orders.strat_name.unique()</pre></div>
+<div class="cell out"><div class="head">cell 32 · saved output</div><pre>(array([0, 1, 2, 3, 4, 5, 6, 7, 8]),
+ array([&#x27;fast_period7_slow_period30&#x27;, &#x27;fast_period7_slow_period45&#x27;,
+        &#x27;fast_period7_slow_period60&#x27;, &#x27;fast_period14_slow_period30&#x27;,
+        &#x27;fast_period14_slow_period45&#x27;, &#x27;fast_period14_slow_period60&#x27;,
+        &#x27;fast_period21_slow_period30&#x27;, &#x27;fast_period21_slow_period45&#x27;,
+        &#x27;fast_period21_slow_period60&#x27;], dtype=object))</pre></div>
+<div class="cell code"><div class="head">cell 33 · code · lines 65-70</div><pre><span class="ln">  65 </span>key = &#x27;strat_id&#x27;
+<span class="ln">  66 </span>periodic = history[&#x27;periodic&#x27;]
+<span class="ln">  67 </span>g = periodic.set_index(&#x27;dt&#x27;).groupby(key)
+<span class="ln">  68 </span>axs = g.portfolio_value.plot(legend=key)
+<span class="ln">  69 </span>axs[0].set_ylabel(&#x27;Returns&#x27;)
+<span class="ln">  70 </span>axs[0].legend(g.groups, title=key, bbox_to_anchor=(1.01, 1), loc=&#x27;upper left&#x27;)</pre></div>
+<div class="cell out"><div class="head">cell 33 · saved output</div><pre>&lt;matplotlib.legend.Legend at 0x130d85450&gt;</pre></div>
+<div class="cell md"><div class="head">cell 34 · text</div><pre>### multi signal strategy</pre></div>
+<div class="cell code"><div class="head">cell 35 · code · lines 71-89</div><pre><span class="ln">  71 </span>from fastquant import backtest
+<span class="ln">  72 </span>
+<span class="ln">  73 </span>strats= {
+<span class="ln">  74 </span>       &#x27;smac&#x27;: {
+<span class="ln">  75 </span>           &#x27;fast_period&#x27;: 7, 
+<span class="ln">  76 </span>           &#x27;slow_period&#x27;: 60
+<span class="ln">  77 </span>            },
+<span class="ln">  78 </span>        &#x27;rsi&#x27;: {
+<span class="ln">  79 </span>            &#x27;rsi_upper&#x27;: 70,
+<span class="ln">  80 </span>            &#x27;rsi_lower&#x27;: 30 
+<span class="ln">  81 </span>        }
+<span class="ln">  82 </span>   }
+<span class="ln">  83 </span>results, history = backtest(&#x27;multi&#x27;, 
+<span class="ln">  84 </span>                               crypto, 
+<span class="ln">  85 </span>                               strats=strats,
+<span class="ln">  86 </span>                               plot=False,
+<span class="ln">  87 </span>                               verbose=False,
+<span class="ln">  88 </span>                               return_history=True
+<span class="ln">  89 </span>                              )</pre></div>
+<div class="cell out"><div class="head">cell 35 · saved output</div><pre>2021-11-30T00:00:00, ===Global level arguments===
+2021-11-30T00:00:00, init_cash : 100000
+2021-11-30T00:00:00, buy_prop : 1
+2021-11-30T00:00:00, sell_prop : 1
+2021-11-30T00:00:00, commission : 0
+2021-11-30T00:00:00, stop_loss : 0
+2021-11-30T00:00:00, stop_trail : 0
+2021-11-30T00:00:00, take_profit : 0
+===Strategy level arguments===
+fast_period : 7
+slow_period : 60
+2021-11-30T00:00:00, ===Global level arguments===
+2021-11-30T00:00:00, init_cash : 100000
+2021-11-30T00:00:00, buy_prop : 1
+2021-11-30T00:00:00, sell_prop : 1
+2021-11-30T00:00:00, commission : 0
+2021-11-30T00:00:00, stop_loss : 0
+2021-11-30T00:00:00, stop_trail : 0
+2021-11-30T00:00:00, take_profit : 0
+===Strategy level arguments===
+rsi_period : 14
+rsi_upper : 70
+rsi_lower : 30
+2020-11-02T08:00:00, BUY CREATE, 13446.65
+2020-11-02T08:00:00, Cash: 100000.0
+2020-11-02T08:00:00, Price: 13446.65
+2020-11-02T08:00:00, Buy prop size: 7.429367158370294
+2020-11-02T08:00:00, Afforded size: 7.429367158370294
+2020-11-02T08:00:00, Final size: 7
+2020-11-02T09:00:00, BUY EXECUTED, Price: 13446.65, Cost: 94126.55, Comm: 0.00, Size: 7.00
+... (1112 more lines)</pre></div>
+<div class="cell code"><div class="head">cell 36 · code · lines 90-90</div><pre><span class="ln">  90 </span>results</pre></div>
+<div class="cell out"><div class="head">cell 36 · saved output</div><pre>   strat_id  init_cash  buy_prop  sell_prop  smac.fractional  smac.commission  \
+0         0     100000         1          1            False                0   
+
+   smac.stop_loss  smac.stop_trail  smac.take_profit execution_type  ... won  \
+0               0                0                 0          close  ...  10   
+
+  lost  won_avg  won_avg_prcnt  lost_avg lost_avg_prcnt   won_max  \
+0    1  9132.99        9.13299   -680.88       -0.68088  25183.66   
+
+   won_max_prcnt  lost_max  lost_max_prcnt  
+0       25.18366   -680.88        -0.68088  
+
+[1 rows x 59 columns]</pre></div>
+<div class="cell code"><div class="head">cell 37 · code · lines 91-92</div><pre><span class="ln">  91 </span>orders = history[&#x27;orders&#x27;]
+<span class="ln">  92 </span>orders.strat_id.unique(), orders.strat_name.unique()</pre></div>
+<div class="cell out"><div class="head">cell 37 · saved output</div><pre>(array([0]),
+ array([&#x27;smac.fast_period7_slow_period60&#x27;, &#x27;rsi.rsi_upper70_rsi_lower30&#x27;],
+       dtype=object))</pre></div>
+<div class="cell code"><div class="head">cell 38 · code · lines 93-111</div><pre><span class="ln">  93 </span>from fastquant import backtest
+<span class="ln">  94 </span>
+<span class="ln">  95 </span>strats= {
+<span class="ln">  96 </span>       &#x27;smac&#x27;: {
+<span class="ln">  97 </span>           &#x27;fast_period&#x27;: [7,14], 
+<span class="ln">  98 </span>           &#x27;slow_period&#x27;: [30,60]
+<span class="ln">  99 </span>            },
+<span class="ln"> 100 </span>        &#x27;rsi&#x27;: {
+<span class="ln"> 101 </span>            &#x27;rsi_upper&#x27;: [70,80],
+<span class="ln"> 102 </span>            &#x27;rsi_lower&#x27;: [20,30] 
+<span class="ln"> 103 </span>        }
+<span class="ln"> 104 </span>   }
+<span class="ln"> 105 </span>results, history = backtest(&#x27;multi&#x27;, 
+<span class="ln"> 106 </span>                               crypto, 
+<span class="ln"> 107 </span>                               strats=strats,
+<span class="ln"> 108 </span>                               plot=False,
+<span class="ln"> 109 </span>                               verbose=False,
+<span class="ln"> 110 </span>                               return_history=True
+<span class="ln"> 111 </span>                              )</pre></div>
+<div class="cell out"><div class="head">cell 38 · saved output</div><pre>2021-11-30T00:00:00, ===Global level arguments===
+2021-11-30T00:00:00, init_cash : 100000
+2021-11-30T00:00:00, buy_prop : 1
+2021-11-30T00:00:00, sell_prop : 1
+2021-11-30T00:00:00, commission : 0
+2021-11-30T00:00:00, stop_loss : 0
+2021-11-30T00:00:00, stop_trail : 0
+2021-11-30T00:00:00, take_profit : 0
+===Strategy level arguments===
+fast_period : 7
+slow_period : 30
+2021-11-30T00:00:00, ===Global level arguments===
+2021-11-30T00:00:00, init_cash : 100000
+2021-11-30T00:00:00, buy_prop : 1
+2021-11-30T00:00:00, sell_prop : 1
+2021-11-30T00:00:00, commission : 0
+2021-11-30T00:00:00, stop_loss : 0
+2021-11-30T00:00:00, stop_trail : 0
+2021-11-30T00:00:00, take_profit : 0
+===Strategy level arguments===
+rsi_period : 14
+rsi_upper : 70
+rsi_lower : 20
+2020-11-03T12:00:00, BUY CREATE, 13514.68
+2020-11-03T12:00:00, Cash: 100000.0
+2020-11-03T12:00:00, Price: 13514.68
+2020-11-03T12:00:00, Buy prop size: 7.39196931781588
+2020-11-03T12:00:00, Afforded size: 7.39196931781588
+2020-11-03T12:00:00, Final size: 7
+2020-11-03T13:00:00, BUY EXECUTED, Price: 13514.68, Cost: 94602.76, Comm: 0.00, Size: 7.00
+... (22556 more lines)</pre></div>
+<div class="cell code"><div class="head">cell 39 · code · lines 112-113</div><pre><span class="ln"> 112 </span>orders = history[&#x27;orders&#x27;]
+<span class="ln"> 113 </span>orders.strat_id.unique(), orders.strat_name.unique()</pre></div>
+<div class="cell out"><div class="head">cell 39 · saved output</div><pre>(array([ 0,  1,  2,  3,  4,  5,  6,  7,  8,  9, 10, 11, 12, 13, 14, 15]),
+ array([&#x27;smac.fast_period7_slow_period30&#x27;, &#x27;rsi.rsi_upper70_rsi_lower20&#x27;,
+        &#x27;rsi.rsi_upper70_rsi_lower30&#x27;, &#x27;rsi.rsi_upper80_rsi_lower20&#x27;,
+        &#x27;rsi.rsi_upper80_rsi_lower30&#x27;, &#x27;smac.fast_period7_slow_period60&#x27;,
+        &#x27;smac.fast_period14_slow_period30&#x27;,
+        &#x27;smac.fast_period14_slow_period60&#x27;], dtype=object))</pre></div>
+<div class="cell md"><div class="head">cell 40 · text</div><pre>### custom strategy</pre></div>
+<div class="cell code"><div class="head">cell 41 · code · lines 114-117</div><pre><span class="ln"> 114 </span>import numpy as np
+<span class="ln"> 115 </span>
+<span class="ln"> 116 </span>#add a column which is a proxy buy/sell indicator for custom strategy
+<span class="ln"> 117 </span>crypto[&quot;custom&quot;] = crypto.close.pct_change()</pre></div>
+<div class="cell code"><div class="head">cell 42 · code · lines 118-125</div><pre><span class="ln"> 118 </span>results, history = backtest(&#x27;custom&#x27;, 
+<span class="ln"> 119 </span>                                crypto, 
+<span class="ln"> 120 </span>                                upper_limit=0.05, 
+<span class="ln"> 121 </span>                                lower_limit=-0.05,
+<span class="ln"> 122 </span>                                plot=False,
+<span class="ln"> 123 </span>                                verbose=False,
+<span class="ln"> 124 </span>                                return_history=True
+<span class="ln"> 125 </span>                                )</pre></div>
+<div class="cell out"><div class="head">cell 42 · saved output</div><pre>===Strategy level arguments===
+Upper limit:  0.05
+Lower limit:  -0.05</pre></div>
+<div class="cell code"><div class="head">cell 43 · code · lines 126-127</div><pre><span class="ln"> 126 </span>orders = history[&#x27;orders&#x27;]
+<span class="ln"> 127 </span>orders.strat_id.unique(), orders.strat_name.unique()</pre></div>
+<div class="cell out"><div class="head">cell 43 · saved output</div><pre>(array([0]), array([&#x27;upper_limit0.05_lower_limit-0.05&#x27;], dtype=object))</pre></div>
+<div class="cell code"><div class="head">cell 44 · code · lines 128-128</div><pre><span class="ln"> 128 </span></pre></div>
