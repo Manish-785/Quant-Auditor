@@ -12,6 +12,7 @@ Held-out test templates (`rsi_reversion` in both code styles, `low_vol`, `vol_ta
 | SFT round 3 (traj-v4) | 65% [57%–73%] | 11% [4%–20%] | 41% [28%–54%] | 31% | 76% | 67% | 100% | 97% | 0.63 | +0.56 [+0.36, +0.76] | 1acc9bd9 |
 | GRPO run 2 (45 steps) | 76% [69%–83%] | 22% [11%–35%] | 76% [65%–87%] | 60% | 93% | 90% | 98% | 94% | 1.96 | +0.64 [+0.39, +0.87] | 1acc9bd9 |
 | Claude Sonnet 5.5, prompted (same tools) | 95% [92%–99%] | 2% [0%–6%] | 93% [85%–98%] | 93% | 88% | 79% | 100% | 59% | 0.93 | +1.12 [+1.01, +1.21] | 1acc9bd9 |
+| GRPO v5 (traj-v5 SFT + 34 steps) | 89% [82%–94%] | 7% [2%–15%] | 85% [76%–94%] | 72% | 93% | 76% | 99% | 98% | 1.83 | +1.00 [+0.80, +1.17] | 1acc9bd9 |
 
 Recall by flaw type (tools):
 
@@ -23,15 +24,17 @@ Recall by flaw type (tools):
 | SFT round 3 (traj-v4) | 75% | 50% | 17% | 0% | 17% | 0% | 0% | 67% | – |
 | GRPO run 2 (45 steps) | 83% | 92% | 33% | 100% | 100% | 17% | 0% | 100% | – |
 | Claude Sonnet 5.5, prompted (same tools) | 100% | 33% | 100% | 100% | 100% | 100% | 100% | 100% | – |
+| GRPO v5 (traj-v5 SFT + 34 steps) | 67% | 100% | 50% | 83% | 83% | 17% | 83% | 100% | – |
 
-Paired differences, Claude Sonnet 5.5, prompted (same tools) minus each earlier model on the same pairs (95% bootstrap interval; P(>0) = share of resamples above zero):
+Paired differences, GRPO v5 (traj-v5 SFT + 34 steps) minus each earlier model on the same pairs (95% bootstrap interval; P(>0) = share of resamples above zero):
 
 | vs | accuracy | false alarms | detection | reward |
 |---|---|---|---|---|
-| Untrained Qwen3-4B | +47 pts [+42, +53] P(>0)=1.00 | -94 pts [-100, -87] P(>0)=0.00 | -2 pts [-11, +7] P(>0)=0.29 | +2.67 [+2.49, +2.85] P(>0)=1.00 |
-| SFT round 2 (traj-v3) | +41 pts [+32, +48] P(>0)=1.00 | -78 pts [-89, -65] P(>0)=0.00 | +2 pts [-7, +11] P(>0)=0.58 | +1.58 [+1.30, +1.82] P(>0)=1.00 |
-| SFT round 3 (traj-v4) | +31 pts [+22, +39] P(>0)=1.00 | -9 pts [-19, +0] P(>0)=0.01 | +52 pts [+37, +67] P(>0)=1.00 | +0.56 [+0.34, +0.77] P(>0)=1.00 |
-| GRPO run 2 (45 steps) | +19 pts [+12, +28] P(>0)=1.00 | -20 pts [-33, -9] P(>0)=0.00 | +17 pts [+4, +30] P(>0)=0.99 | +0.49 [+0.25, +0.74] P(>0)=1.00 |
+| Untrained Qwen3-4B | +41 pts [+34, +47] P(>0)=1.00 | -89 pts [-98, -78] P(>0)=0.00 | -9 pts [-20, +2] P(>0)=0.04 | +2.55 [+2.30, +2.76] P(>0)=1.00 |
+| SFT round 2 (traj-v3) | +34 pts [+25, +43] P(>0)=1.00 | -72 pts [-85, -59] P(>0)=0.00 | -6 pts [-17, +6] P(>0)=0.12 | +1.46 [+1.17, +1.74] P(>0)=1.00 |
+| SFT round 3 (traj-v4) | +24 pts [+15, +33] P(>0)=1.00 | -4 pts [-15, +7] P(>0)=0.21 | +44 pts [+30, +59] P(>0)=1.00 | +0.44 [+0.19, +0.68] P(>0)=1.00 |
+| GRPO run 2 (45 steps) | +13 pts [+5, +21] P(>0)=1.00 | -15 pts [-28, -2] P(>0)=0.01 | +9 pts [-4, +22] P(>0)=0.90 | +0.37 [+0.11, +0.63] P(>0)=1.00 |
+| Claude Sonnet 5.5, prompted (same tools) | -6 pts [-14, +0] P(>0)=0.02 | +6 pts [-2, +13] P(>0)=0.88 | -7 pts [-20, +6] P(>0)=0.09 | -0.12 [-0.34, +0.07] P(>0)=0.12 |
 
 ## Code only (reading, as for most real notebooks)
 
@@ -44,6 +47,7 @@ Paired differences, Claude Sonnet 5.5, prompted (same tools) minus each earlier 
 | SFT round 3 (traj-v4) | 79% [71%–85%] | 11% [4%–20%] | 68% [56%–80%] | 66% | 95% | 100% | 97% | 98% | 0.16 | +0.87 [+0.66, +1.06] | 1acc9bd9 |
 | GRPO run 2 (45 steps) | 81% [74%–87%] | 6% [0%–11%] | 67% [54%–80%] | 67% | 92% | 86% | 98% | 99% | 0.24 | +0.96 [+0.80, +1.11] | 1acc9bd9 |
 | Claude Sonnet 5.5, prompted (same tools) | 94% [90%–98%] | 6% [0%–13%] | 94% [87%–100%] | 88% | 85% | 71% | 100% | 70% | 0.0 | +1.09 [+0.93, +1.21] | 1acc9bd9 |
+| GRPO v5 (traj-v5 SFT + 34 steps) | 86% [78%–93%] | 11% [4%–20%] | 83% [72%–93%] | 81% | 90% | – | 99% | 99% | 0.06 | +1.01 [+0.79, +1.21] | 1acc9bd9 |
 
 Recall by flaw type (code only):
 
@@ -56,28 +60,38 @@ Recall by flaw type (code only):
 | SFT round 3 (traj-v4) | 58% | 92% | 67% | 100% | 100% | 17% | 0% | 100% | – |
 | GRPO run 2 (45 steps) | 75% | 67% | 50% | 100% | 100% | 17% | 0% | 100% | – |
 | Claude Sonnet 5.5, prompted (same tools) | 100% | 42% | 100% | 100% | 100% | 100% | 100% | 100% | – |
+| GRPO v5 (traj-v5 SFT + 34 steps) | 75% | 92% | 83% | 100% | 100% | 83% | 50% | 83% | – |
 
-Paired differences, Claude Sonnet 5.5, prompted (same tools) minus each earlier model on the same pairs (95% bootstrap interval; P(>0) = share of resamples above zero):
+Paired differences, GRPO v5 (traj-v5 SFT + 34 steps) minus each earlier model on the same pairs (95% bootstrap interval; P(>0) = share of resamples above zero):
 
 | vs | accuracy | false alarms | detection | reward |
 |---|---|---|---|---|
-| Fixed rules (no model) | -1 pts [-7, +6] P(>0)=0.32 | +6 pts [+0, +13] P(>0)=0.94 | +4 pts [-6, +15] P(>0)=0.72 | -0.25 [-0.42, -0.09] P(>0)=0.00 |
-| Untrained Qwen3-4B | +35 pts [+26, +44] P(>0)=1.00 | -39 pts [-54, -24] P(>0)=0.00 | +31 pts [+19, +44] P(>0)=1.00 | +1.27 [+0.95, +1.56] P(>0)=1.00 |
-| SFT round 2 (traj-v3) | +19 pts [+10, +26] P(>0)=1.00 | +0 pts [-9, +9] P(>0)=0.42 | +37 pts [+24, +50] P(>0)=1.00 | +0.18 [-0.04, +0.39] P(>0)=0.93 |
-| SFT round 3 (traj-v4) | +16 pts [+7, +24] P(>0)=1.00 | -6 pts [-17, +6] P(>0)=0.13 | +26 pts [+11, +41] P(>0)=1.00 | +0.22 [-0.03, +0.46] P(>0)=0.95 |
-| GRPO run 2 (45 steps) | +14 pts [+6, +21] P(>0)=1.00 | +0 pts [-9, +9] P(>0)=0.43 | +28 pts [+15, +43] P(>0)=1.00 | +0.13 [-0.10, +0.33] P(>0)=0.87 |
+| Fixed rules (no model) | -9 pts [-18, -2] P(>0)=0.01 | +11 pts [+4, +20] P(>0)=1.00 | -7 pts [-20, +6] P(>0)=0.09 | -0.32 [-0.54, -0.13] P(>0)=0.00 |
+| Untrained Qwen3-4B | +27 pts [+16, +37] P(>0)=1.00 | -33 pts [-50, -17] P(>0)=0.00 | +20 pts [+6, +37] P(>0)=0.99 | +1.20 [+0.87, +1.51] P(>0)=1.00 |
+| SFT round 2 (traj-v3) | +10 pts [+1, +19] P(>0)=0.98 | +6 pts [-6, +17] P(>0)=0.81 | +26 pts [+11, +41] P(>0)=1.00 | +0.11 [-0.13, +0.32] P(>0)=0.82 |
+| SFT round 3 (traj-v4) | +7 pts [-2, +16] P(>0)=0.94 | +0 pts [-11, +11] P(>0)=0.46 | +15 pts [+2, +28] P(>0)=0.98 | +0.14 [-0.11, +0.38] P(>0)=0.88 |
+| GRPO run 2 (45 steps) | +6 pts [-4, +14] P(>0)=0.86 | +6 pts [-6, +17] P(>0)=0.81 | +17 pts [+2, +31] P(>0)=0.98 | +0.05 [-0.20, +0.29] P(>0)=0.65 |
+| Claude Sonnet 5.5, prompted (same tools) | -8 pts [-16, -1] P(>0)=0.01 | +6 pts [-4, +15] P(>0)=0.83 | -11 pts [-22, +0] P(>0)=0.01 | -0.07 [-0.32, +0.16] P(>0)=0.26 |
 
 ## Pipeline: held-out fundamental template, with tools
 
 | model | accuracy | false alarms | detection | macro F1 | line | severity | valid | grounded | calls | reward | items |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | Claude Sonnet 5.5, prompted (same tools) | 72% [63%–81%] | 50% [32%–68%] | 94% [85%–100%] | 84% | 79% | 93% | 100% | 29% | 1.37 | -0.08 [-0.42, +0.29] | a6d5015c |
+| GRPO v5 (traj-v5 SFT + 34 steps) | 84% [75%–91%] | 3% [0%–9%] | 71% [53%–85%] | 62% | 100% | 92% | 100% | 96% | 2.09 | +1.01 [+0.81, +1.20] | a6d5015c |
 
 Recall by flaw type (fund tools):
 
 | model | costs missing | same bar fill | lookahead shift | fwd label overlap | shuffled cv | full sample fit | hindsight universe | in sample report | publication lag |
 |---|---|---|---|---|---|---|---|---|---|
 | Claude Sonnet 5.5, prompted (same tools) | 100% | 10% | 100% | – | – | – | – | 100% | 100% |
+| GRPO v5 (traj-v5 SFT + 34 steps) | 80% | 100% | 33% | – | – | – | – | 83% | 0% |
+
+Paired differences, GRPO v5 (traj-v5 SFT + 34 steps) minus each earlier model on the same pairs (95% bootstrap interval; P(>0) = share of resamples above zero):
+
+| vs | accuracy | false alarms | detection | reward |
+|---|---|---|---|---|
+| Claude Sonnet 5.5, prompted (same tools) | +12 pts [+0, +22] P(>0)=0.97 | -47 pts [-65, -26] P(>0)=0.00 | -24 pts [-41, -6] P(>0)=0.00 | +1.09 [+0.68, +1.48] P(>0)=1.00 |
 
 ## Pipeline: held-out fundamental template, code only
 
@@ -85,6 +99,7 @@ Recall by flaw type (fund tools):
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | Fixed rules (no model) | 100% [100%–100%] | 0% [0%–0%] | 100% [100%–100%] | 100% | 100% | – | 100% | 100% | 0.0 | +1.42 [+1.39, +1.46] | a6d5015c |
 | Claude Sonnet 5.5, prompted (same tools) | 56% [51%–62%] | 88% [76%–97%] | 100% [100%–100%] | 93% | 82% | 40% | 100% | 18% | 0.0 | -0.81 [-1.01, -0.56] | a6d5015c |
+| GRPO v5 (traj-v5 SFT + 34 steps) | 81% [71%–90%] | 3% [0%–9%] | 65% [47%–79%] | 62% | 100% | – | 98% | 100% | 0.03 | +1.02 [+0.80, +1.22] | a6d5015c |
 
 Recall by flaw type (fund code only):
 
@@ -92,24 +107,34 @@ Recall by flaw type (fund code only):
 |---|---|---|---|---|---|---|---|---|---|
 | Fixed rules (no model) | 100% | 100% | 100% | – | – | – | – | 100% | 100% |
 | Claude Sonnet 5.5, prompted (same tools) | 100% | 50% | 100% | – | – | – | – | 100% | 100% |
+| GRPO v5 (traj-v5 SFT + 34 steps) | 80% | 100% | 17% | – | – | – | – | 100% | 0% |
 
-Paired differences, Claude Sonnet 5.5, prompted (same tools) minus each earlier model on the same pairs (95% bootstrap interval; P(>0) = share of resamples above zero):
+Paired differences, GRPO v5 (traj-v5 SFT + 34 steps) minus each earlier model on the same pairs (95% bootstrap interval; P(>0) = share of resamples above zero):
 
 | vs | accuracy | false alarms | detection | reward |
 |---|---|---|---|---|
-| Fixed rules (no model) | -44 pts [-49, -38] P(>0)=0.00 | +88 pts [+76, +97] P(>0)=1.00 | +0 pts [+0, +0] P(>0)=0.00 | -2.22 [-2.43, -1.96] P(>0)=0.00 |
+| Fixed rules (no model) | -19 pts [-29, -10] P(>0)=0.00 | +3 pts [+0, +9] P(>0)=0.64 | -35 pts [-53, -21] P(>0)=0.00 | -0.39 [-0.60, -0.21] P(>0)=0.00 |
+| Claude Sonnet 5.5, prompted (same tools) | +25 pts [+15, +34] P(>0)=1.00 | -85 pts [-97, -74] P(>0)=0.00 | -35 pts [-53, -21] P(>0)=0.00 | +1.83 [+1.53, +2.12] P(>0)=1.00 |
 
 ## Pipeline, with tools, survivorship findings not counted (the company list is a list of survivors, unlabelled)
 
 | model | accuracy | false alarms | detection | macro F1 | line | severity | valid | grounded | calls | reward | items |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | Claude Sonnet 5.5, prompted (same tools) | 93% [87%–99%] | 0% [0%–0%] | 85% [74%–97%] | 84% | 79% | 93% | 100% | 29% | 1.37 | +0.90 [+0.79, +1.01] | a6d5015c |
+| GRPO v5 (traj-v5 SFT + 34 steps) | 84% [75%–91%] | 3% [0%–9%] | 71% [53%–85%] | 62% | 100% | 92% | 100% | 96% | 2.09 | +1.01 [+0.81, +1.20] | a6d5015c |
 
 Recall by flaw type (fund tools, survivorship not counted):
 
 | model | costs missing | same bar fill | lookahead shift | fwd label overlap | shuffled cv | full sample fit | hindsight universe | in sample report | publication lag |
 |---|---|---|---|---|---|---|---|---|---|
 | Claude Sonnet 5.5, prompted (same tools) | 100% | 10% | 100% | – | – | – | – | 100% | 100% |
+| GRPO v5 (traj-v5 SFT + 34 steps) | 80% | 100% | 33% | – | – | – | – | 83% | 0% |
+
+Paired differences, GRPO v5 (traj-v5 SFT + 34 steps) minus each earlier model on the same pairs (95% bootstrap interval; P(>0) = share of resamples above zero):
+
+| vs | accuracy | false alarms | detection | reward |
+|---|---|---|---|---|
+| Claude Sonnet 5.5, prompted (same tools) | -9 pts [-21, +1] P(>0)=0.05 | +3 pts [+0, +9] P(>0)=0.64 | -15 pts [-38, +6] P(>0)=0.07 | +0.11 [-0.15, +0.36] P(>0)=0.81 |
 
 ## Pipeline, code only, survivorship findings not counted
 
@@ -117,6 +142,7 @@ Recall by flaw type (fund tools, survivorship not counted):
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | Fixed rules (no model) | 100% [100%–100%] | 0% [0%–0%] | 100% [100%–100%] | 100% | 100% | – | 100% | 100% | 0.0 | +1.42 [+1.39, +1.46] | a6d5015c |
 | Claude Sonnet 5.5, prompted (same tools) | 97% [93%–100%] | 0% [0%–0%] | 94% [85%–100%] | 93% | 82% | 40% | 100% | 18% | 0.0 | +0.92 [+0.82, +1.00] | a6d5015c |
+| GRPO v5 (traj-v5 SFT + 34 steps) | 81% [71%–90%] | 3% [0%–9%] | 65% [47%–79%] | 62% | 100% | – | 98% | 100% | 0.03 | +1.02 [+0.80, +1.22] | a6d5015c |
 
 Recall by flaw type (fund code only, survivorship not counted):
 
@@ -124,12 +150,38 @@ Recall by flaw type (fund code only, survivorship not counted):
 |---|---|---|---|---|---|---|---|---|---|
 | Fixed rules (no model) | 100% | 100% | 100% | – | – | – | – | 100% | 100% |
 | Claude Sonnet 5.5, prompted (same tools) | 100% | 50% | 100% | – | – | – | – | 100% | 100% |
+| GRPO v5 (traj-v5 SFT + 34 steps) | 80% | 100% | 17% | – | – | – | – | 100% | 0% |
 
-Paired differences, Claude Sonnet 5.5, prompted (same tools) minus each earlier model on the same pairs (95% bootstrap interval; P(>0) = share of resamples above zero):
+Paired differences, GRPO v5 (traj-v5 SFT + 34 steps) minus each earlier model on the same pairs (95% bootstrap interval; P(>0) = share of resamples above zero):
 
 | vs | accuracy | false alarms | detection | reward |
 |---|---|---|---|---|
-| Fixed rules (no model) | -3 pts [-7, +0] P(>0)=0.00 | +0 pts [+0, +0] P(>0)=0.00 | -6 pts [-15, +0] P(>0)=0.00 | -0.50 [-0.60, -0.41] P(>0)=0.00 |
+| Fixed rules (no model) | -19 pts [-29, -10] P(>0)=0.00 | +3 pts [+0, +9] P(>0)=0.64 | -35 pts [-53, -21] P(>0)=0.00 | -0.39 [-0.60, -0.21] P(>0)=0.00 |
+| Claude Sonnet 5.5, prompted (same tools) | -16 pts [-26, -6] P(>0)=0.00 | +3 pts [+0, +9] P(>0)=0.64 | -29 pts [-50, -9] P(>0)=0.00 | +0.11 [-0.12, +0.35] P(>0)=0.82 |
+
+## PUBLICATION_LAG, all 20 held-out pairs, code only
+
+| model | accuracy | false alarms | detection | macro F1 | line | severity | valid | grounded | calls | reward | items |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Fixed rules (no model) | 100% [100%–100%] | 0% [0%–0%] | 100% [100%–100%] | 100% | 100% | – | 100% | 100% | 0.0 | +1.38 [+1.38, +1.38] | ced01148 |
+
+Recall by flaw type (fund pl code only):
+
+| model | costs missing | same bar fill | lookahead shift | fwd label overlap | shuffled cv | full sample fit | hindsight universe | in sample report | publication lag |
+|---|---|---|---|---|---|---|---|---|---|
+| Fixed rules (no model) | – | – | – | – | – | – | – | – | 100% |
+
+## PUBLICATION_LAG, 20 pairs, code only, survivorship findings not counted
+
+| model | accuracy | false alarms | detection | macro F1 | line | severity | valid | grounded | calls | reward | items |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Fixed rules (no model) | 100% [100%–100%] | 0% [0%–0%] | 100% [100%–100%] | 100% | 100% | – | 100% | 100% | 0.0 | +1.38 [+1.38, +1.38] | ced01148 |
+
+Recall by flaw type (fund pl code only, survivorship not counted):
+
+| model | costs missing | same bar fill | lookahead shift | fwd label overlap | shuffled cv | full sample fit | hindsight universe | in sample report | publication lag |
+|---|---|---|---|---|---|---|---|---|---|
+| Fixed rules (no model) | – | – | – | – | – | – | – | – | 100% |
 
 ## The 29 hand-audited notebooks (code only)
 
@@ -141,3 +193,4 @@ Reference: the hand audit's three columns (costs missing, same-bar fill, look-ah
 | SFT round 3 (traj-v4) | 24/29 | 71% | 21 (ref 21) | 92% | 80% | 80% | 47% | 50% | 10% |
 | GRPO run 2 (45 steps) | 27/29 | 78% | 25 (ref 21) | 67% | 83% | 80% | 50% | 33% | 30% |
 | Claude Sonnet 5.5, prompted (same tools) | 29/29 | 72% | 23 (ref 21) | 76% | 100% | 33% | 9% | 67% | 0% |
+| GRPO v5 (traj-v5 SFT + 34 steps) | 29/29 | 79% | 25 (ref 21) | 53% | 90% | 33% | 61% | 67% | 36% |

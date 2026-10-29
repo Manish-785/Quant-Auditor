@@ -47,13 +47,17 @@ MODELS = [
     ("kaggle-sft-v4", "sft_", "SFT round 3 (traj-v4)"),
     ("kaggle-grpo-v1-eval", "sft_", "GRPO run 2 (45 steps)"),
     ("kaggle-frontier", "frontier_", "Claude Sonnet 5.5, prompted (same tools)"),
+    # last row: the paired differences compare it with every row above
+    ("kaggle-grpo-v2-eval", "sft_", "GRPO v5 (traj-v5 SFT + 34 steps)"),
 ]
-MODES = ("test_tools", "test_code_only", "fund_test_tools", "fund_test_code_only")
+MODES = ("test_tools", "test_code_only", "fund_test_tools", "fund_test_code_only",
+         "fund_pl_tools", "fund_pl_code_only")
 # the fundamental family's company list is a list of survivors (every company has prices to
 # 2025: auditor/fundamentals.py), a survivorship bias both items of a pair share and the labels
 # leave out; these modes score the same episodes with HINDSIGHT_UNIVERSE findings not counted
 NEUTRAL = {"fund_test_tools_nosurv": "fund_test_tools",
-           "fund_test_code_only_nosurv": "fund_test_code_only"}
+           "fund_test_code_only_nosurv": "fund_test_code_only",
+           "fund_pl_tools_nosurv": "fund_pl_tools", "fund_pl_code_only_nosurv": "fund_pl_code_only"}
 ALL_MODES = MODES + tuple(NEUTRAL)
 SURVIVORSHIP = "HINDSIGHT_UNIVERSE"
 TYPES = ("COSTS_MISSING", "SAME_BAR_FILL", "LOOKAHEAD_SHIFT", "FWD_LABEL_OVERLAP", "SHUFFLED_CV",
@@ -272,7 +276,13 @@ def build(runs: Path, models: list[tuple[str, str, str]]) -> tuple[str, list[dic
                         ("fund_test_tools_nosurv", "Pipeline, with tools, survivorship findings not "
                          "counted (the company list is a list of survivors, unlabelled)"),
                         ("fund_test_code_only_nosurv", "Pipeline, code only, survivorship findings "
-                         "not counted")):  # fmt: skip
+                         "not counted"),
+                        ("fund_pl_tools", "PUBLICATION_LAG, all 20 held-out pairs, with tools"),
+                        ("fund_pl_code_only", "PUBLICATION_LAG, all 20 held-out pairs, code only"),
+                        ("fund_pl_tools_nosurv", "PUBLICATION_LAG, 20 pairs, with tools, "
+                         "survivorship findings not counted"),
+                        ("fund_pl_code_only_nosurv", "PUBLICATION_LAG, 20 pairs, code only, "
+                         "survivorship findings not counted")):  # fmt: skip
         if not any(r[mode] for r in rows):
             continue
         out += [f"## {title}", "",
