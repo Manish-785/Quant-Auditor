@@ -1,0 +1,185 @@
+"""Filing HTML -> plain-text statement chunks (inline XBRL stripped), one statement per chunk."""
+import re
+from dataclasses import dataclass, field
+
+import warnings
+
+from bs4 import BeautifulSoup, XMLParsedAsHTMLWarning
+
+warnings.filterwarnings("ignore", category=XMLParsedAsHTMLWarning)   # inline XBRL is XHTML; the HTML parser handles it fine
+
+SCALES = {"thousands": 1_000, "millions": 1_000_000, "billions": 1_000_000_000}
+_SCALE_PAREN = re.compile(r"\([^()]{0,40}\bin\s+(thousands|millions|billions)\b[^()]{0,80}\)", re.I)
+_SCALE_BARE = re.compile(r"\bin\s+(thousands|millions|billions)\b[^.\n|]{0,80}", re.I)
+_NUM = re.compile(r"^\$?\s*\(?-?\$?\s*\d[\d,]*(\.\d+)?\)?%?$")
+
+KIND_PATTERNS = {
+    "income": [r"net (income|earnings|loss)", r"revenues?|net sales|total sales", r"per (common )?share",
+               r"gross (profit|margin)|operating (income|loss)|income from operations", r"income tax|provision for"],
+    "balance": [r"total assets", r"total (current )?liabilities", r"(stockholders|shareholders)['’]? ?(equity|deficit)",
+                r"total liabilities and", r"cash and cash equivalents"],
+    "cashflow": [r"operating activities", r"investing activities", r"financing activities",
+                 r"depreciation", r"net (increase|decrease|change) in cash"],
+}
+_KIND_RX = {k: [re.compile(p, re.I) for p in v] for k, v in KIND_PATTERNS.items()}
+
+
+@dataclass
+class Chunk:
+    kind: str
+    scale: int
+    scale_line: str | None
+    header_rows: list
+    body_rows: list                     # list[list[str]] cells; first cell = row label
+    text: str = ""
+    n_candidates: int = 0
+    flags: list = field(default_factory=list)
+
+
+def soup_of(html: str | bytes) -> BeautifulSoup:
+    s = BeautifulSoup(html, "lxml")
+    for t in s.find_all(["ix:header"]):          # hidden facts/contexts: would leak the answers
+        t.decompose()
+    for t in s.find_all(style=re.compile(r"display\s*:\s*none", re.I)):
+        t.decompose()
+    return s
+
+
+def fix_c1(s: str) -> str:
+    """Filings decoded as latin-1 leave C1 control characters (U+0097 for an em dash, U+0092 for an apostrophe...).
+    Map them to what cp1252 meant; bytes cp1252 leaves undefined are dropped."""
+    def one(m):
+        try:
+            return bytes([ord(m.group())]).decode("cp1252")
+        except UnicodeDecodeError:
+            return ""
+    return re.sub(r"[\x80-\x9f]", one, s)
+
+
+def _clean(x: str) -> str:
+    x = re.sub(r"\s+", " ", fix_c1(x).replace("\xa0", " ")).strip()
+    return re.sub(r"\s+\)", ")", re.sub(r"\(\s+", "(", x))      # inline-XBRL text nodes give "( 1,427 )"
+
+
+def table_rows(table) -> list:
+    """Cells per row, with '$' cells dropped and stray ')' / '%' glued to the previous cell."""
+    rows = []
+    for tr in table.find_all("tr"):
+        cells = []
+        for td in tr.find_all(["td", "th"]):
+            c = _clean(td.get_text(" ", strip=True))
+            if not c or c in {"$", "€", "£"}:
+                continue
+            if c in {")", "%", ")%"} and cells:
+                cells[-1] += c
+                continue
+            cells.append(c.lstrip("$ ").strip() if re.match(r"^\$\s*[\d(]", c) else c)
+        if cells:
+            rows.append(cells)
+    return rows
+
+
+def parse_number(cell: str):
+    """'(1,234)' -> -1234.0 ; '6.11' -> 6.11 ; '—' / text -> None. Also returns printed decimals."""
+    s = _clean(cell)
+    if not _NUM.match(s) or s.endswith("%"):
+        return None, 0
+    neg = "(" in s or "-" in s            # also "$ (1,234)" and "$-5"
+    t = re.sub(r"[()$,\s-]", "", s)
+    dec = len(t.split(".")[1]) if "." in t else 0
+    v = float(t)
+    return (-v if neg else v), dec
+
+
+def _is_year(c: str) -> bool:
+    return bool(re.fullmatch(r"(19|20)\d\d", c))
+
+
+def is_header_row(cells: list) -> bool:
+    nums = [c for c in cells[1:] if parse_number(c)[0] is not None]
+    return all(_is_year(c) for c in nums) if nums else True
+
+
+def split_header_body(rows: list):
+    i = 0
+    while i < len(rows) and is_header_row(rows[i]):
+        i += 1
+    return rows[:i], rows[i:]
+
+
+def classify(rows: list):
+    labels = " \n".join(r[0] for r in rows)
+    n_num = sum(1 for r in rows if any(parse_number(c)[0] is not None for c in r[1:]))
+    scores = {k: sum(bool(rx.search(labels)) for rx in rxs) for k, rxs in _KIND_RX.items()}
+    kind = max(scores, key=scores.get)
+    runner_up = max(v for k, v in scores.items() if k != kind)
+    return kind, scores[kind], n_num, scores[kind] - runner_up
+
+
+def find_scale(table, rows: list):
+    """(scale, scale_line): look in the table's first rows, then in the text just before the table."""
+    head = " ".join(" ".join(r) for r in rows[:3])
+    before = ""
+    for s in table.find_all_previous(string=True, limit=25):
+        before = _clean(s) + " " + before
+    for text in (head, before[-600:]):
+        ms = list(_SCALE_PAREN.finditer(text)) or list(_SCALE_BARE.finditer(text))
+        if ms:
+            m = ms[-1]
+            return SCALES[m.group(1).lower()], _clean(m.group(0))
+    return 1, None
+
+
+def render(scale_line, header_rows, body_rows) -> str:
+    lines = ([scale_line] if scale_line else []) + [" | ".join(r) for r in header_rows + body_rows]
+    return "\n".join(lines)
+
+
+def split_to_fit(chunk: Chunk, max_tokens: int, count) -> list:
+    """If a statement exceeds max_tokens, split the body and repeat scale line + headers on every part."""
+    full = render(chunk.scale_line, chunk.header_rows, chunk.body_rows)
+    if count(full) <= max_tokens:
+        chunk.text = full
+        return [chunk]
+    parts, cur = [], []
+    for r in chunk.body_rows:
+        trial = render(chunk.scale_line, chunk.header_rows, cur + [r])
+        if cur and count(trial) > max_tokens:
+            parts.append(cur)
+            cur = []
+        cur.append(r)
+    if cur:
+        parts.append(cur)
+    out = []
+    for p in parts:
+        c = Chunk(chunk.kind, chunk.scale, chunk.scale_line, chunk.header_rows, p,
+                  n_candidates=chunk.n_candidates, flags=chunk.flags + ["split"])
+        c.text = render(c.scale_line, c.header_rows, p)
+        out.append(c)
+    return out
+
+
+def extract_statements(html, min_score: int = 3, min_numeric_rows: int = 8, min_margin: int = 2) -> list:
+    """Best table per statement kind (income / balance / cashflow). Returns Chunk objects (unsplit)."""
+    soup = soup_of(html)
+    best, cand = {}, {k: 0 for k in KIND_PATTERNS}
+    for table in soup.find_all("table"):
+        rows = table_rows(table)
+        if len(rows) < 6:
+            continue
+        kind, score, n_num, margin = classify(rows)
+        if score < min_score or n_num < min_numeric_rows or margin < min_margin:
+            continue                         # multi-year summary tables match several statements: skip them
+        cand[kind] += 1
+        key = (score, n_num)
+        if kind not in best or key > best[kind][0]:
+            best[kind] = (key, table, rows)
+    chunks = []
+    for kind, (_, table, rows) in best.items():
+        scale, scale_line = find_scale(table, rows)
+        header, body = split_header_body(rows)
+        c = Chunk(kind, scale, scale_line, header, body, n_candidates=cand[kind])
+        if scale_line is None:
+            c.flags.append("scale_missing")
+        chunks.append(c)
+    return chunks
