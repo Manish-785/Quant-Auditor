@@ -55,12 +55,13 @@ def value_ok(pred, gold) -> bool:
 
 
 def supported(pred, prompt: str) -> bool:
-    """The span is verbatim in the excerpt AND one of its cells is the predicted number (as printed)."""
+    """The span is verbatim in the excerpt AND one of its cells is the predicted number as printed, sign included
+    ("(9,447)" supports -9447, not 9447; decided 2026-10-30)."""
     span = pred["source_span"]
     if span not in prompt:
         return False
     nums = [parse_number(c)[0] for c in span.split(" | ")[1:]]
-    return any(n is not None and abs(abs(n) - abs(pred["value"])) < 1e-9 for n in nums)
+    return any(n is not None and abs(n - pred["value"]) < 1e-9 for n in nums)
 
 
 def score_example(prompt: str, text: str, gold: list):

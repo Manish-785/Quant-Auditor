@@ -87,13 +87,13 @@ def test_printed_number():
     assert p("12%") is None and p("—") is None and p("(1,234") is None and p("1,23") is None and p("Net sales") is None
 
 
-def test_clean_pipeline_output_passes_with_capex_sign_warning():
+def test_clean_pipeline_output_passes():
     data, xr = build()
     assert all(data[s] for s in C.SPLITS)
     res = results(data, xr)
     assert fails(res) == [], fails(res)
     assert st(res, "values match XBRL") == "PASS"
-    assert st(res, "sign differs from XBRL") == "WARN"           # capex printed (9,447), XBRL +9447: contract question
+    assert st(res, "printed sign differs from XBRL") == "INFO"    # capex printed (9,447), XBRL +9447: allowed (magnitudes)
     assert st(res, "token counts") == "SKIP" and st(res, "company split agrees") == "SKIP"
 
 
@@ -170,7 +170,8 @@ def test_label_clash_from_52_53_week_years():
     data["train"].append(e2)
     res = results(data)
     assert st(res, "one period per label within a company") == "FAIL"
-    assert st(res, "periods ending Jan 1-7") == "WARN"
+    assert st(res, "periods ending Jan 1-7") == "INFO"
+    assert st(res, "period_label derived from the dates") == "FAIL"     # 2023-01-01 is FY2022 under the rule
 
 
 def test_grounding_defects():
@@ -194,6 +195,28 @@ def test_grounding_defects():
     data, xr = build()
     xr = [r for r in xr if r["concept"] != "Assets"]
     assert st(results(data, xr), "no XBRL fact") == "WARN"
+    data, xr = build()
+    for r in xr:
+        if r["concept"] == "EarningsPerShareBasic":
+            r["value"] = 6.12                                    # printed 6.11: inside 0.5 x scale, outside printed precision
+    res = results(data, xr)
+    assert st(res, "values match XBRL") == "FAIL"
+    assert res[[k for k in res if k.startswith("mismatches that would pass")][0]]["detail"] == "4"
+
+
+def test_nci_equity_match_only_as_company_fallback():
+    nci = "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"
+    data, xr = build()
+    e, f = first(data, "train", "Assets")
+    f2 = dict(f, concept="StockholdersEquity")
+    e["target"]["facts"].append(f2)
+    acc = e["meta"]["filing"]["accession"]
+    xr.append(dict(cik="0000000001", concept="StockholdersEquity", value=f["value"] * 1e6, period_start=None,
+                   period_end=f["period_end"], accession=acc, tag=nci))
+    assert st(results(data, xr), "equity matched through the total-equity-incl.-NCI tag") == "PASS"   # no parent tag: fallback ok
+    xr.append(dict(cik="0000000001", concept="StockholdersEquity", value=1.0, period_start=None, period_end="2015-12-31",
+                   accession="0000000001-16-000001", tag="StockholdersEquity"))                     # company reports parent equity
+    assert st(results(data, xr), "equity matched through the total-equity-incl.-NCI tag") == "FAIL"
 
 
 def test_duplicate_defects():

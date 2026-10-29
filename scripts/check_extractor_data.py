@@ -143,17 +143,23 @@ def d(x):
     return date.fromisoformat(str(x)[:10])
 
 
-def period_label(start, end, form):
-    """Label from the dates only (the convention in extractor/README.md: calendar year / quarter of the end date)."""
+def fiscal_end(end):
+    """Period ends on Jan 1-7 (52/53-week years) stand for the previous year and quarter (decided 2026-10-30)."""
     e = d(end)
-    q = (e.month - 1) // 3 + 1
+    return date.fromordinal(e.toordinal() - 7) if e.month == 1 and e.day <= 7 else e
+
+
+def period_label(start, end, form):
+    """Label from the dates only: FY / calendar quarter of the period end, Jan 1-7 ends counted in the previous year."""
+    e, fe = d(end), fiscal_end(end)
+    q = (fe.month - 1) // 3 + 1
     if start is None:
-        return f"FY{e.year}" if form == "10-K" else f"Q{q} {e.year}"
+        return f"FY{fe.year}" if form == "10-K" else f"Q{q} {fe.year}"
     n = (e - d(start)).days
     if 350 <= n <= 380:
-        return f"FY{e.year}"
+        return f"FY{fe.year}"
     if 80 <= n <= 100:
-        return f"Q{q} {e.year}"
+        return f"Q{q} {fe.year}"
     if 170 <= n <= 195:
         return f"6M to {e}"
     if 260 <= n <= 285:
@@ -172,7 +178,7 @@ def facts_of(ex):
 
 def fy_by_dates(ex):
     ends = [f.get("period_end") for f in facts_of(ex) if f.get("period_end")]
-    return max(d(e) for e in ends).year if ends else None
+    return fiscal_end(max(ends)).year if ends else None
 
 
 def pct(xs, p):
@@ -228,7 +234,7 @@ def check_splits(data, rep, cutoff, companies=None):
                 disagree.append(f"{e['id']}: meta.fy {fy_meta}, latest period_end year {fy_dates}")
     rep.add(S, f"train/val end at FY{cutoff}; both test slices are after it (meta.fy and target dates)",
             status(bad_time), f"{len(bad_time)} violations", bad_time)
-    rep.add(S, "meta.fy agrees with the year of the latest period_end", status(disagree, warn=True),
+    rep.add(S, "meta.fy agrees with the fiscal year of the latest period_end", status(disagree, warn=True),
             f"{len(disagree)} examples", disagree)
 
     post_train = [f"{e['id']} in {s}" for s, exs in data.items() for e in exs
@@ -365,7 +371,7 @@ def check_contract(data, rep):
     clash = [f"CIK {k[0]} label {k[1]!r}: {sorted(v)}" for k, v in labels.items() if len(v) > 1]
     rep.add(S, "one period per label within a company (52/53-week years can give two periods one label)",
             status(clash), f"{len(clash)} labels", clash)
-    rep.add(S, "periods ending Jan 1-7 (labelled with the later calendar year)", "INFO" if not jan else "WARN",
+    rep.add(S, "periods ending Jan 1-7 (counted in the previous fiscal year)", "INFO",
             f"{len(jan)} facts", jan)
     missing = [c for c in CONCEPTS if concept_count[c] == 0]
     rep.add(S, f"facts per concept: {dict(sorted(concept_count.items(), key=lambda x: -x[1]))}",
@@ -419,7 +425,14 @@ def check_grounding(data, rep, xbrl=None):
     if xbrl is None:
         rep.add(S, "values match XBRL (|value x scale - XBRL| <= 0.5 x scale)", "SKIP", "no --xbrl given")
         return
+    NCI = "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"
+    main_equity = {k[0] for k, rows in xbrl.items() if k[1] == "StockholdersEquity" and any(t == "StockholdersEquity" for _, t in rows)}
     cnt, ex = Counter(), defaultdict(list)
+    K_MATCH, K_MIS, K_NONE = "match", "mismatch", "no XBRL fact for this concept, period and accession"
+    K_SIGN = "printed sign differs from XBRL's (e.g. capex printed in parentheses, stored positive)"
+    K_LOOSE = "mismatches that would pass the old 0.5 x scale tolerance"
+    K_ALIAS = "matched only through an accepted alias tag (CostOfGoodsSold, EarningsPerShareBasicAndDiluted, ...)"
+    K_NCI = "equity matched through the total-equity-incl.-NCI tag although the company reports StockholdersEquity"
     for exs in data.values():
         for e in exs:
             acc = e.get("meta", {}).get("filing", {}).get("accession")
@@ -430,37 +443,42 @@ def check_grounding(data, rep, xbrl=None):
                 key = (cik_of(e), f["concept"], f.get("period_start") or "", f["period_end"], acc)
                 rows = xbrl.get(key, [])
                 if not rows:
-                    cnt["no XBRL fact for this concept, period and accession"] += 1
-                    ex["no XBRL fact for this concept, period and accession"].append(fid)
+                    cnt[K_NONE] += 1
+                    ex[K_NONE].append(fid)
                     continue
                 v, s = float(f["value"]), float(f["scale"])
-                lit = [(x, t) for x, t in rows if abs(v * s - x) <= 0.5 * s + 1e-9]
-                ab = [(x, t) for x, t in rows if abs(abs(v) * s - abs(x)) <= 0.5 * s + 1e-9]
-                if lit:
-                    cnt["match"] += 1
-                    dec = (len(repr(abs(v)).split(".")[1].rstrip("0")) if "." in repr(float(v)) else 0)
-                    if not any(abs(v * s - x) <= 0.5 * s * 10 ** (-dec) + 1e-9 for x, _ in lit):
-                        cnt["match only at the contract tolerance, not at printed precision"] += 1
-                        ex["match only at the contract tolerance, not at printed precision"].append(f"{fid}: {v} x {s:g} vs {[x for x, _ in lit]}")
-                    if all(t not in (REVENUE_TAGS + [f['concept']]) for _, t in lit):
-                        cnt["matched only through a non-contract alias tag"] += 1
-                        ex["matched only through a non-contract alias tag"].append(f"{fid}: {sorted({t for _, t in lit})}")
-                elif ab:
-                    cnt["sign differs from XBRL (value as printed, XBRL positive)"] += 1
-                    ex["sign differs from XBRL (value as printed, XBRL positive)"].append(f"{fid}: printed {v}, XBRL {[x for x, _ in ab]}")
-                else:
-                    cnt["mismatch"] += 1
-                    ex["mismatch"].append(f"{fid}: {v} x {s:g} = {v * s:,.2f}, XBRL {[x for x, _ in rows]}")
-    total = sum(cnt[k] for k in ("match", "sign differs from XBRL (value as printed, XBRL positive)", "mismatch",
-                                 "no XBRL fact for this concept, period and accession"))
-    rep.add(S, "values match XBRL (|value x scale - XBRL| <= 0.5 x scale)", status(cnt["mismatch"]),
-            f"{cnt['match']} match, {cnt['mismatch']} mismatch, of {total}", ex["mismatch"])
-    k = "sign differs from XBRL (value as printed, XBRL positive)"
-    rep.add(S, k + ": fails the literal rule, passes on magnitude", status(cnt[k], warn=True), f"{cnt[k]}", ex[k])
-    k = "no XBRL fact for this concept, period and accession"
-    rep.add(S, k + " (unverified)", status(cnt[k], warn=True), f"{cnt[k]}", ex[k])
-    for k in ("match only at the contract tolerance, not at printed precision", "matched only through a non-contract alias tag"):
-        rep.add(S, k, status(cnt[k], warn=True), f"{cnt[k]}", ex[k])
+                # printed decimals from the span cell that carries the value (else from the value itself)
+                decs = [dc for n, dc in span_numbers(f.get("source_span", "")) if abs(abs(n) - abs(v)) < 1e-9]
+                dec = decs[0] if decs else (len(repr(abs(v)).split(".")[1].rstrip("0")) if "." in repr(float(v)) else 0)
+                tol = 0.5 * s * 10 ** (-dec)
+                hit = [(x, t) for x, t in rows if abs(abs(v) * s - abs(x)) <= tol + 1e-9]       # rule decided 2026-10-30
+                if not hit:
+                    cnt[K_MIS] += 1
+                    ex[K_MIS].append(f"{fid}: {v} x {s:g} = {v * s:,.2f}, XBRL {[x for x, _ in rows]}")
+                    if any(abs(abs(v) * s - abs(x)) <= 0.5 * s + 1e-9 for x, _ in rows):
+                        cnt[K_LOOSE] += 1
+                        ex[K_LOOSE].append(fid)
+                    continue
+                cnt[K_MATCH] += 1
+                if all((v < 0) != (x < 0) for x, _ in hit if x != 0) and v != 0:
+                    cnt[K_SIGN] += 1
+                    ex[K_SIGN].append(f"{fid}: printed {v}, XBRL {[x for x, _ in hit]}")
+                tags = {t for _, t in hit}
+                if not tags & set(REVENUE_TAGS + [f["concept"]]):
+                    if tags == {NCI} and key[0] in main_equity:
+                        cnt[K_NCI] += 1
+                        ex[K_NCI].append(fid)
+                    else:
+                        cnt[K_ALIAS] += 1
+                        ex[K_ALIAS].append(f"{fid}: {sorted(tags)}")
+    total = cnt[K_MATCH] + cnt[K_MIS] + cnt[K_NONE]
+    rep.add(S, "values match XBRL: |abs(value) x scale - abs(XBRL)| <= 0.5 x scale x 10^-printed decimals", status(cnt[K_MIS]),
+            f"{cnt[K_MATCH]} match, {cnt[K_MIS]} mismatch, of {total}", ex[K_MIS])
+    rep.add(S, K_LOOSE, "INFO", f"{cnt[K_LOOSE]}", ex[K_LOOSE])
+    rep.add(S, K_NCI, status(cnt[K_NCI]), f"{cnt[K_NCI]}", ex[K_NCI])
+    rep.add(S, K_NONE + " (unverified)", status(cnt[K_NONE], warn=True), f"{cnt[K_NONE]}", ex[K_NONE])
+    rep.add(S, K_SIGN, "INFO", f"{cnt[K_SIGN]}", ex[K_SIGN])
+    rep.add(S, K_ALIAS, "INFO", f"{cnt[K_ALIAS]}", ex[K_ALIAS])
 
 
 # ----------------------------------------------------------------------------------------------- 5 duplicates

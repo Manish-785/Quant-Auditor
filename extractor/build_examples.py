@@ -20,7 +20,7 @@ import pandas as pd
 from common import CONCEPTS, CUTOFF_FY, DATA, FY_END, FY_START, SEC, filing_url, list_filings, make_token_counter, pad_cik
 from filings import extract_statements, split_to_fit
 from labels import label_chunk
-from xbrl import extract_facts
+from xbrl import extract_facts, fiscal_year
 
 MAX_TOKENS = 4096
 INSTRUCTION = (
@@ -41,7 +41,7 @@ def process(sec, co, filing, facts_all, count, work):
     out_path = work / f"{co['cik']}_{filing['accession']}.json"
     if out_path.exists():
         return json.loads(out_path.read_text())
-    fy = int(str(filing["report_date"])[:4])
+    fy = fiscal_year(filing["report_date"])          # Jan 1-7 period ends count in the previous year (xbrl.fiscal_end)
     split = split_of(co["split"], fy)
     res = {"examples": [], "stats": {}, "skipped": None}
     if split is None or not (FY_START <= fy <= FY_END):

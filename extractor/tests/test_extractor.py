@@ -176,7 +176,10 @@ def test_total_equity_tag_is_company_level_fallback_only():
     only_total = {"facts": {"us-gaap": {"StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest": {"units": {"USD": [e(100, "A1")]}}}}}
     assert extract_facts(both)["val"].tolist() == [90]                       # parent equity only; no mixing across filings
     assert extract_facts(only_total)["val"].tolist() == [100]                # fallback when the main tag never appears
-    assert sorted(extract_facts(both, keep_all_tags=True)["val"]) == [90, 100, 101]   # labeller still sees every value
+    # 2026-10-30: the labeller follows the same company-level rule, so a printed "Total equity" (incl. NCI) row is not
+    # labelled StockholdersEquity when the company reports parent equity (was [90, 100, 101])
+    assert sorted(extract_facts(both, keep_all_tags=True)["val"]) == [90]
+    assert extract_facts(only_total, keep_all_tags=True)["val"].tolist() == [100]
 
 
 def test_impossible_rows_dropped_before_first_report():

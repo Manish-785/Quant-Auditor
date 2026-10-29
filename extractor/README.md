@@ -34,18 +34,21 @@ otherwise counts are a conservative estimate (digits count 1 token each; the rep
 - Inline XBRL is stripped by rendering to plain text and deleting `ix:header` + hidden elements.
 - Raw filing HTML is not stored (only chunks), so Kaggle's 20 GB limit is not a concern.
 
-## Things to check / tell Manish (not settled by context.md)
-1. **Match rule at printed precision.** The contract's `|value x scale - XBRL| <= 0.5 x scale` is too loose for per-share
-   values (scale 1 allows $0.50 error on EPS). The code uses `0.5 x scale x 10^-decimals`. Same result for whole numbers.
-2. **Sign.** Capex is printed "(9,447)" but XBRL stores +9447; the contract says value = as printed (-9447), so the literal
-   match rule can never match it. Code matches on absolute value, keeps the printed sign, and counts these in
-   `sign_differs_from_xbrl`. Reward code must do the same.
-3. **`unit`** for EPS / share counts comes from XBRL (`USD/shares`, `shares`), the contract example only shows `USD`.
-4. **`period_label`** is calendar-based from dates (end-year for FY; "Q2 2024" by calendar quarter of the end date).
-   Fiscal years ending in Jan get the later year. Confirm this is what you want.
-5. **`filing` block** is stored in `meta.filing`, not in `target` (contract v3: attached after extraction, never generated).
-6. `source_span` is the rendered table row ("Net sales | 391,035 | 383,285"), a verbatim substring of the chunk text,
-   not of the raw HTML.
+## Decided 2026-10-30 (Manish; context.md sections 6 and 7.1)
+1. **Sign:** `value` keeps the printed sign ("(9,447)" -> -9447). XBRL often stores the magnitude (capex +9447), so the
+   match rule compares magnitudes: `|abs(value) x scale - abs(XBRL)| <= 0.5 x scale x 10^-decimals`. A span supports a
+   prediction only if it prints the number with the same sign (`extractor_eval.supported`).
+2. **Tolerance:** at the printed precision (`0.5 x scale x 10^-decimals`), as `labels.py` already did; stricter than the old
+   `0.5 x scale` for per-share values.
+3. **Tags:** the cost-of-sales and EPS aliases in `common.TAGS_FOR` are accepted. Total equity incl. noncontrolling
+   interests is used only for companies that never report `StockholdersEquity`, for labels too (`xbrl.extract_facts`).
+4. **Years ending Jan 1-7** (52/53-week years) count as the previous fiscal year, in `period_label` and in the split year
+   (`xbrl.fiscal_end`); fiscal years ending later in January keep the year they end in.
+5. `unit` for EPS / share counts comes from XBRL (`USD/shares`, `shares`); the `filing` block is in `meta.filing`, attached
+   from EDGAR metadata, never generated; `source_span` is the rendered table row, verbatim in the chunk text.
+
+Run from the repo root (`python extractor/build_examples.py ...`, so `data/` is the repo's). Check the built files with
+`python scripts/check_extractor_data.py --data data/extractor --xbrl <fundamentals_xbrl.csv.gz>`.
 
 ## Known limits (expect to iterate on the first real run)
 - **Not yet run against live EDGAR** (built and tested offline on synthetic filings). Statement detection is keyword

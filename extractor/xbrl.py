@@ -22,9 +22,11 @@ def extract_facts(cf: dict, keep_all_tags: bool = False) -> pd.DataFrame:
     df = pd.DataFrame(rows, columns=cols)
     if df.empty:
         return df.drop(columns=["pref"]).assign(unit=None, duration_days=None)
-    if not keep_all_tags:
-        has_main = set(df.loc[~df["tag"].isin(DIFFERENT_QUANTITY_TAGS), "concept"])
-        df = df[~(df["tag"].isin(DIFFERENT_QUANTITY_TAGS) & df["concept"].isin(has_main))]
+    # A tag that measures a different quantity (total equity incl. noncontrolling interests) is used only for companies
+    # that never report the main tag, in the fundamentals table AND for labels: otherwise a printed "Total equity" row
+    # would be labelled StockholdersEquity (decided 2026-10-30).
+    has_main = set(df.loc[~df["tag"].isin(DIFFERENT_QUANTITY_TAGS), "concept"])
+    df = df[~(df["tag"].isin(DIFFERENT_QUANTITY_TAGS) & df["concept"].isin(has_main))]
     key = ["concept", "start", "end", "accn"] + (["val"] if keep_all_tags else [])
     df = (df.sort_values(["concept", "start", "end", "accn", "pref"], na_position="first")
             .drop_duplicates(key).drop(columns=["pref"]))
@@ -39,16 +41,30 @@ def annual_coverage(facts: pd.DataFrame) -> dict:
     return a.groupby("concept")["end"].nunique().to_dict()
 
 
-def period_label(start, end, form: str) -> str:
-    """Derived from the dates only (contract section 6). Calendar-based: confirm with Manish."""
+def fiscal_end(end) -> pd.Timestamp:
+    """The date a period end stands for. 52/53-week years that end on the Saturday nearest Dec 31 can end on Jan 1-7;
+    such a period belongs to the previous year (and quarter), else two consecutive years (ending 2023-01-01 and
+    2023-12-30) would get one label (decided 2026-10-30)."""
     end = pd.Timestamp(end)
+    return end - pd.Timedelta(days=7) if end.month == 1 and end.day <= 7 else end
+
+
+def fiscal_year(end) -> int:
+    return fiscal_end(end).year
+
+
+def period_label(start, end, form: str) -> str:
+    """Derived from the dates only (contract section 6): FY/quarter of the period end, Jan 1-7 ends counted in the
+    previous year (fiscal_end). Fiscal years ending in late January or later keep the year they end in."""
+    end = pd.Timestamp(end)
+    fe = fiscal_end(end)
     if start is None or pd.isna(start):
-        return f"FY{end.year}" if form == "10-K" else f"Q{(end.month - 1) // 3 + 1} {end.year}"
+        return f"FY{fe.year}" if form == "10-K" else f"Q{(fe.month - 1) // 3 + 1} {fe.year}"
     d = (end - pd.Timestamp(start)).days
     if 350 <= d <= 380:
-        return f"FY{end.year}"
+        return f"FY{fe.year}"
     if 80 <= d <= 100:
-        return f"Q{(end.month - 1) // 3 + 1} {end.year}"
+        return f"Q{(fe.month - 1) // 3 + 1} {fe.year}"
     if 170 <= d <= 195:
         return f"6M to {end.date()}"
     if 260 <= d <= 285:
