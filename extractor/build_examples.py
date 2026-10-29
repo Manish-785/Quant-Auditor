@@ -11,7 +11,7 @@ Splits (by company AND time, context.md section 7):
 
     SEC_USER_AGENT="Name email@x.com" python build_examples.py [--forms 10-K] [--limit-companies 5] [--workers 6]
 """
-import argparse, json
+import argparse, hashlib, json, pathlib
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 
@@ -23,6 +23,19 @@ from labels import label_chunk
 from xbrl import extract_facts, fiscal_year
 
 MAX_TOKENS = 4096
+PROCESS_VERSION = 2          # bump when process() changes what it writes
+SOURCES = ["common.py", "filings.py", "labels.py", "xbrl.py"]
+
+
+def build_version(tok_name: str) -> str:
+    """Identifies the code that labels a filing. A saved per-filing result is reused only if its version matches, so a
+    change to chunking or labelling can never leave stale examples behind (2026-10-30)."""
+    h = hashlib.sha256()
+    here = pathlib.Path(__file__).resolve().parent
+    for f in SOURCES:
+        h.update((here / f).read_bytes().replace(b"\r\n", b"\n"))
+    h.update(f"{INSTRUCTION}|{MAX_TOKENS}|{PROCESS_VERSION}|{tok_name}".encode())
+    return h.hexdigest()[:16]
 INSTRUCTION = (
     "Extract financial facts from this excerpt of an SEC filing. Return JSON: {\"facts\": [...]}. "
     "Allowed concepts: " + ", ".join(CONCEPTS) + ". For each fact give concept, value, scale, unit, period_start, "
@@ -37,13 +50,15 @@ def split_of(company_split: str, fy: int):
             ("train", True): "test_known_company"}.get((company_split, after))
 
 
-def process(sec, co, filing, facts_all, count, work):
+def process(sec, co, filing, facts_all, count, work, version):
     out_path = work / f"{co['cik']}_{filing['accession']}.json"
     if out_path.exists():
-        return json.loads(out_path.read_text())
+        old = json.loads(out_path.read_text())
+        if old.get("build_version") == version:
+            return old
     fy = fiscal_year(filing["report_date"])          # Jan 1-7 period ends count in the previous year (xbrl.fiscal_end)
     split = split_of(co["split"], fy)
-    res = {"examples": [], "stats": {}, "skipped": None}
+    res = {"examples": [], "stats": {}, "skipped": None, "build_version": version}
     if split is None or not (FY_START <= fy <= FY_END):
         res["skipped"] = "out of split/time range"
     else:
@@ -75,10 +90,10 @@ def process(sec, co, filing, facts_all, count, work):
     return res
 
 
-def safe_process(sec, co, filing, facts_all, count, work):
+def safe_process(sec, co, filing, facts_all, count, work, version):
     """One bad filing must not kill a multi-hour run: record the failure and move on (a re-run retries it)."""
     try:
-        return process(sec, co, filing, facts_all, count, work)
+        return process(sec, co, filing, facts_all, count, work, version)
     except Exception as e:
         return {"failed": f"{co['cik']} {filing['accession']} {filing['primary_doc']}: {e!r}"[:300]}
 
@@ -90,7 +105,8 @@ def main():
     ap.add_argument("--workers", type=int, default=6)
     a = ap.parse_args()
     sec, (count, tok_name) = SEC(), make_token_counter()
-    print("token counter:", tok_name)
+    version = build_version(tok_name)
+    print("token counter:", tok_name, "| build version:", version)
     cos = pd.read_csv(DATA / "extractor" / "companies.csv", dtype={"cik": str})
     if a.limit_companies:
         cos = cos.groupby("split").head(max(1, a.limit_companies // 3)).head(a.limit_companies)
@@ -106,7 +122,7 @@ def main():
     print(len(jobs), "filings to process")
     done, failed = 0, []
     with ThreadPoolExecutor(a.workers) as ex:
-        for res in ex.map(lambda j: safe_process(sec, j[0], j[1], j[2], count, work), jobs):
+        for res in ex.map(lambda j: safe_process(sec, j[0], j[1], j[2], count, work, version), jobs):
             done += 1
             if "failed" in res:
                 failed.append(res["failed"])
@@ -114,12 +130,22 @@ def main():
                 print(f"{done}/{len(jobs)}  failed so far: {len(failed)}")
     (DATA / "extractor" / "failed.txt").write_text("\n".join(failed))
     print(f"{len(failed)} filings failed (listed in failed.txt). Re-run the same command to retry only those." if failed else "no failures")
-    # merge
-    outdir = DATA / "extractor"
+    summary = merge(work, DATA / "extractor", version, {f"{j[0]['cik']}_{j[1]['accession']}" for j in jobs})
+    print(json.dumps(summary, indent=2))
+
+
+def merge(work, outdir, version, wanted=None) -> dict:
+    """Split files from the per-filing results of THIS build version (and, if given, of this run's filings only)."""
     files = {k: open(outdir / f"{k}.jsonl", "w") for k in ["train", "val", "test_main", "test_known_company"]}
     tot, counts = Counter(), Counter()
-    for p in work.glob("*.json"):
+    for p in sorted(work.glob("*.json")):
+        if wanted is not None and p.stem not in wanted:
+            counts["ignored: not in this run"] += 1
+            continue
         r = json.loads(p.read_text())
+        if r.get("build_version") != version:
+            counts["ignored: other build version"] += 1
+            continue
         tot.update(r.get("stats", {}))
         if r.get("skipped"):
             counts["skipped: " + r["skipped"]] += 1
@@ -128,10 +154,12 @@ def main():
             counts[ex["meta"]["split"]] += 1
     for f in files.values():
         f.close()
-    summary = {"examples_per_split": {k: v for k, v in counts.items() if not k.startswith("skipped")},
-               "skipped": {k: v for k, v in counts.items() if k.startswith("skipped")}, "label_stats": dict(tot)}
+    summary = {"build_version": version,
+               "examples_per_split": {k: v for k, v in counts.items() if not k.startswith(("skipped", "ignored"))},
+               "skipped": {k: v for k, v in counts.items() if k.startswith("skipped")},
+               "ignored": {k: v for k, v in counts.items() if k.startswith("ignored")}, "label_stats": dict(tot)}
     (outdir / "build_stats.json").write_text(json.dumps(summary, indent=2))
-    print(json.dumps(summary, indent=2))
+    return summary
 
 
 if __name__ == "__main__":

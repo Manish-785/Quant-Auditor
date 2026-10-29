@@ -216,7 +216,8 @@ def test_sec_client_gives_up_cleanly_and_run_survives():
         assert "last status: 403" in str(e) and S.n == 8
     from build_examples import safe_process
     res = safe_process(sec, {"cik": "1", "split": "train"}, {"accession": "A", "report_date": "2020-12-31", "primary_doc": "d.htm",
-                       "filed_date": "2021-02-01", "form": "10-K"}, pd.DataFrame({"accn": ["A"]}), lambda t: 1, pathlib.Path(tempfile.mkdtemp()))
+                       "filed_date": "2021-02-01", "form": "10-K"}, pd.DataFrame({"accn": ["A"]}), lambda t: 1, pathlib.Path(tempfile.mkdtemp()),
+                       "test-version")                                   # build version argument added 2026-10-30
     assert "failed" in res and "giving up" in res["failed"]          # recorded, not raised
 
 

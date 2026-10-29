@@ -18,10 +18,22 @@ KIND_PATTERNS = {
                r"gross (profit|margin)|operating (income|loss)|income from operations", r"income tax|provision for"],
     "balance": [r"total assets", r"total (current )?liabilities", r"(stockholders|shareholders)['’]? ?(equity|deficit)",
                 r"total liabilities and", r"cash and cash equivalents"],
-    "cashflow": [r"operating activities", r"investing activities", r"financing activities",
-                 r"depreciation", r"net (increase|decrease|change) in cash"],
+    "cashflow": [r"operating activities", r"investing activities", r"financing activities", r"depreciation",
+                 # "Net increase in cash", "Net (decrease) increase in cash", "Net increase (decrease) in cash",
+                 # "(Decrease)/Increase for year" (2026-10-30: the old pattern missed the bracketed forms)
+                 r"net (?:\(?(?:increase|decrease|change)\)?[\s/,]*(?:and\s*)?)+in cash"
+                 r"|(?:increase|decrease)\)?\s*for (?:the )?year"],
 }
 _KIND_RX = {k: [re.compile(p, re.I) for p in v] for k, v in KIND_PATTERNS.items()}
+# Only the cash flow statement has all three activity sections. A cash flow statement also contains income-statement
+# words (net income, deferred revenue, income taxes), so its margin over "income" can be 1; with all three sections it
+# is kept anyway (2026-10-30: the margin rule dropped the cash flow statement in 25 of 60 pilot filings).
+_ACTIVITIES = _KIND_RX["cashflow"][:3]
+
+
+def has_all_activities(rows: list) -> bool:
+    labels = " \n".join(r[0] for r in rows)
+    return all(rx.search(labels) for rx in _ACTIVITIES)
 
 
 @dataclass
@@ -168,6 +180,8 @@ def extract_statements(html, min_score: int = 3, min_numeric_rows: int = 8, min_
         if len(rows) < 6:
             continue
         kind, score, n_num, margin = classify(rows)
+        if margin < min_margin and kind == "cashflow" and has_all_activities(rows):
+            margin = min_margin
         if score < min_score or n_num < min_numeric_rows or margin < min_margin:
             continue                         # multi-year summary tables match several statements: skip them
         cand[kind] += 1

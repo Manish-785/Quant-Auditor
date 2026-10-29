@@ -76,6 +76,85 @@ def test_printed_sign_kept_and_support_is_sign_aware():
     assert s["value_ok"] == 0 and s["unsupported"] == 1                    # a flipped sign is wrong and unsupported
 
 
+
+def _table(rows):
+    return "<p>(in thousands)</p><table>" + "".join("<tr>" + "".join(f"<td>{c}</td>" for c in r) + "</tr>" for r in rows) + "</table>"
+
+
+CASHFLOW_WITH_INCOME_WORDS = [
+    ("", "2024", "2023"), ("Operating activities", "", ""), ("Net income", "1,292", "831"),
+    ("Depreciation and amortization", "300", "280"), ("Deferred income taxes", "(25", ")", "(10", ")"),
+    ("Deferred revenue", "40", "35"), ("Income taxes payable", "12", "9"), ("Accounts receivable", "(50", ")", "(20", ")"),
+    ("Net cash provided by operating activities", "1,218", "1,113"), ("Investing activities", "", ""),
+    ("Purchases of property, plant and equipment", "(1,500", ")", "(1,200", ")"),
+    ("Net cash used in investing activities", "(1,500", ")", "(1,200", ")"), ("Financing activities", "", ""),
+    ("Net cash provided by financing activities", "24", "50"),
+    ("Net (decrease) increase in cash and cash equivalents", "(258", ")", "(37", ")")]
+
+
+def test_cashflow_statement_with_income_words_is_found():
+    from filings import KIND_PATTERNS, classify, extract_statements, table_rows
+    import re
+    from bs4 import BeautifulSoup
+    # (1) the wider "net change in cash" pattern gives the extra point
+    html = _table(CASHFLOW_WITH_INCOME_WORDS)
+    assert classify(table_rows(BeautifulSoup(html, "lxml").find("table")))[0::3] == ("cashflow", 2)
+    assert [c.kind for c in extract_statements(html)] == ["cashflow"]
+    # (2) without that line the margin over "income" is 1; all three activity sections keep the statement anyway
+    html = _table(CASHFLOW_WITH_INCOME_WORDS[:-1])
+    kind, score, n_num, margin = classify(table_rows(BeautifulSoup(html, "lxml").find("table")))
+    assert kind == "cashflow" and margin == 1
+    assert [c.kind for c in extract_statements(html)] == ["cashflow"]
+    rx = re.compile(KIND_PATTERNS["cashflow"][-1], re.I)
+    for t in ["Net increase in cash", "Net (decrease) increase in cash, cash equivalents and restricted cash",
+              "Net increase (decrease) in cash and cash equivalents", "Net change in cash", "(Decrease)/Increase for year",
+              "(Decrease) Increase for year", "Net decrease in cash"]:
+        assert rx.search(t), t
+    assert not rx.search("Cash and cash equivalents at end of year")
+
+
+def test_three_sections_without_enough_numbers_still_skipped():
+    from filings import extract_statements
+    small = [("", "2024", "2023"), ("Net cash provided by operating activities", "1,218", "1,113"),
+             ("Net cash used in investing activities", "(1,500", ")", "(1,200", ")"),
+             ("Net cash provided by financing activities", "24", "50"), ("Net income", "1,292", "831"),
+             ("Revenues", "9,000", "8,000")]                           # an MD&A liquidity summary
+    assert extract_statements(_table(small)) == []
+
+
+def test_saved_results_reused_only_for_the_same_build_version():
+    import tempfile
+    import build_examples as B
+    calls = []
+
+    class FakeSEC:
+        def get(self, url, cache=True):
+            calls.append(url)
+            return HTML.encode()
+
+    co = {"cik": "0000320193", "split": "train"}
+    filing = {"accession": "0000320193-23-000106", "report_date": "2023-09-30", "primary_doc": "a.htm",
+              "form": "10-K", "filed_date": "2023-11-03"}
+    shift = lambda x: None if x is None or pd.isna(x) else (pd.Timestamp(x) - pd.DateOffset(years=1)).strftime("%Y-%m-%d")
+    facts = FACTS.assign(start=FACTS.start.map(shift), end=FACTS.end.map(shift), accn=filing["accession"])
+    count = lambda t: len(t) // 3
+    with tempfile.TemporaryDirectory() as d:
+        work = pathlib.Path(d)
+        r1 = B.process(FakeSEC(), co, filing, facts, count, work, "v1")
+        assert r1["examples"] and r1["build_version"] == "v1" and len(calls) == 1
+        B.process(FakeSEC(), co, filing, facts, count, work, "v1")
+        assert len(calls) == 1                                       # same version: reused, no download
+        r2 = B.process(FakeSEC(), co, filing, facts, count, work, "v2")
+        assert len(calls) == 2 and r2["build_version"] == "v2"       # new code: rebuilt
+        (work / "0000000001_0000000001-20-000001.json").write_text(json.dumps(dict(r1, build_version="old")))
+        out = pathlib.Path(d) / "out"
+        out.mkdir()
+        summary = B.merge(work, out, "v2")
+        assert summary["ignored"] == {"ignored: other build version": 1}
+        assert sum(summary["examples_per_split"].values()) == len(r2["examples"])
+    assert B.build_version("x") == B.build_version("x") != B.build_version("y")
+
+
 if __name__ == "__main__":
     for n, f in list(globals().items()):
         if n.startswith("test_"):
