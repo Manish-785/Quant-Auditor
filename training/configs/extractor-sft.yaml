@@ -1,0 +1,14 @@
+# Extractor SFT (context.md sections 6-8), proposed 2026-10-30 by Manish (taking over from Arpita). Data: Kaggle Dataset
+# qa-extractor-data (kaggle/extractor_sft/build_dataset.py): *_final.jsonl, latest period only; one user turn
+# (instruction + excerpt) and one assistant turn (target as compact JSON); loss on the answer only (sft_data.py);
+# examples over max_seq_length dropped, never truncated. Estimated tokens p50 1.7K, max 3.9K: the notebook prints the
+# exact counts. Notebook: kaggle/extractor_sft/sft.ipynb (constants mirror this file).
+run:   {name: extractor-sft-q3-4b-d1-s3407, task: extract, seed: 3407, output_dir: /kaggle/working/ckpt}
+model: {base: Qwen/Qwen3-4B-Instruct-2507, load_in_4bit: true, dtype: float16, max_seq_length: 4096}
+lora:  {r: 16, alpha: 16, dropout: 0.0,
+        target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]}
+data:  {dataset: qa-extractor-data, version: 1, train_split: train, eval_split: val}
+train: {method: sft, epochs: 1, max_steps: null, batch_size: 1, grad_accum: 16, lr: 2.0e-4,
+        warmup_ratio: 0.03, save_every_steps: 50, max_session_hours: 8.0, resume: auto}
+inference: {engine: vllm, gpu_memory_utilization: 0.9, json_schema: schemas/extractor_v3.json}
+logging:   {runs_md: training/runs.md}

@@ -1,0 +1,36 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "extractor_v3",
+  "title": "Extractor output, contract v3 (context.md section 6)",
+  "description": "What the model generates: facts only. The filing block (form, filed_date, accession) is attached afterwards from EDGAR metadata and is never generated. value is the number as printed (commas removed, parentheses -> minus), scale the multiplier from the excerpt, period_start null for balance-sheet facts, period_label derived from the dates.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["facts"],
+  "properties": {
+    "facts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["concept", "value", "scale", "unit", "period_start", "period_end", "period_label", "source_span"],
+        "properties": {
+          "concept": {"type": "string", "enum": [
+            "Revenues", "CostOfRevenue", "GrossProfit", "ResearchAndDevelopmentExpense",
+            "SellingGeneralAndAdministrativeExpense", "OperatingIncomeLoss", "IncomeTaxExpenseBenefit", "NetIncomeLoss",
+            "EarningsPerShareBasic", "EarningsPerShareDiluted", "WeightedAverageNumberOfDilutedSharesOutstanding",
+            "Assets", "AssetsCurrent", "Liabilities", "LiabilitiesCurrent", "StockholdersEquity",
+            "LiabilitiesAndStockholdersEquity", "CashAndCashEquivalentsAtCarryingValue", "LongTermDebtNoncurrent",
+            "NetCashProvidedByUsedInOperatingActivities", "NetCashProvidedByUsedInInvestingActivities",
+            "PaymentsToAcquirePropertyPlantAndEquipment"]},
+          "value": {"type": "number"},
+          "scale": {"type": "integer", "enum": [1, 1000, 1000000, 1000000000]},
+          "unit": {"type": "string", "enum": ["USD", "USD/shares", "shares"]},
+          "period_start": {"anyOf": [{"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}, {"type": "null"}]},
+          "period_end": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},
+          "period_label": {"type": "string"},
+          "source_span": {"type": "string"}
+        }
+      }
+    }
+  }
+}
