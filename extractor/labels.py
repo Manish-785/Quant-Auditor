@@ -25,7 +25,7 @@ HINTS = {c: re.compile(p, re.I) for c, p in {
                            r"|\(loss\) from operations|operating \(loss\)",
     "IncomeTaxExpenseBenefit": r"income tax|provision for|taxes on income",
     "NetIncomeLoss": r"^net (income|earnings|loss)|net income \(loss\)",
-    "EarningsPerShareBasic": r"basic|per (common )?share",
+    "EarningsPerShareBasic": r"basic|(earnings|income|loss)[^|]{0,40}per (common )?share",   # not "par value per share"
     "EarningsPerShareDiluted": r"diluted|assuming dilution",
     "WeightedAverageNumberOfDilutedSharesOutstanding": r"diluted|weighted.average|average (common )?shares|shares used",
     "Assets": r"^total assets",
@@ -67,11 +67,19 @@ def scales_for(concept, chunk) -> list:
     return [chunk.scale]
 
 
+NCI_EQUITY = "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"
+
+
 def usable_facts(facts: pd.DataFrame) -> pd.DataFrame:
-    """A flow concept tagged without a start date is a filer error (the fundamentals table drops it too)."""
+    """A flow concept tagged without a start date is a filer error (the fundamentals table drops it too).
+    Total equity incl. noncontrolling interests counts as StockholdersEquity only in a filing that does not tag
+    StockholdersEquity itself (companies switch tags between filings; a filing never mixes the two)."""
     if facts.empty:
         return facts
-    return facts[~(~facts["concept"].isin(INSTANT_CONCEPTS) & facts["start"].isna())]
+    facts = facts[~(~facts["concept"].isin(INSTANT_CONCEPTS) & facts["start"].isna())]
+    if "tag" in facts and (facts["tag"] == "StockholdersEquity").any():
+        facts = facts[facts["tag"] != NCI_EQUITY]
+    return facts
 
 
 def _matches(printed, dec, scale, vals) -> bool:
@@ -134,7 +142,7 @@ def label_chunk(chunk, facts, form, stats: dict) -> list:
                 continue
             hits = []
             for ri, (label, cells, _) in enumerate(rows):
-                if ri in row_concept or any(rx.search(label) for c, rx in HINTS.items() if c != concept):
+                if row_concept.get(ri, concept) != concept or any(rx.search(label) for c, rx in HINTS.items() if c != concept):
                     continue
                 for ci, printed, dec in cells:
                     if abs(printed) < MIN_ABS:

@@ -132,7 +132,7 @@ def excerpt(prompt):
 
 def expected_scales(prompt):
     """(money scale, share scale) read from the first two lines of the excerpt (scale line / headers)."""
-    head = " ".join(excerpt(prompt).split("\n")[:2]).lower()
+    head = " ".join(excerpt(prompt).split("\n")[:4]).lower()      # scale line or one of the first header rows
     words = "|".join(SCALE_WORDS)
     shares_rx = (r"shares?[^.|;]{0,40}?\bin\s+(thousand|million|billion)s?\b|\bin\s+(thousand|million|billion)s?[^.|;]{0,15}shares")
     # a shares-only clause ("shares in thousands") does not set the money scale; "$ and shares in millions" does
@@ -450,13 +450,14 @@ def check_grounding(data, rep, xbrl=None):
         rep.add(S, "values match XBRL (|value x scale - XBRL| <= 0.5 x scale)", "SKIP", "no --xbrl given")
         return
     NCI = "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"
-    main_equity = {k[0] for k, rows in xbrl.items() if k[1] == "StockholdersEquity" and any(t == "StockholdersEquity" for _, t in rows)}
+    # per filing: total equity incl. NCI stands in for StockholdersEquity only where the filing does not tag the latter
+    main_equity = {(k[0], k[4]) for k, rows in xbrl.items() if k[1] == "StockholdersEquity" and any(t == "StockholdersEquity" for _, t in rows)}
     cnt, ex = Counter(), defaultdict(list)
     K_MATCH, K_MIS, K_NONE = "match", "mismatch", "no XBRL fact for this concept, period and accession"
     K_SIGN = "printed sign differs from XBRL's (e.g. capex printed in parentheses, stored positive)"
     K_LOOSE = "mismatches that would pass the old 0.5 x scale tolerance"
     K_ALIAS = "matched only through an accepted alias tag (CostOfGoodsSold, EarningsPerShareBasicAndDiluted, ...)"
-    K_NCI = "equity matched through the total-equity-incl.-NCI tag although the company reports StockholdersEquity"
+    K_NCI = "equity matched through the total-equity-incl.-NCI tag although the filing tags StockholdersEquity"
     for exs in data.values():
         for e in exs:
             acc = e.get("meta", {}).get("filing", {}).get("accession")
@@ -489,7 +490,7 @@ def check_grounding(data, rep, xbrl=None):
                     ex[K_SIGN].append(f"{fid}: printed {v}, XBRL {[x for x, _ in hit]}")
                 tags = {t for _, t in hit}
                 if not tags & set(REVENUE_TAGS + [f["concept"]]):
-                    if tags == {NCI} and key[0] in main_equity:
+                    if tags == {NCI} and (key[0], key[4]) in main_equity:
                         cnt[K_NCI] += 1
                         ex[K_NCI].append(fid)
                     else:
@@ -502,7 +503,10 @@ def check_grounding(data, rep, xbrl=None):
                  "cashflow": set(CASHFLOW)}
     by_period = defaultdict(list)
     for (cik, c, st_, en, a), rows in xbrl.items():
-        by_period[(cik, a, en)].append((c, [v for v, _ in rows]))
+        if c == "StockholdersEquity" and (cik, a) in main_equity:
+            rows = [(v, t) for v, t in rows if t != NCI]
+        if rows:
+            by_period[(cik, a, en)].append((c, [v for v, _ in rows]))
     seen, missed, mex = Counter(), Counter(), defaultdict(list)
     for exs in data.values():
         for e in exs:

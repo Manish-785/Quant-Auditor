@@ -245,6 +245,43 @@ def test_flow_fact_without_start_is_not_used():
     assert not any(f["concept"] == "PaymentsToAcquirePropertyPlantAndEquipment" for f in label_chunk(ch["cashflow"], bad, "10-K", {}))
 
 
+
+def test_value_pass_labels_every_year_of_a_row():
+    rows = [("Net sales", "900,000", "800,000"), ("Cost of sales", "600,000", "500,000"), ("Gross margin", "300,000", "300,000"),
+            ("Selling, engineering and administration", "77,777", "62,286"), ("Operating earnings", "222,223", "237,714"),
+            ("Interest expense", "2,223", "2,714"), ("Earnings before income taxes", "220,000", "235,000"),
+            ("Provision for income taxes", "70,000", "75,000"), ("Net earnings", "150,000", "160,000")]
+    html = _table([("", "2012", "2011")] + rows)                                       # (in thousands)
+    from filings import extract_statements
+    ch = next(c for c in extract_statements(html) if c.kind == "income")
+    f = _facts([("SellingGeneralAndAdministrativeExpense", "2012-01-01", "2012-12-31", 77_777e3),
+                ("SellingGeneralAndAdministrativeExpense", "2011-01-01", "2011-12-31", 62_286e3)])
+    sga = sorted(x["value"] for x in label_chunk(ch, f, "10-K", {}) if x["concept"] == "SellingGeneralAndAdministrativeExpense")
+    assert sga == [62286, 77777]                         # both years (the first version stopped after one)
+
+
+def test_par_value_per_share_is_not_eps():
+    rows = BAL[:-1] + [("Common stock, $0.01 par value per share; 2,500 shares authorized", "8", "8"), BAL[-1]]
+    f = _facts(BAL_FACTS + [("EarningsPerShareBasic", "2023-01-01", END, 8.0)])
+    lab = label_chunk(_chunk(rows), f, "10-K", {})
+    assert not any(x["concept"] == "EarningsPerShareBasic" for x in lab)
+
+
+def test_nci_equity_tag_used_per_filing():
+    nci = "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"
+    def cf(with_main):
+        e = lambda v, accn: {"end": END, "val": v, "accn": accn, "form": "10-K", "filed": "2024-02-01"}
+        g = {nci: {"units": {"USD": [e(-2969e6, "A1"), e(-2969e6, "A2")]}}, "Assets": {"units": {"USD": [e(12000e6, "A1"), e(12000e6, "A2")]}}}
+        if with_main:
+            g["StockholdersEquity"] = {"units": {"USD": [e(-3100e6, "A2")]}}               # only the later filing tags it
+        return {"facts": {"us-gaap": g}}
+    facts = extract_facts(cf(True), keep_all_tags=True)
+    a1 = label_chunk(_chunk(BAL), facts[facts.accn == "A1"], "10-K", {})
+    a2 = label_chunk(_chunk(BAL), facts[facts.accn == "A2"], "10-K", {})
+    assert [x["value"] for x in a1 if x["concept"] == "StockholdersEquity"] == [-2969]   # filing without the main tag
+    assert not any(x["concept"] == "StockholdersEquity" for x in a2)                       # 2,969 is not its parent equity
+
+
 if __name__ == "__main__":
     for n, f in list(globals().items()):
         if n.startswith("test_"):

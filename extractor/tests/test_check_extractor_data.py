@@ -205,7 +205,7 @@ def test_grounding_defects():
     assert res[[k for k in res if k.startswith("mismatches that would pass")][0]]["detail"] == "4"
 
 
-def test_nci_equity_match_only_as_company_fallback():
+def test_nci_equity_match_only_where_the_filing_lacks_the_main_tag():
     nci = "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"
     data, xr = build()
     e, f = first(data, "train", "Assets")
@@ -216,7 +216,10 @@ def test_nci_equity_match_only_as_company_fallback():
                    period_end=f["period_end"], accession=acc, tag=nci))
     assert st(results(data, xr), "equity matched through the total-equity-incl.-NCI tag") == "PASS"   # no parent tag: fallback ok
     xr.append(dict(cik="0000000001", concept="StockholdersEquity", value=1.0, period_start=None, period_end="2015-12-31",
-                   accession="0000000001-16-000001", tag="StockholdersEquity"))                     # company reports parent equity
+                   accession="0000000001-16-000001", tag="StockholdersEquity"))                     # another filing: still ok
+    assert st(results(data, xr), "equity matched through the total-equity-incl.-NCI tag") == "PASS"
+    xr.append(dict(cik="0000000001", concept="StockholdersEquity", value=1.0, period_start=None, period_end="2015-12-31",
+                   accession=acc, tag="StockholdersEquity"))                                      # this filing tags it
     assert st(results(data, xr), "equity matched through the total-equity-incl.-NCI tag") == "FAIL"
 
 

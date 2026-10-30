@@ -22,11 +22,13 @@ def extract_facts(cf: dict, keep_all_tags: bool = False) -> pd.DataFrame:
     df = pd.DataFrame(rows, columns=cols)
     if df.empty:
         return df.drop(columns=["pref"]).assign(unit=None, duration_days=None)
-    # A tag that measures a different quantity (total equity incl. noncontrolling interests) is used only for companies
-    # that never report the main tag, in the fundamentals table AND for labels: otherwise a printed "Total equity" row
-    # would be labelled StockholdersEquity (decided 2026-10-30).
-    has_main = set(df.loc[~df["tag"].isin(DIFFERENT_QUANTITY_TAGS), "concept"])
-    df = df[~(df["tag"].isin(DIFFERENT_QUANTITY_TAGS) & df["concept"].isin(has_main))]
+    # A tag that measures a different quantity (total equity incl. noncontrolling interests): the fundamentals table
+    # uses it only for companies that never report the main tag; labels use it only in a FILING without the main tag
+    # (labels.usable_facts), so a printed "Total equity" row is never labelled StockholdersEquity next to a parent-equity
+    # row (decided 2026-10-30).
+    if not keep_all_tags:
+        has_main = set(df.loc[~df["tag"].isin(DIFFERENT_QUANTITY_TAGS), "concept"])
+        df = df[~(df["tag"].isin(DIFFERENT_QUANTITY_TAGS) & df["concept"].isin(has_main))]
     key = ["concept", "start", "end", "accn"] + (["val"] if keep_all_tags else [])
     df = (df.sort_values(["concept", "start", "end", "accn", "pref"], na_position="first")
             .drop_duplicates(key).drop(columns=["pref"]))
