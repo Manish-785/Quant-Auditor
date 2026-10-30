@@ -145,14 +145,104 @@ def test_saved_results_reused_only_for_the_same_build_version():
         B.process(FakeSEC(), co, filing, facts, count, work, "v1")
         assert len(calls) == 1                                       # same version: reused, no download
         r2 = B.process(FakeSEC(), co, filing, facts, count, work, "v2")
-        assert len(calls) == 2 and r2["build_version"] == "v2"       # new code: rebuilt
+        assert len(calls) == 1 and r2["build_version"] == "v2"       # new code: relabelled from the stored chunks
+        assert r2["source"] == "stored chunks" and r2["examples"] == r1["examples"]
+        r3 = B.process(FakeSEC(), co, filing, facts, count, work, "v3", refetch=True)
+        assert len(calls) == 2 and r3["source"] == "download"        # --refetch downloads again
+        old_format = dict(r1, build_version="v0")
+        del old_format["chunks"]                                     # results saved before chunks were stored
+        (work / f"{co['cik']}_{filing['accession']}.json").write_text(json.dumps(old_format))
+        r4 = B.process(FakeSEC(), co, filing, facts, count, work, "v4")
+        assert len(calls) == 2 and r4["examples"] == r1["examples"]  # rebuilt from the examples' text, same labels
         (work / "0000000001_0000000001-20-000001.json").write_text(json.dumps(dict(r1, build_version="old")))
         out = pathlib.Path(d) / "out"
         out.mkdir()
-        summary = B.merge(work, out, "v2")
+        summary = B.merge(work, out, "v4")
         assert summary["ignored"] == {"ignored: other build version": 1}
-        assert sum(summary["examples_per_split"].values()) == len(r2["examples"])
+        assert sum(summary["examples_per_split"].values()) == len(r4["examples"])
     assert B.build_version("x") == B.build_version("x") != B.build_version("y")
+
+
+
+def _facts(rows, accn="A1"):
+    return pd.DataFrame(rows, columns=["concept", "start", "end", "val"]).assign(accn=accn)
+
+
+def _chunk(rows, kind="balance", scale_text="(in millions)"):
+    from filings import extract_statements
+    html = (f"<p>{scale_text}</p>" if scale_text else "") + _table([("", "December 31, 2023", "December 31, 2022")] + rows)
+    return next(c for c in extract_statements(html.replace("(in thousands)", "")) if c.kind == kind)
+
+
+BAL = [("Cash and cash equivalents", "500", "400"), ("Total current assets", "3,000", "2,800"),
+       ("Property, plant and equipment, net", "9,000", "8,000"), ("Total assets", "12,000", "10,800"),
+       ("Total current liabilities", "2,000", "1,900"), ("Long-term debt", "4,000", "3,500"),
+       ("Total liabilities", "7,000", "6,500"), ("Total Acme Corp stockholders' deficit", "(2,969)", "4,300"),
+       ("Noncontrolling interests", "7,969", "0"), ("Total liabilities and equity", "12,000", "10,800")]
+END, PREV = "2023-12-31", "2022-12-31"
+BAL_FACTS = [("CashAndCashEquivalentsAtCarryingValue", None, END, 500e6), ("AssetsCurrent", None, END, 3000e6),
+             ("Assets", None, END, 12000e6), ("LiabilitiesCurrent", None, END, 2000e6), ("Liabilities", None, END, 7000e6),
+             ("StockholdersEquity", None, END, -2969e6), ("StockholdersEquity", None, PREV, 4300e6),
+             ("LiabilitiesAndStockholdersEquity", None, END, 12000e6), ("LongTermDebtNoncurrent", None, END, 4000e6)]
+
+
+def test_value_pass_labels_company_specific_wordings():
+    lab = label_chunk(_chunk(BAL), _facts(BAL_FACTS), "10-K", {})
+    eq = {f["period_end"]: (f["value"], f["source_span"].split(" | ")[0]) for f in lab if f["concept"] == "StockholdersEquity"}
+    assert eq == {END: (-2969, "Total Acme Corp stockholders' deficit"), PREV: (4300, "Total Acme Corp stockholders' deficit")}
+    by = {(f["concept"], f["period_end"]): f["source_span"].split(" | ")[0] for f in lab}
+    assert by[("Assets", END)] == "Total assets" and by[("LiabilitiesAndStockholdersEquity", END)] == "Total liabilities and equity"
+
+
+def test_value_pass_needs_one_row_and_three_digits():
+    from filings import extract_statements
+    rows = [("Net revenues", "5,000", "4,000"), ("Cost of products", "3,000", "2,500"), ("Gross profit", "2,000", "1,500"),
+            ("Engineering", "1,200", "1,000"), ("Product development", "1,200", "900"),   # 1,200 printed in two rows
+            ("Income (loss) from operations", "700", "600"), ("Other income, net", "70", "5"),
+            ("Income before income taxes", "770", "605"), ("Provision for income taxes", "170", "105"),
+            ("Net income", "600", "500"), ("Net income per share, basic", "6.00", "5.00")]
+    html = _table([("", "2023", "2022")] + rows).replace("(in thousands)", "(in millions)")
+    ch = next(c for c in extract_statements(html) if c.kind == "income")
+    S, E = "2023-01-01", "2023-12-31"
+    f = _facts([("Revenues", S, E, 5000e6), ("OperatingIncomeLoss", S, E, 700e6), ("ResearchAndDevelopmentExpense", S, E, 1200e6), ("GrossProfit", S, E, 2000e6),
+                ("SellingGeneralAndAdministrativeExpense", S, E, 70e6)])
+    stats = {}
+    lab = {fact["concept"]: fact["source_span"].split(" | ")[0] for fact in label_chunk(ch, f, "10-K", stats)}
+    assert lab["OperatingIncomeLoss"] == "Income (loss) from operations"     # hint widened; value pass would agree
+    assert "ResearchAndDevelopmentExpense" not in lab and stats["value_ambiguous"] >= 1   # 1,200 printed in two rows
+    assert lab["GrossProfit"] == "Gross profit"
+    assert "SellingGeneralAndAdministrativeExpense" not in lab                           # 70: fewer than 3 digits
+
+
+def test_scale_missing_from_excerpt_is_dropped_and_old_years_too():
+    import build_examples as B
+    from collections import Counter
+    ch = _chunk(BAL, scale_text=None)                                   # numbers in millions, no scale shown
+    assert ch.scale == 1 and ch.scale_line is None
+    co = {"cik": "0000000001", "split": "train"}
+    filing = {"accession": "A1", "form": "10-K", "filed_date": "2024-02-20"}
+    stats = Counter()
+    assert B.label_filing([ch], _facts(BAL_FACTS), co, filing, "train", 2023, len, stats) == []
+    assert stats["dropped: scale not in the excerpt"] == 1
+    stats = Counter()
+    assert B.label_filing([_chunk(BAL)], _facts(BAL_FACTS), co, filing, "train", 2024, len, stats) == []   # a 2023 table in a FY2024 filing
+    assert stats["dropped: not the filing's own year"] == 1
+    assert len(B.label_filing([_chunk(BAL)], _facts(BAL_FACTS), co, filing, "train", 2023, len, Counter())) == 1
+
+
+def test_chunk_text_round_trip():
+    from filings import chunk_from_text, chunk_record, extract_statements
+    for c in extract_statements(HTML) + [_chunk(BAL)]:
+        c.text = c.text or __import__("filings").render(c.scale_line, c.header_rows, c.body_rows)
+        r = chunk_from_text(c.kind, c.text)
+        assert (r.scale, r.scale_line, r.header_rows, r.body_rows, r.text) == (c.scale, c.scale_line, c.header_rows, c.body_rows, c.text)
+
+
+def test_flow_fact_without_start_is_not_used():
+    ch = {c.kind: c for c in extract_statements(HTML)}
+    bad = FACTS.copy()
+    bad.loc[bad.concept == "PaymentsToAcquirePropertyPlantAndEquipment", "start"] = None
+    assert not any(f["concept"] == "PaymentsToAcquirePropertyPlantAndEquipment" for f in label_chunk(ch["cashflow"], bad, "10-K", {}))
 
 
 if __name__ == "__main__":

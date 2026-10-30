@@ -133,8 +133,15 @@ def excerpt(prompt):
 def expected_scales(prompt):
     """(money scale, share scale) read from the first two lines of the excerpt (scale line / headers)."""
     head = " ".join(excerpt(prompt).split("\n")[:2]).lower()
-    money = next((v for w, v in SCALE_WORDS.items() if re.search(rf"\bin\s+{w}s?\b|\b{w}s? of (?:u\.?s\.? )?dollars", head)), None)
-    m = re.search(r"shares?[^.|;]{0,40}?\bin\s+(thousand|million|billion)s?\b|\bin\s+(thousand|million|billion)s?[^.|;]{0,15}shares", head)
+    words = "|".join(SCALE_WORDS)
+    shares_rx = (r"shares?[^.|;]{0,40}?\bin\s+(thousand|million|billion)s?\b|\bin\s+(thousand|million|billion)s?[^.|;]{0,15}shares")
+    # a shares-only clause ("shares in thousands") does not set the money scale; "$ and shares in millions" does
+    money_head = re.sub(r"(?<!and )(?<!& )\bshares?[^.|;]{0,40}?\bin\s+(?:thousand|million|billion)s?\b", " ", head)
+    mm = re.search(rf"\bin\s+({words})s?\b|\b({words})s? of (?:u\.?s\.? )?dollars|\([^()]*?\b({words})s\b", money_head)
+    money = SCALE_WORDS[mm.group(1) or mm.group(2) or mm.group(3)] if mm else None
+    if money is None and re.search(r"\(\s*(?:in\s+)?\$?\s*000'?s?(?:\s+omitted)?\s*\)|\$\s*000'?s\b|\bin\s+000'?s\b", money_head):
+        money = 1_000
+    m = re.search(shares_rx, head)
     shares = SCALE_WORDS[m.group(1) or m.group(2)] if m else None
     return money, shares
 
@@ -334,9 +341,10 @@ def check_contract(data, rep):
                     if f["scale"] != 1:
                         B["per-share scale is 1"].append(f"{fid}: {f['scale']}")
                 else:
-                    want = (share_scale or money or 1) if c in SHARES else (money or 1)
-                    if f["scale"] != want:
-                        B["scale matches the excerpt's scale line"].append(f"{fid}: scale {f['scale']}, scale line says {want}")
+                    # share counts: the stated share scale, else the money scale, or printed in full
+                    want = {share_scale or money or 1, money or 1, 1} if c in SHARES else {money or 1}
+                    if f["scale"] not in want:
+                        B["scale matches the excerpt's scale line"].append(f"{fid}: scale {f['scale']}, scale line says {sorted(want)}")
                 if f["unit"] != UNIT[c]:
                     B["unit (USD, USD/shares, shares)"].append(f"{fid}: {f['unit']}, expected {UNIT[c]}")
                 try:
@@ -368,9 +376,15 @@ def check_contract(data, rep):
                  "period_start null for balance-sheet facts", "flow facts have a period_start", "period_start before period_end",
                  "period_end not after the filing date", "period_label derived from the dates"]:
         rep.add(S, name, status(B[name]), f"{len(B[name])}", B[name])
-    clash = [f"CIK {k[0]} label {k[1]!r}: {sorted(v)}" for k, v in labels.items() if len(v) > 1]
+    clash, near = [], []
+    for k, v in labels.items():
+        if len(v) > 1:
+            ends = sorted(d(e) for _, e in v)
+            (clash if (ends[-1] - ends[0]).days > 7 else near).append(f"CIK {k[0]} label {k[1]!r}: {sorted(v)}")
     rep.add(S, "one period per label within a company (52/53-week years can give two periods one label)",
             status(clash), f"{len(clash)} labels", clash)
+    rep.add(S, "one period tagged with end dates a few days apart in different filings (filer XBRL)",
+            "INFO" if not near else "WARN", f"{len(near)} labels", near)
     rep.add(S, "periods ending Jan 1-7 (counted in the previous fiscal year)", "INFO",
             f"{len(jan)} facts", jan)
     missing = [c for c in CONCEPTS if concept_count[c] == 0]
@@ -379,14 +393,24 @@ def check_contract(data, rep):
 
 
 # ----------------------------------------------------------------------------------------------- 4 grounding
-def load_xbrl(path):
-    """-> {(cik10, concept, start|'', end, accession): [(value, tag)]}. Accepts the fundamentals table (csv / csv.gz,
-    preferred tag only) or a directory of companyfacts CIK##########.json files (every contract and alias tag)."""
+def load_xbrl(path, ciks=()):
+    """-> {(cik10, concept, start|'', end, accession): [(value, tag)]}. Accepts
+      - the fundamentals table (csv / csv.gz): ONE preferred tag per concept, so a printed "Net sales" can differ from
+        its "Revenues" when a company tags both (use it to see what the pipeline will compare against);
+      - a folder of companyfacts CIK##########.json files, or the builder's SEC download cache (data/cache/sec, files
+        named by the SHA-1 of the URL; needs `ciks`): every contract and alias tag."""
+    import hashlib
     idx = defaultdict(list)
     p = Path(path)
     if p.is_dir():
-        for fp in sorted(p.glob("CIK*.json")):
-            cik = re.sub(r"\D", "", fp.stem).zfill(10)
+        files = [(re.sub(r"\D", "", fp.stem).zfill(10), fp) for fp in sorted(p.glob("CIK*.json"))]
+        if not files:
+            for cik in sorted(set(ciks)):
+                url = f"https://data.sec.gov/api/xbrl/companyfacts/CIK{str(cik).zfill(10)}.json"
+                fp = p / hashlib.sha1(url.encode()).hexdigest()
+                if fp.exists():
+                    files.append((str(cik).zfill(10), fp))
+        for cik, fp in files:
             gaap = json.loads(fp.read_text(encoding="utf-8")).get("facts", {}).get("us-gaap", {})
             for c in CONCEPTS:
                 tags = (REVENUE_TAGS if c == "Revenues" else [c]) + ALIAS_TAGS.get(c, [])
@@ -471,6 +495,40 @@ def check_grounding(data, rep, xbrl=None):
                     else:
                         cnt[K_ALIAS] += 1
                         ex[K_ALIAS].append(f"{fid}: {sorted(tags)}")
+    # recall of the labels: a statement concept that XBRL reports for the chunk's period and whose value is printed in
+    # the chunk, but is not in the target, teaches the model to leave visible facts out
+    STATEMENT = {"income": set(INCOME) - {"NetIncomeLoss", "IncomeTaxExpenseBenefit"},
+                 "balance": set(BALANCE) - {"CashAndCashEquivalentsAtCarryingValue"},
+                 "cashflow": set(CASHFLOW)}
+    by_period = defaultdict(list)
+    for (cik, c, st_, en, a), rows in xbrl.items():
+        by_period[(cik, a, en)].append((c, [v for v, _ in rows]))
+    seen, missed, mex = Counter(), Counter(), defaultdict(list)
+    for exs in data.values():
+        for e in exs:
+            facts = facts_of(e)
+            kind = e.get("meta", {}).get("kind")
+            if not facts or kind not in STATEMENT:
+                continue
+            acc = e.get("meta", {}).get("filing", {}).get("accession")
+            end = max(f["period_end"] for f in facts)
+            lab = {f["concept"] for f in facts}
+            cells = [printed_number(c) for line in excerpt(e.get("prompt", "")).split("\n") for c in line.split(" | ")[1:]]
+            cells = [x for x in cells if x and abs(x[0]) >= 100]          # at least 3 digits: no coincidences on tiny numbers
+            for c, vals in by_period.get((cik_of(e), acc, end), []):
+                if c not in STATEMENT[kind]:
+                    continue
+                seen[c] += 1
+                if c in lab:
+                    continue
+                if any(abs(abs(n) * sc - abs(v)) <= 0.5 * sc * 10 ** (-dec) for n, dec in cells for sc in (1, 1e3, 1e6, 1e9) for v in vals):
+                    missed[c] += 1
+                    mex[c].append(f"{e['id']} {c}")
+    n_seen, n_miss = sum(seen.values()), sum(missed.values())
+    per = ", ".join(f"{c} {missed[c]}/{seen[c]}" for c in sorted(missed, key=lambda c: -missed[c] / seen[c])[:8])
+    rep.add(S, "label recall: statement concepts printed in the chunk (XBRL value found) but missing from the target",
+            "WARN" if n_miss else "PASS", f"{n_miss} of {n_seen} ({n_miss / max(1, n_seen):.1%}); worst: {per}",
+            [x for c in sorted(mex, key=lambda c: -missed[c]) for x in mex[c][:2]])
     total = cnt[K_MATCH] + cnt[K_MIS] + cnt[K_NONE]
     rep.add(S, "values match XBRL: |abs(value) x scale - abs(XBRL)| <= 0.5 x scale x 10^-printed decimals", status(cnt[K_MIS]),
             f"{cnt[K_MATCH]} match, {cnt[K_MIS]} mismatch, of {total}", ex[K_MIS])
@@ -499,7 +557,12 @@ def check_duplicates(data, rep):
                 k = (f.get("concept"), f.get("period_start"), f.get("period_end"))
                 keys[k] += 1
                 lab[(f.get("concept"), f.get("period_label"))].add(k)
-                by_filing[acc][k].add(f.get("value"))
+                try:
+                    v, sc = float(f.get("value")), float(f.get("scale"))
+                    dec = len(repr(abs(v)).split(".")[1].rstrip("0")) if "." in repr(v) else 0
+                    by_filing[acc][k].add((round(v * sc, 6), 0.5 * sc * 10 ** (-dec)))    # amount, printed precision
+                except (TypeError, ValueError):
+                    by_filing[acc][k].add((str(f.get("value")), 0))
                 target_filings[(cik_of(e),) + k].add((s, acc))
                 if latest and f.get("period_end") != latest:
                     comps.append(f"{e['id']} {f.get('concept')} {f.get('period_end')} (latest {latest})")
@@ -509,12 +572,25 @@ def check_duplicates(data, rep):
                 lag = (d(fl["filed_date"]) - d(latest)).days
                 if lag > 120:
                     stale.append(f"{e['id']}: latest period ends {latest}, filed {fl['filed_date']} ({lag} days later)")
+    sign_only = []
     for acc, ks in by_filing.items():
-        conflict += [f"{acc} {k}: values {sorted(v)}" for k, v in ks.items() if len(v) > 1]
+        for k, v in ks.items():
+            if len(v) > 1:
+                v = sorted(v, key=str)
+                if any(isinstance(a, str) for a, _ in v):
+                    conflict.append(f"{acc} {k}: amounts {[a for a, _ in v]}")
+                    continue
+                same = all(abs(a - b) <= max(ta, tb) + 1e-6 for a, ta in v for b, tb in v)
+                same_mag = all(abs(abs(a) - abs(b)) <= max(ta, tb) + 1e-6 for a, ta in v for b, tb in v)
+                if same:
+                    continue                      # e.g. -6,382 in thousands and -6,382,433 in dollars
+                (sign_only if same_mag else conflict).append(f"{acc} {k}: amounts {[a for a, _ in v]}")
         shared["facts repeated across chunks of one filing (same value)"] += sum(1 for v in ks.values() if len(v) == 1)
     rep.add(S, "no repeated (concept, period_start, period_end) within an example", status(dup_ex), f"{len(dup_ex)}", dup_ex)
     rep.add(S, "no two periods under one (concept, period_label) within an example", status(dup_label), f"{len(dup_label)}", dup_label)
-    rep.add(S, "one value per (concept, period) within a filing", status(conflict), f"{len(conflict)}", conflict)
+    rep.add(S, "one amount per (concept, period) within a filing (value x scale)", status(conflict), f"{len(conflict)}", conflict)
+    rep.add(S, "same amount printed with opposite signs in two statements of a filing (as printed)", "INFO",
+            f"{len(sign_only)}", sign_only)
     multi = {k: v for k, v in target_filings.items() if len(v) > 1}
     fmt = lambda k, v: f"CIK {k[0]} {k[1]} {k[2]}..{k[3]}: {sorted(v)}"
     cross = [fmt(k, v) for k, v in multi.items() if len({s for s, _ in v}) > 1]
@@ -596,7 +672,7 @@ def main(argv=None):
     ap.add_argument("--data", default="data/extractor", help="folder with <split><suffix>.jsonl")
     ap.add_argument("--suffix", default="_final", help="_final (default), _clean or '' for the raw build")
     ap.add_argument("--companies", help="companies.csv (default: <data>/companies.csv if present)")
-    ap.add_argument("--xbrl", help="fundamentals_xbrl.csv(.gz) or a folder of companyfacts CIK##########.json")
+    ap.add_argument("--xbrl", help="fundamentals_xbrl.csv(.gz), a folder of companyfacts CIK##########.json, or data/cache/sec")
     ap.add_argument("--cutoff-fy", type=int, default=2023)
     ap.add_argument("--tokenizer", help="e.g. Qwen/Qwen3-4B-Instruct-2507 (needs transformers + the HF Hub)")
     ap.add_argument("--max-seq-length", type=int, default=4096)
@@ -606,7 +682,7 @@ def main(argv=None):
     data = load_examples(a.data, a.suffix)
     cpath = a.companies or (Path(a.data) / "companies.csv")
     companies = load_companies(cpath) if Path(cpath).exists() else None
-    xbrl = load_xbrl(a.xbrl) if a.xbrl else None
+    xbrl = load_xbrl(a.xbrl, {cik_of(e) for exs in data.values() for e in exs}) if a.xbrl else None
     rep = run(data, a.cutoff_fy, companies, xbrl, a.max_seq_length, a.tokenizer, a.examples)
     rep.print()
     if a.json_out:

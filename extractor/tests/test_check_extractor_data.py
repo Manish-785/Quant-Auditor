@@ -170,6 +170,7 @@ def test_label_clash_from_52_53_week_years():
     data["train"].append(e2)
     res = results(data)
     assert st(res, "one period per label within a company") == "FAIL"
+    assert st(res, "one period tagged with end dates a few days apart") == "INFO"
     assert st(res, "periods ending Jan 1-7") == "INFO"
     assert st(res, "period_label derived from the dates") == "FAIL"     # 2023-01-01 is FY2022 under the rule
 
@@ -235,7 +236,20 @@ def test_duplicate_defects():
     e, f = first(data, "train", "NetIncomeLoss")
     e2 = next(x for x in data["train"] if x is not e)
     e2["target"]["facts"].append(dict(f, value=f["value"] + 1))
-    assert st(results(data), "one value per (concept, period) within a filing") == "FAIL"
+    assert st(results(data), "one amount per (concept, period) within a filing") == "FAIL"
+    data, _ = build()                                        # same amount, other statement in thousands: not a conflict
+    e, f = first(data, "train", "NetIncomeLoss")
+    e2 = next(x for x in data["train"] if x is not e)
+    e2["target"]["facts"].append(dict(f, value=f["value"] * 1000, scale=1000))
+    res = results(data)
+    assert st(res, "one amount per (concept, period) within a filing") == "PASS"
+    data, _ = build()                                        # same amount printed with the other sign: presentation
+    e, f = first(data, "train", "NetIncomeLoss")
+    e2 = next(x for x in data["train"] if x is not e)
+    e2["target"]["facts"].append(dict(f, value=-f["value"]))
+    res = results(data)
+    assert st(res, "one amount per (concept, period) within a filing") == "PASS"
+    assert res[[k for k in res if k.startswith("same amount printed with opposite signs")][0]]["detail"] == "1"
     data, _ = build()
     data["train"][0]["meta"]["filing"]["filed_date"] = "2024-06-01"      # filed 8 months after the period end
     assert st(results(data), "latest target period ends <= 120 days") == "WARN"
@@ -292,6 +306,48 @@ def test_companyfacts_folder_loader():
         idx = C.load_xbrl(d)
     assert idx[("0000000042", "Revenues", "2022-01-01", "2022-12-31", "A1")] == [(100.0, "Revenues"), (100.0, "SalesRevenueNet")]
     assert idx[("0000000042", "Assets", "", "2022-12-31", "A1")] == [(500.0, "Assets")]
+
+
+
+def test_leap_day_tagging_is_not_a_label_clash():
+    data, _ = build()
+    e1, f1 = first(data, "train", "Revenues")
+    e2 = copy.deepcopy(e1)
+    e2["id"] += "-b"
+    e2["meta"]["filing"]["accession"] = "0000000001-23-000009"
+    e2["target"]["facts"] = [dict(e2["target"]["facts"][0], period_start="2015-03-01", period_end="2016-02-29", period_label="FY2016")]
+    f1.update(period_start="2015-03-01", period_end="2016-02-28", period_label="FY2016")
+    data["train"].append(e2)
+    res = results(data)
+    assert st(res, "one period per label within a company") == "PASS"
+    assert st(res, "one period tagged with end dates a few days apart") == "WARN"
+
+
+def test_scale_line_earliest_mention_wins():
+    head = "Instruction\n\nExcerpt:\n(In millions, except number of shares, which are reflected in thousands, and per-share amounts)\n2017 | 2016"
+    assert C.expected_scales(head) == (1_000_000, 1_000)
+    assert C.expected_scales("x\n\nExcerpt:\n(in thousands, except per share data)\nA | B") == (1_000, None)
+    assert C.expected_scales("x\n\nExcerpt:\n(Dollars in millions; shares in thousands)\nA") == (1_000_000, 1_000)
+
+
+def test_sec_cache_loader():
+    import hashlib
+    from test_extractor import cf_json
+    with tempfile.TemporaryDirectory() as d:
+        url = "https://data.sec.gov/api/xbrl/companyfacts/CIK0000000042.json"
+        (pathlib.Path(d) / hashlib.sha1(url.encode()).hexdigest()).write_text(json.dumps(cf_json()))
+        idx = C.load_xbrl(d, {"0000000042", "0000000043"})
+    assert idx[("0000000042", "Assets", "", "2022-12-31", "A1")] == [(500.0, "Assets")]
+
+
+
+def test_label_recall_flags_a_printed_but_unlabelled_fact():
+    data, xr = build()
+    assert st(results(data, xr), "label recall") == "PASS"
+    e, f = first(data, "train", "Revenues")
+    e["target"]["facts"].remove(f)                            # "Net sales | 391,035 | ..." stays in the prompt
+    res = results(data, xr)
+    assert st(res, "label recall") == "WARN" and res[[k for k in res if k.startswith("label recall")][0]]["detail"].startswith("1 of")
 
 
 if __name__ == "__main__":

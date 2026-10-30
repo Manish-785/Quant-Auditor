@@ -46,6 +46,15 @@ otherwise counts are a conservative estimate (digits count 1 token each; the rep
    (`xbrl.fiscal_end`); fiscal years ending later in January keep the year they end in.
 5. `unit` for EPS / share counts comes from XBRL (`USD/shares`, `shares`); the `filing` block is in `meta.filing`, attached
    from EDGAR metadata, never generated; `source_span` is the rendered table row, verbatim in the chunk text.
+6. **Labelling (`labels.py`)** has a second pass: a statement concept whose XBRL value is printed in exactly one row
+   (>= 3 digits, row not labelled and not looking like another concept, value not fitting another period) is labelled
+   there, so company-specific wordings are no longer skipped. More scale wordings are read ("(millions except per share
+   data)", "millions of dollars", "$000s omitted"; "shares in thousands" sets only the share scale). Dropped: chunks whose
+   numbers are in thousands/millions without a scale in the excerpt, chunks whose labels are of an earlier year (quarterly,
+   guarantor, restatement tables), flow facts tagged without a start date.
+7. **Re-runs:** every saved per-filing result carries a build version and its chunks; when the labelling code changes,
+   `build_examples.py` relabels the stored chunks without downloading (results from before chunks were stored are rebuilt
+   from their examples' text; filings that had no example are downloaded again). `--refetch` downloads everything.
 
 Run from the repo root (`python extractor/build_examples.py ...`, so `data/` is the repo's). Check the built files with
 `python scripts/check_extractor_data.py --data data/extractor --xbrl <fundamentals_xbrl.csv.gz>`.

@@ -11,6 +11,12 @@ warnings.filterwarnings("ignore", category=XMLParsedAsHTMLWarning)   # inline XB
 SCALES = {"thousands": 1_000, "millions": 1_000_000, "billions": 1_000_000_000}
 _SCALE_PAREN = re.compile(r"\([^()]{0,40}\bin\s+(thousands|millions|billions)\b[^()]{0,80}\)", re.I)
 _SCALE_BARE = re.compile(r"\bin\s+(thousands|millions|billions)\b[^.\n|]{0,80}", re.I)
+# Wordings without "in" (2026-10-30: ~100 chunks lost their dollar labels): "(millions except per share data)",
+# "(millions of dollars, ...)", "($000s omitted)". A parenthetical about shares only does not set the money scale.
+_SCALE_WORD_PAREN = re.compile(r"\((?![^()]*\bshares?\s+in\b)[^()]{0,40}?\b(thousands|millions|billions)\b[^()]{0,80}\)", re.I)
+_SCALE_000 = re.compile(r"\(\s*(?:in\s+)?\$?\s*(000)'?s?(?:\s+omitted)?\s*\)|\$\s*(000)'?s\b|\bin\s+(000)'?s\b", re.I)
+_SHARES_ONLY = re.compile(r"(?<!and )(?<!& )\bshares?\s+in\s+(?:thousands|millions|billions)\b", re.I)   # not the money scale
+_SHARE_SCALE = re.compile(r"shares?[^.|;()]{0,40}?\bin\s+(thousands|millions)\b|\$\s*and\s*shares\s+in\s+(thousands|millions)", re.I)
 _NUM = re.compile(r"^\$?\s*\(?-?\$?\s*\d[\d,]*(\.\d+)?\)?%?$")
 
 KIND_PATTERNS = {
@@ -44,6 +50,7 @@ class Chunk:
     header_rows: list
     body_rows: list                     # list[list[str]] cells; first cell = row label
     text: str = ""
+    share_scale: int | None = None      # "shares in thousands" when it differs from the money scale
     n_candidates: int = 0
     flags: list = field(default_factory=list)
 
@@ -135,11 +142,60 @@ def find_scale(table, rows: list):
     for s in table.find_all_previous(string=True, limit=25):
         before = _clean(s) + " " + before
     for text in (head, before[-600:]):
-        ms = list(_SCALE_PAREN.finditer(text)) or list(_SCALE_BARE.finditer(text))
+        found = scale_in(text)
+        if found[1] is not None:
+            return found
+    return 1, None
+
+
+def scale_in(text: str):
+    """(scale, scale_line) from one piece of text; (1, None) if it states no scale."""
+    # mask "shares in thousands" (same length, so match positions still index the original text)
+    masked = _SHARES_ONLY.sub(lambda m: " " * len(m.group(0)), text)
+    for rx in (_SCALE_PAREN, _SCALE_BARE, _SCALE_WORD_PAREN):
+        ms = list(rx.finditer(masked))
         if ms:
             m = ms[-1]
-            return SCALES[m.group(1).lower()], _clean(m.group(0))
+            return SCALES[m.group(1).lower()], _clean(text[m.start():m.end()])
+    ms = list(_SCALE_000.finditer(masked))
+    if ms:
+        return 1_000, _clean(text[ms[-1].start():ms[-1].end()])
     return 1, None
+
+
+def share_scale_in(text: str):
+    m = _SHARE_SCALE.search(text or "")
+    return SCALES[(m.group(1) or m.group(2)).lower()] if m else None
+
+
+def chunk_record(c: Chunk) -> dict:
+    """What build_examples stores per chunk, so labelling can be redone without downloading the filing again."""
+    return {"kind": c.kind, "scale": c.scale, "share_scale": c.share_scale, "scale_line": c.scale_line,
+            "header_rows": c.header_rows, "body_rows": c.body_rows, "flags": c.flags}
+
+
+def chunk_from_record(d: dict) -> Chunk:
+    c = Chunk(d["kind"], d["scale"], d["scale_line"], d["header_rows"], d["body_rows"], flags=list(d.get("flags", [])),
+              share_scale=d.get("share_scale"))
+    c.text = render(c.scale_line, c.header_rows, c.body_rows)
+    return c
+
+
+def chunk_from_text(kind: str, text: str) -> Chunk:
+    """Rebuild a chunk from its rendered text (saved results from before chunks were stored). The scale is read from
+    the text only: a scale stated only above the table, and missed then, is not in the excerpt and stays unknown."""
+    lines = text.split("\n")
+    scale_line = None
+    if lines and (_SCALE_PAREN.fullmatch(lines[0]) or _SCALE_BARE.fullmatch(lines[0]) or _SCALE_WORD_PAREN.fullmatch(lines[0])
+                  or _SCALE_000.fullmatch(lines[0])):
+        scale_line, lines = lines[0], lines[1:]
+    rows = [ln.split(" | ") for ln in lines if ln]
+    header, body = split_header_body(rows)
+    scale, found_line = scale_in(scale_line) if scale_line else scale_in(" ".join(" ".join(r) for r in rows[:3]))
+    c = Chunk(kind, scale, scale_line, header, body, flags=[] if found_line else ["scale_missing"])
+    c.share_scale = share_scale_in(" ".join([scale_line or ""] + [" ".join(r) for r in rows[:3]]))
+    c.text = render(c.scale_line, c.header_rows, c.body_rows)
+    return c
 
 
 def render(scale_line, header_rows, body_rows) -> str:
@@ -165,7 +221,7 @@ def split_to_fit(chunk: Chunk, max_tokens: int, count) -> list:
     out = []
     for p in parts:
         c = Chunk(chunk.kind, chunk.scale, chunk.scale_line, chunk.header_rows, p,
-                  n_candidates=chunk.n_candidates, flags=chunk.flags + ["split"])
+                  n_candidates=chunk.n_candidates, flags=chunk.flags + ["split"], share_scale=chunk.share_scale)
         c.text = render(c.scale_line, c.header_rows, p)
         out.append(c)
     return out
@@ -193,6 +249,7 @@ def extract_statements(html, min_score: int = 3, min_numeric_rows: int = 8, min_
         scale, scale_line = find_scale(table, rows)
         header, body = split_header_body(rows)
         c = Chunk(kind, scale, scale_line, header, body, n_candidates=cand[kind])
+        c.share_scale = share_scale_in(" ".join([scale_line or ""] + [" ".join(r) for r in rows[:3]]))
         if scale_line is None:
             c.flags.append("scale_missing")
         chunks.append(c)
