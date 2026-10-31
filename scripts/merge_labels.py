@@ -68,6 +68,8 @@ def read_sheet(path: Path) -> list[dict]:
 def check(rows: list[dict], who: str) -> list[str]:
     errors = []
     for r in rows:
+        if not any(r.get(c) for c in LABEL_COLUMNS):
+            continue  # not started: counted as not labelled, not as an error
         for col in LABEL_COLUMNS:
             v = r.get(col, "")
             if v == "":
@@ -168,6 +170,13 @@ def main() -> None:
         r = dict(next(iter(got.values())), **{k: a[k] for k in ("repo", "notebook", "path")})
         if a["double_label"] == "yes":
             if i not in complete:
+                # one labeller only (the second sheet not filled in): that labeller's labels,
+                # and the notebook does not count in the agreement
+                done = [w for w in labellers if w in got and all(got[w].get(c) for c in LABEL_COLUMNS)]
+                if len(done) != 1:
+                    continue
+                merged[a["set"]].append(to_reference(dict(got[done[0]], **{k: a[k] for k in (
+                    "repo", "notebook", "path")})))  # fmt: skip
                 continue
             for col in LABEL_COLUMNS:
                 vals = {got[w][col] for w in labellers}

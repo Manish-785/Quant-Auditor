@@ -6,7 +6,7 @@ These labels are the reference for the paper's main evaluation: how well an audi
 
 1. **Do not look at any auditor's answers** (`runs/`, results tables, earlier chats) before your labels are finished.
 2. **Do not ask any LLM**, Claude included, to read or label a notebook. Claude is one of the models being compared.
-3. **"Both" notebooks are labelled independently.** Don't discuss them until both of you have handed in your sheets. Disagreements are then settled together (see the end of this guide).
+3. **"Both" notebooks are labelled independently.** A second labeller (`labels_second.xlsx`) labels only these 20, for the agreement between labellers. Don't discuss them until both sheets are handed in. Disagreements are then settled together (see the end of this guide).
 4. **Label what the code does, not what the text claims.** If the markdown says "net of costs" but no cost is applied, costs are missing. If something can't be decided from the notebook (data prepared elsewhere, predictions loaded from a file), use `unclear` and say why in `notes`.
 5. **Don't run the notebooks.** Read the code, the saved outputs and the library defaults below. Aim for about 8 minutes per notebook. If one needs much longer, mark the hard columns `unclear` and move on.
 
@@ -79,11 +79,13 @@ If a notebook overrides a default (`trade_on_close=True`, `fees=0.001`, `set_coc
 
 ## Order of work
 
-1. The **"both"** notebooks first (20), independently.
-2. Your other **new** notebooks (36 each).
-3. Your **recheck** notebooks (14 or 15 each). Don't look up their old labels in `audited30.csv` first.
+`labels_manish.xlsx` has all 121 notebooks. `labels_second.xlsx` has only the 20 "both" notebooks, for a second labeller if one is available. If not, it stays empty: those 20 then use Manish's labels, and the paper reports a single labeller.
 
-Then return your `labels_<name>.xlsx` (into `data/real/labelling/`, unchanged file name).
+1. The **"both"** notebooks first (20).
+2. The other **new** notebooks (72).
+3. The **recheck** notebooks (29). Don't look up their old labels in `audited30.csv` first.
+
+About 8 minutes each, so roughly 16 hours in total. Save the sheet in `data/real/labelling/` under the same file name. Partly filled sheets can be merged at any time: untouched rows are simply not counted yet.
 
 ## Settling disagreements
 

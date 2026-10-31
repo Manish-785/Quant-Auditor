@@ -83,3 +83,16 @@ def test_check_catches_bad_values_and_missing_evidence():
     bad = dict(NO, id="1", costs="maybe", lookahead_shift="yes", evidence="")
     errors = check([bad], "a")
     assert any("costs" in e for e in errors) and any("evidence" in e for e in errors)
+
+
+def test_one_labeller_with_an_empty_second_sheet(tmp_path):
+    """One person labels everything; the second labeller's sheet (the double-labelled
+    notebooks only) stays empty: no agreement, no errors, the one set of labels is used."""
+    blank = {c: "" for c in NO}
+    _pack(tmp_path, {
+        "manish": {"101": dict(NO), "102": dict(NO, costs="missing"), "103": dict(NO), "5": dict(NO)},
+        "second": {"101": blank, "102": blank},
+    })  # fmt: skip
+    s = _run(tmp_path)
+    assert s["errors"] == 0 and s["double_labelled_complete"] == "0/2" and s["audited_v2"] == 3
+    assert json.loads((tmp_path / "agreement.json").read_text())["columns"] == {}

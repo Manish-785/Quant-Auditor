@@ -260,6 +260,9 @@ def main() -> None:
     ap.add_argument("--out", default="data/real/labelling")
     ap.add_argument("--labellers", nargs="+", default=["manish", "arpita"])
     ap.add_argument("--double", type=int, default=20, help="notebooks every labeller labels")
+    ap.add_argument("--second", default=None,
+                    help="a second labeller who labels only the double-labelled notebooks "
+                         "(for the agreement), when one person labels everything else")  # fmt: skip
     args = ap.parse_args()
     repos, out = Path(args.repos), ROOT / args.out
     (out / "notebooks").mkdir(parents=True, exist_ok=True)
@@ -324,6 +327,10 @@ def main() -> None:
         mine = [dict(r, labeller=name) for r in rows if r["labeller"] in (name, "all")]
         write_sheet(out / f"labels_{name}.xlsx", mine)
         print(f"{name}: {len(mine)} notebooks")
+    if args.second:
+        theirs = [dict(r, labeller=args.second) for r in rows if r["labeller"] == "all"]
+        write_sheet(out / f"labels_{args.second}.xlsx", theirs)
+        print(f"{args.second}: {len(theirs)} notebooks (double-labelled only)")
 
     trs = "\n".join(
         f"<tr><td>{r['id']}</td><td>{r['set']}</td><td><a href='{r['page']}'>{html.escape(r['notebook'])}</a></td>"
