@@ -11,7 +11,7 @@ Splits (by company AND time, context.md section 7):
 
     SEC_USER_AGENT="Name email@x.com" python build_examples.py [--forms 10-K] [--limit-companies 5] [--workers 6]
 """
-import argparse, hashlib, json, pathlib
+import argparse, datetime, hashlib, json, pathlib, re
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 
@@ -23,7 +23,7 @@ from labels import label_chunk, scale_not_in_excerpt
 from xbrl import extract_facts, fiscal_year
 
 MAX_TOKENS = 4096
-PROCESS_VERSION = 3          # bump when process() changes what it writes
+PROCESS_VERSION = 4          # bump when process() changes what it writes
 SOURCES = ["common.py", "filings.py", "labels.py", "xbrl.py"]
 
 
@@ -41,7 +41,37 @@ INSTRUCTION = (
     "Allowed concepts: " + ", ".join(CONCEPTS) + ". For each fact give concept, value, scale, unit, period_start, "
     "period_end, period_label, source_span. value is the number as printed (commas removed, parentheses become a minus). "
     "scale is the multiplier from the scale line. source_span must be copied exactly from the excerpt. "
-    "Omit any concept that is not in the excerpt; never compute or infer a value.\n\nExcerpt:\n")
+    "period_start and period_end are ISO dates; the fiscal-year line gives them for the filing's own year. "
+    "Omit any concept that is not in the excerpt; never compute or infer a value.\n\n")
+ANNUAL_DAYS = (350, 380)
+_10K_FAMILY = re.compile(r"^10-K(T|405)?$")
+
+
+def fiscal_periods(filings) -> dict:
+    """accession -> (start, end) of each annual report's fiscal year, from EDGAR metadata only: end = the filing's
+    reportDate, start = the day after the previous annual report's reportDate (10-K, 10-KT, 10-K405; amendments are
+    not reports of a new period). start is None for a first report or when the gap is not about a year (a transition
+    period). Many statements head their columns with years only ("2024 | 2023"), so without this line the model would
+    have to guess the exact dates (2026-10-31: 12-21% of test excerpts show no end date)."""
+    k = filings[filings["form"].astype(str).str.match(_10K_FAMILY) & (filings["report_date"].astype(str).str.len() == 10)]
+    k = k.sort_values("report_date")
+    out, prev = {}, None
+    for acc, end in zip(k["accession"], k["report_date"]):
+        start = None
+        if prev is not None:
+            gap = (datetime.date.fromisoformat(end) - datetime.date.fromisoformat(prev)).days
+            if ANNUAL_DAYS[0] <= gap <= ANNUAL_DAYS[1]:
+                start = (datetime.date.fromisoformat(prev) + datetime.timedelta(days=1)).isoformat()
+        out[acc] = (start, end)
+        prev = end
+    return out
+
+
+def prompt_text(chunk_text: str, filing: dict) -> str:
+    end, start = filing.get("fy_end"), filing.get("fy_start")
+    line = (f"Fiscal year of this filing: {start} to {end}.\n\n" if start else
+            f"Fiscal year of this filing ends {end}.\n\n" if end else "")
+    return INSTRUCTION + line + "Excerpt:\n" + chunk_text
 
 
 def split_of(company_split: str, fy: int):
@@ -61,16 +91,31 @@ def label_filing(chunks, facts, co, filing, split, fy, count, stats) -> list:
             stats["dropped: scale not in the excerpt"] += 1
             continue
         labelled = label_chunk(part, facts, filing["form"], stats)
+        if filing["form"] == "10-K":                   # a 10-K reports years: drop quarter / 6-month facts (Q4 columns)
+            annual = [f for f in labelled if f["period_start"] is None or ANNUAL_DAYS[0] <=
+                      (datetime.date.fromisoformat(f["period_end"]) - datetime.date.fromisoformat(f["period_start"])).days
+                      <= ANNUAL_DAYS[1]]
+            stats["dropped facts: not a full year"] += len(labelled) - len(annual)
+            labelled = annual
         if not labelled:
             stats["chunks_with_no_labels"] += 1
             continue                                   # keep only chunks with >=1 verified fact
-        if fiscal_year(max(f["period_end"] for f in labelled)) != fy:
+        latest = max(f["period_end"] for f in labelled)
+        if fiscal_year(latest) != fy:
             # quarterly-data, parent/guarantor or restatement tables of an earlier year (2026-10-30)
             stats["dropped: not the filing's own year"] += 1
             continue
+        if filing.get("fy_end"):                       # the fiscal-year line must describe the target's own dates
+            if latest != filing["fy_end"]:
+                stats["dropped: period end differs from EDGAR reportDate"] += 1
+                continue
+            starts = {f["period_start"] for f in labelled if f["period_end"] == latest and f["period_start"]}
+            if starts and starts != {filing.get("fy_start")}:
+                stats["dropped: period start differs from EDGAR (or unknown)"] += 1
+                continue
         examples.append({
             "id": f"extract-{co['cik']}-{filing['accession']}-{part.kind}-{len(examples)}",
-            "task": "extract", "prompt": INSTRUCTION + part.text, "target": {"facts": labelled},
+            "task": "extract", "prompt": prompt_text(part.text, filing), "target": {"facts": labelled},
             "meta": {"split": split, "group": co["cik"], "fy": fy, "kind": part.kind, "tokens": count(part.text),
                      "filing": {"form": filing["form"], "filed_date": filing["filed_date"], "accession": filing["accession"]}}})
     return examples
@@ -149,7 +194,10 @@ def main():
     jobs = []
     for _, co in cos.iterrows():
         fl = list_filings(sec, co["cik"])
+        periods = fiscal_periods(fl)
         fl = fl[fl["form"].isin(forms) & (fl["filed_date"] >= f"{FY_START}-01-01")]
+        fl = fl.assign(fy_start=[periods.get(a, (None, None))[0] for a in fl["accession"]],
+                       fy_end=[periods.get(a, (None, None))[1] for a in fl["accession"]])
         facts = extract_facts(sec.json(f"https://data.sec.gov/api/xbrl/companyfacts/CIK{pad_cik(co['cik'])}.json"), keep_all_tags=True)
         jobs += [(co, f, facts) for f in fl.to_dict("records")]
     print(len(jobs), "filings to process")

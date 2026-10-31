@@ -18,7 +18,7 @@ from filings import fix_c1
 
 SPLITS = ["train", "val", "test_main", "test_known_company"]
 NOTE = "Extract only the most recent period shown in the excerpt. "
-ANCHOR = "Omit any concept that is not in the excerpt"
+ANCHOR = "Omit any concept that is not in the excerpt"   # also present in prompts with a fiscal-year line
 
 
 def compact(target) -> str:

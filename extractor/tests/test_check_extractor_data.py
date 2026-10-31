@@ -13,7 +13,7 @@ sys.path.insert(0, str(HERE.parent))                     # extractor/tests/ (syn
 import pandas as pd
 
 import check_extractor_data as C
-from build_examples import INSTRUCTION
+from build_examples import prompt_text
 from filings import extract_statements, split_to_fit
 from finalize_extractor_data import finalize
 from labels import label_chunk
@@ -41,7 +41,8 @@ def build():
                 lab = label_chunk(part, facts, "10-K", {})
                 if lab:
                     ex = {"id": f"extract-{cik}-{acc}-{part.kind}-{len(data[split])}", "task": "extract",
-                          "prompt": INSTRUCTION + part.text, "target": {"facts": lab},
+                          "prompt": prompt_text(part.text, {"fy_start": shift("2023-10-01", back), "fy_end": shift("2024-09-28", back)}),
+                          "target": {"facts": lab},
                           "meta": {"split": split, "group": cik, "fy": 2024 - back, "kind": part.kind, "tokens": 0,
                                    "filing": {"form": "10-K", "filed_date": filed, "accession": acc}}}
                     data[split].append(finalize(ex, True))
@@ -351,6 +352,17 @@ def test_label_recall_flags_a_printed_but_unlabelled_fact():
     e["target"]["facts"].remove(f)                            # "Net sales | 391,035 | ..." stays in the prompt
     res = results(data, xr)
     assert st(res, "label recall") == "WARN" and res[[k for k in res if k.startswith("label recall")][0]]["detail"].startswith("1 of")
+
+
+
+def test_fiscal_year_line_checked():
+    data, _ = build()
+    data["val"][0]["prompt"] = data["val"][0]["prompt"].replace("Fiscal year of this filing: 2022-10-01 to 2023-09-28.",
+                                                                "Fiscal year of this filing: 2022-10-01 to 2023-09-30.")
+    assert st(results(data), "fiscal-year line matches the latest target period") == "FAIL"
+    data, _ = build()
+    data["val"][0]["prompt"] = data["val"][0]["prompt"].replace("Fiscal year of this filing: 2022-10-01 to 2023-09-28.\n\n", "")
+    assert st(results(data), "prompt has the fiscal-year line") == "FAIL"
 
 
 if __name__ == "__main__":

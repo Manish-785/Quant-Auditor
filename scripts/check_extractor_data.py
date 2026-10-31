@@ -311,6 +311,17 @@ def check_contract(data, rep):
                     B["meta.filing.filed_date is a date"].append(f"{e['id']}: {filing['filed_date']}")
             if not facts_of(e):
                 B["target has at least one fact"].append(e["id"])
+            # the fiscal-year line (EDGAR metadata, outside the excerpt) must give the target's own dates
+            head = e.get("prompt", "").split("Excerpt:\n", 1)[0]
+            m = re.search(r"Fiscal year of this filing(?:: (\d{4}-\d\d-\d\d) to| ends) (\d{4}-\d\d-\d\d)\.", head)
+            if not m:
+                B["prompt has the fiscal-year line"].append(e["id"])
+            elif facts_of(e):
+                latest = max(str(f.get("period_end")) for f in facts_of(e))
+                starts = {f.get("period_start") for f in facts_of(e) if f.get("period_end") == latest and f.get("period_start")}
+                if latest != m.group(2) or (starts and starts != {m.group(1)}):
+                    B["fiscal-year line matches the latest target period"].append(
+                        f"{e['id']}: line {m.group(1)}..{m.group(2)}, target {sorted(starts)}..{latest}")
             money, share_scale = expected_scales(e.get("prompt", ""))
             for f in facts_of(e):
                 fid = f"{e['id']} {f.get('concept')} {f.get('period_end')}"
@@ -369,7 +380,8 @@ def check_contract(data, rep):
                     jan.append(f"{fid}: ends {end}, labelled {f['period_label']}")
     for name in ["target is only {facts} (no generated filing block)", "meta.filing has exactly form / filed_date / accession",
                  "meta.filing.form is 10-K or 10-Q", "meta.filing.accession format", "meta.filing.filed_date is a date",
-                 "target has at least one fact", "fact keys are exactly the contract's", "concept is one of the 22",
+                 "target has at least one fact", "prompt has the fiscal-year line",
+                 "fiscal-year line matches the latest target period", "fact keys are exactly the contract's", "concept is one of the 22",
                  "revenue tags mapped to the canonical Revenues", "value is a finite number (not a string)",
                  "value keeps the printed sign (parentheses -> minus)", "scale is 1 / 1e3 / 1e6 / 1e9", "per-share scale is 1",
                  "scale matches the excerpt's scale line", "unit (USD, USD/shares, shares)", "period dates are ISO dates",

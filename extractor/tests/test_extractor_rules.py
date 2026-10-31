@@ -282,6 +282,56 @@ def test_nci_equity_tag_used_per_filing():
     assert not any(x["concept"] == "StockholdersEquity" for x in a2)                       # 2,969 is not its parent equity
 
 
+
+def test_fiscal_periods_from_edgar_metadata():
+    import build_examples as B
+    fl = pd.DataFrame({"accession": ["a", "b", "c", "d", "e", "f"], "form": ["10-K", "10-K/A", "10-K", "10-KT", "10-K", "10-Q"],
+                       "report_date": ["2021-12-31", "2021-12-31", "2022-12-31", "2023-06-30", "2024-06-29", "2024-09-28"]})
+    p = B.fiscal_periods(fl)
+    assert p["a"] == (None, "2021-12-31")                         # first report: start unknown
+    assert p["c"] == ("2022-01-01", "2022-12-31")
+    assert p["d"] == (None, "2023-06-30")                         # 6-month transition period: not a year
+    assert p["e"] == ("2023-07-01", "2024-06-29")                 # after the 10-KT
+    assert "b" not in p and "f" not in p                          # amendments and 10-Qs are not annual reports
+
+
+def test_fiscal_year_line_and_period_checks():
+    import build_examples as B
+    from collections import Counter
+    from filings import extract_statements
+    ch = {c.kind: c for c in extract_statements(HTML)}
+    co = {"cik": "0000320193", "split": "test"}
+    base = {"accession": "0000320193-24-000123", "form": "10-K", "filed_date": "2024-11-01"}
+    good = dict(base, fy_start="2023-10-01", fy_end="2024-09-28")
+    ex = B.label_filing([ch["income"]], FACTS, co, good, "test_main", 2024, len, Counter())
+    assert len(ex) == 1 and "Fiscal year of this filing: 2023-10-01 to 2024-09-28.\n\nExcerpt:\n" in ex[0]["prompt"]
+    stats = Counter()
+    assert B.label_filing([ch["income"]], FACTS, co, dict(base, fy_start="2023-10-01", fy_end="2024-09-27"),
+                          "test_main", 2024, len, stats) == []
+    assert stats["dropped: period end differs from EDGAR reportDate"] == 1
+    stats = Counter()
+    assert B.label_filing([ch["income"]], FACTS, co, dict(base, fy_start=None, fy_end="2024-09-28"),
+                          "test_main", 2024, len, stats) == []                  # flows need the start date
+    assert stats["dropped: period start differs from EDGAR (or unknown)"] == 1
+    assert len(B.label_filing([ch["balance"]], FACTS, co, dict(base, fy_start=None, fy_end="2024-09-28"),
+                              "test_main", 2024, len, Counter())) == 1          # a balance sheet does not
+    q4 = pd.concat([FACTS, _facts([("Revenues", "2024-06-30", "2024-09-28", 391_035e6)], accn=FACTS.accn.iloc[0])])
+    q4 = q4[~((q4.concept == "Revenues") & (q4.end == "2024-09-28") & (q4.start == "2023-10-01"))]
+    stats = Counter()
+    ex = B.label_filing([ch["income"]], q4, co, good, "test_main", 2024, len, stats)
+    assert stats["dropped facts: not a full year"] == 1 and not any(
+        f["concept"] == "Revenues" and f["period_end"] == "2024-09-28" for e in ex for f in e["target"]["facts"])
+
+
+def test_lenient_scoring_by_period_label():
+    from extractor_eval import score_example
+    prompt = "x\n\nExcerpt:\n(in millions)\nNet sales | 391,035 | 383,285"
+    g = [{"concept": "Revenues", "value": 391035, "scale": 1000000, "unit": "USD", "period_start": "2023-10-01",
+          "period_end": "2024-09-28", "period_label": "FY2024", "source_span": "Net sales | 391,035 | 383,285"}]
+    p = json.dumps({"facts": [dict(g[0], period_start="2024-01-01", period_end="2024-12-31")]})   # right number, guessed dates
+    assert score_example(prompt, p, g)["value_ok"] == 0 and score_example(prompt, p, g, key="period_label")["value_ok"] == 1
+
+
 if __name__ == "__main__":
     for n, f in list(globals().items()):
         if n.startswith("test_"):

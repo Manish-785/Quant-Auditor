@@ -1,6 +1,6 @@
 """Score extractor outputs against gold, and the GRPO reward. Pure python, no GPU.
 
-Metrics (per fact, gold = verified XBRL-matched fact; match key = (concept, period_end)):
+Metrics (per fact, gold = verified XBRL-matched fact; match key = (concept, period_end), or (concept, period_label) with key="period_label"):
   schema_valid_rate   output parses as {"facts":[...]} with well-typed fields
   value_recall        gold facts found with the right value (numeric match at PRINTED precision)
   precision           predicted facts that are value-correct
@@ -64,39 +64,40 @@ def supported(pred, prompt: str) -> bool:
     return any(n is not None and abs(n - pred["value"]) < 1e-9 for n in nums)
 
 
-def score_example(prompt: str, text: str, gold: list):
-    """-> dict of counts for one example (used by both the report and the reward)."""
+def score_example(prompt: str, text: str, gold: list, key: str = "period_end"):
+    """key: "period_end" (strict: concept + exact end date) or "period_label" (concept + fiscal period, e.g. FY2024:
+    the number was read right even if a date was not). -> dict of counts for one example (report and reward)."""
     facts, err = parse_output(text)
     r = {"schema_valid": err is None, "error": err, "n_gold": len(gold), "n_pred": 0, "value_ok": 0, "unit_scale_ok": 0,
          "span_ok": 0, "unsupported": 0, "extra_supported": 0, "scale_errors": 0, "found": [], "missed": [], "wrong": []}
     if err:
         r["missed"] = [(g["concept"], g["period_end"]) for g in gold]
         return r
-    gmap = {(g["concept"], g["period_end"]): g for g in gold}
+    gmap = {(g["concept"], g[key]): g for g in gold}
     seen = set()
     r["n_pred"] = len(facts)
     for p in facts:
-        key = (p["concept"], p["period_end"])
+        k = (p["concept"], p.get(key))
         sup = supported(p, prompt)
         r["unsupported"] += not sup
-        if key in gmap and key not in seen:
-            seen.add(key)
-            g = gmap[key]
+        if k in gmap and k not in seen:
+            seen.add(k)
+            g = gmap[k]
             if value_ok(p, g):
                 r["value_ok"] += 1
-                r["found"].append(key)
+                r["found"].append(k)
                 us = p["scale"] == g["scale"] and p["unit"] == g["unit"]
                 r["unit_scale_ok"] += us
                 r["span_ok"] += sup
                 if not us:
-                    r["wrong"].append({"key": key, "why": "unit/scale", "pred": [p["value"], p["scale"], p["unit"]], "gold": [g["value"], g["scale"], g["unit"]]})
+                    r["wrong"].append({"key": k, "why": "unit/scale", "pred": [p["value"], p["scale"], p["unit"]], "gold": [g["value"], g["scale"], g["unit"]]})
             else:
                 same_print = abs(p["value"] - g["value"]) < 1e-9
                 if same_print and p["scale"] != g["scale"]:
                     r["scale_errors"] += 1                       # right number as printed, wrong multiplier
-                r["wrong"].append({"key": key, "why": "scale" if same_print and p["scale"] != g["scale"] else "value",
+                r["wrong"].append({"key": k, "why": "scale" if same_print and p["scale"] != g["scale"] else "value",
                                    "pred": [p["value"], p["scale"]], "gold": [g["value"], g["scale"]]})
-        elif key not in gmap and sup:
+        elif k not in gmap and sup:
             r["extra_supported"] += 1
     r["missed"] = [k for k in gmap if k not in seen]
     return r
@@ -112,13 +113,13 @@ def reward(prompt: str, text: str, gold: list, w: dict = WEIGHTS) -> float:
     return w["schema"] + pos - w["halluc"] * min(1.0, s["unsupported"] / n)
 
 
-def evaluate(examples: list, outputs: dict, max_errors: int = 200):
+def evaluate(examples: list, outputs: dict, max_errors: int = 200, key: str = "period_end"):
     tot = defaultdict(int)
     per_concept = defaultdict(lambda: [0, 0])
     errors = []
     for ex in examples:
         gold = ex["target"]["facts"]
-        s = score_example(ex["prompt"], outputs.get(ex["id"], ""), gold)
+        s = score_example(ex["prompt"], outputs.get(ex["id"], ""), gold, key=key)
         tot["examples"] += 1
         tot["schema_valid"] += s["schema_valid"]
         for k in ("n_gold", "n_pred", "value_ok", "unit_scale_ok", "span_ok", "unsupported", "extra_supported", "scale_errors"):

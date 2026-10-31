@@ -55,6 +55,11 @@ otherwise counts are a conservative estimate (digits count 1 token each; the rep
 7. **Re-runs:** every saved per-filing result carries a build version and its chunks; when the labelling code changes,
    `build_examples.py` relabels the stored chunks without downloading (results from before chunks were stored are rebuilt
    from their examples' text; filings that had no example are downloaded again). `--refetch` downloads everything.
+8. **Fiscal-year line (2026-10-31):** every prompt states the filing's fiscal year from EDGAR metadata, between the
+   instruction and the excerpt ("Fiscal year of this filing: 2023-12-31 to 2024-12-28."; end = reportDate, start = the
+   day after the previous annual report's reportDate, `build_examples.fiscal_periods`). Without it the model had to guess
+   dates for statements headed only by years (12-21% of test excerpts). Examples whose target dates disagree with the
+   line are dropped (56), and a 10-K's quarter / 6-month facts (Q4 columns) are dropped (2,542 facts).
 
 Run from the repo root (`python extractor/build_examples.py ...`, so `data/` is the repo's). Check the built files with
 `python scripts/check_extractor_data.py --data data/extractor --xbrl <fundamentals_xbrl.csv.gz>`.
