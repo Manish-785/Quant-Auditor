@@ -159,29 +159,69 @@ Paired differences, GRPO v5 (traj-v5 SFT + 34 steps) minus each earlier model on
 | Fixed rules (no model) | -19 pts [-29, -10] P(>0)=0.00 | +3 pts [+0, +9] P(>0)=0.64 | -35 pts [-53, -21] P(>0)=0.00 | -0.39 [-0.60, -0.21] P(>0)=0.00 |
 | Claude Sonnet 5.5, prompted (same tools) | -16 pts [-26, -6] P(>0)=0.00 | +3 pts [+0, +9] P(>0)=0.64 | -29 pts [-50, -9] P(>0)=0.00 | +0.11 [-0.12, +0.35] P(>0)=0.82 |
 
+## PUBLICATION_LAG, all 20 held-out pairs, with tools
+
+| model | accuracy | false alarms | detection | macro F1 | line | severity | valid | grounded | calls | reward | items |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Claude Sonnet 5.5, prompted (same tools) | 68% [57%–78%] | 65% [45%–85%] | 100% [100%–100%] | 97% | 100% | 100% | 100% | 20% | 1.43 | -0.31 [-0.78, +0.19] | ced01148 |
+
+Recall by flaw type (fund pl tools):
+
+| model | costs missing | same bar fill | lookahead shift | fwd label overlap | shuffled cv | full sample fit | hindsight universe | in sample report | publication lag |
+|---|---|---|---|---|---|---|---|---|---|
+| Claude Sonnet 5.5, prompted (same tools) | – | – | – | – | – | – | – | – | 95% |
+
 ## PUBLICATION_LAG, all 20 held-out pairs, code only
 
 | model | accuracy | false alarms | detection | macro F1 | line | severity | valid | grounded | calls | reward | items |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | Fixed rules (no model) | 100% [100%–100%] | 0% [0%–0%] | 100% [100%–100%] | 100% | 100% | – | 100% | 100% | 0.0 | +1.38 [+1.38, +1.38] | ced01148 |
+| Claude Sonnet 5.5, prompted (same tools) | 55% [50%–62%] | 90% [75%–100%] | 100% [100%–100%] | 100% | 100% | – | 100% | 22% | 0.0 | -0.76 [-1.01, -0.44] | ced01148 |
 
 Recall by flaw type (fund pl code only):
 
 | model | costs missing | same bar fill | lookahead shift | fwd label overlap | shuffled cv | full sample fit | hindsight universe | in sample report | publication lag |
 |---|---|---|---|---|---|---|---|---|---|
 | Fixed rules (no model) | – | – | – | – | – | – | – | – | 100% |
+| Claude Sonnet 5.5, prompted (same tools) | – | – | – | – | – | – | – | – | 100% |
+
+Paired differences, Claude Sonnet 5.5, prompted (same tools) minus each earlier model on the same pairs (95% bootstrap interval; P(>0) = share of resamples above zero):
+
+| vs | accuracy | false alarms | detection | reward |
+|---|---|---|---|---|
+| Fixed rules (no model) | -45 pts [-50, -38] P(>0)=0.00 | +90 pts [+75, +100] P(>0)=1.00 | +0 pts [+0, +0] P(>0)=0.00 | -2.14 [-2.39, -1.81] P(>0)=0.00 |
+
+## PUBLICATION_LAG, 20 pairs, with tools, survivorship findings not counted
+
+| model | accuracy | false alarms | detection | macro F1 | line | severity | valid | grounded | calls | reward | items |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Claude Sonnet 5.5, prompted (same tools) | 98% [92%–100%] | 0% [0%–0%] | 95% [85%–100%] | 97% | 100% | 100% | 100% | 20% | 1.43 | +0.98 [+0.85, +1.08] | ced01148 |
+
+Recall by flaw type (fund pl tools, survivorship not counted):
+
+| model | costs missing | same bar fill | lookahead shift | fwd label overlap | shuffled cv | full sample fit | hindsight universe | in sample report | publication lag |
+|---|---|---|---|---|---|---|---|---|---|
+| Claude Sonnet 5.5, prompted (same tools) | – | – | – | – | – | – | – | – | 95% |
 
 ## PUBLICATION_LAG, 20 pairs, code only, survivorship findings not counted
 
 | model | accuracy | false alarms | detection | macro F1 | line | severity | valid | grounded | calls | reward | items |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | Fixed rules (no model) | 100% [100%–100%] | 0% [0%–0%] | 100% [100%–100%] | 100% | 100% | – | 100% | 100% | 0.0 | +1.38 [+1.38, +1.38] | ced01148 |
+| Claude Sonnet 5.5, prompted (same tools) | 98% [92%–100%] | 5% [0%–15%] | 100% [100%–100%] | 100% | 100% | – | 100% | 22% | 0.0 | +0.90 [+0.71, +1.04] | ced01148 |
 
 Recall by flaw type (fund pl code only, survivorship not counted):
 
 | model | costs missing | same bar fill | lookahead shift | fwd label overlap | shuffled cv | full sample fit | hindsight universe | in sample report | publication lag |
 |---|---|---|---|---|---|---|---|---|---|
 | Fixed rules (no model) | – | – | – | – | – | – | – | – | 100% |
+| Claude Sonnet 5.5, prompted (same tools) | – | – | – | – | – | – | – | – | 100% |
+
+Paired differences, Claude Sonnet 5.5, prompted (same tools) minus each earlier model on the same pairs (95% bootstrap interval; P(>0) = share of resamples above zero):
+
+| vs | accuracy | false alarms | detection | reward |
+|---|---|---|---|---|
+| Fixed rules (no model) | -3 pts [-7, +0] P(>0)=0.00 | +5 pts [+0, +15] P(>0)=0.62 | +0 pts [+0, +0] P(>0)=0.00 | -0.47 [-0.66, -0.34] P(>0)=0.00 |
 
 ## The 29 hand-audited notebooks (code only)
 

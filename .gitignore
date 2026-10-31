@@ -17,6 +17,8 @@ data/xbrl/*
 !data/xbrl/.gitkeep
 data/filings/*
 !data/filings/.gitkeep
+data/arpita
+data/extractor
 
 # Training outputs
 ckpt/
