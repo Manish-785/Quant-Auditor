@@ -7,7 +7,7 @@ This directory contains everything required to run **Step 3: Supervised Fine-Tun
 ## 1. Directory Structure
 
 ```text
-to_cluster/
+training/cluster/
 ├── data/
 │   ├── train.jsonl             # 1,184 episodes (910 template + 274 negatives)
 │   ├── val.jsonl               # 140 episodes (108 template + 32 negatives)
@@ -135,9 +135,9 @@ Evaluation and GRPO run the auditor in its environment: the tools execute the ba
 
 1. **Locally**, from the repository root:
    ```bash
-   python to_cluster/pack_bundle.py --repos <dir with the cloned notebook repos>
+   python training/cluster/pack_bundle.py --repos <dir with the cloned notebook repos>
    ```
-   This rebuilds the bundle with the current code (`kaggle/baseline/build_dataset.py`), adds the fundamentals (`data/fundamentals/fundamentals_xbrl.csv.gz`, `data/cache/prices/fundamentals-v1.parquet`), the v7 negatives (`data/auditor/neg-v1/items.jsonl`) and the real-notebook labels (`data/real/audited_v2.csv`, `audited29_recheck.csv`), and writes `to_cluster/bundle/` and `to_cluster/bundle.zip` (~120 MB). Without `--repos` the real notebooks are left out (the synthetic suites still run); `--skip-build` reuses the last Kaggle build as it is.
+   This rebuilds the bundle with the current code (`kaggle/baseline/build_dataset.py`), adds the fundamentals (`data/fundamentals/fundamentals_xbrl.csv.gz`, `data/cache/prices/fundamentals-v1.parquet`), the v7 negatives (`data/auditor/neg-v1/items.jsonl`) and the real-notebook labels (`data/real/audited_v2.csv`, `audited29_recheck.csv`), and writes `training/cluster/bundle/` and `training/cluster/bundle.zip` (~120 MB). Without `--repos` the real notebooks are left out (the synthetic suites still run); `--skip-build` reuses the last Kaggle build as it is.
 2. Copy `bundle.zip` (and, if SFT ran elsewhere, `auditor-lora.zip`) into this folder on the cluster.
 3. **On the cluster**, once (needs internet for `uv` and PyPI):
    ```bash

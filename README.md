@@ -15,7 +15,7 @@ IE624 course project (IIT Bombay). Two fine-tuned Qwen3-4B models:
   [`docs/project_guide.md`](docs/project_guide.md)
 - **Result tables:** [`report/tables/`](report/tables/) (synthetic: `results.md`; real
   notebooks: `real_v2.md`, `real_v7.md`; pipeline: `pipeline_v1.md`); v7/v8 cluster runs:
-  [`to_cluster/results.json`](to_cluster/results.json)
+  [`report/results/`](report/results/)
 
 ## Setup
 
@@ -25,7 +25,7 @@ pip install -e ".[auditor,dev]"
 pytest
 ```
 
-Training and evaluation ran on Kaggle (`kaggle/`) and on a GPU cluster (`to_cluster/`).
+Training and evaluation ran on Kaggle (`kaggle/`) and on a GPU cluster (`training/cluster/`).
 Large data, model adapters and raw evaluation runs are not in the repository; the scripts in
 `scripts/` regenerate the data, and the project guide lists the steps.
 
@@ -38,9 +38,9 @@ Large data, model adapters and raw evaluation runs are not in the repository; th
 | `pipeline/` | extractor → fundamentals table → strategies → auditor |
 | `scripts/` | data generation, training-data building, evaluation and result tables |
 | `kaggle/` | training and evaluation notebooks (SFT, GRPO, baselines, Claude baseline) |
-| `to_cluster/` | cluster versions of training/evaluation, v8 split and results |
+| `training/cluster/` | cluster versions of SFT, GRPO and evaluation; the v8 repository split |
 | `data/real/` | hand labels for the 121 real notebooks and the labelling guide |
-| `report/` | final report, pre-project report, tables, replay demo |
+| `report/` | final report, pre-project report, result tables (`tables/`), v7/v8 cluster results (`results/`), replay demo |
 
 ## Team
 

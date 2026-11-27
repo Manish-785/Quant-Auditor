@@ -929,7 +929,7 @@ Command & Expected result \\
 \path{python scripts/verify_items.py --sample 240} & 0 pairs differ \\
 \path{python scripts/results_table.py} & first-round model with tools: 89\% accuracy, 6\% false alarms. Rules, code only: 95\% (Table~\ref{tab:dev}) \\
 \path{python scripts/real_table.py --set v7} & micro F1 on all 121: Claude 65\%, R2-SFT 45\%, untrained 43\%, first round 32\% (Table~\ref{tab:real}) \\
-\path{python to_cluster/score_split_v8.py --side test ...} & micro F1 on the 41 test notebooks: R2-SFT 34\%, R3-GRPO 34\% (Table~\ref{tab:round3}) \\
+\path{python training/cluster/score_split_v8.py --side test ...} & micro F1 on the 41 test notebooks: R2-SFT 34\%, R3-GRPO 34\% (Table~\ref{tab:round3}) \\
 \path{python scripts/run_pipeline.py --instances 20} & extractor table: 2.4\% wrong facts, mean $|\Delta\text{Sharpe}|$ 0.069 (Table~\ref{tab:pipeline}) \\
 \bottomrule
 \end{tabularx}
@@ -1090,14 +1090,14 @@ Base model & \path{Qwen/Qwen3-4B-Instruct-2507} from Hugging Face \\
 \begin{itemize}
   \item \path{python scripts/build_negatives.py --out data/auditor/neg-v1 --seed 42} (306 clean code-only examples, checked against the labelled notebooks).
   \item \path{python scripts/build_traj_v7.py --v6 data/auditor/traj-v6 --negatives data/auditor/neg-v1/items.jsonl --out data/auditor/traj-v7 --seed 42} (1,184 train, 140 validation episodes).
-  \item With the scripts in \path{to_cluster/}: run \path{bash setup_envs.sh}, then \path{bash run_sft.sh} (R2-SFT), then \path{bash run_eval.sh} (evaluation, writes \path{gate.json}: GRPO only if real-notebook precision beats the first round's 27\% and synthetic accuracy stays $\ge$ 84\%, detection $\ge$ 73\%, false alarms $\le$ 15\%), then \path{bash run_grpo.sh} with the settings of Table~\ref{tab:grposettings}, and finally \path{run_eval.sh} again on the GRPO adapter.
+  \item With the scripts in \path{training/cluster/}: run \path{bash setup_envs.sh}, then \path{bash run_sft.sh} (R2-SFT), then \path{bash run_eval.sh} (evaluation, writes \path{gate.json}: GRPO only if real-notebook precision beats the first round's 27\% and synthetic accuracy stays $\ge$ 84\%, detection $\ge$ 73\%, false alarms $\le$ 15\%), then \path{bash run_grpo.sh} with the settings of Table~\ref{tab:grposettings}, and finally \path{run_eval.sh} again on the GRPO adapter.
 \end{itemize}
 \item \textbf{Third round (real code).}
 \begin{itemize}
-  \item \path{python to_cluster/make_split_v8.py} writes the fixed repository split \path{data/real/split_v8.json} and the GRPO items for the 57 training notebooks \path{data/real/grpo_real_v8.jsonl}. The split rule is in the script's header: four whole test repositories plus 6 Quantopian notebooks chosen by CRC32 of the path. The 15 validation notebooks are chosen the same way. Never change the file after seeing results.
-  \item Set the run in \path{to_cluster/pipeline.env}: \path{BETA=0.03 GROUP=8 PAIRS=3 CODE_ONLY_SHARE=0.75 MISS_PENALTY=1.0 TRAIN_NEG=50 NEG_PER_STEP=1 REAL_ITEMS=data/real/grpo_real_v8.jsonl REAL_PER_STEP=4 STEPS=30 SAVE_EVERY=5 SELECT_V8=1}, with \path{SKIP_SFT=1} to start from the R2-SFT adapter in \path{./auditor-lora}.
-  \item \path{bash to_cluster/run_pipeline.sh} runs GRPO, then \path{select_ckpt_v8.py} (every saved adapter audits the 15 validation notebooks. The best micro F1 wins, ties broken by precision, then the earlier step), then the evaluation of the selected adapter, then \path{score_split_v8.py --side test}, which writes \path{results_v8/test.json}.
-  \item Baselines on the same split: \path{python to_cluster/score_split_v8.py --side test --model "Untrained=runs/kaggle-grpo-v6-eval/|runs/kaggle-real2-eval/"} and likewise for the rules and Claude runs.
+  \item \path{python training/cluster/make_split_v8.py} writes the fixed repository split \path{data/real/split_v8.json} and the GRPO items for the 57 training notebooks \path{data/real/grpo_real_v8.jsonl}. The split rule is in the script's header: four whole test repositories plus 6 Quantopian notebooks chosen by CRC32 of the path. The 15 validation notebooks are chosen the same way. Never change the file after seeing results.
+  \item Set the run in \path{training/cluster/pipeline.env}: \path{BETA=0.03 GROUP=8 PAIRS=3 CODE_ONLY_SHARE=0.75 MISS_PENALTY=1.0 TRAIN_NEG=50 NEG_PER_STEP=1 REAL_ITEMS=data/real/grpo_real_v8.jsonl REAL_PER_STEP=4 STEPS=30 SAVE_EVERY=5 SELECT_V8=1}, with \path{SKIP_SFT=1} to start from the R2-SFT adapter in \path{./auditor-lora}.
+  \item \path{bash training/cluster/run_pipeline.sh} runs GRPO, then \path{select_ckpt_v8.py} (every saved adapter audits the 15 validation notebooks. The best micro F1 wins, ties broken by precision, then the earlier step), then the evaluation of the selected adapter, then \path{score_split_v8.py --side test}, which writes \path{results_v8/test.json}.
+  \item Baselines on the same split: \path{python training/cluster/score_split_v8.py --side test --model "Untrained=runs/kaggle-grpo-v6-eval/|runs/kaggle-real2-eval/"} and likewise for the rules and Claude runs.
 \end{itemize}
 \item \textbf{Extractor.} Build the data with \path{extractor/build_examples.py}, \path{filter_mixed.py} and \path{finalize_extractor_data.py}, check it with \path{python scripts/check_extractor_data.py --data <dir> --xbrl data/fundamentals/fundamentals_xbrl.csv.gz}, pack it with \path{kaggle/extractor_sft/build_dataset.py}, train with \path{kaggle/extractor_sft/sft.ipynb} and evaluate with \path{kaggle/extractor_eval/eval.ipynb}.
 \item \textbf{Pipeline experiment.} \path{python extractor/build_pipeline_set.py}, then \path{python scripts/run_pipeline.py --instances 20} and \path{python scripts/run_pipeline_audit.py} (writes \path{report/tables/pipeline_v1.md} and \path{pipeline_audit_v1.md}).

@@ -15,7 +15,7 @@
 
 set -euo pipefail
 
-WORKDIR="${WORKDIR:-$HOME/quant-auditor/to_cluster}"  # the to_cluster folder on the cluster
+WORKDIR="${WORKDIR:-$HOME/quant-auditor/training/cluster}"  # the training/cluster folder on the cluster
 cd "$WORKDIR"
 
 # ~/.local holds x86 packages (numpy etc.) that break ARM Python.

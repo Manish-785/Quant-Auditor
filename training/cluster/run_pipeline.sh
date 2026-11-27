@@ -17,7 +17,7 @@
 #   MAX_HOURS=14 (default here) caps GRPO wall time so the whole chain fits in ~1 day.
 
 set -euo pipefail
-cd "${WORKDIR:-$HOME/quant-auditor/to_cluster}"  # the to_cluster folder on the cluster
+cd "${WORKDIR:-$HOME/quant-auditor/training/cluster}"  # the training/cluster folder on the cluster
 
 # This cluster's cli_filter.lua forces sbatch --export=NONE, so environment variables given
 # to sbatch never reach the job. Put settings in ./pipeline.env instead (sourced and exported).

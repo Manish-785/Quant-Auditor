@@ -271,7 +271,7 @@ The teacher evolved:
 - **Settings**: batch 1 × 16 gradient accumulation (effective batch 16), 2 epochs, cosine
   schedule, AdamW 8-bit, fp16 (the T4 has no bf16). Episodes longer than 8,192 tokens are
   dropped, not cut, since cutting would remove the final audit.
-- **Where**: `kaggle/sft/sft.ipynb` on Kaggle (v1–v6); `to_cluster/train_sft.py` on the
+- **Where**: `kaggle/sft/sft.ipynb` on Kaggle (v1–v6); `training/cluster/train_sft.py` on the
   professor's cluster (v7).
 
 SFT teaches the **format and the procedure**: which tool to call, how to read its result, how
@@ -312,7 +312,7 @@ real notebooks in v8, a flaw type labelled "unclear" is neither rewarded nor pen
 - Learning rate 1e-5 was too high; 5e-6 was used from then on.
 - Groups where every episode gets the same reward carry no signal and are dropped. In v7a this
   was 65% of groups, so much of the compute taught nothing.
-- **Where**: `kaggle/grpo/grpo.ipynb` (v2–v6, 7-hour runs); `to_cluster/train_grpo.py` (v7–v8).
+- **Where**: `kaggle/grpo/grpo.ipynb` (v2–v6, 7-hour runs); `training/cluster/train_grpo.py` (v7–v8).
 
 ## 8. Evaluation
 
@@ -408,7 +408,7 @@ called significant.
 
 ### v8: train on real code, test on unseen repositories
 
-- `to_cluster/make_split_v8.py` split the 121 notebooks **by repository**, so a test repository
+- `training/cluster/make_split_v8.py` split the 121 notebooks **by repository**, so a test repository
   is never seen in training: 65 train, 15 validation, 41 test (vectorbt, pybroker,
   backtesting.py, finmarketpy, plus 6 Quantopian notebooks because that repository was too big
   to keep on one side). The rules were written before any v8 result.
@@ -487,8 +487,8 @@ Future work:
 
 ## 13. Folder by folder, file by file
 
-Copies of the code under `kaggle/*/build/`, `to_cluster/work/` and `to_cluster/bundle/` are
-packed snapshots for Kaggle or the cluster. Edit the originals, not the copies.
+Kaggle and cluster bundles (`kaggle/*/build/`, the cluster `bundle/`) are packed snapshots,
+built by the `build_dataset.py` / `pack_bundle.py` scripts and not kept in the repository.
 
 ### `auditor/`: the auditor package
 
@@ -655,7 +655,7 @@ the notebook that uses it.
 | `frontier/` | the same evaluation with Claude via API; saves `runs.zip` after every cell |
 | `extractor_sft/`, `extractor_eval/` | the extractor's training and evaluation |
 
-### `to_cluster/`
+### `training/cluster/`
 
 | File | What it does |
 |---|---|
@@ -668,8 +668,7 @@ the notebook that uses it.
 | `v7_report.py` | v7 gate checks |
 | `make_split_v8.py`, `select_ckpt_v8.py`, `score_split_v8.py` | v8 split, checkpoint choice on validation, test scoring |
 | `run_pipeline.sh` | SFT → GRPO → eval as one job |
-| `results.json` | all v7/v8 numbers in one file |
-| `*-eval/`, `grpo-*-out/`, `logs/` | outputs |
+| (results) | all v7/v8 numbers are in `report/results/cluster_v7_v8.json`; the v8 test-split scores in `report/results/v8_split/` |
 
 ### `data/` (not in git)
 
@@ -703,7 +702,6 @@ One folder per evaluation; files `<prefix><test set>_<mode>.jsonl` (one line per
 | `training/` | validated run configs |
 | `docs/` | this guide |
 | `pyproject.toml`, `.env.example` | package setup; API keys go in `.env`, never committed |
-| `demo/`, `eval/`, `strategy_gen/`, `outputs/` | placeholders or scratch |
 
 ## 14. How to reproduce the main results
 
@@ -712,12 +710,12 @@ One folder per evaluation; files `<prefix><test set>_<mode>.jsonl` (one line per
 3. Trajectories: `python scripts/build_trajectories.py` (v6); for v7 also
    `python scripts/build_negatives.py` and `python scripts/build_traj_v7.py`.
 4. Pack and train: `python kaggle/sft/build_dataset.py --traj data/auditor/traj-v7`, then
-   `kaggle/sft/sft.ipynb` (or `to_cluster/train_sft.py`), then `kaggle/grpo/grpo.ipynb` (or
-   `to_cluster/train_grpo.py`).
-5. Evaluate: `kaggle/baseline/baseline.ipynb` (or `to_cluster/eval_auditor.py`); Claude with
+   `kaggle/sft/sft.ipynb` (or `training/cluster/train_sft.py`), then `kaggle/grpo/grpo.ipynb` (or
+   `training/cluster/train_grpo.py`).
+5. Evaluate: `kaggle/baseline/baseline.ipynb` (or `training/cluster/eval_auditor.py`); Claude with
    `kaggle/frontier/frontier.ipynb`. Put the outputs under `runs/`.
 6. Tables: `python scripts/results_table.py`, `python scripts/real_table.py`,
-   `python scripts/real_table.py --set v7`; v8 test split with `to_cluster/score_split_v8.py`.
+   `python scripts/real_table.py --set v7`; v8 test split with `training/cluster/score_split_v8.py`.
 
 ## 15. Headline numbers
 

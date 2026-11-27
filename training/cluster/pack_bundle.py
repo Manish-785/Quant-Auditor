@@ -1,6 +1,6 @@
 """Pack the auditor bundle for the cluster (run LOCALLY, from the repository root).
 
-    python to_cluster/pack_bundle.py
+    python training/cluster/pack_bundle.py
 
 Evaluation and GRPO run the auditor in its environment: the tools execute the backtest code on
 our price data. They need the same bundle as the Kaggle notebooks (``qa-auditor-baseline``):
@@ -15,12 +15,12 @@ caches, the test / train items, the real notebooks and ``requirements-tools.txt`
    with their lists. A rebuild cannot make them here: ``real2/`` is not made by
    ``build_dataset.py`` at all, and the other two need ``--repos`` (git clones of the
    notebooks' GitHub repositories, which are not on this machine). The previous zip is kept as
-   ``to_cluster/kaggle-bundle-prev.zip`` before the rebuild overwrites it;
+   ``training/cluster/kaggle-bundle-prev.zip`` before the rebuild overwrites it;
 3. adds under ``repo/data/``: the fundamentals table and its companies' prices (on Kaggle a
    separate dataset, ``qa-auditor-fundamentals``), the v7 negatives
    (``data/auditor/neg-v1/items.jsonl``) and the real-notebook labels (``audited_v2.csv``,
    ``audited29_recheck.csv``);
-4. writes ``to_cluster/bundle/`` and ``to_cluster/bundle.zip`` (to upload).
+4. writes ``training/cluster/bundle/`` and ``training/cluster/bundle.zip`` (to upload).
 
 ``--repos CLONES`` passes the clones to ``build_dataset.py`` (then ``audited/`` and
 ``notebooks/`` come from them; ``real2/`` still from the previous zip). ``--skip-build`` uses
