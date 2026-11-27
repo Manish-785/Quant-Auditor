@@ -1,4 +1,4 @@
-"""Multi-turn audit environment (context.md section 6.5).
+"""Multi-turn audit environment (the design notes section 6.5).
 
 An episode: the auditor gets the code (numbered lines) and what it printed, then calls tools
 (:mod:`auditor.env.tools`) one at a time and ends by calling ``submit_audit`` with its

@@ -1,0 +1,23 @@
+\begin{tikzpicture}
+\begin{axis}[qa, ybar, width=0.97\linewidth, height=5.4cm, bar width=11pt, ymin=0, ymax=112,
+  symbolic x coords={Rules,Untrained,Claude,First-round}, xtick=data, enlarge x limits=0.15, ylabel={Verdict accuracy (\%)},
+  error bars/y dir=both, error bars/y explicit, error bars/error bar style={line width=0.5pt, black}, error bars/error mark options={rotate=90, mark size=1.5pt, black},
+  legend style={at={(0.5,1.03)}, anchor=south, legend columns=2, font=\scriptsize, draw=none}, legend image code/.code={\fill[#1] (0cm,-0.1cm) rectangle (0.25cm,0.12cm);}]
+\addlegendimage{fill=neu, draw=none}\addlegendentry{With tools (solid)}
+\addlegendimage{fill=rulest, draw=none}\addlegendentry{Code only (light)}
+\addplot[fill=rulest, draw=none, bar shift=0pt, forget plot] coordinates {(Rules,95) += (0,4) -= (0,4)};
+\addplot[fill=untr, draw=none, bar shift=-6pt, forget plot] coordinates {(Untrained,50) += (0,0) -= (0,0)};
+\addplot[fill=untrt, draw=none, bar shift=6pt, forget plot] coordinates {(Untrained,54) += (0,8) -= (0,10)};
+\addplot[fill=claude, draw=none, bar shift=-6pt, forget plot] coordinates {(Claude,95) += (0,4) -= (0,3)};
+\addplot[fill=claudet, draw=none, bar shift=6pt, forget plot] coordinates {(Claude,94) += (0,4) -= (0,4)};
+\addplot[fill=ours, draw=none, bar shift=-6pt, forget plot] coordinates {(First-round,89) += (0,5) -= (0,6)};
+\addplot[fill=ourst, draw=none, bar shift=6pt, forget plot] coordinates {(First-round,83) += (0,7) -= (0,7)};
+\node[font=\scriptsize] at (axis cs:Rules,105) {95};
+\node[font=\scriptsize, xshift=-6pt] at (axis cs:Untrained,56) {50};
+\node[font=\scriptsize, xshift=6pt] at (axis cs:Untrained,68) {54};
+\node[font=\scriptsize, xshift=-6pt] at (axis cs:Claude,105) {95};
+\node[font=\scriptsize, xshift=6pt] at (axis cs:Claude,104) {94};
+\node[font=\scriptsize, xshift=-6pt] at (axis cs:First-round,100) {89};
+\node[font=\scriptsize, xshift=6pt] at (axis cs:First-round,96) {83};
+\end{axis}
+\end{tikzpicture}

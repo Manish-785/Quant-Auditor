@@ -1,5 +1,5 @@
 """Bug recipes: how each flaw type is injected into a clean template instance and how it is
-fixed (context.md section 5).
+fixed (the design notes section 5).
 
 A recipe works on knobs only (the rendered code follows from them), so the flawed item, its
 matched clean control and the diagnostics that later re-run the strategy all share one
@@ -118,7 +118,7 @@ FLAWS: dict[str, Flaw] = {
     )
 }
 
-# Combinations injected together (context.md 5.1: ~10% of items, the most common real pair).
+# Combinations injected together (the design notes 5.1: ~10% of items, the most common real pair).
 COMBINATIONS: tuple[tuple[str, ...], ...] = (("COSTS_MISSING", "SAME_BAR_FILL"),)
 
 

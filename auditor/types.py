@@ -1,4 +1,4 @@
-"""Core data types for strategies and diagnostics (context.md section 6.1).
+"""Core data types for strategies and diagnostics (the design notes section 6.1).
 
 Conventions (precise, so A's code and B's known-answer tests agree):
 

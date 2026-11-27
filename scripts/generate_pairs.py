@@ -1,4 +1,4 @@
-"""Generate matched flawed/clean pairs on real prices (context.md section 5.1).
+"""Generate matched flawed/clean pairs on real prices (the design notes section 5.1).
 
     python scripts/generate_pairs.py --pairs 20 --out data/auditor/pilot-v0 [--workers 4]
     python scripts/generate_pairs.py --plan sft-v2 --out data/auditor/gen-v2 \

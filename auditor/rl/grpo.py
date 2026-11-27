@@ -1,4 +1,4 @@
-"""GRPO for the multi-turn auditor (context.md 6.5, 8): the pieces that do not need a GPU.
+"""GRPO for the multi-turn auditor (the design notes 6.5, 8): the pieces that do not need a GPU.
 
 One GRPO step:
 

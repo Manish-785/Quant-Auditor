@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "auditor_v2.json",
   "title": "Auditor output, contract v2",
-  "description": "context.md section 6. Used for constrained decoding; rules a decoder cannot enforce (clean <=> no findings, COSTS_MISSING cost fields, flaw->diagnostic match) are checked by auditor.contracts.validate_audit_output.",
+  "description": "the design notes section 6. Used for constrained decoding; rules a decoder cannot enforce (clean <=> no findings, COSTS_MISSING cost fields, flaw->diagnostic match) are checked by auditor.contracts.validate_audit_output.",
   "type": "object",
   "additionalProperties": false,
   "required": [

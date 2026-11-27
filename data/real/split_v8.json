@@ -1,0 +1,1869 @@
+{
+ "version": "v8",
+ "rules": "(decided before any v8 result; never change the file after seeing results):\n* test (~40): whole repositories polakowo_vectorbt, edtechre_pybroker, backtesting.py and\n  cuemacro_finmarketpy, plus 6 notebooks of quantopian_research_public (30 notebooks, mostly\n  not trading: too big to keep on one side, so it is split by notebook, chosen by crc32).\n  Test then covers costs, same-bar fill, hindsight, in-sample and notebooks that do not trade.\n* the other repositories are the training side (~80); of those, 15 notebooks chosen by crc32\n  (spread over the repositories) are validation, used only to pick the GRPO checkpoint.\n* GRPO trains on train minus val. Notebooks with no \"yes\" type but an \"unclear\" one have no\n  definite verdict and are left out of GRPO (still scored in val / test, as real_table does).",
+ "test_repos": [
+  "backtesting.py",
+  "cuemacro_finmarketpy",
+  "edtechre_pybroker",
+  "polakowo_vectorbt"
+ ],
+ "split_by_notebook": {
+  "quantopian_research_public": 6
+ },
+ "summary": {
+  "train": {
+   "notebooks": 65,
+   "repos": {
+    "enzoampil_fastquant": 10,
+    "quantopian_zipline": 1,
+    "mementum_backtrader": 1,
+    "PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition": 11,
+    "rolling-panda-san_notebooks": 19,
+    "quantopian_research_public": 21,
+    "QuantConnect_Research": 2
+   },
+   "not_trading": 26,
+   "clean_all_types": 21,
+   "positives": {
+    "COSTS_MISSING": 29,
+    "FULL_SAMPLE_FIT": 2,
+    "FWD_LABEL_OVERLAP": 1,
+    "HINDSIGHT_UNIVERSE": 9,
+    "IN_SAMPLE_REPORT": 4,
+    "LOOKAHEAD_SHIFT": 2,
+    "SAME_BAR_FILL": 7
+   }
+  },
+  "val": {
+   "notebooks": 15,
+   "repos": {
+    "enzoampil_fastquant": 3,
+    "QuantConnect_Research": 3,
+    "PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition": 3,
+    "quantopian_research_public": 3,
+    "rolling-panda-san_notebooks": 3
+   },
+   "not_trading": 3,
+   "clean_all_types": 1,
+   "positives": {
+    "COSTS_MISSING": 9,
+    "FULL_SAMPLE_FIT": 1,
+    "HINDSIGHT_UNIVERSE": 6,
+    "IN_SAMPLE_REPORT": 3,
+    "SAME_BAR_FILL": 4,
+    "SHUFFLED_CV": 1
+   }
+  },
+  "test": {
+   "notebooks": 41,
+   "repos": {
+    "backtesting.py": 5,
+    "polakowo_vectorbt": 11,
+    "edtechre_pybroker": 15,
+    "cuemacro_finmarketpy": 4,
+    "quantopian_research_public": 6
+   },
+   "not_trading": 12,
+   "clean_all_types": 13,
+   "positives": {
+    "COSTS_MISSING": 18,
+    "FULL_SAMPLE_FIT": 1,
+    "FWD_LABEL_OVERLAP": 1,
+    "HINDSIGHT_UNIVERSE": 19,
+    "IN_SAMPLE_REPORT": 7,
+    "LOOKAHEAD_SHIFT": 1,
+    "SAME_BAR_FILL": 3,
+    "SHUFFLED_CV": 1
+   }
+  }
+ },
+ "grpo_train_notebooks": 57,
+ "notebooks": [
+  {
+   "key": "audited:1",
+   "set": "audited",
+   "repo": "backtesting.py",
+   "path": "backtesting.py/doc/examples/Quick Start User Guide.ipynb",
+   "file": "audited/backtesting.py/doc/examples/Quick_Start_User_Guide.ipynb",
+   "side": "test",
+   "grpo": false,
+   "simulates_pnl": true,
+   "yes": [
+    "HINDSIGHT_UNIVERSE",
+    "IN_SAMPLE_REPORT"
+   ],
+   "unclear": []
+  },
+  {
+   "key": "audited:2",
+   "set": "audited",
+   "repo": "backtesting.py",
+   "path": "backtesting.py/doc/examples/Strategies Library.ipynb",
+   "file": "audited/backtesting.py/doc/examples/Strategies_Library.ipynb",
+   "side": "test",
+   "grpo": false,
+   "simulates_pnl": true,
+   "yes": [
+    "HINDSIGHT_UNIVERSE"
+   ],
+   "unclear": []
+  },
+  {
+   "key": "audited:3",
+   "set": "audited",
+   "repo": "backtesting.py",
+   "path": "backtesting.py/doc/examples/Trading with Machine Learning.ipynb",
+   "file": "audited/backtesting.py/doc/examples/Trading_with_Machine_Learning.ipynb",
+   "side": "test",
+   "grpo": false,
+   "simulates_pnl": true,
+   "yes": [
+    "FWD_LABEL_OVERLAP",
+    "SHUFFLED_CV"
+   ],
+   "unclear": []
+  },
+  {
+   "key": "audited:4",
+   "set": "audited",
+   "repo": "backtesting.py",
+   "path": "backtesting.py/doc/examples/Multiple Time Frames.ipynb",
+   "file": "audited/backtesting.py/doc/examples/Multiple_Time_Frames.ipynb",
+   "side": "test",
+   "grpo": false,
+   "simulates_pnl": true,
+   "yes": [
+    "HINDSIGHT_UNIVERSE",
+    "IN_SAMPLE_REPORT"
+   ],
+   "unclear": []
+  },
+  {
+   "key": "audited:5",
+   "set": "audited",
+   "repo": "enzoampil_fastquant",
+   "path": "enzoampil_fastquant/examples/2020-05-10-backtest_multi_strategy.ipynb",
+   "file": "audited/enzoampil_fastquant/examples/2020-05-10-backtest_multi_strategy.ipynb",
+   "side": "train",
+   "grpo": true,
+   "simulates_pnl": true,
+   "yes": [
+    "COSTS_MISSING",
+    "IN_SAMPLE_REPORT",
+    "SAME_BAR_FILL"
+   ],
+   "unclear": [
+    "HINDSIGHT_UNIVERSE"
+   ]
+  },
+  {
+   "key": "audited:6",
+   "set": "audited",
+   "repo": "enzoampil_fastquant",
+   "path": "enzoampil_fastquant/lessons/2020-03-09-lesson2-backtest-your-trading-strategy.ipynb",
+   "file": "audited/enzoampil_fastquant/lessons/2020-03-09-lesson2-backtest-your-trading-strategy.ipynb",
+   "side": "train",
+   "grpo": true,
+   "simulates_pnl": true,
+   "yes": [
+    "COSTS_MISSING",
+    "SAME_BAR_FILL"
+   ],
+   "unclear": [
+    "HINDSIGHT_UNIVERSE"
+   ]
+  },
+  {
+   "key": "audited:7",
+   "set": "audited",
+   "repo": "enzoampil_fastquant",
+   "path": "enzoampil_fastquant/examples/backtest_news_sentiment.ipynb",
+   "file": "audited/enzoampil_fastquant/examples/backtest_news_sentiment.ipynb",
+   "side": "train",
+   "grpo": true,
+   "simulates_pnl": true,
+   "yes": [
+    "COSTS_MISSING",
+    "HINDSIGHT_UNIVERSE",
+    "SAME_BAR_FILL"
+   ],
+   "unclear": [
+    "LOOKAHEAD_SHIFT"
+   ]
+  },
+  {
+   "key": "audited:8",
+   "set": "audited",
+   "repo": "enzoampil_fastquant",
+   "path": "enzoampil_fastquant/examples/2020-05-20-backtest_crypto.ipynb",
+   "file": "audited/enzoampil_fastquant/examples/2020-05-20-backtest_crypto.ipynb",
+   "side": "val",
+   "grpo": false,
+   "simulates_pnl": true,
+   "yes": [
+    "COSTS_MISSING",
+    "HINDSIGHT_UNIVERSE",
+    "IN_SAMPLE_REPORT",
+    "SAME_BAR_FILL"
+   ],
+   "unclear": []
+  },
+  {
+   "key": "audited:9",
+   "set": "audited",
+   "repo": "polakowo_vectorbt",
+   "path": "polakowo_vectorbt/examples/BitcoinDMAC.ipynb",
+   "file": "audited/polakowo_vectorbt/examples/BitcoinDMAC.ipynb",
+   "side": "test",
+   "grpo": false,
+   "simulates_pnl": true,
+   "yes": [
+    "HINDSIGHT_UNIVERSE"
+   ],
+   "unclear": []
+  },
+  {
+   "key": "audited:10",
+   "set": "audited",
+   "repo": "polakowo_vectorbt",
+   "path": "polakowo_vectorbt/examples/MACDVolume.ipynb",
+   "file": "audited/polakowo_vectorbt/examples/MACDVolume.ipynb",
+   "side": "test",
+   "grpo": false,
+   "simulates_pnl": true,
+   "yes": [
+    "HINDSIGHT_UNIVERSE",
+    "SAME_BAR_FILL"
+   ],
+   "unclear": []
+  },
+  {
+   "key": "audited:11",
+   "set": "audited",
+   "repo": "polakowo_vectorbt",
+   "path": "polakowo_vectorbt/examples/PairsTrading.ipynb",
+   "file": "audited/polakowo_vectorbt/examples/PairsTrading.ipynb",
+   "side": "test",
+   "grpo": false,
+   "simulates_pnl": true,
+   "yes": [
+    "IN_SAMPLE_REPORT"
+   ],
+   "unclear": [
+    "HINDSIGHT_UNIVERSE"
+   ]
+  },
+  {
+   "key": "audited:12",
+   "set": "audited",
+   "repo": "polakowo_vectorbt",
+   "path": "polakowo_vectorbt/examples/WalkForwardOptimization.ipynb",
+   "file": "audited/polakowo_vectorbt/examples/WalkForwardOptimization.ipynb",
+   "side": "test",
+   "grpo": false,
+   "simulates_pnl": true,
+   "yes": [
+    "COSTS_MISSING",
+    "HINDSIGHT_UNIVERSE",
+    "IN_SAMPLE_REPORT",
+    "SAME_BAR_FILL"
+   ],
+   "unclear": []
+  },
+  {
+   "key": "audited:13",
+   "set": "audited",
+   "repo": "polakowo_vectorbt",
+   "path": "polakowo_vectorbt/examples/PortingBTStrategy.ipynb",
+   "file": "audited/polakowo_vectorbt/examples/PortingBTStrategy.ipynb",
+   "side": "test",
+   "grpo": false,
+   "simulates_pnl": true,
+   "yes": [
+    "HINDSIGHT_UNIVERSE",
+    "SAME_BAR_FILL"
+   ],
+   "unclear": []
+  },
+  {
+   "key": "audited:14",
+   "set": "audited",
+   "repo": "edtechre_pybroker",
+   "path": "edtechre_pybroker/docs/source/notebooks/2. Backtesting a Strategy.ipynb",
+   "file": "audited/edtechre_pybroker/docs/source/notebooks/2._Backtesting_a_Strategy.ipynb",
+   "side": "test",
+   "grpo": false,
+   "simulates_pnl": true,
+   "yes": [
+    "COSTS_MISSING",
+    "HINDSIGHT_UNIVERSE"
+   ],
+   "unclear": []
+  },
+  {
+   "key": "audited:15",
+   "set": "audited",
+   "repo": "edtechre_pybroker",
+   "path": "edtechre_pybroker/docs/source/notebooks/6. Training a Model.ipynb",
+   "file": "audited/edtechre_pybroker/docs/source/notebooks/6._Training_a_Model.ipynb",
+   "side": "test",
+   "grpo": false,
+   "simulates_pnl": true,
+   "yes": [
+    "COSTS_MISSING",
+    "HINDSIGHT_UNIVERSE"
+   ],
+   "unclear": [
+    "FWD_LABEL_OVERLAP"
+   ]
+  },
+  {
+   "key": "audited:16",
+   "set": "audited",
+   "repo": "edtechre_pybroker",
+   "path": "edtechre_pybroker/docs/source/notebooks/10. Rotational Trading.ipynb",
+   "file": "audited/edtechre_pybroker/docs/source/notebooks/10._Rotational_Trading.ipynb",
+   "side": "test",
+   "grpo": false,
+   "simulates_pnl": true,
+   "yes": [
+    "COSTS_MISSING",
+    "HINDSIGHT_UNIVERSE"
+   ],
+   "unclear": []
+  },
+  {
+   "key": "audited:17",
+   "set": "audited",
+   "repo": "quantopian_zipline",
+   "path": "quantopian_zipline/docs/notebooks/tutorial.ipynb",
+   "file": "audited/quantopian_zipline/docs/notebooks/tutorial.ipynb",
+   "side": "train",
+   "grpo": true,
+   "simulates_pnl": false,
+   "yes": [
+    "HINDSIGHT_UNIVERSE"
+   ],
+   "unclear": [
+    "FULL_SAMPLE_FIT",
+    "IN_SAMPLE_REPORT",
+    "LOOKAHEAD_SHIFT"
+   ]
+  },
+  {
+   "key": "audited:18",
+   "set": "audited",
+   "repo": "mementum_backtrader",
+   "path": "mementum_backtrader/samples/pyfoliotest/backtrader-pyfolio.ipynb",
+   "file": "audited/mementum_backtrader/samples/pyfoliotest/backtrader-pyfolio.ipynb",
+   "side": "train",
+   "grpo": true,
+   "simulates_pnl": true,
+   "yes": [
+    "COSTS_MISSING"
+   ],
+   "unclear": [
+    "HINDSIGHT_UNIVERSE"
+   ]
+  },
+  {
+   "key": "audited:19",
+   "set": "audited",
+   "repo": "cuemacro_finmarketpy",
+   "path": "cuemacro_finmarketpy/finmarketpy_examples/finmarketpy_notebooks/backtest_example.ipynb",
+   "file": "audited/cuemacro_finmarketpy/finmarketpy_examples/finmarketpy_notebooks/backtest_example.ipynb",
+   "side": "test",
+   "grpo": false,
+   "simulates_pnl": true,
+   "yes": [
+    "COSTS_MISSING"
+   ],
+   "unclear": [
+    "LOOKAHEAD_SHIFT",
+    "SAME_BAR_FILL"
+   ]
+  },
+  {
+   "key": "audited:20",
+   "set": "audited",
+   "repo": "QuantConnect_Research",
+   "path": "QuantConnect_Research/Analysis/04 EMA Cross Strategy Based on VXX.ipynb",
+   "file": "audited/QuantConnect_Research/Analysis/04_EMA_Cross_Strategy_Based_on_VXX.ipynb",
+   "side": "val",
+   "grpo": false,
+   "simulates_pnl": true,
+   "yes": [
+    "COSTS_MISSING"
+   ],
+   "unclear": []
+  },
+  {
+   "key": "audited:21",
+   "set": "audited",
+   "repo": "PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition",
+   "path": "PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition/08_ml4t_workflow/02_vectorized_backtest.ipynb",
+   "file": "audited/PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition/08_ml4t_workflow/02_vectorized_backtest.ipynb",
+   "side": "train",
+   "grpo": true,
+   "simulates_pnl": true,
+   "yes": [
+    "COSTS_MISSING"
+   ],
+   "unclear": [
+    "FULL_SAMPLE_FIT",
+    "HINDSIGHT_UNIVERSE"
+   ]
+  },
+  {
+   "key": "audited:22",
+   "set": "audited",
+   "repo": "PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition",
+   "path": "PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition/08_ml4t_workflow/03_backtesting_with_backtrader.ipynb",
+   "file": "audited/PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition/08_ml4t_workflow/03_backtesting_with_backtrader.ipynb",
+   "side": "train",
+   "grpo": true,
+   "simulates_pnl": true,
+   "yes": [
+    "COSTS_MISSING"
+   ],
+   "unclear": [
+    "FULL_SAMPLE_FIT",
+    "HINDSIGHT_UNIVERSE",
+    "IN_SAMPLE_REPORT",
+    "LOOKAHEAD_SHIFT"
+   ]
+  },
+  {
+   "key": "audited:23",
+   "set": "audited",
+   "repo": "PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition",
+   "path": "PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition/09_time_series_models/07_pairs_trading_backtest.ipynb",
+   "file": "audited/PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition/09_time_series_models/07_pairs_trading_backtest.ipynb",
+   "side": "train",
+   "grpo": true,
+   "simulates_pnl": true,
+   "yes": [
+    "COSTS_MISSING"
+   ],
+   "unclear": [
+    "FULL_SAMPLE_FIT",
+    "HINDSIGHT_UNIVERSE",
+    "IN_SAMPLE_REPORT",
+    "LOOKAHEAD_SHIFT"
+   ]
+  },
+  {
+   "key": "audited:24",
+   "set": "audited",
+   "repo": "PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition",
+   "path": "PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition/12_gradient_boosting_machines/09_backtesting_with_zipline.ipynb",
+   "file": "audited/PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition/12_gradient_boosting_machines/09_backtesting_with_zipline.ipynb",
+   "side": "train",
+   "grpo": true,
+   "simulates_pnl": true,
+   "yes": [
+    "HINDSIGHT_UNIVERSE"
+   ],
+   "unclear": [
+    "FULL_SAMPLE_FIT",
+    "IN_SAMPLE_REPORT",
+    "LOOKAHEAD_SHIFT"
+   ]
+  },
+  {
+   "key": "audited:25",
+   "set": "audited",
+   "repo": "rolling-panda-san_notebooks",
+   "path": "rolling-panda-san_notebooks/equity_short_term_trading_connors.ipynb",
+   "file": "audited/rolling-panda-san_notebooks/equity_short_term_trading_connors.ipynb",
+   "side": "train",
+   "grpo": true,
+   "simulates_pnl": true,
+   "yes": [
+    "COSTS_MISSING"
+   ],
+   "unclear": [
+    "LOOKAHEAD_SHIFT",
+    "SAME_BAR_FILL"
+   ]
+  },
+  {
+   "key": "audited:26",
+   "set": "audited",
+   "repo": "rolling-panda-san_notebooks",
+   "path": "rolling-panda-san_notebooks/trend_following_moskowitz2012.ipynb",
+   "file": "audited/rolling-panda-san_notebooks/trend_following_moskowitz2012.ipynb",
+   "side": "train",
+   "grpo": true,
+   "simulates_pnl": true,
+   "yes": [
+    "COSTS_MISSING"
+   ],
+   "unclear": [
+    "SAME_BAR_FILL"
+   ]
+  },
+  {
+   "key": "audited:27",
+   "set": "audited",
+   "repo": "rolling-panda-san_notebooks",
+   "path": "rolling-panda-san_notebooks/equity_etf_intraday_momentum.ipynb",
+   "file": "audited/rolling-panda-san_notebooks/equity_etf_intraday_momentum.ipynb",
+   "side": "train",
+   "grpo": true,
+   "simulates_pnl": true,
+   "yes": [
+    "COSTS_MISSING"
+   ],
+   "unclear": [
+    "SAME_BAR_FILL"
+   ]
+  },
+  {
+   "key": "audited:28",
+   "set": "audited",
+   "repo": "QuantConnect_Research",
+   "path": "QuantConnect_Research/Analysis/02 Kalman Filter Based Pairs Trading.ipynb",
+   "file": "audited/QuantConnect_Research/Analysis/02_Kalman_Filter_Based_Pairs_Trading.ipynb",
+   "side": "val",
+   "grpo": false,
+   "simulates_pnl": false,
+   "yes": [
+    "FULL_SAMPLE_FIT"
+   ],
+   "unclear": []
+  },
+  {
+   "key": "audited:29",
+   "set": "audited",
+   "repo": "quantopian_research_public",
+   "path": "quantopian_research_public/notebooks/lectures/Introduction_to_Pairs_Trading/notebook.ipynb",
+   "file": "audited/quantopian_research_public/notebooks/lectures/Introduction_to_Pairs_Trading/notebook.ipynb",
+   "side": "train",
+   "grpo": true,
+   "simulates_pnl": false,
+   "yes": [
+    "FULL_SAMPLE_FIT"
+   ],
+   "unclear": []
+  },
+  {
+   "key": "real2:101",
+   "set": "real2",
+   "repo": "PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition",
+   "path": "PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition/05_strategy_evaluation/01_backtest_with_trades.ipynb",
+   "file": "real2/PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition/05_strategy_evaluation/01_backtest_with_trades.ipynb",
+   "side": "train",
+   "grpo": true,
+   "simulates_pnl": true,
+   "yes": [],
+   "unclear": []
+  },
+  {
+   "key": "real2:102",
+   "set": "real2",
+   "repo": "PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition",
+   "path": "PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition/05_strategy_evaluation/02_backtest_with_pf_optimization.ipynb",
+   "file": "real2/PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition/05_strategy_evaluation/02_backtest_with_pf_optimization.ipynb",
+   "side": "train",
+   "grpo": true,
+   "simulates_pnl": true,
+   "yes": [],
+   "unclear": []
+  },
+  {
+   "key": "real2:103",
+   "set": "real2",
+   "repo": "PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition",
+   "path": "PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition/05_strategy_evaluation/03_pyfolio_demo.ipynb",
+   "file": "real2/PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition/05_strategy_evaluation/03_pyfolio_demo.ipynb",
+   "side": "train",
+   "grpo": false,
+   "simulates_pnl": false,
+   "yes": [],
+   "unclear": [
+    "FULL_SAMPLE_FIT",
+    "HINDSIGHT_UNIVERSE",
+    "IN_SAMPLE_REPORT",
+    "LOOKAHEAD_SHIFT"
+   ]
+  },
+  {
+   "key": "real2:104",
+   "set": "real2",
+   "repo": "PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition",
+   "path": "PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition/08_ml4t_workflow/04_ml4t_workflow_with_zipline/02_backtesting_with_zipline.ipynb",
+   "file": "real2/PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition/08_ml4t_workflow/04_ml4t_workflow_with_zipline/02_backtesting_with_zipline.ipynb",
+   "side": "val",
+   "grpo": false,
+   "simulates_pnl": true,
+   "yes": [
+    "COSTS_MISSING",
+    "HINDSIGHT_UNIVERSE"
+   ],
+   "unclear": []
+  },
+  {
+   "key": "real2:105",
+   "set": "real2",
+   "repo": "PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition",
+   "path": "PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition/08_ml4t_workflow/04_ml4t_workflow_with_zipline/03_ml4t_with_zipline.ipynb",
+   "file": "real2/PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition/08_ml4t_workflow/04_ml4t_workflow_with_zipline/03_ml4t_with_zipline.ipynb",
+   "side": "train",
+   "grpo": true,
+   "simulates_pnl": true,
+   "yes": [
+    "COSTS_MISSING",
+    "FWD_LABEL_OVERLAP"
+   ],
+   "unclear": []
+  },
+  {
+   "key": "real2:106",
+   "set": "real2",
+   "repo": "PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition",
+   "path": "PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition/09_time_series_models/06_statistical_arbitrage_with_cointegrated_pairs.ipynb",
+   "file": "real2/PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition/09_time_series_models/06_statistical_arbitrage_with_cointegrated_pairs.ipynb",
+   "side": "train",
+   "grpo": false,
+   "simulates_pnl": false,
+   "yes": [],
+   "unclear": [
+    "FULL_SAMPLE_FIT",
+    "HINDSIGHT_UNIVERSE",
+    "IN_SAMPLE_REPORT",
+    "LOOKAHEAD_SHIFT",
+    "SHUFFLED_CV"
+   ]
+  },
+  {
+   "key": "real2:107",
+   "set": "real2",
+   "repo": "PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition",
+   "path": "PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition/11_decision_trees_random_forests/07_backtesting_with_zipline.ipynb",
+   "file": "real2/PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition/11_decision_trees_random_forests/07_backtesting_with_zipline.ipynb",
+   "side": "train",
+   "grpo": true,
+   "simulates_pnl": true,
+   "yes": [
+    "HINDSIGHT_UNIVERSE"
+   ],
+   "unclear": [
+    "FULL_SAMPLE_FIT",
+    "IN_SAMPLE_REPORT"
+   ]
+  },
+  {
+   "key": "real2:108",
+   "set": "real2",
+   "repo": "PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition",
+   "path": "PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition/13_unsupervised_learning/04_hierarchical_risk_parity/02_pf_optimization_with_hrp_zipline_benchmark.ipynb",
+   "file": "real2/PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition/13_unsupervised_learning/04_hierarchical_risk_parity/02_pf_optimization_with_hrp_zipline_benchmark.ipynb",
+   "side": "val",
+   "grpo": false,
+   "simulates_pnl": true,
+   "yes": [
+    "HINDSIGHT_UNIVERSE"
+   ],
+   "unclear": [
+    "IN_SAMPLE_REPORT"
+   ]
+  },
+  {
+   "key": "real2:109",
+   "set": "real2",
+   "repo": "PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition",
+   "path": "PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition/17_deep_learning/05_backtesting_with_zipline.ipynb",
+   "file": "real2/PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition/17_deep_learning/05_backtesting_with_zipline.ipynb",
+   "side": "train",
+   "grpo": true,
+   "simulates_pnl": true,
+   "yes": [
+    "HINDSIGHT_UNIVERSE"
+   ],
+   "unclear": [
+    "IN_SAMPLE_REPORT"
+   ]
+  },
+  {
+   "key": "real2:110",
+   "set": "real2",
+   "repo": "PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition",
+   "path": "PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition/18_convolutional_neural_nets/08_backtesting_with_zipline.ipynb",
+   "file": "real2/PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition/18_convolutional_neural_nets/08_backtesting_with_zipline.ipynb",
+   "side": "val",
+   "grpo": false,
+   "simulates_pnl": true,
+   "yes": [
+    "HINDSIGHT_UNIVERSE"
+   ],
+   "unclear": [
+    "IN_SAMPLE_REPORT"
+   ]
+  },
+  {
+   "key": "real2:111",
+   "set": "real2",
+   "repo": "QuantConnect_Research",
+   "path": "QuantConnect_Research/Research2Production/Python/02 Random Forest Regression.ipynb",
+   "file": "real2/QuantConnect_Research/Research2Production/Python/02_Random_Forest_Regression.ipynb",
+   "side": "val",
+   "grpo": false,
+   "simulates_pnl": false,
+   "yes": [
+    "SHUFFLED_CV"
+   ],
+   "unclear": [
+    "HINDSIGHT_UNIVERSE",
+    "IN_SAMPLE_REPORT",
+    "LOOKAHEAD_SHIFT"
+   ]
+  },
+  {
+   "key": "real2:112",
+   "set": "real2",
+   "repo": "QuantConnect_Research",
+   "path": "QuantConnect_Research/Scratch Notebooks/Optimization Analysis - Draft.ipynb",
+   "file": "real2/QuantConnect_Research/Scratch_Notebooks/Optimization_Analysis_-_Draft.ipynb",
+   "side": "train",
+   "grpo": false,
+   "simulates_pnl": false,
+   "yes": [],
+   "unclear": [
+    "FULL_SAMPLE_FIT",
+    "HINDSIGHT_UNIVERSE",
+    "IN_SAMPLE_REPORT",
+    "LOOKAHEAD_SHIFT"
+   ]
+  },
+  {
+   "key": "real2:113",
+   "set": "real2",
+   "repo": "QuantConnect_Research",
+   "path": "QuantConnect_Research/Topical/20200601_airlinebuybacks_research.ipynb",
+   "file": "real2/QuantConnect_Research/Topical/20200601_airlinebuybacks_research.ipynb",
+   "side": "train",
+   "grpo": false,
+   "simulates_pnl": false,
+   "yes": [],
+   "unclear": [
+    "FULL_SAMPLE_FIT",
+    "HINDSIGHT_UNIVERSE",
+    "IN_SAMPLE_REPORT",
+    "LOOKAHEAD_SHIFT"
+   ]
+  },
+  {
+   "key": "real2:114",
+   "set": "real2",
+   "repo": "backtesting.py",
+   "path": "backtesting.py/doc/examples/Parameter Heatmap & Optimization.ipynb",
+   "file": "real2/backtesting.py/doc/examples/Parameter_Heatmap___Optimization.ipynb",
+   "side": "test",
+   "grpo": false,
+   "simulates_pnl": true,
+   "yes": [
+    "HINDSIGHT_UNIVERSE",
+    "IN_SAMPLE_REPORT"
+   ],
+   "unclear": []
+  },
+  {
+   "key": "real2:115",
+   "set": "real2",
+   "repo": "cuemacro_finmarketpy",
+   "path": "cuemacro_finmarketpy/finmarketpy_examples/finmarketpy_notebooks/arcticdb_example.ipynb",
+   "file": "real2/cuemacro_finmarketpy/finmarketpy_examples/finmarketpy_notebooks/arcticdb_example.ipynb",
+   "side": "test",
+   "grpo": false,
+   "simulates_pnl": false,
+   "yes": [],
+   "unclear": []
+  },
+  {
+   "key": "real2:116",
+   "set": "real2",
+   "repo": "cuemacro_finmarketpy",
+   "path": "cuemacro_finmarketpy/finmarketpy_examples/finmarketpy_notebooks/market_data_example.ipynb",
+   "file": "real2/cuemacro_finmarketpy/finmarketpy_examples/finmarketpy_notebooks/market_data_example.ipynb",
+   "side": "test",
+   "grpo": false,
+   "simulates_pnl": false,
+   "yes": [],
+   "unclear": []
+  },
+  {
+   "key": "real2:117",
+   "set": "real2",
+   "repo": "cuemacro_finmarketpy",
+   "path": "cuemacro_finmarketpy/finmarketpy_examples/finmarketpy_notebooks/s3_bucket_example.ipynb",
+   "file": "real2/cuemacro_finmarketpy/finmarketpy_examples/finmarketpy_notebooks/s3_bucket_example.ipynb",
+   "side": "test",
+   "grpo": false,
+   "simulates_pnl": false,
+   "yes": [],
+   "unclear": []
+  },
+  {
+   "key": "real2:118",
+   "set": "real2",
+   "repo": "edtechre_pybroker",
+   "path": "edtechre_pybroker/docs/source/notebooks/11. Configuring Parallelization.ipynb",
+   "file": "real2/edtechre_pybroker/docs/source/notebooks/11._Configuring_Parallelization.ipynb",
+   "side": "test",
+   "grpo": false,
+   "simulates_pnl": true,
+   "yes": [
+    "COSTS_MISSING",
+    "HINDSIGHT_UNIVERSE"
+   ],
+   "unclear": []
+  },
+  {
+   "key": "real2:119",
+   "set": "real2",
+   "repo": "edtechre_pybroker",
+   "path": "edtechre_pybroker/docs/source/notebooks/12. Parameter Optimization.ipynb",
+   "file": "real2/edtechre_pybroker/docs/source/notebooks/12._Parameter_Optimization.ipynb",
+   "side": "test",
+   "grpo": false,
+   "simulates_pnl": true,
+   "yes": [
+    "COSTS_MISSING",
+    "IN_SAMPLE_REPORT"
+   ],
+   "unclear": [
+    "HINDSIGHT_UNIVERSE"
+   ]
+  },
+  {
+   "key": "real2:120",
+   "set": "real2",
+   "repo": "edtechre_pybroker",
+   "path": "edtechre_pybroker/docs/source/notebooks/13. Margin Trading.ipynb",
+   "file": "real2/edtechre_pybroker/docs/source/notebooks/13._Margin_Trading.ipynb",
+   "side": "test",
+   "grpo": false,
+   "simulates_pnl": true,
+   "yes": [
+    "COSTS_MISSING"
+   ],
+   "unclear": []
+  },
+  {
+   "key": "real2:121",
+   "set": "real2",
+   "repo": "edtechre_pybroker",
+   "path": "edtechre_pybroker/docs/source/notebooks/14. Modeling Slippage.ipynb",
+   "file": "real2/edtechre_pybroker/docs/source/notebooks/14._Modeling_Slippage.ipynb",
+   "side": "test",
+   "grpo": false,
+   "simulates_pnl": true,
+   "yes": [],
+   "unclear": []
+  },
+  {
+   "key": "real2:122",
+   "set": "real2",
+   "repo": "edtechre_pybroker",
+   "path": "edtechre_pybroker/docs/source/notebooks/15. Multiple Time Intervals.ipynb",
+   "file": "real2/edtechre_pybroker/docs/source/notebooks/15._Multiple_Time_Intervals.ipynb",
+   "side": "test",
+   "grpo": false,
+   "simulates_pnl": true,
+   "yes": [
+    "COSTS_MISSING",
+    "HINDSIGHT_UNIVERSE"
+   ],
+   "unclear": []
+  },
+  {
+   "key": "real2:123",
+   "set": "real2",
+   "repo": "edtechre_pybroker",
+   "path": "edtechre_pybroker/docs/source/notebooks/3. Evaluating with Bootstrap Metrics.ipynb",
+   "file": "real2/edtechre_pybroker/docs/source/notebooks/3._Evaluating_with_Bootstrap_Metrics.ipynb",
+   "side": "test",
+   "grpo": false,
+   "simulates_pnl": true,
+   "yes": [
+    "COSTS_MISSING",
+    "HINDSIGHT_UNIVERSE"
+   ],
+   "unclear": []
+  },
+  {
+   "key": "real2:124",
+   "set": "real2",
+   "repo": "edtechre_pybroker",
+   "path": "edtechre_pybroker/docs/source/notebooks/4. Ranking Long and Short Signals.ipynb",
+   "file": "real2/edtechre_pybroker/docs/source/notebooks/4._Ranking_Long_and_Short_Signals.ipynb",
+   "side": "test",
+   "grpo": false,
+   "simulates_pnl": true,
+   "yes": [
+    "COSTS_MISSING"
+   ],
+   "unclear": []
+  },
+  {
+   "key": "real2:125",
+   "set": "real2",
+   "repo": "edtechre_pybroker",
+   "path": "edtechre_pybroker/docs/source/notebooks/5. Writing Indicators.ipynb",
+   "file": "real2/edtechre_pybroker/docs/source/notebooks/5._Writing_Indicators.ipynb",
+   "side": "test",
+   "grpo": false,
+   "simulates_pnl": true,
+   "yes": [
+    "COSTS_MISSING"
+   ],
+   "unclear": []
+  },
+  {
+   "key": "real2:126",
+   "set": "real2",
+   "repo": "edtechre_pybroker",
+   "path": "edtechre_pybroker/docs/source/notebooks/7. Creating a Custom Data Source.ipynb",
+   "file": "real2/edtechre_pybroker/docs/source/notebooks/7._Creating_a_Custom_Data_Source.ipynb",
+   "side": "test",
+   "grpo": false,
+   "simulates_pnl": true,
+   "yes": [
+    "COSTS_MISSING"
+   ],
+   "unclear": []
+  },
+  {
+   "key": "real2:127",
+   "set": "real2",
+   "repo": "edtechre_pybroker",
+   "path": "edtechre_pybroker/docs/source/notebooks/8. Applying Stops.ipynb",
+   "file": "real2/edtechre_pybroker/docs/source/notebooks/8._Applying_Stops.ipynb",
+   "side": "test",
+   "grpo": false,
+   "simulates_pnl": true,
+   "yes": [
+    "COSTS_MISSING",
+    "HINDSIGHT_UNIVERSE"
+   ],
+   "unclear": []
+  },
+  {
+   "key": "real2:128",
+   "set": "real2",
+   "repo": "edtechre_pybroker",
+   "path": "edtechre_pybroker/docs/source/notebooks/9. Rebalancing Positions.ipynb",
+   "file": "real2/edtechre_pybroker/docs/source/notebooks/9._Rebalancing_Positions.ipynb",
+   "side": "test",
+   "grpo": false,
+   "simulates_pnl": true,
+   "yes": [
+    "COSTS_MISSING",
+    "HINDSIGHT_UNIVERSE"
+   ],
+   "unclear": []
+  },
+  {
+   "key": "real2:129",
+   "set": "real2",
+   "repo": "edtechre_pybroker",
+   "path": "edtechre_pybroker/docs/source/notebooks/FAQs.ipynb",
+   "file": "real2/edtechre_pybroker/docs/source/notebooks/FAQs.ipynb",
+   "side": "test",
+   "grpo": false,
+   "simulates_pnl": true,
+   "yes": [
+    "COSTS_MISSING",
+    "HINDSIGHT_UNIVERSE"
+   ],
+   "unclear": []
+  },
+  {
+   "key": "real2:130",
+   "set": "real2",
+   "repo": "enzoampil_fastquant",
+   "path": "enzoampil_fastquant/examples/2020-04-20-backtest_with_grid_search.ipynb",
+   "file": "real2/enzoampil_fastquant/examples/2020-04-20-backtest_with_grid_search.ipynb",
+   "side": "val",
+   "grpo": false,
+   "simulates_pnl": true,
+   "yes": [
+    "COSTS_MISSING",
+    "IN_SAMPLE_REPORT",
+    "SAME_BAR_FILL"
+   ],
+   "unclear": [
+    "HINDSIGHT_UNIVERSE"
+   ]
+  },
+  {
+   "key": "real2:131",
+   "set": "real2",
+   "repo": "enzoampil_fastquant",
+   "path": "enzoampil_fastquant/examples/2020-10-26-user_defined_strategy.ipynb",
+   "file": "real2/enzoampil_fastquant/examples/2020-10-26-user_defined_strategy.ipynb",
+   "side": "train",
+   "grpo": true,
+   "simulates_pnl": true,
+   "yes": [
+    "COSTS_MISSING",
+    "HINDSIGHT_UNIVERSE",
+    "SAME_BAR_FILL"
+   ],
+   "unclear": []
+  },
+  {
+   "key": "real2:132",
+   "set": "real2",
+   "repo": "enzoampil_fastquant",
+   "path": "enzoampil_fastquant/examples/2021-12-07-backtest_crypto-hourly.ipynb",
+   "file": "real2/enzoampil_fastquant/examples/2021-12-07-backtest_crypto-hourly.ipynb",
+   "side": "train",
+   "grpo": true,
+   "simulates_pnl": true,
+   "yes": [
+    "COSTS_MISSING",
+    "HINDSIGHT_UNIVERSE",
+    "IN_SAMPLE_REPORT",
+    "SAME_BAR_FILL"
+   ],
+   "unclear": []
+  },
+  {
+   "key": "real2:133",
+   "set": "real2",
+   "repo": "enzoampil_fastquant",
+   "path": "enzoampil_fastquant/examples/2022-02-24-backtest_crypto_exit.ipynb",
+   "file": "real2/enzoampil_fastquant/examples/2022-02-24-backtest_crypto_exit.ipynb",
+   "side": "train",
+   "grpo": true,
+   "simulates_pnl": true,
+   "yes": [
+    "COSTS_MISSING",
+    "HINDSIGHT_UNIVERSE",
+    "IN_SAMPLE_REPORT",
+    "SAME_BAR_FILL"
+   ],
+   "unclear": []
+  },
+  {
+   "key": "real2:134",
+   "set": "real2",
+   "repo": "enzoampil_fastquant",
+   "path": "enzoampil_fastquant/examples/2022-03-01-backtest_crypto_short.ipynb",
+   "file": "real2/enzoampil_fastquant/examples/2022-03-01-backtest_crypto_short.ipynb",
+   "side": "val",
+   "grpo": false,
+   "simulates_pnl": true,
+   "yes": [
+    "COSTS_MISSING",
+    "HINDSIGHT_UNIVERSE",
+    "IN_SAMPLE_REPORT",
+    "SAME_BAR_FILL"
+   ],
+   "unclear": []
+  },
+  {
+   "key": "real2:135",
+   "set": "real2",
+   "repo": "enzoampil_fastquant",
+   "path": "enzoampil_fastquant/examples/backtest_disclosures.ipynb",
+   "file": "real2/enzoampil_fastquant/examples/backtest_disclosures.ipynb",
+   "side": "train",
+   "grpo": false,
+   "simulates_pnl": true,
+   "yes": [],
+   "unclear": [
+    "HINDSIGHT_UNIVERSE"
+   ]
+  },
+  {
+   "key": "real2:136",
+   "set": "real2",
+   "repo": "enzoampil_fastquant",
+   "path": "enzoampil_fastquant/examples/jfc_rsi.ipynb",
+   "file": "real2/enzoampil_fastquant/examples/jfc_rsi.ipynb",
+   "side": "train",
+   "grpo": false,
+   "simulates_pnl": true,
+   "yes": [],
+   "unclear": [
+    "HINDSIGHT_UNIVERSE"
+   ]
+  },
+  {
+   "key": "real2:137",
+   "set": "real2",
+   "repo": "enzoampil_fastquant",
+   "path": "enzoampil_fastquant/examples/jfc_support_resistance.ipynb",
+   "file": "real2/enzoampil_fastquant/examples/jfc_support_resistance.ipynb",
+   "side": "train",
+   "grpo": false,
+   "simulates_pnl": true,
+   "yes": [],
+   "unclear": [
+    "HINDSIGHT_UNIVERSE"
+   ]
+  },
+  {
+   "key": "real2:138",
+   "set": "real2",
+   "repo": "enzoampil_fastquant",
+   "path": "enzoampil_fastquant/examples/notif_bot/notif_bot_POC.ipynb",
+   "file": "real2/enzoampil_fastquant/examples/notif_bot/notif_bot_POC.ipynb",
+   "side": "train",
+   "grpo": true,
+   "simulates_pnl": true,
+   "yes": [
+    "COSTS_MISSING",
+    "SAME_BAR_FILL"
+   ],
+   "unclear": [
+    "HINDSIGHT_UNIVERSE"
+   ]
+  },
+  {
+   "key": "real2:139",
+   "set": "real2",
+   "repo": "polakowo_vectorbt",
+   "path": "polakowo_vectorbt/examples/PortfolioOptimization.ipynb",
+   "file": "real2/polakowo_vectorbt/examples/PortfolioOptimization.ipynb",
+   "side": "test",
+   "grpo": false,
+   "simulates_pnl": true,
+   "yes": [
+    "COSTS_MISSING",
+    "FULL_SAMPLE_FIT",
+    "HINDSIGHT_UNIVERSE",
+    "IN_SAMPLE_REPORT",
+    "LOOKAHEAD_SHIFT"
+   ],
+   "unclear": [
+    "SAME_BAR_FILL"
+   ]
+  },
+  {
+   "key": "real2:140",
+   "set": "real2",
+   "repo": "polakowo_vectorbt",
+   "path": "polakowo_vectorbt/examples/StopSignals.ipynb",
+   "file": "real2/polakowo_vectorbt/examples/StopSignals.ipynb",
+   "side": "test",
+   "grpo": false,
+   "simulates_pnl": true,
+   "yes": [
+    "HINDSIGHT_UNIVERSE"
+   ],
+   "unclear": []
+  },
+  {
+   "key": "real2:141",
+   "set": "real2",
+   "repo": "polakowo_vectorbt",
+   "path": "polakowo_vectorbt/examples/TradingSessions.ipynb",
+   "file": "real2/polakowo_vectorbt/examples/TradingSessions.ipynb",
+   "side": "test",
+   "grpo": false,
+   "simulates_pnl": true,
+   "yes": [
+    "COSTS_MISSING"
+   ],
+   "unclear": [
+    "SAME_BAR_FILL"
+   ]
+  },
+  {
+   "key": "real2:142",
+   "set": "real2",
+   "repo": "polakowo_vectorbt",
+   "path": "polakowo_vectorbt/tests/notebooks/portfolio.ipynb",
+   "file": "real2/polakowo_vectorbt/tests/notebooks/portfolio.ipynb",
+   "side": "test",
+   "grpo": false,
+   "simulates_pnl": false,
+   "yes": [],
+   "unclear": []
+  },
+  {
+   "key": "real2:143",
+   "set": "real2",
+   "repo": "polakowo_vectorbt",
+   "path": "polakowo_vectorbt/tests/notebooks/records.ipynb",
+   "file": "real2/polakowo_vectorbt/tests/notebooks/records.ipynb",
+   "side": "test",
+   "grpo": false,
+   "simulates_pnl": false,
+   "yes": [],
+   "unclear": []
+  },
+  {
+   "key": "real2:144",
+   "set": "real2",
+   "repo": "polakowo_vectorbt",
+   "path": "polakowo_vectorbt/tests/notebooks/shortcash.ipynb",
+   "file": "real2/polakowo_vectorbt/tests/notebooks/shortcash.ipynb",
+   "side": "test",
+   "grpo": false,
+   "simulates_pnl": false,
+   "yes": [],
+   "unclear": []
+  },
+  {
+   "key": "real2:145",
+   "set": "real2",
+   "repo": "quantopian_research_public",
+   "path": "quantopian_research_public/advanced_sample_analyses/Employee-to-Earnings-Efficiency.ipynb",
+   "file": "real2/quantopian_research_public/advanced_sample_analyses/Employee-to-Earnings-Efficiency.ipynb",
+   "side": "val",
+   "grpo": false,
+   "simulates_pnl": false,
+   "yes": [],
+   "unclear": []
+  },
+  {
+   "key": "real2:146",
+   "set": "real2",
+   "repo": "quantopian_research_public",
+   "path": "quantopian_research_public/advanced_sample_analyses/Fed-Sentiment-Volatility.ipynb",
+   "file": "real2/quantopian_research_public/advanced_sample_analyses/Fed-Sentiment-Volatility.ipynb",
+   "side": "train",
+   "grpo": true,
+   "simulates_pnl": false,
+   "yes": [],
+   "unclear": []
+  },
+  {
+   "key": "real2:147",
+   "set": "real2",
+   "repo": "quantopian_research_public",
+   "path": "quantopian_research_public/advanced_sample_analyses/Macro-ETFs-and-Fed-Sentiment.ipynb",
+   "file": "real2/quantopian_research_public/advanced_sample_analyses/Macro-ETFs-and-Fed-Sentiment.ipynb",
+   "side": "test",
+   "grpo": false,
+   "simulates_pnl": false,
+   "yes": [],
+   "unclear": []
+  },
+  {
+   "key": "real2:148",
+   "set": "real2",
+   "repo": "quantopian_research_public",
+   "path": "quantopian_research_public/advanced_sample_analyses/Stoploss-Moving-Window.ipynb",
+   "file": "real2/quantopian_research_public/advanced_sample_analyses/Stoploss-Moving-Window.ipynb",
+   "side": "train",
+   "grpo": true,
+   "simulates_pnl": false,
+   "yes": [],
+   "unclear": []
+  },
+  {
+   "key": "real2:149",
+   "set": "real2",
+   "repo": "quantopian_research_public",
+   "path": "quantopian_research_public/advanced_sample_analyses/TSMOM/TS MOM.ipynb",
+   "file": "real2/quantopian_research_public/advanced_sample_analyses/TSMOM/TS_MOM.ipynb",
+   "side": "val",
+   "grpo": false,
+   "simulates_pnl": true,
+   "yes": [
+    "COSTS_MISSING",
+    "SAME_BAR_FILL"
+   ],
+   "unclear": []
+  },
+  {
+   "key": "real2:150",
+   "set": "real2",
+   "repo": "quantopian_research_public",
+   "path": "quantopian_research_public/advanced_sample_analyses/Tesla-and-Oil-(Short).ipynb",
+   "file": "real2/quantopian_research_public/advanced_sample_analyses/Tesla-and-Oil-_Short_.ipynb",
+   "side": "train",
+   "grpo": true,
+   "simulates_pnl": false,
+   "yes": [],
+   "unclear": []
+  },
+  {
+   "key": "real2:151",
+   "set": "real2",
+   "repo": "quantopian_research_public",
+   "path": "quantopian_research_public/drafts/Markowitz-Quantopian-Research.ipynb",
+   "file": "real2/quantopian_research_public/drafts/Markowitz-Quantopian-Research.ipynb",
+   "side": "val",
+   "grpo": false,
+   "simulates_pnl": true,
+   "yes": [
+    "HINDSIGHT_UNIVERSE"
+   ],
+   "unclear": []
+  },
+  {
+   "key": "real2:152",
+   "set": "real2",
+   "repo": "quantopian_research_public",
+   "path": "quantopian_research_public/drafts/Vanderbei.ipynb",
+   "file": "real2/quantopian_research_public/drafts/Vanderbei.ipynb",
+   "side": "train",
+   "grpo": true,
+   "simulates_pnl": true,
+   "yes": [],
+   "unclear": []
+  },
+  {
+   "key": "real2:153",
+   "set": "real2",
+   "repo": "quantopian_research_public",
+   "path": "quantopian_research_public/notebooks/data/accern.alphaone/notebook.ipynb",
+   "file": "real2/quantopian_research_public/notebooks/data/accern.alphaone/notebook.ipynb",
+   "side": "test",
+   "grpo": false,
+   "simulates_pnl": false,
+   "yes": [],
+   "unclear": []
+  },
+  {
+   "key": "real2:154",
+   "set": "real2",
+   "repo": "quantopian_research_public",
+   "path": "quantopian_research_public/notebooks/data/eventvestor._13d_filings/notebook.ipynb",
+   "file": "real2/quantopian_research_public/notebooks/data/eventvestor._13d_filings/notebook.ipynb",
+   "side": "train",
+   "grpo": true,
+   "simulates_pnl": false,
+   "yes": [],
+   "unclear": []
+  },
+  {
+   "key": "real2:155",
+   "set": "real2",
+   "repo": "quantopian_research_public",
+   "path": "quantopian_research_public/notebooks/data/eventvestor.buyback_auth/notebook.ipynb",
+   "file": "real2/quantopian_research_public/notebooks/data/eventvestor.buyback_auth/notebook.ipynb",
+   "side": "train",
+   "grpo": true,
+   "simulates_pnl": false,
+   "yes": [],
+   "unclear": []
+  },
+  {
+   "key": "real2:156",
+   "set": "real2",
+   "repo": "quantopian_research_public",
+   "path": "quantopian_research_public/notebooks/data/eventvestor.dividends/notebook.ipynb",
+   "file": "real2/quantopian_research_public/notebooks/data/eventvestor.dividends/notebook.ipynb",
+   "side": "train",
+   "grpo": true,
+   "simulates_pnl": false,
+   "yes": [],
+   "unclear": []
+  },
+  {
+   "key": "real2:157",
+   "set": "real2",
+   "repo": "quantopian_research_public",
+   "path": "quantopian_research_public/notebooks/data/eventvestor.earnings_calendar/notebook.ipynb",
+   "file": "real2/quantopian_research_public/notebooks/data/eventvestor.earnings_calendar/notebook.ipynb",
+   "side": "test",
+   "grpo": false,
+   "simulates_pnl": false,
+   "yes": [],
+   "unclear": []
+  },
+  {
+   "key": "real2:158",
+   "set": "real2",
+   "repo": "quantopian_research_public",
+   "path": "quantopian_research_public/notebooks/data/eventvestor.issue_equity/notebook.ipynb",
+   "file": "real2/quantopian_research_public/notebooks/data/eventvestor.issue_equity/notebook.ipynb",
+   "side": "train",
+   "grpo": true,
+   "simulates_pnl": false,
+   "yes": [],
+   "unclear": []
+  },
+  {
+   "key": "real2:159",
+   "set": "real2",
+   "repo": "quantopian_research_public",
+   "path": "quantopian_research_public/notebooks/data/psychsignal.stocktwits/notebook.ipynb",
+   "file": "real2/quantopian_research_public/notebooks/data/psychsignal.stocktwits/notebook.ipynb",
+   "side": "train",
+   "grpo": true,
+   "simulates_pnl": false,
+   "yes": [],
+   "unclear": []
+  },
+  {
+   "key": "real2:160",
+   "set": "real2",
+   "repo": "quantopian_research_public",
+   "path": "quantopian_research_public/notebooks/data/quandl.bundesbank_bbk01_wt5511/notebook.ipynb",
+   "file": "real2/quantopian_research_public/notebooks/data/quandl.bundesbank_bbk01_wt5511/notebook.ipynb",
+   "side": "train",
+   "grpo": true,
+   "simulates_pnl": false,
+   "yes": [],
+   "unclear": []
+  },
+  {
+   "key": "real2:161",
+   "set": "real2",
+   "repo": "quantopian_research_public",
+   "path": "quantopian_research_public/notebooks/data/quandl.cboe_rvx/notebook.ipynb",
+   "file": "real2/quantopian_research_public/notebooks/data/quandl.cboe_rvx/notebook.ipynb",
+   "side": "train",
+   "grpo": true,
+   "simulates_pnl": false,
+   "yes": [],
+   "unclear": []
+  },
+  {
+   "key": "real2:162",
+   "set": "real2",
+   "repo": "quantopian_research_public",
+   "path": "quantopian_research_public/notebooks/data/quandl.yahoo_index_vix/notebook.ipynb",
+   "file": "real2/quantopian_research_public/notebooks/data/quandl.yahoo_index_vix/notebook.ipynb",
+   "side": "train",
+   "grpo": true,
+   "simulates_pnl": false,
+   "yes": [],
+   "unclear": []
+  },
+  {
+   "key": "real2:163",
+   "set": "real2",
+   "repo": "quantopian_research_public",
+   "path": "quantopian_research_public/notebooks/data/sentdex.sentiment/notebook.ipynb",
+   "file": "real2/quantopian_research_public/notebooks/data/sentdex.sentiment/notebook.ipynb",
+   "side": "test",
+   "grpo": false,
+   "simulates_pnl": false,
+   "yes": [],
+   "unclear": []
+  },
+  {
+   "key": "real2:164",
+   "set": "real2",
+   "repo": "quantopian_research_public",
+   "path": "quantopian_research_public/notebooks/data/zacks.broker_ratings/notebook.ipynb",
+   "file": "real2/quantopian_research_public/notebooks/data/zacks.broker_ratings/notebook.ipynb",
+   "side": "train",
+   "grpo": true,
+   "simulates_pnl": false,
+   "yes": [],
+   "unclear": []
+  },
+  {
+   "key": "real2:165",
+   "set": "real2",
+   "repo": "quantopian_research_public",
+   "path": "quantopian_research_public/notebooks/data/zacks.earnings_surprises/notebook.ipynb",
+   "file": "real2/quantopian_research_public/notebooks/data/zacks.earnings_surprises/notebook.ipynb",
+   "side": "train",
+   "grpo": false,
+   "simulates_pnl": false,
+   "yes": [],
+   "unclear": [
+    "PUBLICATION_LAG"
+   ]
+  },
+  {
+   "key": "real2:166",
+   "set": "real2",
+   "repo": "quantopian_research_public",
+   "path": "quantopian_research_public/notebooks/lectures/Factor_Based_Risk_Management/notebook.ipynb",
+   "file": "real2/quantopian_research_public/notebooks/lectures/Factor_Based_Risk_Management/notebook.ipynb",
+   "side": "train",
+   "grpo": true,
+   "simulates_pnl": false,
+   "yes": [
+    "LOOKAHEAD_SHIFT"
+   ],
+   "unclear": []
+  },
+  {
+   "key": "real2:167",
+   "set": "real2",
+   "repo": "quantopian_research_public",
+   "path": "quantopian_research_public/notebooks/lectures/Leverage/notebook.ipynb",
+   "file": "real2/quantopian_research_public/notebooks/lectures/Leverage/notebook.ipynb",
+   "side": "test",
+   "grpo": false,
+   "simulates_pnl": false,
+   "yes": [],
+   "unclear": []
+  },
+  {
+   "key": "real2:168",
+   "set": "real2",
+   "repo": "quantopian_research_public",
+   "path": "quantopian_research_public/notebooks/lectures/Long-Short_Equity/notebook.ipynb",
+   "file": "real2/quantopian_research_public/notebooks/lectures/Long-Short_Equity/notebook.ipynb",
+   "side": "train",
+   "grpo": true,
+   "simulates_pnl": false,
+   "yes": [],
+   "unclear": []
+  },
+  {
+   "key": "real2:169",
+   "set": "real2",
+   "repo": "quantopian_research_public",
+   "path": "quantopian_research_public/notebooks/lectures/Mean_Reversion_on_Futures/notebook.ipynb",
+   "file": "real2/quantopian_research_public/notebooks/lectures/Mean_Reversion_on_Futures/notebook.ipynb",
+   "side": "train",
+   "grpo": true,
+   "simulates_pnl": false,
+   "yes": [],
+   "unclear": []
+  },
+  {
+   "key": "real2:170",
+   "set": "real2",
+   "repo": "quantopian_research_public",
+   "path": "quantopian_research_public/notebooks/lectures/Portfolio_Analysis/notebook.ipynb",
+   "file": "real2/quantopian_research_public/notebooks/lectures/Portfolio_Analysis/notebook.ipynb",
+   "side": "train",
+   "grpo": true,
+   "simulates_pnl": false,
+   "yes": [],
+   "unclear": []
+  },
+  {
+   "key": "real2:171",
+   "set": "real2",
+   "repo": "quantopian_research_public",
+   "path": "quantopian_research_public/notebooks/tutorials/5_contest_lesson_11/notebook.ipynb",
+   "file": "real2/quantopian_research_public/notebooks/tutorials/5_contest_lesson_11/notebook.ipynb",
+   "side": "train",
+   "grpo": true,
+   "simulates_pnl": false,
+   "yes": [],
+   "unclear": []
+  },
+  {
+   "key": "real2:172",
+   "set": "real2",
+   "repo": "quantopian_research_public",
+   "path": "quantopian_research_public/presentations/LECTURE_Stanford_Quantopian_Tutorial_and_Markowitz_Optimization.ipynb",
+   "file": "real2/quantopian_research_public/presentations/LECTURE_Stanford_Quantopian_Tutorial_and_Markowitz_Optimization.ipynb",
+   "side": "train",
+   "grpo": true,
+   "simulates_pnl": true,
+   "yes": [
+    "HINDSIGHT_UNIVERSE"
+   ],
+   "unclear": []
+  },
+  {
+   "key": "real2:173",
+   "set": "real2",
+   "repo": "quantopian_research_public",
+   "path": "quantopian_research_public/videos/miscellaneous/dfs/dfs_quant_finance.ipynb",
+   "file": "real2/quantopian_research_public/videos/miscellaneous/dfs/dfs_quant_finance.ipynb",
+   "side": "test",
+   "grpo": false,
+   "simulates_pnl": false,
+   "yes": [],
+   "unclear": []
+  },
+  {
+   "key": "real2:174",
+   "set": "real2",
+   "repo": "rolling-panda-san_notebooks",
+   "path": "rolling-panda-san_notebooks/commodity_basis_momentum.ipynb",
+   "file": "real2/rolling-panda-san_notebooks/commodity_basis_momentum.ipynb",
+   "side": "train",
+   "grpo": true,
+   "simulates_pnl": true,
+   "yes": [
+    "COSTS_MISSING"
+   ],
+   "unclear": [
+    "SAME_BAR_FILL"
+   ]
+  },
+  {
+   "key": "real2:175",
+   "set": "real2",
+   "repo": "rolling-panda-san_notebooks",
+   "path": "rolling-panda-san_notebooks/commodity_basis_reversal.ipynb",
+   "file": "real2/rolling-panda-san_notebooks/commodity_basis_reversal.ipynb",
+   "side": "val",
+   "grpo": false,
+   "simulates_pnl": true,
+   "yes": [
+    "COSTS_MISSING"
+   ],
+   "unclear": []
+  },
+  {
+   "key": "real2:176",
+   "set": "real2",
+   "repo": "rolling-panda-san_notebooks",
+   "path": "rolling-panda-san_notebooks/commodity_crack_spread_stat_arb.ipynb",
+   "file": "real2/rolling-panda-san_notebooks/commodity_crack_spread_stat_arb.ipynb",
+   "side": "train",
+   "grpo": true,
+   "simulates_pnl": true,
+   "yes": [
+    "COSTS_MISSING"
+   ],
+   "unclear": [
+    "SAME_BAR_FILL"
+   ]
+  },
+  {
+   "key": "real2:177",
+   "set": "real2",
+   "repo": "rolling-panda-san_notebooks",
+   "path": "rolling-panda-san_notebooks/commodity_crush_spread_stat_arb.ipynb",
+   "file": "real2/rolling-panda-san_notebooks/commodity_crush_spread_stat_arb.ipynb",
+   "side": "train",
+   "grpo": true,
+   "simulates_pnl": true,
+   "yes": [
+    "COSTS_MISSING",
+    "FULL_SAMPLE_FIT",
+    "IN_SAMPLE_REPORT",
+    "LOOKAHEAD_SHIFT"
+   ],
+   "unclear": [
+    "SAME_BAR_FILL"
+   ]
+  },
+  {
+   "key": "real2:178",
+   "set": "real2",
+   "repo": "rolling-panda-san_notebooks",
+   "path": "rolling-panda-san_notebooks/commodity_intra_curve.ipynb",
+   "file": "real2/rolling-panda-san_notebooks/commodity_intra_curve.ipynb",
+   "side": "train",
+   "grpo": true,
+   "simulates_pnl": true,
+   "yes": [
+    "COSTS_MISSING"
+   ],
+   "unclear": [
+    "SAME_BAR_FILL"
+   ]
+  },
+  {
+   "key": "real2:179",
+   "set": "real2",
+   "repo": "rolling-panda-san_notebooks",
+   "path": "rolling-panda-san_notebooks/commodity_momentum.ipynb",
+   "file": "real2/rolling-panda-san_notebooks/commodity_momentum.ipynb",
+   "side": "val",
+   "grpo": false,
+   "simulates_pnl": true,
+   "yes": [
+    "COSTS_MISSING"
+   ],
+   "unclear": [
+    "SAME_BAR_FILL"
+   ]
+  },
+  {
+   "key": "real2:180",
+   "set": "real2",
+   "repo": "rolling-panda-san_notebooks",
+   "path": "rolling-panda-san_notebooks/commodity_skewness.ipynb",
+   "file": "real2/rolling-panda-san_notebooks/commodity_skewness.ipynb",
+   "side": "train",
+   "grpo": true,
+   "simulates_pnl": true,
+   "yes": [
+    "COSTS_MISSING"
+   ],
+   "unclear": [
+    "SAME_BAR_FILL"
+   ]
+  },
+  {
+   "key": "real2:181",
+   "set": "real2",
+   "repo": "rolling-panda-san_notebooks",
+   "path": "rolling-panda-san_notebooks/commodity_term_structure.ipynb",
+   "file": "real2/rolling-panda-san_notebooks/commodity_term_structure.ipynb",
+   "side": "train",
+   "grpo": true,
+   "simulates_pnl": true,
+   "yes": [
+    "COSTS_MISSING"
+   ],
+   "unclear": [
+    "SAME_BAR_FILL"
+   ]
+  },
+  {
+   "key": "real2:182",
+   "set": "real2",
+   "repo": "rolling-panda-san_notebooks",
+   "path": "rolling-panda-san_notebooks/commodity_trend_following_chinese_futures.ipynb",
+   "file": "real2/rolling-panda-san_notebooks/commodity_trend_following_chinese_futures.ipynb",
+   "side": "train",
+   "grpo": true,
+   "simulates_pnl": true,
+   "yes": [
+    "COSTS_MISSING"
+   ],
+   "unclear": [
+    "SAME_BAR_FILL"
+   ]
+  },
+  {
+   "key": "real2:183",
+   "set": "real2",
+   "repo": "rolling-panda-san_notebooks",
+   "path": "rolling-panda-san_notebooks/cross_asset_skewness.ipynb",
+   "file": "real2/rolling-panda-san_notebooks/cross_asset_skewness.ipynb",
+   "side": "train",
+   "grpo": true,
+   "simulates_pnl": true,
+   "yes": [
+    "COSTS_MISSING"
+   ],
+   "unclear": [
+    "SAME_BAR_FILL"
+   ]
+  },
+  {
+   "key": "real2:184",
+   "set": "real2",
+   "repo": "rolling-panda-san_notebooks",
+   "path": "rolling-panda-san_notebooks/futures_active_contracts.ipynb",
+   "file": "real2/rolling-panda-san_notebooks/futures_active_contracts.ipynb",
+   "side": "train",
+   "grpo": true,
+   "simulates_pnl": false,
+   "yes": [],
+   "unclear": []
+  },
+  {
+   "key": "real2:185",
+   "set": "real2",
+   "repo": "rolling-panda-san_notebooks",
+   "path": "rolling-panda-san_notebooks/futures_long_only.ipynb",
+   "file": "real2/rolling-panda-san_notebooks/futures_long_only.ipynb",
+   "side": "train",
+   "grpo": true,
+   "simulates_pnl": true,
+   "yes": [
+    "COSTS_MISSING"
+   ],
+   "unclear": [
+    "SAME_BAR_FILL"
+   ]
+  },
+  {
+   "key": "real2:186",
+   "set": "real2",
+   "repo": "rolling-panda-san_notebooks",
+   "path": "rolling-panda-san_notebooks/fx_carry.ipynb",
+   "file": "real2/rolling-panda-san_notebooks/fx_carry.ipynb",
+   "side": "train",
+   "grpo": true,
+   "simulates_pnl": true,
+   "yes": [
+    "COSTS_MISSING"
+   ],
+   "unclear": [
+    "SAME_BAR_FILL"
+   ]
+  },
+  {
+   "key": "real2:187",
+   "set": "real2",
+   "repo": "rolling-panda-san_notebooks",
+   "path": "rolling-panda-san_notebooks/inverse_option.ipynb",
+   "file": "real2/rolling-panda-san_notebooks/inverse_option.ipynb",
+   "side": "train",
+   "grpo": true,
+   "simulates_pnl": false,
+   "yes": [],
+   "unclear": []
+  },
+  {
+   "key": "real2:188",
+   "set": "real2",
+   "repo": "rolling-panda-san_notebooks",
+   "path": "rolling-panda-san_notebooks/overnight_returns.ipynb",
+   "file": "real2/rolling-panda-san_notebooks/overnight_returns.ipynb",
+   "side": "train",
+   "grpo": true,
+   "simulates_pnl": true,
+   "yes": [
+    "COSTS_MISSING"
+   ],
+   "unclear": [
+    "SAME_BAR_FILL"
+   ]
+  },
+  {
+   "key": "real2:189",
+   "set": "real2",
+   "repo": "rolling-panda-san_notebooks",
+   "path": "rolling-panda-san_notebooks/realised_volatility.ipynb",
+   "file": "real2/rolling-panda-san_notebooks/realised_volatility.ipynb",
+   "side": "train",
+   "grpo": true,
+   "simulates_pnl": true,
+   "yes": [
+    "COSTS_MISSING"
+   ],
+   "unclear": [
+    "SAME_BAR_FILL"
+   ]
+  },
+  {
+   "key": "real2:190",
+   "set": "real2",
+   "repo": "rolling-panda-san_notebooks",
+   "path": "rolling-panda-san_notebooks/the_virtue_of_complexity_everywhere.ipynb",
+   "file": "real2/rolling-panda-san_notebooks/the_virtue_of_complexity_everywhere.ipynb",
+   "side": "train",
+   "grpo": true,
+   "simulates_pnl": true,
+   "yes": [
+    "COSTS_MISSING"
+   ],
+   "unclear": [
+    "SAME_BAR_FILL"
+   ]
+  },
+  {
+   "key": "real2:191",
+   "set": "real2",
+   "repo": "rolling-panda-san_notebooks",
+   "path": "rolling-panda-san_notebooks/trend_following_baltas2020.ipynb",
+   "file": "real2/rolling-panda-san_notebooks/trend_following_baltas2020.ipynb",
+   "side": "train",
+   "grpo": true,
+   "simulates_pnl": true,
+   "yes": [
+    "COSTS_MISSING"
+   ],
+   "unclear": [
+    "SAME_BAR_FILL"
+   ]
+  },
+  {
+   "key": "real2:192",
+   "set": "real2",
+   "repo": "rolling-panda-san_notebooks",
+   "path": "rolling-panda-san_notebooks/trend_following_breakout.ipynb",
+   "file": "real2/rolling-panda-san_notebooks/trend_following_breakout.ipynb",
+   "side": "val",
+   "grpo": false,
+   "simulates_pnl": true,
+   "yes": [
+    "COSTS_MISSING"
+   ],
+   "unclear": [
+    "SAME_BAR_FILL"
+   ]
+  }
+ ]
+}

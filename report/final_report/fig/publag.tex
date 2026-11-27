@@ -1,0 +1,14 @@
+\begin{tikzpicture}
+\begin{axis}[qa, xbar, width=0.72\linewidth, height=5.0cm, bar width=8pt, xmin=0, xmax=23.5,
+  symbolic y coords={Untrained,{First-round, code only},{First-round, tools},{Claude, code only},{Claude, tools},{Rules, code only}}, ytick={Untrained,{First-round, code only},{First-round, tools},{Claude, code only},{Claude, tools},{Rules, code only}},
+  y tick label style={font=\scriptsize}, xlabel={Flawed pairs found (of 20)},
+  nodes near coords={\pgfmathprintnumber\pgfplotspointmeta}, nodes near coords align=horizontal, every node near coord/.append style={font=\scriptsize},
+  enlarge y limits=0.12]
+\addplot[fill=rulest, draw=none, bar shift=0pt] coordinates {(20,{Rules, code only})};
+\addplot[fill=claude, draw=none, bar shift=0pt] coordinates {(19,{Claude, tools})};
+\addplot[fill=claudet, draw=none, bar shift=0pt] coordinates {(20,{Claude, code only})};
+\addplot[fill=ours, draw=none, bar shift=0pt] coordinates {(14,{First-round, tools})};
+\addplot[fill=ourst, draw=none, bar shift=0pt] coordinates {(18,{First-round, code only})};
+\addplot[fill=untr, draw=none, bar shift=0pt] coordinates {(0,Untrained)};
+\end{axis}
+\end{tikzpicture}

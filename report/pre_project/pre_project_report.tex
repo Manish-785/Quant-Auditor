@@ -1,0 +1,298 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=2.2cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{enumitem}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
+\usepackage[hidelinks]{hyperref}
+
+\setlist{itemsep=2pt,topsep=4pt}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+
+\title{\textbf{Quant Auditor: Small Language Models that Audit Trading Backtests\\and Extract Point-in-Time Fundamentals}\\[4pt]
+\large IE 624 --- Pre-Project Report}
+\author{Manish Singh (23B0354) \and Arpita [Surname] ([Roll number])}
+\date{}
+
+\begin{document}
+\maketitle
+
+\section{Introduction}
+
+A backtest simulates how a trading strategy would have performed on historical data, and it is
+the main evidence behind most quantitative strategies. Backtests are easy to get wrong in ways
+that make results look better than they are: a signal that uses data from after the decision
+(look-ahead), orders filled at the close of the bar that produced the signal, no trading costs,
+a universe of stocks chosen with hindsight, or parameters tuned on the same data the result is
+reported on~\cite{bailey2017pbo,lopezdeprado2018,harvey2016}. In strategies built on company
+fundamentals, a further and common error is to use an accounting number before it was actually
+published: a quarter's earnings are filed weeks after the quarter ends, so dating them by the
+end of the period leaks future information.
+
+Reviewing backtest code for these flaws is slow, requires expertise and does not scale to the
+thousands of public notebooks and strategy scripts that exist. Large language models (LLMs) can
+read code, but recent work shows that prompted LLMs raise many false alarms when asked to judge
+whether a backtest is flawed, even on clean code~\cite{rigged2026}, and that reviewer agents can
+approve a leaking feature by reasoning about intent instead of checking what the code
+does~\cite{aqua2026}. The same pipeline also needs reliable inputs: fundamental data extracted
+from SEC filings must be correct and dated by when it became public.
+
+In this project we propose to build \emph{Quant Auditor}, a pipeline of small, fine-tuned
+open-weight language models (about 4B parameters) that (i) extract point-in-time fundamental
+facts from SEC filings with verifiable citations, and (ii) audit backtest code for methodology
+flaws by \emph{running} diagnostic experiments on the code rather than only reading it. Both
+models are trained under a strict compute budget (free Kaggle GPUs).
+
+\section{Problem Statement and Objectives}
+
+Given the code of a backtest (a script or notebook) and what it printed, the auditor must decide
+whether the backtest is methodologically flawed, name each flaw, point to the responsible line,
+and estimate how much the flaw inflates the reported result (severity). Given a section of a
+10-K or 10-Q filing, the extractor must return the financial facts it reports, each with its
+value, scale, period and the exact text span it was read from.
+
+\paragraph{Objectives.}
+\begin{enumerate}[label=\textbf{O\arabic*.}]
+  \item \textbf{Benchmark.} Build a dataset of backtests with injected methodology flaws, each
+        paired with a matched clean control that differs only in the flaw, and measure the
+        severity of every flaw by actually running both versions.
+  \item \textbf{Auditor agent.} Train a small model to audit backtests in a multi-turn loop with
+        executable diagnostic tools, first by supervised fine-tuning on scripted expert
+        trajectories, then by reinforcement learning with a verifiable reward.
+  \item \textbf{Extractor.} Train a small model to extract 22 fundamental concepts from SEC
+        filings with source spans that can be checked automatically against the filing text.
+  \item \textbf{Pipeline.} Connect the two: extracted point-in-time fundamentals feed
+        fundamental strategies, which the auditor then checks; measure how extraction errors
+        propagate into backtest results.
+  \item \textbf{Evaluation on real code.} Compare the trained auditor with an untrained model, a
+        fixed rule-based baseline and a prompted frontier model, on held-out synthetic
+        strategies and on hand-labelled public backtest notebooks.
+\end{enumerate}
+
+\section{Proposed Approach}
+
+\subsection{System overview}
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[
+  box/.style={draw, rounded corners=3pt, align=center, minimum height=1.0cm,
+              text width=2.55cm, font=\small},
+  arr/.style={-{Stealth[length=2.2mm]}, thick}]
+  \node[box] (filing) {SEC filings\\(10-K, 10-Q)};
+  \node[box, right=0.55cm of filing] (ext) {Extractor\\(fine-tuned 4B)};
+  \node[box, right=0.55cm of ext] (fund) {Point-in-time\\fundamentals table};
+  \node[box, right=0.55cm of fund] (strat) {Strategy\\backtests};
+  \node[box, below=0.9cm of strat] (aud) {Auditor agent\\(fine-tuned 4B)};
+  \node[box, left=0.55cm of aud] (tools) {Diagnostic tools\\(run the code)};
+  \node[box, left=0.55cm of tools] (report) {Audit: flaws,\\lines, severity};
+  \draw[arr] (filing) -- (ext);
+  \draw[arr] (ext) -- (fund);
+  \draw[arr] (fund) -- (strat);
+  \draw[arr] (strat) -- (aud);
+  \draw[arr, <->] (aud) -- (tools);
+  \draw[arr] (tools) -- (report);
+\end{tikzpicture}
+\caption{The proposed pipeline. The extractor turns filings into dated facts; strategies use
+them; the auditor reviews strategy code by calling tools that execute it.}
+\end{figure}
+
+\subsection{Flaw taxonomy}
+
+Table~\ref{tab:flaws} lists the flaw types the auditor will detect. They cover the most common
+backtest errors in the literature~\cite{lopezdeprado2018,bailey2017pbo,wiecki2016} and the
+pipeline-specific error of using fundamentals before publication~\cite{famafrench1992,chen2022}.
+
+\begin{table}[h]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}lL@{}}
+\toprule
+Flaw type & Description \\
+\midrule
+\texttt{COSTS\_MISSING} & No trading costs, or costs defined but not applied \\
+\texttt{SAME\_BAR\_FILL} & Orders filled at the close of the bar that produced the signal \\
+\texttt{LOOKAHEAD\_SHIFT} & The signal uses data from after the decision \\
+\texttt{FWD\_LABEL\_OVERLAP} & Forward-looking ML labels overlap the train/test boundary \\
+\texttt{SHUFFLED\_CV} & Random train/test split or cross-validation on a time series \\
+\texttt{FULL\_SAMPLE\_FIT} & Parameters, scalers or models fitted on the full sample \\
+\texttt{HINDSIGHT\_UNIVERSE} & Assets chosen with hindsight (e.g.\ today's winners) \\
+\texttt{IN\_SAMPLE\_REPORT} & Parameters chosen on the data the result is reported on \\
+\texttt{PUBLICATION\_LAG} & Fundamental data used before it was filed \\
+\bottomrule
+\end{tabularx}
+\caption{Flaw taxonomy.}
+\label{tab:flaws}
+\end{table}
+
+\subsection{Benchmark with matched controls and measured severity}
+
+We will write parameterised strategy templates in four families (trend and momentum, mean
+reversion, cross-sectional ranking, machine learning) plus a fundamental family that ranks
+companies on profitability ratios. Each template has \emph{slots} where a flaw can be injected.
+For every sampled instance we render a flawed version and a matched clean control that differs
+only at the flawed slot, so a model cannot succeed by recognising a template or a code style.
+Both versions are run on real daily prices, and the flaw's severity is measured from its effect:
+the change in Sharpe ratio against its true fix (with a significance test) for timing and
+leakage flaws, and the break-even cost per trade against a realistic cost range for missing
+costs. Realistic costs come from a cost model with bid--ask spread estimates~\cite{ardia2024edge,corwin2012}
+and regulatory and broker fees. Strategy templates will be split into training and held-out
+test templates, so that evaluation measures generalisation to unseen strategies.
+
+\subsection{Auditor agent}
+
+The auditor works in a multi-turn loop. It reads the code with line numbers and may call tools
+that run the code in a sandbox:
+\begin{itemize}
+  \item \textbf{truncation test:} re-runs the code on data cut at several dates and reports
+        whether any earlier value changes (evidence of look-ahead or publication lag);
+  \item \textbf{patch and run:} applies a proposed fix and compares the Sharpe ratio before and
+        after with a paired test;
+  \item \textbf{positions test:} recomputes the strategy's positions through a reference engine
+        to measure turnover, fill timing and the break-even trading cost.
+\end{itemize}
+It ends by submitting a structured audit (verdict, findings with type, line, severity and the
+tool call that supports them). Training proceeds in two stages, inspired by tool-using agents
+and recent reasoning models~\cite{yao2023react,shao2024deepseekmath}: (1) supervised fine-tuning
+with QLoRA~\cite{dettmers2023qlora} on trajectories produced by a scripted teacher that knows the
+injected flaw and demonstrates how to investigate it; (2) Group Relative Policy
+Optimization (GRPO)~\cite{shao2024deepseekmath} with a verifiable reward computed from the
+labels: correct verdict, correct flaw types, lines and severity, a large penalty for false
+alarms on clean controls, and a penalty for numbers not supported by any tool output.
+
+\subsection{Extractor}
+
+The extractor reads chunks of 10-K and 10-Q filings (one statement or table per chunk) and
+returns a JSON list of facts for 22 concepts (revenue, net income, assets, equity, cash flows,
+EPS and others), each with value as printed, scale, unit, period end and the verbatim source
+span. Labels are derived from the companies' XBRL data and verified against the filing text.
+Every output is checked automatically: a fact counts as hallucinated if its span is not in the
+text or does not contain its number~\cite{gao2023alce}. Extracted facts are dated by their
+filing date to form a point-in-time fundamentals table. Data will be split by company and by
+time so that the test set contains unseen companies and later fiscal years.
+
+\subsection{Pipeline experiment}
+
+Fundamental strategies will be run on the table built from the extractor's outputs and on a
+verified gold table, and the differences in Sharpe ratio and holdings will measure how
+extraction errors propagate. Controlled error injection at increasing rates will give a
+dose--response curve. The auditor's \texttt{PUBLICATION\_LAG} evidence will be checked on both
+tables.
+
+\section{Data, Models and Tools}
+
+\begin{table}[h]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}lL@{}}
+\toprule
+Component & Planned choice \\
+\midrule
+Market data & Daily prices for US stocks and ETFs (yfinance) \\
+Filings & SEC EDGAR 10-K/10-Q filings and XBRL company facts for about 250 companies \\
+Real test code & Public backtest notebooks from open-source libraries and books (backtesting.py,
+  backtrader, vectorbt, pybroker, fastquant, zipline, Quantopian research, QuantConnect) \\
+Base model & Qwen3-4B-Instruct-2507 (fallback: Qwen3-1.7B) \\
+Training & Unsloth / QLoRA for SFT; GRPO with rollouts served by vLLM \\
+Compute & Kaggle notebooks, 2$\times$T4 GPUs, about 30 GPU-hours per week per account \\
+Baselines & Untrained base model; fixed rule-based checker; a prompted frontier model with the
+  same tools (via Kaggle's model access) \\
+\bottomrule
+\end{tabularx}
+\caption{Data, models and tools.}
+\end{table}
+
+\section{Evaluation Plan}
+
+\paragraph{Auditor.} On held-out templates: verdict accuracy, false-alarm rate on clean
+controls, detection rate, macro F1 over flaw types, line localisation, severity accuracy and
+mean reward, with and without tools (code only). All metrics will be reported with 95\%
+bootstrap intervals that resample flawed/clean pairs, and models will be compared with paired
+differences on the same items. On real notebooks, which are mostly not runnable outside their
+original environment, the auditor works from the code alone and is scored per flaw type
+(precision, recall, F1) against hand labels made with a written labelling guide.
+
+\paragraph{Extractor.} Schema validity, value recall and precision at the printed precision,
+scale and unit errors, and the citation-verified hallucination rate, compared with the untrained
+base model.
+
+\paragraph{Pipeline.} Change in Sharpe ratio and in holdings between strategies run on extracted
+and gold fundamentals, and the dose--response under injected errors.
+
+\section{Timeline and Roles}
+
+\begin{table}[h]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}lL@{}}
+\toprule
+Week & Plan \\
+\midrule
+1 & Interfaces and contracts; backtest engine; cost model; first strategy templates \\
+2 & Flaw injection with matched controls and measured severity; diagnostics and sandbox;
+    extractor data pipeline and labels \\
+3 & Multi-turn environment and scripted teacher; first SFT runs (auditor and extractor) \\
+4 & Prompted baselines; SFT iterations; fundamental templates and \texttt{PUBLICATION\_LAG} \\
+5 & GRPO for the auditor; extractor evaluation; pipeline experiment \\
+6 & Real-notebook labelling and evaluation; frontier and rule baselines \\
+7 & Analysis, report and presentation \\
+\bottomrule
+\end{tabularx}
+\caption{Planned timeline.}
+\end{table}
+
+\noindent\textbf{Roles.} \emph{Person A (Manish):} strategy templates, cost model, flaw injection
+and benchmark, diagnostics, auditor environment, auditor training and evaluation.
+\emph{Person B (Arpita):} SEC filing pipeline, extractor data and training, training
+infrastructure, extractor evaluation. The pipeline experiment and the final evaluation are
+joint.
+
+\section{Risks and Mitigations}
+
+\begin{itemize}
+  \item \textbf{Limited compute.} Small models, QLoRA, a 9-hour session design and two Kaggle
+        accounts; SFT before RL so that GRPO starts from a competent policy.
+  \item \textbf{Shortcut learning.} Matched clean controls, held-out templates and a fixed
+        rule-based baseline to detect whether the benchmark can be solved by surface patterns.
+  \item \textbf{Synthetic-to-real gap.} Evaluation on hand-labelled real notebooks, not only on
+        generated code.
+  \item \textbf{Label quality.} Severity measured by running the code; extractor labels verified
+        against filing text; a written labelling guide for real notebooks.
+\end{itemize}
+
+\begin{thebibliography}{99}\small
+\bibitem{bailey2017pbo} D.~H. Bailey, J.~Borwein, M.~L\'opez de Prado and Q.~J. Zhu.
+  The probability of backtest overfitting. \emph{Journal of Computational Finance}, 2017.
+\bibitem{lopezdeprado2018} M.~L\'opez de Prado. \emph{Advances in Financial Machine Learning}.
+  Wiley, 2018.
+\bibitem{harvey2016} C.~R. Harvey, Y.~Liu and H.~Zhu. \ldots and the cross-section of expected
+  returns. \emph{Review of Financial Studies}, 2016.
+\bibitem{wiecki2016} T.~Wiecki, A.~Campbell, J.~Lent and J.~Stauth. All that glitters is not
+  gold: comparing backtest and out-of-sample performance on a large cohort of trading
+  algorithms. \emph{Journal of Investing}, 2016.
+\bibitem{rigged2026} Can LLMs catch a rigged backtest? A clean-control calibration benchmark.
+  arXiv preprint, 2026.
+\bibitem{aqua2026} AQuA: recursively self-improving quantitative trading research agents.
+  arXiv preprint, 2026.
+\bibitem{famafrench1992} E.~F. Fama and K.~R. French. The cross-section of expected stock
+  returns. \emph{Journal of Finance}, 1992.
+\bibitem{chen2022} A.~Y. Chen and T.~Zimmermann. Open source cross-sectional asset pricing.
+  \emph{Critical Finance Review}, 2022.
+\bibitem{ardia2024edge} D.~Ardia, E.~Guidotti and T.~A. Kroencke. Efficient estimation of
+  bid--ask spreads from open, high, low, and close prices. \emph{Journal of Financial
+  Economics}, 2024.
+\bibitem{corwin2012} S.~A. Corwin and P.~Schultz. A simple way to estimate bid-ask spreads from
+  daily high and low prices. \emph{Journal of Finance}, 2012.
+\bibitem{yao2023react} S.~Yao et al. ReAct: synergizing reasoning and acting in language models.
+  \emph{ICLR}, 2023.
+\bibitem{shao2024deepseekmath} Z.~Shao et al. DeepSeekMath: pushing the limits of mathematical
+  reasoning in open language models. arXiv:2402.03300, 2024.
+\bibitem{dettmers2023qlora} T.~Dettmers, A.~Pagnoni, A.~Holtzman and L.~Zettlemoyer. QLoRA:
+  efficient finetuning of quantized LLMs. \emph{NeurIPS}, 2023.
+\bibitem{gao2023alce} T.~Gao, H.~Yen, J.~Yu and D.~Chen. Enabling large language models to
+  generate text with citations. \emph{EMNLP}, 2023.
+\end{thebibliography}
+
+\end{document}

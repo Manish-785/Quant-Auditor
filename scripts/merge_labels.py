@@ -47,6 +47,11 @@ TYPE_COLUMNS = {
 LEAKAGE = ("lookahead_shift", "fwd_label_overlap", "shuffled_cv", "full_sample_fit")
 LABEL_COLUMNS = ["simulates_pnl", "costs", *TYPE_COLUMNS]
 ALLOWED = {name: allowed for name, allowed, _ in COLUMNS if allowed}
+# "n.a." (the flaw cannot apply, e.g. no trading) is accepted in every flaw column and scored
+# as not present
+for _col in TYPE_COLUMNS:
+    if "n.a." not in ALLOWED[_col]:
+        ALLOWED[_col] = ALLOWED[_col] + ["n.a."]
 
 
 def read_sheet(path: Path) -> list[dict]:
@@ -65,8 +70,10 @@ def read_sheet(path: Path) -> list[dict]:
     return out
 
 
-def check(rows: list[dict], who: str) -> list[str]:
+def check(rows: list[dict], who: str, warnings: list[str] | None = None) -> list[str]:
+    """Errors (values the merge cannot use); a 'yes' without evidence is only a warning."""
     errors = []
+    warnings = [] if warnings is None else warnings
     for r in rows:
         if not any(r.get(c) for c in LABEL_COLUMNS):
             continue  # not started: counted as not labelled, not as an error
@@ -77,7 +84,7 @@ def check(rows: list[dict], who: str) -> list[str]:
             elif v not in ALLOWED[col]:
                 errors.append(f"{who} {r['id']}: {col} = {v!r}, not one of {ALLOWED[col]}")
         if any(r.get(c) == "yes" for c in TYPE_COLUMNS) and not r.get("evidence"):
-            errors.append(f"{who} {r['id']}: a 'yes' without evidence")
+            warnings.append(f"{who} {r['id']}: a 'yes' without evidence")
     return errors
 
 
@@ -118,7 +125,8 @@ def main() -> None:
     with (pack / "assignment.csv").open(encoding="utf-8") as fh:
         assignment = {r["id"]: r for r in csv.DictReader(fh)}
     sheets = {p.stem.removeprefix("labels_"): read_sheet(p) for p in sorted(pack.glob("labels_*.xlsx"))}
-    errors = [e for who, rows in sheets.items() for e in check(rows, who)]
+    warnings: list[str] = []
+    errors = [e for who, rows in sheets.items() for e in check(rows, who, warnings)]
     by_id: dict[str, dict[str, dict]] = {}
     for who, rows in sheets.items():
         for r in rows:
@@ -207,6 +215,7 @@ def main() -> None:
     (pack / "recheck_vs_first.json").write_text(json.dumps(cmp, indent=1) + "\n")
 
     print(json.dumps({"sheets": {w: len(r) for w, r in sheets.items()}, "errors": len(errors),
+                      "warnings": len(warnings),
                       "double_labelled_complete": f"{len(complete)}/{len(double)}",
                       "disagreements": len(dis_rows), "unsettled": len(unsettled),
                       "audited_v2": len(merged["new"]), "recheck": len(merged["recheck"])},

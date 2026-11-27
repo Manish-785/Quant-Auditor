@@ -1,0 +1,10 @@
+\begin{tikzpicture}[font=\small,
+  st/.style={align=left, text width=4.7cm, inner sep=3pt},
+  arr/.style={-{Stealth[length=2.2mm]}, thick, inkgrey, shorten >=2pt, shorten <=2pt}]
+\node[st, anchor=north west] (a) at (0,0) {\textbf{Roll out}\\ \footnotesize\color{inkgrey} with the current policy\\[2pt] \footnotesize\color{black} 4 flawed / clean pairs per step\\ 4 episodes per item\\ temperature 1, real tools};
+\node[st, anchor=north west] (b) at (5.6,0) {\textbf{Score}\\ \footnotesize\color{inkgrey} in the audit environment\\[2pt] \footnotesize\color{black} reward per episode\\ advantage within its group\\ equal-reward groups dropped};
+\node[st, anchor=north west] (c) at (11.2,0) {\textbf{Update}\\ \footnotesize\color{inkgrey} the LoRA adapter only\\[2pt] \footnotesize\color{black} AdamW, learning rate $5\times10^{-6}$\\ gradient clip 1.0\\ KL to the SFT model optional};
+\draw[arr] ($(a.north east)+(-0.4,-0.3)$) -- ($(b.north west)+(0,-0.3)$);
+\draw[arr] ($(b.north east)+(-0.4,-0.3)$) -- ($(c.north west)+(0,-0.3)$);
+\draw[arr] ($(c.south)+(0,-0.05)$) -- ++(0,-0.4) -| node[pos=0.25, below, font=\footnotesize, text=inkgrey]{the updated policy plays the next step (rollouts run during the update)} ($(a.south)+(0,-0.05)$);
+\end{tikzpicture}

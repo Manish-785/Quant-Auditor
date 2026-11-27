@@ -1,0 +1,74 @@
+{
+ "all|Fixed rules (no model)": {
+  "micro_f1": 0.4104803493449782,
+  "micro_precision": 0.47,
+  "micro_recall": 0.3643410852713178,
+  "any_flaw_agreement": 0.6859504132231405
+ },
+ "all|Untrained Qwen3-4B": {
+  "micro_f1": 0.4306569343065693,
+  "micro_precision": 0.4068965517241379,
+  "micro_recall": 0.4573643410852713,
+  "any_flaw_agreement": 0.7107438016528925
+ },
+ "all|Claude Sonnet 5.5, prompted": {
+  "micro_f1": 0.6451612903225806,
+  "micro_precision": 0.7954545454545454,
+  "micro_recall": 0.5426356589147286,
+  "any_flaw_agreement": 0.8677685950413223
+ },
+ "all|GRPO v6 (ours)": {
+  "micro_f1": 0.32098765432098764,
+  "micro_precision": 0.26666666666666666,
+  "micro_recall": 0.40310077519379844,
+  "any_flaw_agreement": 0.6528925619834711
+ },
+ "new 92|Fixed rules (no model)": {
+  "micro_f1": 0.4,
+  "micro_precision": 0.4189189189189189,
+  "micro_recall": 0.38271604938271603,
+  "any_flaw_agreement": 0.6956521739130435
+ },
+ "new 92|Untrained Qwen3-4B": {
+  "micro_f1": 0.44919786096256686,
+  "micro_precision": 0.39622641509433965,
+  "micro_recall": 0.5185185185185185,
+  "any_flaw_agreement": 0.6956521739130435
+ },
+ "new 92|Claude Sonnet 5.5, prompted": {
+  "micro_f1": 0.647887323943662,
+  "micro_precision": 0.7540983606557377,
+  "micro_recall": 0.5679012345679012,
+  "any_flaw_agreement": 0.8913043478260869
+ },
+ "new 92|GRPO v6 (ours)": {
+  "micro_f1": 0.28448275862068967,
+  "micro_precision": 0.2185430463576159,
+  "micro_recall": 0.4074074074074074,
+  "any_flaw_agreement": 0.5652173913043478
+ },
+ "audited 29|Fixed rules (no model)": {
+  "micro_f1": 0.43243243243243246,
+  "micro_precision": 0.6153846153846154,
+  "micro_recall": 0.3333333333333333,
+  "any_flaw_agreement": 0.6551724137931034
+ },
+ "audited 29|Untrained Qwen3-4B": {
+  "micro_f1": 0.39080459770114945,
+  "micro_precision": 0.4358974358974359,
+  "micro_recall": 0.3541666666666667,
+  "any_flaw_agreement": 0.7586206896551724
+ },
+ "audited 29|Claude Sonnet 5.5, prompted": {
+  "micro_f1": 0.64,
+  "micro_precision": 0.8888888888888888,
+  "micro_recall": 0.5,
+  "any_flaw_agreement": 0.7931034482758621
+ },
+ "audited 29|GRPO v6 (ours)": {
+  "micro_f1": 0.41304347826086957,
+  "micro_precision": 0.4318181818181818,
+  "micro_recall": 0.3958333333333333,
+  "any_flaw_agreement": 0.9310344827586207
+ }
+}

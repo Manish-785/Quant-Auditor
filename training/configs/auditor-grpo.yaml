@@ -1,4 +1,4 @@
-# Auditor GRPO (context.md §6.2 draft defaults). Starts from the SFT adapter; max_steps sized
+# Auditor GRPO (the design notes §6.2 draft defaults). Starts from the SFT adapter; max_steps sized
 # from the week-1 timing benchmark (§8 budget rule) before launch.
 run:   {name: auditor-grpo-q3-4b-d1-s3407, task: audit, seed: 3407, output_dir: /kaggle/working/ckpt}
 model: {base: Qwen/Qwen3-4B-Instruct-2507, load_in_4bit: true, dtype: float16, max_seq_length: 4096}

@@ -1,4 +1,4 @@
-"""Matched flawed/clean pairs for the fundamental templates (the pipeline, context.md 5.3).
+"""Matched flawed/clean pairs for the fundamental templates (the pipeline, the design notes 5.3).
 
     python scripts/generate_fundamental_pairs.py --pairs 20 --out data/auditor/fund-v1 [--workers 4]
     # v6 training pairs: more PUBLICATION_LAG and look-ahead on the training template, all

@@ -6,6 +6,8 @@ Writes ``kaggle/extractor_sft/build/qa-extractor-data/`` (``kaggle/*/build`` is 
 upload (kaggle.com -> Datasets -> New Dataset, private; share it with the other account). Contents:
 
 * ``{train,val,test_main,test_known_company}_final.jsonl``: the built examples (never train on ``meta``);
+* ``pipeline_final.jsonl`` when built: every 10-K of the 50 validation and test companies, for the pipeline
+  experiment (run ``kaggle/extractor_eval/eval.ipynb`` with ``SPLITS = ["pipeline"]``; never train on it);
 * ``companies.csv``, ``build_stats.json``: the company split and the build summary;
 * ``card.json``: counts, build version, the checker's verdict (``check_report.json`` when present);
 * code, importable after ``sys.path.append(<dataset folder>)``: ``sft_data.py`` (chat messages, loss mask),
@@ -41,6 +43,10 @@ def build(data: Path, out_root: Path, kaggle_user: str) -> Path:
             raise SystemExit(f"missing {src}: run filter_mixed.py and finalize_extractor_data.py first")
         shutil.copy2(src, out / src.name)
         counts[s] = sum(1 for line in src.open(encoding="utf-8") if line.strip())
+    pipe = data / "pipeline_final.jsonl"                 # the pipeline extraction set (extractor/build_pipeline_set.py)
+    if pipe.exists():
+        shutil.copy2(pipe, out / pipe.name)
+        counts["pipeline"] = sum(1 for line in pipe.open(encoding="utf-8") if line.strip())
     for f in ("companies.csv", "build_stats.json"):
         if not (data / f).exists():
             raise SystemExit(f"missing {data / f}")

@@ -1,4 +1,4 @@
-"""Out-of-sample and walk-forward statistics (context.md section 6.4).
+"""Out-of-sample and walk-forward statistics (the design notes section 6.4).
 
 * :func:`yearly_stats`: return and Sharpe per calendar year, the share of positive years,
   the worst year and the maximum drawdown. A strategy whose Sharpe comes from one or two

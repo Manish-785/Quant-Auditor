@@ -1,4 +1,4 @@
-"""Score the auditor on the 30 hand-audited notebooks (context.md 2, the real-world test).
+"""Score the auditor on the 30 hand-audited notebooks (the design notes 2, the real-world test).
 
     python scripts/score_real_audit.py --run runs/kaggle-sft-v3/sft_audited_code_only.jsonl \
         [--labels data/real/audited30.csv] [--out report/tables/real_audit]

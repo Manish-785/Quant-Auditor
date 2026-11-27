@@ -1,4 +1,4 @@
-"""Checks on the BUILT extractor dataset (context.md sections 6, 7, 7.1, 8). Read-only: it never edits the data.
+"""Checks on the BUILT extractor dataset (the design notes sections 6, 7, 7.1, 8). Read-only: it never edits the data.
 
 Six checks, each reported PASS / FAIL / WARN / INFO / SKIP with counts and a few concrete failing examples:
   1 splits      company split and time split (cutoff year), counts per split
@@ -10,7 +10,7 @@ Six checks, each reported PASS / FAIL / WARN / INFO / SKIP with counts and a few
   5 duplicates  one fact per (concept, period) per example and per filing; periods told apart by dates
   6 lengths     characters now; tokens with --tokenizer (chat template, prompt + target) against --max-seq-length
 
-The checker is written independently of extractor/ (own number parser, own concept list from context.md 7.1) so that
+The checker is written independently of extractor/ (own number parser, own concept list from the design notes 7.1) so that
 it does not inherit the builder's mistakes.
 
     python scripts/check_extractor_data.py --data data/extractor
@@ -29,7 +29,7 @@ SPLITS = ["train", "val", "test_main", "test_known_company"]
 COMPANY_SPLIT = {"train": "train", "test_known_company": "train", "val": "val", "test_main": "test"}
 POST_CUTOFF = {"train": False, "val": False, "test_main": True, "test_known_company": True}
 
-# context.md 7.1 (copied, not imported from extractor/common.py)
+# the design notes 7.1 (copied, not imported from extractor/common.py)
 INCOME = ["Revenues", "CostOfRevenue", "GrossProfit", "ResearchAndDevelopmentExpense",
           "SellingGeneralAndAdministrativeExpense", "OperatingIncomeLoss", "IncomeTaxExpenseBenefit", "NetIncomeLoss",
           "EarningsPerShareBasic", "EarningsPerShareDiluted", "WeightedAverageNumberOfDilutedSharesOutstanding"]

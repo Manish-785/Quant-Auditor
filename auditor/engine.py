@@ -29,7 +29,7 @@ Timing model (daily bars; returns are close-to-close; the first day's return is 
   the day's costs, and costs are paid from cash at the close of the trade date, as in a real
   account: positions keep their shares, so the ``trades`` ledger reconciles exactly with the
   positions held. Within each run ``net_t = gross_t - c * turnover_t`` holds exactly, with
-  ``turnover_t`` = day t traded value / previous close's equity (context.md section 6.1).
+  ``turnover_t`` = day t traded value / previous close's equity (the design notes section 6.1).
   Paying costs from cash raises exposure by about cost/equity, so gross returns shift slightly
   with costs (roughly the cost fraction times the day's return); break-even computed from a
   cost-free run is therefore accurate to a small relative error, not exact.

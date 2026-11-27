@@ -1,4 +1,4 @@
-"""Cost model (context.md section 5.2).
+"""Cost model (the design notes section 5.2).
 
 * Layer 1, break-even cost: :func:`auditor.metrics.break_even_bps` (re-exported here).
 * Layer 2, point-in-time spreads: :func:`half_spread` (EDGE, Corwin-Schultz; lagged one bar).

@@ -1,0 +1,22 @@
+\begin{tikzpicture}[font=\small,
+  stp/.style={align=left, text width=3.2cm, inner sep=3pt},
+  arr/.style={-{Stealth[length=2.2mm]}, thick, inkgrey, shorten >=2pt, shorten <=2pt}]
+\node[stp, anchor=north west] (r) at (0,0) {\textbf{1\; Read}\\ \footnotesize code, printed output, variables};
+\node[stp, anchor=north west] (c) at (4.1,0) {\textbf{2\; Check}\\ \footnotesize call one tool on the code};
+\node[stp, anchor=north west] (i) at (8.2,0) {\textbf{3\; Interpret}\\ \footnotesize read the result, pick the next check};
+\node[stp, anchor=north west] (s) at (12.3,0) {\textbf{4\; Submit}\\ \footnotesize \texttt{submit\_audit}};
+\draw[arr] (r.east) -- (c.west);
+\draw[arr] (c.east) -- (i.west);
+\draw[arr] (i.east) -- (s.west);
+\draw[arr] ($(i.south)+(0,-0.05)$) -- ++(0,-0.45) -| node[pos=0.25, below, font=\footnotesize, text=inkgrey]{another check (at most 6 calls)} ($(c.south)+(0,-0.05)$);
+% audit anatomy
+\draw[rulegrey, line width=0.8pt] (0,-2.35) -- (15.9,-2.35);
+\node[anchor=north west, font=\footnotesize\itshape, text=inkgrey] at (0,-2.45) {The audit};
+\node[stp, anchor=north west, text width=3.0cm] at (0,-2.95) {\textbf{Verdict}\\ \footnotesize flawed or clean};
+\node[stp, anchor=north west, text width=6.4cm] at (3.4,-2.95) {\textbf{Findings}\\ \footnotesize per flaw: type, line, severity (high, medium, low), the supporting tool call, a short explanation};
+\node[anchor=north west, inner sep=3pt] at (10.3,-2.95) {\textbf{Trust grade}};
+\foreach \g/\d [count=\k from 0] in {A/no flaws, B/only low, C/one medium, D/2+ medium, F/any high}{
+  \node[anchor=north west, font=\Large\bfseries, inner sep=1pt] at (10.4+\k*1.12,-3.45) {\g};
+  \node[anchor=north west, font=\tiny, text=inkgrey, text width=1.05cm, inner sep=1pt] at (10.4+\k*1.12,-4.0) {\d};
+}
+\end{tikzpicture}

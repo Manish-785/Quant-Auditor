@@ -1,4 +1,4 @@
-"""Build the auditor SFT dataset from generated pairs (context.md sections 5.1, 6, 8).
+"""Build the auditor SFT dataset from generated pairs (the design notes sections 5.1, 6, 8).
 
     python scripts/build_sft_data.py --items data/auditor/gen-v2/items.jsonl.gz \
         --out data/auditor/sft-v2          (``--items`` may also be a .jsonl.gz)

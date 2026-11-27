@@ -1,4 +1,4 @@
-"""Constants and validation for the auditor's shared contract (context.md section 6, v3).
+"""Constants and validation for the auditor's shared contract (the design notes section 6, v3).
 
 The JSON Schema in ``schemas/auditor_v3.json`` is used for constrained decoding, so it only
 uses simple features (enums, required keys, no if/then). Rules a decoder cannot enforce live

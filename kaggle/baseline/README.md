@@ -1,6 +1,6 @@
 # Prompted multi-turn baseline on Kaggle
 
-The untrained `Qwen/Qwen3-4B-Instruct-2507` as a multi-turn auditor (context.md 6.5), to see
+The untrained `Qwen/Qwen3-4B-Instruct-2507` as a multi-turn auditor (the design notes 6.5), to see
 before any training whether it can use the tools, how often it raises false alarms, and how
 long episodes are in tokens.
 

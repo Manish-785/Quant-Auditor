@@ -1,4 +1,4 @@
-"""Scripted teacher: multi-turn trajectories for supervised training (context.md section 6.5).
+"""Scripted teacher: multi-turn trajectories for supervised training (the design notes section 6.5).
 
 The teacher knows the label of a generated item (which flaw, which line, its severity) and
 demonstrates a sound investigation with the real tools on the real code. Since v3 (traj-v3)

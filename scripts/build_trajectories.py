@@ -1,4 +1,4 @@
-"""Teacher trajectories for multi-turn SFT (context.md section 6.5).
+"""Teacher trajectories for multi-turn SFT (the design notes section 6.5).
 
     python scripts/build_trajectories.py --out data/auditor/traj-v6 --pairs-per-cell 8 \
         --val-pairs-per-cell 1 --workers 2   # items: gen-v2, fund-v1, fund-v2

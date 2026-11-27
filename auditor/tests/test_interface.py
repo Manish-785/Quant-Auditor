@@ -1,4 +1,4 @@
-"""The public interface B's known-answer tests are written against (context.md section 6.1)."""
+"""The public interface B's known-answer tests are written against (the design notes section 6.1)."""
 
 import inspect
 

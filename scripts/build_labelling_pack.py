@@ -1,4 +1,4 @@
-"""The labelling pack for the second real-notebook test set (context.md 9: the real-world test).
+"""The labelling pack for the second real-notebook test set (the design notes 9: the real-world test).
 
     python scripts/build_labelling_pack.py --repos CLONES [--out data/real/labelling] \
         [--labellers manish arpita] [--double 20]

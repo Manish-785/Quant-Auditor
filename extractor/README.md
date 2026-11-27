@@ -34,7 +34,7 @@ otherwise counts are a conservative estimate (digits count 1 token each; the rep
 - Inline XBRL is stripped by rendering to plain text and deleting `ix:header` + hidden elements.
 - Raw filing HTML is not stored (only chunks), so Kaggle's 20 GB limit is not a concern.
 
-## Decided 2026-10-30 (Manish; context.md sections 6 and 7.1)
+## Decided 2026-10-30 (Manish; the design notes sections 6 and 7.1)
 1. **Sign:** `value` keeps the printed sign ("(9,447)" -> -9447). XBRL often stores the magnitude (capex +9447), so the
    match rule compares magnitudes: `|abs(value) x scale - abs(XBRL)| <= 0.5 x scale x 10^-decimals`. A span supports a
    prediction only if it prints the number with the same sign (`extractor_eval.supported`).

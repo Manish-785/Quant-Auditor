@@ -1,0 +1,93 @@
+{
+ "side": "val",
+ "notebooks": 15,
+ "models": {
+  "SFT v7": {
+   "notebooks": 15,
+   "missing": 0,
+   "micro_f1": 0.5714285714285714,
+   "micro_f1_ci": [
+    0.4,
+    0.7
+   ],
+   "precision": 0.6666666666666666,
+   "recall": 0.5,
+   "nontrading_any_type_named": "2/3",
+   "per_type_f1": {
+    "COSTS_MISSING": 0.875,
+    "SAME_BAR_FILL": 0.6,
+    "LOOKAHEAD_SHIFT": null,
+    "FWD_LABEL_OVERLAP": null,
+    "SHUFFLED_CV": 1.0,
+    "FULL_SAMPLE_FIT": 0.0,
+    "IN_SAMPLE_REPORT": 0.5,
+    "HINDSIGHT_UNIVERSE": 0.0,
+    "PUBLICATION_LAG": 0.0
+   }
+  },
+  "GRPO v7a": {
+   "notebooks": 15,
+   "missing": 0,
+   "micro_f1": 0.41025641025641024,
+   "micro_f1_ci": [
+    0.1951219512195122,
+    0.6
+   ],
+   "precision": 0.5333333333333333,
+   "recall": 0.3333333333333333,
+   "nontrading_any_type_named": "2/3",
+   "per_type_f1": {
+    "COSTS_MISSING": 0.5714285714285714,
+    "SAME_BAR_FILL": 0.2857142857142857,
+    "LOOKAHEAD_SHIFT": 0.0,
+    "FWD_LABEL_OVERLAP": null,
+    "SHUFFLED_CV": 1.0,
+    "FULL_SAMPLE_FIT": 0.0,
+    "IN_SAMPLE_REPORT": 0.5,
+    "HINDSIGHT_UNIVERSE": 0.25,
+    "PUBLICATION_LAG": 0.0
+   },
+   "micro_f1_minus_SFT v7": {
+    "diff": -0.16117216117216115,
+    "ci": [
+     -0.41679506933744215,
+     0.08305647840531566
+    ],
+    "share_of_resamples_better": 0.1065,
+    "notebooks": 15
+   }
+  },
+  "GRPO v7b": {
+   "notebooks": 15,
+   "missing": 0,
+   "micro_f1": 0.5853658536585366,
+   "micro_f1_ci": [
+    0.4,
+    0.7142857142857143
+   ],
+   "precision": 0.7058823529411765,
+   "recall": 0.5,
+   "nontrading_any_type_named": "1/3",
+   "per_type_f1": {
+    "COSTS_MISSING": 0.8,
+    "SAME_BAR_FILL": 0.6666666666666666,
+    "LOOKAHEAD_SHIFT": null,
+    "FWD_LABEL_OVERLAP": null,
+    "SHUFFLED_CV": 1.0,
+    "FULL_SAMPLE_FIT": 0.0,
+    "IN_SAMPLE_REPORT": 0.8,
+    "HINDSIGHT_UNIVERSE": 0.0,
+    "PUBLICATION_LAG": 0.0
+   },
+   "micro_f1_minus_SFT v7": {
+    "diff": 0.013937282229965153,
+    "ci": [
+     -0.14634146341463417,
+     0.16410256410256407
+    ],
+    "share_of_resamples_better": 0.577,
+    "notebooks": 15
+   }
+  }
+ }
+}

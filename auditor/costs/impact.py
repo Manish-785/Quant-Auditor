@@ -1,4 +1,4 @@
-"""Cost model Layer 4: market impact, reported only as a capacity statement (context.md 5.2).
+"""Cost model Layer 4: market impact, reported only as a capacity statement (the design notes 5.2).
 
 Square-root law: trading ``Q`` dollars of an asset in a day costs about
 ``Y * sigma * sqrt(Q / ADV)`` per dollar traded, with ``sigma`` the asset's daily volatility

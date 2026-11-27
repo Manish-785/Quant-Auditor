@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "extractor_v3",
-  "title": "Extractor output, contract v3 (context.md section 6)",
+  "title": "Extractor output, contract v3 (the design notes section 6)",
   "description": "What the model generates: facts only. The filing block (form, filed_date, accession) is attached afterwards from EDGAR metadata and is never generated. value is the number as printed (commas removed, parentheses -> minus), scale the multiplier from the excerpt, period_start null for balance-sheet facts, period_label derived from the dates.",
   "type": "object",
   "additionalProperties": false,

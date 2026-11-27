@@ -43,7 +43,7 @@ def main():
              f"- scale line missing: {int(ok['scale_missing'].sum())}/{len(ok)}",
              f"- fit in 4K tokens: {(ok['tokens'] <= 4096).mean():.0%}   fit in 8K: {(ok['tokens'] <= 8192).mean():.0%}",
              f"- tokens p50 / p90 / max: {ok['tokens'].quantile(.5):.0f} / {ok['tokens'].quantile(.9):.0f} / {ok['tokens'].max():.0f}",
-             "", "Rule from context.md: switch to 8K only if MANY statements do not fit in 4K "
+             "", "Rule from the design notes: switch to 8K only if MANY statements do not fit in 4K "
              "(suggested threshold: more than 10% over). Oversized statements are split by rows with scale line + headers repeated.",
              "", df.to_string(index=False)]
     if "ESTIMATE" in tok_name:

@@ -1,4 +1,4 @@
-# Multi-turn auditor SFT on the teacher trajectories (context.md §6.5), proposed 2026-10-17 by
+# Multi-turn auditor SFT on the teacher trajectories (the design notes §6.5), proposed 2026-10-17 by
 # Manish for Arpita to review. Data: Kaggle Dataset qa-auditor-traj-data v4 (traj-v4: train /
 # val .jsonl + tools.json); tokenize with auditor.sft.multiturn.tokenize_split (assistant-only
 # loss, episodes over max_seq_length dropped, never truncated). Teacher episodes are estimated

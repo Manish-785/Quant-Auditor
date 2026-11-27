@@ -1,4 +1,4 @@
-"""Diagnostics (context.md section 6.1, contract v3).
+"""Diagnostics (the design notes section 6.1, contract v3).
 
 Each diagnostic re-runs a strategy with one methodology detail changed and returns a
 :class:`~auditor.types.DiagnosticResult`: ``before`` is the strategy as written (its

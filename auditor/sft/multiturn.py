@@ -1,5 +1,5 @@
 """Multi-turn SFT examples: teacher trajectories as token ids with an assistant-only loss mask
-(context.md section 6.5).
+(the design notes section 6.5).
 
 A trajectory (``scripts/build_trajectories.py``: one JSON line with ``messages`` in the
 OpenAI / Qwen tool-calling format) is rendered with the base model's chat template and the

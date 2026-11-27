@@ -1,4 +1,4 @@
-"""Market-data stand-in loaded inside the sandbox (context.md section 6.4).
+"""Market-data stand-in loaded inside the sandbox (the design notes section 6.4).
 
 Notebooks download their own prices (yfinance, pandas-datareader, quandl). In the sandbox
 there is no network, so :func:`install` replaces those loaders with ones that serve daily

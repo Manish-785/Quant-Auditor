@@ -1,4 +1,4 @@
-"""Spread model v1 (context.md section 5.2, Layer 2): point estimate and range of each asset's
+"""Spread model v1 (the design notes section 5.2, Layer 2): point estimate and range of each asset's
 full bid-ask spread per day, point-in-time (every value on day t uses data up to t-1).
 
 * **Point estimate.** EDGE on 1-minute bars (trailing 21-day median of daily estimates,
@@ -12,7 +12,7 @@ full bid-ask spread per day, point-in-time (every value on day t uses data up to
 
 Known assumption: ``vov_scale`` is a single constant fitted on 2016-2018 and applied to earlier
 years too. It is a measurement constant, not day-by-day information, but it is later data used
-for earlier dates; context.md section 5.2 records this.
+for earlier dates; the design notes section 5.2 records this.
 """
 
 from __future__ import annotations

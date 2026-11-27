@@ -1,4 +1,4 @@
-"""Rules decided 2026-10-30 (context.md section 6 / 7): printed sign kept and magnitudes matched, tolerance at the
+"""Rules decided 2026-10-30 (the design notes section 6 / 7): printed sign kept and magnitudes matched, tolerance at the
 printed precision, total equity incl. NCI only as a company-level fallback, Jan 1-7 period ends in the previous year.
 
     python extractor/tests/test_extractor_rules.py      (or pytest)

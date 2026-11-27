@@ -1,5 +1,5 @@
 """Train / val / test split for the auditor SFT data, and the generation plan that fills it
-(context.md section 5.1).
+(the design notes section 5.1).
 
 **Split by template**, so the test set measures auditing code the model has never seen:
 one test strategy per family (the single-asset one in both code styles), the rest train.

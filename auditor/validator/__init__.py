@@ -1,4 +1,4 @@
-"""Statistical validator (context.md section 6.4): deterministic numbers about a backtest's
+"""Statistical validator (the design notes section 6.4): deterministic numbers about a backtest's
 reported returns that the auditor may cite. No LLM produces any of them.
 
 * :func:`validate` for a template instance: Sharpe and its probabilistic Sharpe ratio, the

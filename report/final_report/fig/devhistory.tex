@@ -1,0 +1,27 @@
+\begin{tikzpicture}
+\begin{groupplot}[qa, group style={group size=2 by 1, horizontal sep=1.2cm, y descriptions at=edge left},
+  width=0.5\linewidth, height=5.2cm, ymin=-4, ymax=106,
+  symbolic x coords={Untrained,SFT-1,SFT-2,SFT-3,GRPO-1,GRPO-2,GRPO-3}, xtick=data,
+  x tick label style={rotate=35, anchor=north east, font=\scriptsize}, ylabel={\%}, enlarge x limits=0.06,
+  error bars/y dir=both, error bars/y explicit, error bars/error bar style={line width=0.5pt}, error bars/error mark options={rotate=90, mark size=1.5pt}]
+\nextgroupplot[title={With tools}]
+\addplot[claude, densely dotted, no marks, forget plot] coordinates {(Untrained,95) (GRPO-3,95)};
+\addplot[ours, thick, mark=*, mark size=1.6pt] coordinates {
+ (Untrained,48) += (0,4) -= (0,4)  (SFT-1,60) += (0,8) -= (0,7)  (SFT-2,55) += (0,7) -= (0,7)  (SFT-3,65) += (0,8) -= (0,8)
+ (GRPO-1,76) += (0,7) -= (0,7)  (GRPO-2,89) += (0,5) -= (0,7)  (GRPO-3,89) += (0,5) -= (0,6)};
+\addplot[neu, thick, dashed, mark=square*, mark size=1.4pt, mark options={solid}] coordinates {
+ (Untrained,96) += (0,4) -= (0,5)  (SFT-1,26) += (0,11) -= (0,11)  (SFT-2,80) += (0,9) -= (0,11)  (SFT-3,11) += (0,9) -= (0,7)
+ (GRPO-1,22) += (0,13) -= (0,11)  (GRPO-2,7) += (0,8) -= (0,5)  (GRPO-3,6) += (0,7) -= (0,6)};
+\node[font=\scriptsize, text=claude, anchor=south east] at (axis cs:GRPO-3,95) {Claude accuracy};
+\nextgroupplot[title={Code only}, legend style={at={(-0.12,-0.42)}, anchor=north, legend columns=2, font=\scriptsize, draw=none}]
+\addplot[claude, densely dotted, no marks, forget plot] coordinates {(Untrained,94) (GRPO-3,94)};
+\addplot[ours, thick, mark=*, mark size=1.6pt] coordinates {
+ (Untrained,59) += (0,9) -= (0,8)  (SFT-1,51) += (0,2) -= (0,1)  (SFT-2,76) += (0,7) -= (0,7)  (SFT-3,79) += (0,6) -= (0,8)
+ (GRPO-1,81) += (0,6) -= (0,7)  (GRPO-2,86) += (0,7) -= (0,8)  (GRPO-3,83) += (0,7) -= (0,7)};
+\addplot[neu, thick, dashed, mark=square*, mark size=1.4pt, mark options={solid}] coordinates {
+ (Untrained,44) += (0,13) -= (0,13)  (SFT-1,96) += (0,4) -= (0,5)  (SFT-2,6) += (0,7) -= (0,6)  (SFT-3,11) += (0,9) -= (0,7)
+ (GRPO-1,6) += (0,5) -= (0,6)  (GRPO-2,11) += (0,9) -= (0,7)  (GRPO-3,18) += (0,12) -= (0,9)};
+\node[font=\scriptsize, text=claude, anchor=south east] at (axis cs:GRPO-3,94) {Claude accuracy};
+\legend{Verdict accuracy, False alarms on clean code}
+\end{groupplot}
+\end{tikzpicture}

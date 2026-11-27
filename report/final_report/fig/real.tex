@@ -1,0 +1,31 @@
+\begin{tikzpicture}
+\begin{axis}[qa, xbar, width=0.82\linewidth, height=7.2cm, bar width=6.5pt, xmin=0, xmax=85,
+  symbolic y coords={fr,gr,ru,un,sft,cl}, ytick={fr,gr,ru,un,sft,cl}, yticklabels={First-round model,R2-GRPO,Fixed rules,Untrained Qwen3-4B,R2-SFT (clean examples),Claude Sonnet 5.5},
+  y tick label style={font=\small}, xlabel={Micro F1 against hand labels (\%), 95\% bootstrap interval}, enlarge y limits=0.1,
+  error bars/x dir=both, error bars/x explicit, error bars/error bar style={line width=0.5pt, black}, error bars/error mark options={rotate=90, mark size=1.4pt, black},
+  legend style={at={(0.98,0.02)}, anchor=south east, font=\scriptsize, draw=none, fill=white}, legend image code/.code={\fill[#1] (0cm,-0.1cm) rectangle (0.25cm,0.12cm);}]
+\addlegendimage{fill=neu, draw=none}\addlegendentry{All 121 notebooks (solid)}
+\addlegendimage{fill=rulest, draw=none}\addlegendentry{The 80 that trade (light)}
+% solid = 121 (upper), light = 80 (lower)
+\addplot[fill=claude, draw=none, bar shift=3.6pt, forget plot] coordinates {(65,cl) += (7,0) -= (9,0)};
+\addplot[fill=claudet, draw=none, bar shift=-3.6pt, forget plot] coordinates {(68,cl) += (7,0) -= (8,0)};
+\addplot[fill=ours, draw=none, bar shift=3.6pt, forget plot] coordinates {(45,sft) += (8,0) -= (8,0) (38,gr) += (9,0) -= (8,0) (32,fr) += (7,0) -= (7,0)};
+\addplot[fill=ourst, draw=none, bar shift=-3.6pt, forget plot] coordinates {(48,sft) += (7,0) -= (8,0) (42,gr) += (9,0) -= (9,0) (40,fr) += (7,0) -= (8,0)};
+\addplot[fill=untr, draw=none, bar shift=3.6pt, forget plot] coordinates {(43,un) += (7,0) -= (7,0)};
+\addplot[fill=untrt, draw=none, bar shift=-3.6pt, forget plot] coordinates {(47,un) += (7,0) -= (8,0)};
+\addplot[fill=rules, draw=none, bar shift=3.6pt, forget plot] coordinates {(41,ru) += (9,0) -= (9,0)};
+\addplot[fill=rulest, draw=none, bar shift=-3.6pt, forget plot] coordinates {(43,ru) += (10,0) -= (10,0)};
+\node[font=\scriptsize, anchor=west, yshift=3.6pt] at (axis cs:72,cl) {65};
+\node[font=\scriptsize, anchor=west, yshift=3.6pt] at (axis cs:53,sft) {45};
+\node[font=\scriptsize, anchor=west, yshift=3.6pt] at (axis cs:50,un) {43};
+\node[font=\scriptsize, anchor=west, yshift=3.6pt] at (axis cs:50,ru) {41};
+\node[font=\scriptsize, anchor=west, yshift=3.6pt] at (axis cs:47,gr) {38};
+\node[font=\scriptsize, anchor=west, yshift=3.6pt] at (axis cs:39,fr) {32};
+\node[font=\scriptsize, anchor=west, yshift=-3.6pt, text=inkgrey] at (axis cs:75,cl) {68};
+\node[font=\scriptsize, anchor=west, yshift=-3.6pt, text=inkgrey] at (axis cs:55,sft) {48};
+\node[font=\scriptsize, anchor=west, yshift=-3.6pt, text=inkgrey] at (axis cs:54,un) {47};
+\node[font=\scriptsize, anchor=west, yshift=-3.6pt, text=inkgrey] at (axis cs:53,ru) {43};
+\node[font=\scriptsize, anchor=west, yshift=-3.6pt, text=inkgrey] at (axis cs:51,gr) {42};
+\node[font=\scriptsize, anchor=west, yshift=-3.6pt, text=inkgrey] at (axis cs:47,fr) {40};
+\end{axis}
+\end{tikzpicture}

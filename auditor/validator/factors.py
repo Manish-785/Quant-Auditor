@@ -1,4 +1,4 @@
-"""Fama-French factor regressions (context.md section 6.4).
+"""Fama-French factor regressions (the design notes section 6.4).
 
 Is the strategy's return just exposure to known factors? Regress its daily excess return on
 the Fama-French five factors (market, size, value, profitability, investment; Fama & French

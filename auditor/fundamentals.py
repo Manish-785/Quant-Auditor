@@ -1,4 +1,4 @@
-"""Point-in-time fundamentals (Arpita's table, context.md section 7) and the prices of its
+"""Point-in-time fundamentals (Arpita's table, the design notes section 7) and the prices of its
 companies, for the fundamental strategy templates.
 
 ``data/fundamentals/fundamentals_xbrl.csv.gz``: one row per reported fact (``ticker``,

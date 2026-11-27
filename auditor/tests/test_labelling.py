@@ -81,8 +81,11 @@ def test_check_catches_bad_values_and_missing_evidence():
     from merge_labels import check
 
     bad = dict(NO, id="1", costs="maybe", lookahead_shift="yes", evidence="")
-    errors = check([bad], "a")
-    assert any("costs" in e for e in errors) and any("evidence" in e for e in errors)
+    warnings = []
+    errors = check([bad], "a", warnings)
+    assert any("costs" in e for e in errors) and not any("evidence" in e for e in errors)
+    assert any("evidence" in w for w in warnings)
+    assert check([dict(NO, id="2", lookahead_shift="n.a.", full_sample_fit="n.a.")], "a") == []
 
 
 def test_one_labeller_with_an_empty_second_sheet(tmp_path):

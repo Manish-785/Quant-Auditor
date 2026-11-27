@@ -1,5 +1,5 @@
 """Step 2: pull companyfacts for every company in companies.csv and build the point-in-time fundamentals table.
-Output: data/fundamentals/fundamentals_xbrl.csv.gz  (schema = context.md section 6)
+Output: data/fundamentals/fundamentals_xbrl.csv.gz  (schema = the design notes section 6)
 
     SEC_USER_AGENT="Name email@x.com" python build_fundamentals.py
 """

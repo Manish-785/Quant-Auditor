@@ -1,0 +1,10 @@
+\begin{tikzpicture}
+\begin{axis}[qa, ybar, width=\linewidth, height=5.0cm, bar width=16pt, ymin=0, ymax=112,
+  symbolic x coords={Value recall,Value precision}, xtick=data, enlarge x limits=0.45, ylabel={\%},
+  nodes near coords={\pgfmathprintnumber\pgfplotspointmeta\%}, every node near coord/.append style={font=\scriptsize},
+  legend style={at={(0.5,1.03)}, anchor=south, legend columns=2, font=\scriptsize, draw=none}, legend image code/.code={\fill[#1] (0cm,-0.1cm) rectangle (0.25cm,0.12cm);}]
+\addplot[fill=untr, draw=none] coordinates {(Value recall,21) (Value precision,11)};
+\addplot[fill=ours, draw=none] coordinates {(Value recall,97) (Value precision,94)};
+\legend{Base (upper end of range), Fine-tuned}
+\end{axis}
+\end{tikzpicture}

@@ -1,6 +1,6 @@
 # qa-extractor-data
 
-Extractor SFT and evaluation data (context.md sections 6-9), built by `extractor/build_examples.py` -> `filter_mixed.py`
+Extractor SFT and evaluation data (the design notes sections 6-9), built by `extractor/build_examples.py` -> `filter_mixed.py`
 -> `finalize_extractor_data.py` and checked by `check_extractor_data.py`; packed by `kaggle/extractor_sft/build_dataset.py`.
 
 **Files.** `{train,val,test_main,test_known_company}_final.jsonl`: one example per line, `id`, `task` ("extract"),

@@ -47,8 +47,10 @@ MODELS = [
     ("kaggle-sft-v4", "sft_", "SFT round 3 (traj-v4)"),
     ("kaggle-grpo-v1-eval", "sft_", "GRPO run 2 (45 steps)"),
     ("kaggle-frontier", "frontier_", "Claude Sonnet 5.5, prompted (same tools)"),
-    # last row: the paired differences compare it with every row above
     ("kaggle-grpo-v2-eval", "sft_", "GRPO v5 (traj-v5 SFT + 34 steps)"),
+    ("kaggle-grpo-v6-eval", "", "Untrained Qwen3-4B (v6 prompt and tools)"),
+    # last row: the paired differences compare it with every row above
+    ("kaggle-grpo-v6-eval", "sft_", "GRPO v6 (traj-v6 SFT + 54 steps)"),
 ]
 MODES = ("test_tools", "test_code_only", "fund_test_tools", "fund_test_code_only",
          "fund_pl_tools", "fund_pl_code_only")

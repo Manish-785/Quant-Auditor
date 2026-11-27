@@ -1,4 +1,4 @@
-# Extractor SFT (context.md sections 6-8), proposed 2026-10-30 by Manish (taking over from Arpita). Data: Kaggle Dataset
+# Extractor SFT (the design notes sections 6-8), proposed 2026-10-30 by Manish (taking over from Arpita). Data: Kaggle Dataset
 # qa-extractor-data (kaggle/extractor_sft/build_dataset.py): *_final.jsonl, latest period only; one user turn
 # (instruction + excerpt) and one assistant turn (target as compact JSON); loss on the answer only (sft_data.py);
 # examples over max_seq_length dropped, never truncated. Estimated tokens p50 1.7K, max 3.9K: the notebook prints the

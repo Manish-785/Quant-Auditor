@@ -1,4 +1,4 @@
-"""Fundamental templates (context.md section 5.3, the pipeline): stock selection on Arpita's
+"""Fundamental templates (the design notes section 5.3, the pipeline): stock selection on Arpita's
 point-in-time fundamentals table (:mod:`auditor.fundamentals`).
 
 Both rank a fixed list of companies at each month end on a profitability ratio built from the

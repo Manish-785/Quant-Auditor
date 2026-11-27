@@ -1,7 +1,7 @@
 {
   "version": "fees-v2026.10",
   "created": "2026-10-07",
-  "scope": "US-listed stocks and ETFs, applied by trade date (context.md 5.2 Layer 3)",
+  "scope": "US-listed stocks and ETFs, applied by trade date (the design notes 5.2 Layer 3)",
   "valid_through": "2026-12-31",
   "notes": [
     "SEC Section 31 releases since ~2017 state the cutover as covered sales on 'charge dates' on or after the date; we apply it by trade date.",

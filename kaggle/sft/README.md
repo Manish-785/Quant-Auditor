@@ -1,6 +1,6 @@
 # Multi-turn auditor SFT data (`qa-auditor-traj-data`)
 
-Teacher trajectories for supervised fine-tuning of the multi-turn auditor (context.md 6.5).
+Teacher trajectories for supervised fine-tuning of the multi-turn auditor (the design notes 6.5).
 Each episode is one audit: the system prompt, the task (numbered code + what it printed),
 then the auditor's tool calls and the tools' results, ending with `submit_audit`. A scripted
 teacher that knows the label made them with the real tools on the real code.
@@ -72,4 +72,4 @@ neither works; the report's `methods` says which one was used.
 - **Evaluation** is by running the model in the environment on the test items, not by loss:
   serve the LoRA with vLLM and run `scripts/run_agent.py --policy endpoint` as in
   `kaggle/baseline/baseline.ipynb` (same tools, same scoring). The baseline numbers to beat
-  are in context.md 6.5.
+  are in the design notes 6.5.

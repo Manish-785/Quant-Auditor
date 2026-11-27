@@ -1,4 +1,4 @@
-"""What the code does at each place a flaw could be: the teacher's reading notes (context.md 6.5).
+"""What the code does at each place a flaw could be: the teacher's reading notes (the design notes 6.5).
 
 The first teacher (traj-v2) chose its checks from the label: it patched the flawed line on
 flawed items and never on clean ones, so a student who cannot see the label learned to

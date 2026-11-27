@@ -1,4 +1,4 @@
-"""Scoring multi-turn audits against item labels, and the GRPO reward (context.md 6.5, 8).
+"""Scoring multi-turn audits against item labels, and the GRPO reward (the design notes 6.5, 8).
 
 :func:`score_episode` returns the same per-episode fields as :func:`auditor.sft.score.score`
 (so :func:`auditor.sft.score.aggregate` gives the headline metrics) plus the number of tool

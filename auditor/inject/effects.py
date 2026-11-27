@@ -1,5 +1,5 @@
 """How much an injected flaw changes the result, and the severity label that follows from it
-(context.md section 5.3, decided 2026-10-07).
+(the design notes section 5.3, decided 2026-10-07).
 
 Every comparison uses the **reported period** only (``meta["report_start"]``: the test period
 for ML templates, the out-of-sample period for strategies with a parameter search, else the

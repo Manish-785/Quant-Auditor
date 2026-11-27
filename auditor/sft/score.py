@@ -1,4 +1,4 @@
-"""Scoring auditor outputs against SFT targets (context.md section 9): the metrics the
+"""Scoring auditor outputs against SFT targets (the design notes section 9): the metrics the
 evaluation reports and the pieces GRPO rewards are built from.
 
 Per example (:func:`score`):

@@ -1,4 +1,4 @@
-"""Run untrusted notebook code in a separate, limited process (context.md section 6.4).
+"""Run untrusted notebook code in a separate, limited process (the design notes section 6.4).
 
 For the real notebooks of weeks 3 and 6 (and any code we did not write). Each run:
 

@@ -1,4 +1,4 @@
-"""Reading tool calls and answers a model wrote as text (context.md 6.5).
+"""Reading tool calls and answers a model wrote as text (the design notes 6.5).
 
 A served model's tool call reaches us as a structured ``tool_calls`` entry only when the
 server could parse it. When the model writes invalid JSON inside ``<tool_call>`` tags (most

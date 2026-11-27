@@ -1,4 +1,4 @@
-"""Bug injection with matched clean controls (context.md sections 5 and 5.1).
+"""Bug injection with matched clean controls (the design notes sections 5 and 5.1).
 
 * :mod:`.flaws`: how each flaw type is injected into a clean template instance and fixed;
 * :mod:`.pairs`: flawed item + matched control, one-detail check, line labels;

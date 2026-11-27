@@ -1,6 +1,6 @@
 """Library-style single-asset templates: the backtest cell uses ``backtesting.py``
 (``Strategy`` / ``Backtest``), the library most of the audited notebooks use, instead of the
-vectorised pandas cell (context.md 5.3, second code style).
+vectorised pandas cell (the design notes 5.3, second code style).
 
 The signal logic is the same as :mod:`.single_asset` (``make_weights``, the look-ahead forms
 and the optional parameter search are shared), so the twin and every diagnostic work as for

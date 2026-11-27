@@ -88,7 +88,7 @@ def main() -> None:
         lines.append("| " + " | ".join(cells) + " |")
     md = (
         "# Cost-model sensitivity\n\n"
-        "COSTS_MISSING severity (context.md 5.2) recomputed with the spread estimate x0.5 and "
+        "COSTS_MISSING severity (the design notes 5.2) recomputed with the spread estimate x0.5 and "
         "x2; fees (fees-v2026.10: SEC Section 31, FINRA TAF, IBKR Pro Fixed) added unscaled. "
         "Clean template instances and 1-day reversal strategies on real prices, $100,000 "
         f"account, {args.seeds} instances each.\n\n"

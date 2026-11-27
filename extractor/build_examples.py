@@ -2,7 +2,7 @@
 
 Per filing: download -> strip inline XBRL -> best table per statement -> split to <=4K tokens ->
 label by matching printed numbers to that filing's XBRL facts -> examples.
-Splits (by company AND time, context.md section 7):
+Splits (by company AND time, the design notes section 7):
   train               train companies, fiscal year <= CUTOFF_FY
   val                 val companies,   fiscal year <= CUTOFF_FY
   test_main           test companies,  fiscal year >  CUTOFF_FY   (new company, new year)

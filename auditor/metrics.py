@@ -1,4 +1,4 @@
-"""Shared metric definitions (context.md section 6.1).
+"""Shared metric definitions (the design notes section 6.1).
 
 Exact conventions, so tests and code agree:
 

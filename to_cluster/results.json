@@ -1,0 +1,1651 @@
+{
+ "project": "Quant-Auditor v7 (Qwen/Qwen3-4B-Instruct-2507, QLoRA r=16)",
+ "date": "2026-11-26",
+ "cluster": "maestro sparks partition, DGX Spark GB10 (fluteteg06)",
+ "reference_baselines_real_all_121": {
+  "grpo_v6": {
+   "micro_f1": 0.32,
+   "precision": 0.27
+  },
+  "untrained": {
+   "micro_f1": 0.43,
+   "precision": 0.41
+  },
+  "grpo_v6_synthetic_tools": {
+   "verdict_accuracy": 0.89,
+   "false_alarm_rate": 0.06,
+   "detection_rate": 0.83
+  },
+  "grpo_v6_nontrading_flagged_new": "34/38"
+ },
+ "gate_bounds_synthetic_tools": {
+  "verdict_accuracy_min": 0.84,
+  "false_alarm_rate_max": 0.15,
+  "detection_rate_min": 0.73,
+  "real_precision_must_beat_v6": 0.27
+ },
+ "models": {
+  "sft_v7": {
+   "adapter": "auditor-lora/",
+   "eval_dir": "sft-v7-eval/",
+   "config": {
+    "epochs": 2,
+    "lr": 0.0002,
+    "grad_accum": 16,
+    "max_len": 8192,
+    "steps": 148,
+    "note": "retrained 2026-11-25 19:06-22:30 (job 238533); earlier adapter overwritten"
+   },
+   "training_report": {
+    "model": "Qwen/Qwen3-4B-Instruct-2507",
+    "max_len": 8192,
+    "lora": {
+     "r": 16,
+     "alpha": 16,
+     "dropout": 0.0,
+     "targets": [
+      "q_proj",
+      "k_proj",
+      "v_proj",
+      "o_proj",
+      "gate_proj",
+      "up_proj",
+      "down_proj"
+     ]
+    },
+    "train": {
+     "epochs": 2,
+     "lr": 0.0002,
+     "grad_accum": 16,
+     "warmup": 0.03,
+     "max_steps": -1,
+     "seed": 3407,
+     "unsloth": false
+    },
+    "data": {
+     "train": {
+      "episodes": 1184,
+      "kept": 1184,
+      "dropped_over_max_len": [],
+      "max_len": 8192,
+      "tokens_p50": 2847,
+      "tokens_p95": 4101,
+      "tokens_max": 5119,
+      "trained_token_share": 0.127,
+      "methods": {
+       "prefix": 1184
+      }
+     },
+     "val": {
+      "episodes": 140,
+      "kept": 140,
+      "dropped_over_max_len": [],
+      "max_len": 8192,
+      "tokens_p50": 2843,
+      "tokens_p95": 3982,
+      "tokens_max": 4335,
+      "trained_token_share": 0.1276,
+      "methods": {
+       "prefix": 140
+      }
+     }
+    },
+    "train_loss": [
+     [
+      5,
+      1.7953
+     ],
+     [
+      10,
+      1.1633
+     ],
+     [
+      15,
+      0.7884
+     ],
+     [
+      20,
+      0.4508
+     ],
+     [
+      25,
+      0.2695
+     ],
+     [
+      30,
+      0.1319
+     ],
+     [
+      35,
+      0.105
+     ],
+     [
+      40,
+      0.0497
+     ],
+     [
+      45,
+      0.0259
+     ],
+     [
+      50,
+      0.014
+     ],
+     [
+      55,
+      0.0104
+     ],
+     [
+      60,
+      0.0163
+     ],
+     [
+      65,
+      0.0078
+     ],
+     [
+      70,
+      0.0044
+     ],
+     [
+      75,
+      0.004
+     ],
+     [
+      80,
+      0.0038
+     ],
+     [
+      85,
+      0.004
+     ],
+     [
+      90,
+      0.0031
+     ],
+     [
+      95,
+      0.0022
+     ],
+     [
+      100,
+      0.0031
+     ],
+     [
+      105,
+      0.0037
+     ],
+     [
+      110,
+      0.0023
+     ],
+     [
+      115,
+      0.0025
+     ],
+     [
+      120,
+      0.0025
+     ],
+     [
+      125,
+      0.001
+     ],
+     [
+      130,
+      0.0036
+     ],
+     [
+      135,
+      0.0015
+     ],
+     [
+      140,
+      0.0008
+     ],
+     [
+      145,
+      0.0023
+     ]
+    ],
+    "eval_loss": [
+     [
+      25,
+      0.1916
+     ],
+     [
+      50,
+      0.011
+     ],
+     [
+      75,
+      0.0032
+     ],
+     [
+      100,
+      0.0021
+     ],
+     [
+      125,
+      0.0018
+     ],
+     [
+      148,
+      0.0018
+     ],
+     [
+      148,
+      0.0018
+     ]
+    ],
+    "final_eval": {
+     "eval_loss": 0.0018,
+     "eval_runtime": 188.7899,
+     "eval_samples_per_second": 0.742,
+     "eval_steps_per_second": 0.742,
+     "epoch": 2.0
+    },
+    "sample_first_turn": {
+     "id": "neg:factor_analysis:7",
+     "model": "The code cannot be run here, so I audit it by reading. It calculates technical factor scores and measures rank Information Coefficients against forward returns. It computes no positions and no strategy returns, so no backtest flaw applies.\nNo flaw.\n<tool_call>\n{\"name\": \"submit_audit\", \"arguments\": {\"verdict\": \"clean\", \"findings\": [], \"trust_grade\": \"A\"}}\n</tool_call><|im_end|>"
+    },
+    "minutes": 203.5
+   },
+   "gate": {
+    "pass": false,
+    "reasons": [
+     "real precision 47% > v6 27%",
+     "synthetic verdict_accuracy 0.8333333333333334 outside 0.84",
+     "synthetic detection_rate 89% ok (bound 73%)",
+     "synthetic false_alarm_rate 0.2222222222222222 outside 0.15"
+    ]
+   },
+   "eval": {
+    "real": {
+     "all": {
+      "notebooks": 121,
+      "micro_f1": 0.4516,
+      "micro_f1_ci": [
+       0.3673,
+       0.5267
+      ],
+      "precision": 0.4706,
+      "recall": 0.4341,
+      "per_type_f1": {
+       "COSTS_MISSING": 0.7238,
+       "SAME_BAR_FILL": 0.3273,
+       "LOOKAHEAD_SHIFT": 0.25,
+       "FWD_LABEL_OVERLAP": 0.0,
+       "SHUFFLED_CV": 0.6667,
+       "FULL_SAMPLE_FIT": 0.0,
+       "IN_SAMPLE_REPORT": 0.4167,
+       "HINDSIGHT_UNIVERSE": 0.093,
+       "PUBLICATION_LAG": 0.0
+      }
+     },
+     "trading": {
+      "notebooks": 80,
+      "micro_f1": 0.4758,
+      "micro_f1_ci": [
+       0.3958,
+       0.5537
+      ],
+      "precision": 0.5243,
+      "recall": 0.4355,
+      "per_type_f1": {
+       "COSTS_MISSING": 0.7451,
+       "SAME_BAR_FILL": 0.375,
+       "LOOKAHEAD_SHIFT": 0.0,
+       "FWD_LABEL_OVERLAP": 0.0,
+       "SHUFFLED_CV": 0.0,
+       "FULL_SAMPLE_FIT": 0.0,
+       "IN_SAMPLE_REPORT": 0.4348,
+       "HINDSIGHT_UNIVERSE": 0.1026,
+       "PUBLICATION_LAG": 0.0
+      }
+     },
+     "new 92": {
+      "notebooks": 92,
+      "micro_f1": 0.4277,
+      "micro_f1_ci": [
+       0.3354,
+       0.517
+      ],
+      "precision": 0.4359,
+      "recall": 0.4198,
+      "per_type_f1": {
+       "COSTS_MISSING": 0.7123,
+       "SAME_BAR_FILL": 0.2941,
+       "LOOKAHEAD_SHIFT": 0.3333,
+       "FWD_LABEL_OVERLAP": 0.0,
+       "SHUFFLED_CV": 1.0,
+       "FULL_SAMPLE_FIT": 0.0,
+       "IN_SAMPLE_REPORT": 0.0,
+       "HINDSIGHT_UNIVERSE": 0.0714,
+       "PUBLICATION_LAG": 0.0
+      }
+     },
+     "nontrading_flagged_all": "9/41",
+     "nontrading_flagged_new": "9/38"
+    },
+    "negatives_val": {
+     "episodes": 32,
+     "answered": 32,
+     "flagged": 0,
+     "false_alarm_rate": 0.0,
+     "flagged_by_kind": {
+      "clean_backtest": "0/12",
+      "data_engineering": "0/5",
+      "data_exploration": "0/4",
+      "factor_analysis": "0/2",
+      "model_fit_no_trade": "0/2",
+      "portfolio_math": "0/4",
+      "return_statistics": "0/3"
+     },
+     "flaw_types_named": {}
+    },
+    "synthetic": {
+     "test_tools": {
+      "episodes": 108,
+      "verdict_accuracy": 0.8333,
+      "false_alarm_rate": 0.2222,
+      "detection_rate": 0.8889,
+      "macro_f1": 0.6243,
+      "mean_reward": 0.6616
+     },
+     "test_code_only": {
+      "episodes": 108,
+      "verdict_accuracy": 0.7593,
+      "false_alarm_rate": 0.3889,
+      "detection_rate": 0.9074,
+      "macro_f1": 0.7119,
+      "mean_reward": 0.4759
+     },
+     "fund_test_tools": {
+      "episodes": 68,
+      "verdict_accuracy": 0.9265,
+      "false_alarm_rate": 0.0,
+      "detection_rate": 0.8529,
+      "macro_f1": 0.4695,
+      "mean_reward": 0.9059
+     },
+     "fund_pl_tools": {
+      "episodes": 40,
+      "verdict_accuracy": 0.975,
+      "false_alarm_rate": 0.0,
+      "detection_rate": 0.95,
+      "macro_f1": 0.2609,
+      "mean_reward": 0.575
+     }
+    }
+   }
+  },
+  "grpo_v7a": {
+   "adapter": "grpo-v7-out/auditor-lora/",
+   "eval_dir": "grpo-v7-eval/",
+   "init": "sft_v7",
+   "config": {
+    "steps": 54,
+    "pairs": 4,
+    "group": 4,
+    "lr": 0.0,
+    "beta_kl": 0.0,
+    "code_only_share": 0.4,
+    "miss_penalty": 0.0,
+    "call_cost": 0.0,
+    "train_negatives_pool": 50,
+    "neg_per_step": 1
+   },
+   "training": {
+    "steps": 54,
+    "first_10_steps_mean": {
+     "mean_reward": 0.9063,
+     "verdict_accuracy": 0.875,
+     "false_alarm_rate": 0.1437,
+     "detection_rate": 0.8938
+    },
+    "last_10_steps_mean": {
+     "mean_reward": 1.268,
+     "verdict_accuracy": 0.95,
+     "false_alarm_rate": 0.0375,
+     "detection_rate": 0.9375
+    },
+    "train_negatives_false_alarm_mean": 0.0185,
+    "trained_episodes_per_step_mean": 12.5185,
+    "minutes_total": 126.5
+   },
+   "zero_variance_groups": "317/486 (65%)",
+   "heldout_negative_checks": [
+    {
+     "after_step": -1,
+     "model": "auditor-0",
+     "episodes": 32,
+     "answered": 32,
+     "flagged": 0,
+     "false_alarm_rate": 0.0,
+     "flagged_by_kind": {
+      "clean_backtest": "0/12",
+      "data_engineering": "0/5",
+      "data_exploration": "0/4",
+      "factor_analysis": "0/2",
+      "model_fit_no_trade": "0/2",
+      "portfolio_math": "0/4",
+      "return_statistics": "0/3"
+     },
+     "flaw_types_named": {}
+    },
+    {
+     "after_step": 4,
+     "model": "auditor-5",
+     "episodes": 32,
+     "answered": 32,
+     "flagged": 0,
+     "false_alarm_rate": 0.0,
+     "flagged_by_kind": {
+      "clean_backtest": "0/12",
+      "data_engineering": "0/5",
+      "data_exploration": "0/4",
+      "factor_analysis": "0/2",
+      "model_fit_no_trade": "0/2",
+      "portfolio_math": "0/4",
+      "return_statistics": "0/3"
+     },
+     "flaw_types_named": {}
+    },
+    {
+     "after_step": 9,
+     "model": "auditor-10",
+     "episodes": 32,
+     "answered": 32,
+     "flagged": 1,
+     "false_alarm_rate": 0.0312,
+     "flagged_by_kind": {
+      "clean_backtest": "1/12",
+      "data_engineering": "0/5",
+      "data_exploration": "0/4",
+      "factor_analysis": "0/2",
+      "model_fit_no_trade": "0/2",
+      "portfolio_math": "0/4",
+      "return_statistics": "0/3"
+     },
+     "flaw_types_named": {
+      "FULL_SAMPLE_FIT": 1
+     }
+    },
+    {
+     "after_step": 14,
+     "model": "auditor-15",
+     "episodes": 32,
+     "answered": 32,
+     "flagged": 2,
+     "false_alarm_rate": 0.0625,
+     "flagged_by_kind": {
+      "clean_backtest": "2/12",
+      "data_engineering": "0/5",
+      "data_exploration": "0/4",
+      "factor_analysis": "0/2",
+      "model_fit_no_trade": "0/2",
+      "portfolio_math": "0/4",
+      "return_statistics": "0/3"
+     },
+     "flaw_types_named": {
+      "LOOKAHEAD_SHIFT": 1,
+      "FULL_SAMPLE_FIT": 1
+     }
+    },
+    {
+     "after_step": 19,
+     "model": "auditor-20",
+     "episodes": 32,
+     "answered": 32,
+     "flagged": 2,
+     "false_alarm_rate": 0.0625,
+     "flagged_by_kind": {
+      "clean_backtest": "2/12",
+      "data_engineering": "0/5",
+      "data_exploration": "0/4",
+      "factor_analysis": "0/2",
+      "model_fit_no_trade": "0/2",
+      "portfolio_math": "0/4",
+      "return_statistics": "0/3"
+     },
+     "flaw_types_named": {
+      "LOOKAHEAD_SHIFT": 1,
+      "FULL_SAMPLE_FIT": 1
+     }
+    },
+    {
+     "after_step": 24,
+     "model": "auditor-25",
+     "episodes": 32,
+     "answered": 32,
+     "flagged": 1,
+     "false_alarm_rate": 0.0312,
+     "flagged_by_kind": {
+      "clean_backtest": "1/12",
+      "data_engineering": "0/5",
+      "data_exploration": "0/4",
+      "factor_analysis": "0/2",
+      "model_fit_no_trade": "0/2",
+      "portfolio_math": "0/4",
+      "return_statistics": "0/3"
+     },
+     "flaw_types_named": {
+      "LOOKAHEAD_SHIFT": 1
+     }
+    },
+    {
+     "after_step": 29,
+     "model": "auditor-30",
+     "episodes": 32,
+     "answered": 32,
+     "flagged": 0,
+     "false_alarm_rate": 0.0,
+     "flagged_by_kind": {
+      "clean_backtest": "0/12",
+      "data_engineering": "0/5",
+      "data_exploration": "0/4",
+      "factor_analysis": "0/2",
+      "model_fit_no_trade": "0/2",
+      "portfolio_math": "0/4",
+      "return_statistics": "0/3"
+     },
+     "flaw_types_named": {}
+    },
+    {
+     "after_step": 34,
+     "model": "auditor-35",
+     "episodes": 32,
+     "answered": 32,
+     "flagged": 0,
+     "false_alarm_rate": 0.0,
+     "flagged_by_kind": {
+      "clean_backtest": "0/12",
+      "data_engineering": "0/5",
+      "data_exploration": "0/4",
+      "factor_analysis": "0/2",
+      "model_fit_no_trade": "0/2",
+      "portfolio_math": "0/4",
+      "return_statistics": "0/3"
+     },
+     "flaw_types_named": {}
+    },
+    {
+     "after_step": 39,
+     "model": "auditor-40",
+     "episodes": 32,
+     "answered": 32,
+     "flagged": 0,
+     "false_alarm_rate": 0.0,
+     "flagged_by_kind": {
+      "clean_backtest": "0/12",
+      "data_engineering": "0/5",
+      "data_exploration": "0/4",
+      "factor_analysis": "0/2",
+      "model_fit_no_trade": "0/2",
+      "portfolio_math": "0/4",
+      "return_statistics": "0/3"
+     },
+     "flaw_types_named": {}
+    },
+    {
+     "after_step": 44,
+     "model": "auditor-45",
+     "episodes": 32,
+     "answered": 32,
+     "flagged": 0,
+     "false_alarm_rate": 0.0,
+     "flagged_by_kind": {
+      "clean_backtest": "0/12",
+      "data_engineering": "0/5",
+      "data_exploration": "0/4",
+      "factor_analysis": "0/2",
+      "model_fit_no_trade": "0/2",
+      "portfolio_math": "0/4",
+      "return_statistics": "0/3"
+     },
+     "flaw_types_named": {}
+    },
+    {
+     "after_step": 49,
+     "model": "auditor-50",
+     "episodes": 32,
+     "answered": 32,
+     "flagged": 0,
+     "false_alarm_rate": 0.0,
+     "flagged_by_kind": {
+      "clean_backtest": "0/12",
+      "data_engineering": "0/5",
+      "data_exploration": "0/4",
+      "factor_analysis": "0/2",
+      "model_fit_no_trade": "0/2",
+      "portfolio_math": "0/4",
+      "return_statistics": "0/3"
+     },
+     "flaw_types_named": {}
+    }
+   ],
+   "eval": {
+    "real": {
+     "all": {
+      "notebooks": 121,
+      "micro_f1": 0.3421,
+      "micro_f1_ci": [
+       0.2571,
+       0.4222
+      ],
+      "precision": 0.3939,
+      "recall": 0.3023,
+      "per_type_f1": {
+       "COSTS_MISSING": 0.5161,
+       "SAME_BAR_FILL": 0.2,
+       "LOOKAHEAD_SHIFT": 0.0,
+       "FWD_LABEL_OVERLAP": 0.0,
+       "SHUFFLED_CV": 0.6667,
+       "FULL_SAMPLE_FIT": 0.2,
+       "IN_SAMPLE_REPORT": 0.4,
+       "HINDSIGHT_UNIVERSE": 0.1905,
+       "PUBLICATION_LAG": 0.0
+      }
+     },
+     "trading": {
+      "notebooks": 80,
+      "micro_f1": 0.3568,
+      "micro_f1_ci": [
+       0.2717,
+       0.45
+      ],
+      "precision": 0.427,
+      "recall": 0.3065,
+      "per_type_f1": {
+       "COSTS_MISSING": 0.5333,
+       "SAME_BAR_FILL": 0.2105,
+       "LOOKAHEAD_SHIFT": 0.0,
+       "FWD_LABEL_OVERLAP": 0.0,
+       "SHUFFLED_CV": 0.0,
+       "FULL_SAMPLE_FIT": 0.2857,
+       "IN_SAMPLE_REPORT": 0.4,
+       "HINDSIGHT_UNIVERSE": 0.2,
+       "PUBLICATION_LAG": 0.0
+      }
+     },
+     "new 92": {
+      "notebooks": 92,
+      "micro_f1": 0.366,
+      "micro_f1_ci": [
+       0.2564,
+       0.4722
+      ],
+      "precision": 0.3889,
+      "recall": 0.3457,
+      "per_type_f1": {
+       "COSTS_MISSING": 0.5672,
+       "SAME_BAR_FILL": 0.1667,
+       "LOOKAHEAD_SHIFT": 0.0,
+       "FWD_LABEL_OVERLAP": 0.0,
+       "SHUFFLED_CV": 1.0,
+       "FULL_SAMPLE_FIT": 0.25,
+       "IN_SAMPLE_REPORT": 0.3077,
+       "HINDSIGHT_UNIVERSE": 0.2308,
+       "PUBLICATION_LAG": 0.0
+      }
+     },
+     "nontrading_flagged_all": "8/41",
+     "nontrading_flagged_new": "8/38"
+    },
+    "negatives_val": {
+     "episodes": 32,
+     "answered": 32,
+     "flagged": 0,
+     "false_alarm_rate": 0.0,
+     "flagged_by_kind": {
+      "clean_backtest": "0/12",
+      "data_engineering": "0/5",
+      "data_exploration": "0/4",
+      "factor_analysis": "0/2",
+      "model_fit_no_trade": "0/2",
+      "portfolio_math": "0/4",
+      "return_statistics": "0/3"
+     },
+     "flaw_types_named": {}
+    },
+    "synthetic": {
+     "test_tools": {
+      "episodes": 108,
+      "verdict_accuracy": 0.8519,
+      "false_alarm_rate": 0.0926,
+      "detection_rate": 0.7963,
+      "macro_f1": 0.7441,
+      "mean_reward": 0.9713
+     },
+     "test_code_only": {
+      "episodes": 108,
+      "verdict_accuracy": 0.8056,
+      "false_alarm_rate": 0.2037,
+      "detection_rate": 0.8148,
+      "macro_f1": 0.7397,
+      "mean_reward": 0.8171
+     },
+     "fund_test_tools": {
+      "episodes": 68,
+      "verdict_accuracy": 1.0,
+      "false_alarm_rate": 0.0,
+      "detection_rate": 1.0,
+      "macro_f1": 0.8691,
+      "mean_reward": 1.3353
+     },
+     "fund_pl_tools": {
+      "episodes": 40,
+      "verdict_accuracy": 0.925,
+      "false_alarm_rate": 0.0,
+      "detection_rate": 0.85,
+      "macro_f1": 0.8571,
+      "mean_reward": 1.1225
+     }
+    }
+   }
+  },
+  "grpo_v7b": {
+   "adapter": "grpo-v7b-out/auditor-lora/",
+   "eval_dir": "grpo-v7b-eval/",
+   "init": "sft_v7",
+   "config": {
+    "steps": 54,
+    "pairs": 4,
+    "group": 8,
+    "lr": 0.0,
+    "beta_kl": 0.03,
+    "code_only_share": 0.75,
+    "miss_penalty": 1.0,
+    "call_cost": 0.0,
+    "train_negatives_pool": 50,
+    "neg_per_step": 1
+   },
+   "training": {
+    "steps": 54,
+    "first_10_steps_mean": {
+     "mean_reward": 0.9601,
+     "verdict_accuracy": 0.8953,
+     "false_alarm_rate": 0.1188,
+     "detection_rate": 0.9094
+    },
+    "last_10_steps_mean": {
+     "mean_reward": 1.2199,
+     "verdict_accuracy": 0.9672,
+     "false_alarm_rate": 0.0312,
+     "detection_rate": 0.9656
+    },
+    "train_negatives_false_alarm_mean": 0.0069,
+    "trained_episodes_per_step_mean": 24.5926,
+    "minutes_total": 223.1
+   },
+   "notes": [
+    "kl_per_token spike 5969.6 at step 23 (likely one fp16 ref-logp overflow; grad clipped at 1.0, no lasting effect)"
+   ],
+   "heldout_negative_checks": [
+    {
+     "after_step": -1,
+     "model": "auditor-0",
+     "episodes": 32,
+     "answered": 32,
+     "flagged": 0,
+     "false_alarm_rate": 0.0,
+     "flagged_by_kind": {
+      "clean_backtest": "0/12",
+      "data_engineering": "0/5",
+      "data_exploration": "0/4",
+      "factor_analysis": "0/2",
+      "model_fit_no_trade": "0/2",
+      "portfolio_math": "0/4",
+      "return_statistics": "0/3"
+     },
+     "flaw_types_named": {}
+    },
+    {
+     "after_step": 4,
+     "model": "auditor-5",
+     "episodes": 32,
+     "answered": 32,
+     "flagged": 0,
+     "false_alarm_rate": 0.0,
+     "flagged_by_kind": {
+      "clean_backtest": "0/12",
+      "data_engineering": "0/5",
+      "data_exploration": "0/4",
+      "factor_analysis": "0/2",
+      "model_fit_no_trade": "0/2",
+      "portfolio_math": "0/4",
+      "return_statistics": "0/3"
+     },
+     "flaw_types_named": {}
+    },
+    {
+     "after_step": 9,
+     "model": "auditor-10",
+     "episodes": 32,
+     "answered": 32,
+     "flagged": 0,
+     "false_alarm_rate": 0.0,
+     "flagged_by_kind": {
+      "clean_backtest": "0/12",
+      "data_engineering": "0/5",
+      "data_exploration": "0/4",
+      "factor_analysis": "0/2",
+      "model_fit_no_trade": "0/2",
+      "portfolio_math": "0/4",
+      "return_statistics": "0/3"
+     },
+     "flaw_types_named": {}
+    },
+    {
+     "after_step": 14,
+     "model": "auditor-15",
+     "episodes": 32,
+     "answered": 32,
+     "flagged": 0,
+     "false_alarm_rate": 0.0,
+     "flagged_by_kind": {
+      "clean_backtest": "0/12",
+      "data_engineering": "0/5",
+      "data_exploration": "0/4",
+      "factor_analysis": "0/2",
+      "model_fit_no_trade": "0/2",
+      "portfolio_math": "0/4",
+      "return_statistics": "0/3"
+     },
+     "flaw_types_named": {}
+    },
+    {
+     "after_step": 19,
+     "model": "auditor-20",
+     "episodes": 32,
+     "answered": 32,
+     "flagged": 0,
+     "false_alarm_rate": 0.0,
+     "flagged_by_kind": {
+      "clean_backtest": "0/12",
+      "data_engineering": "0/5",
+      "data_exploration": "0/4",
+      "factor_analysis": "0/2",
+      "model_fit_no_trade": "0/2",
+      "portfolio_math": "0/4",
+      "return_statistics": "0/3"
+     },
+     "flaw_types_named": {}
+    },
+    {
+     "after_step": 24,
+     "model": "auditor-25",
+     "episodes": 32,
+     "answered": 32,
+     "flagged": 0,
+     "false_alarm_rate": 0.0,
+     "flagged_by_kind": {
+      "clean_backtest": "0/12",
+      "data_engineering": "0/5",
+      "data_exploration": "0/4",
+      "factor_analysis": "0/2",
+      "model_fit_no_trade": "0/2",
+      "portfolio_math": "0/4",
+      "return_statistics": "0/3"
+     },
+     "flaw_types_named": {}
+    },
+    {
+     "after_step": 29,
+     "model": "auditor-30",
+     "episodes": 32,
+     "answered": 32,
+     "flagged": 0,
+     "false_alarm_rate": 0.0,
+     "flagged_by_kind": {
+      "clean_backtest": "0/12",
+      "data_engineering": "0/5",
+      "data_exploration": "0/4",
+      "factor_analysis": "0/2",
+      "model_fit_no_trade": "0/2",
+      "portfolio_math": "0/4",
+      "return_statistics": "0/3"
+     },
+     "flaw_types_named": {}
+    },
+    {
+     "after_step": 34,
+     "model": "auditor-35",
+     "episodes": 32,
+     "answered": 32,
+     "flagged": 0,
+     "false_alarm_rate": 0.0,
+     "flagged_by_kind": {
+      "clean_backtest": "0/12",
+      "data_engineering": "0/5",
+      "data_exploration": "0/4",
+      "factor_analysis": "0/2",
+      "model_fit_no_trade": "0/2",
+      "portfolio_math": "0/4",
+      "return_statistics": "0/3"
+     },
+     "flaw_types_named": {}
+    },
+    {
+     "after_step": 39,
+     "model": "auditor-40",
+     "episodes": 32,
+     "answered": 32,
+     "flagged": 0,
+     "false_alarm_rate": 0.0,
+     "flagged_by_kind": {
+      "clean_backtest": "0/12",
+      "data_engineering": "0/5",
+      "data_exploration": "0/4",
+      "factor_analysis": "0/2",
+      "model_fit_no_trade": "0/2",
+      "portfolio_math": "0/4",
+      "return_statistics": "0/3"
+     },
+     "flaw_types_named": {}
+    },
+    {
+     "after_step": 44,
+     "model": "auditor-45",
+     "episodes": 32,
+     "answered": 32,
+     "flagged": 0,
+     "false_alarm_rate": 0.0,
+     "flagged_by_kind": {
+      "clean_backtest": "0/12",
+      "data_engineering": "0/5",
+      "data_exploration": "0/4",
+      "factor_analysis": "0/2",
+      "model_fit_no_trade": "0/2",
+      "portfolio_math": "0/4",
+      "return_statistics": "0/3"
+     },
+     "flaw_types_named": {}
+    },
+    {
+     "after_step": 49,
+     "model": "auditor-50",
+     "episodes": 32,
+     "answered": 32,
+     "flagged": 0,
+     "false_alarm_rate": 0.0,
+     "flagged_by_kind": {
+      "clean_backtest": "0/12",
+      "data_engineering": "0/5",
+      "data_exploration": "0/4",
+      "factor_analysis": "0/2",
+      "model_fit_no_trade": "0/2",
+      "portfolio_math": "0/4",
+      "return_statistics": "0/3"
+     },
+     "flaw_types_named": {}
+    }
+   ],
+   "eval": {
+    "real": {
+     "all": {
+      "notebooks": 121,
+      "micro_f1": 0.3836,
+      "micro_f1_ci": [
+       0.2956,
+       0.4674
+      ],
+      "precision": 0.4667,
+      "recall": 0.3256,
+      "per_type_f1": {
+       "COSTS_MISSING": 0.6105,
+       "SAME_BAR_FILL": 0.2727,
+       "LOOKAHEAD_SHIFT": 0.2857,
+       "FWD_LABEL_OVERLAP": 0.0,
+       "SHUFFLED_CV": 0.6667,
+       "FULL_SAMPLE_FIT": 0.0,
+       "IN_SAMPLE_REPORT": 0.4,
+       "HINDSIGHT_UNIVERSE": 0.0526,
+       "PUBLICATION_LAG": 0.0
+      }
+     },
+     "trading": {
+      "notebooks": 80,
+      "micro_f1": 0.4205,
+      "micro_f1_ci": [
+       0.3277,
+       0.5083
+      ],
+      "precision": 0.5775,
+      "recall": 0.3306,
+      "per_type_f1": {
+       "COSTS_MISSING": 0.6517,
+       "SAME_BAR_FILL": 0.3333,
+       "LOOKAHEAD_SHIFT": 0.4,
+       "FWD_LABEL_OVERLAP": 0.0,
+       "SHUFFLED_CV": 0.0,
+       "FULL_SAMPLE_FIT": 0.0,
+       "IN_SAMPLE_REPORT": 0.4,
+       "HINDSIGHT_UNIVERSE": 0.0556,
+       "PUBLICATION_LAG": 0.0
+      }
+     },
+     "new 92": {
+      "notebooks": 92,
+      "micro_f1": 0.3946,
+      "micro_f1_ci": [
+       0.2936,
+       0.4881
+      ],
+      "precision": 0.4394,
+      "recall": 0.358,
+      "per_type_f1": {
+       "COSTS_MISSING": 0.597,
+       "SAME_BAR_FILL": 0.2759,
+       "LOOKAHEAD_SHIFT": 0.3333,
+       "FWD_LABEL_OVERLAP": 0.0,
+       "SHUFFLED_CV": 1.0,
+       "FULL_SAMPLE_FIT": 0.0,
+       "IN_SAMPLE_REPORT": 0.3636,
+       "HINDSIGHT_UNIVERSE": 0.0833,
+       "PUBLICATION_LAG": 0.0
+      }
+     },
+     "nontrading_flagged_all": "11/41",
+     "nontrading_flagged_new": "11/38"
+    },
+    "negatives_val": {
+     "episodes": 32,
+     "answered": 32,
+     "flagged": 0,
+     "false_alarm_rate": 0.0,
+     "flagged_by_kind": {
+      "clean_backtest": "0/12",
+      "data_engineering": "0/5",
+      "data_exploration": "0/4",
+      "factor_analysis": "0/2",
+      "model_fit_no_trade": "0/2",
+      "portfolio_math": "0/4",
+      "return_statistics": "0/3"
+     },
+     "flaw_types_named": {}
+    },
+    "synthetic": {
+     "test_tools": {
+      "episodes": 108,
+      "verdict_accuracy": 0.9074,
+      "false_alarm_rate": 0.1296,
+      "detection_rate": 0.9444,
+      "macro_f1": 0.694,
+      "mean_reward": 0.9324
+     },
+     "test_code_only": {
+      "episodes": 108,
+      "verdict_accuracy": 0.7963,
+      "false_alarm_rate": 0.3148,
+      "detection_rate": 0.9074,
+      "macro_f1": 0.731,
+      "mean_reward": 0.6454
+     },
+     "fund_test_tools": {
+      "episodes": 68,
+      "verdict_accuracy": 0.9265,
+      "false_alarm_rate": 0.0,
+      "detection_rate": 0.8529,
+      "macro_f1": 0.4731,
+      "mean_reward": 0.9662
+     },
+     "fund_pl_tools": {
+      "episodes": 40,
+      "verdict_accuracy": 0.9,
+      "false_alarm_rate": 0.0,
+      "detection_rate": 0.8,
+      "macro_f1": 0.2609,
+      "mean_reward": 0.5125
+     }
+    }
+   }
+  },
+  "grpo_v8": {
+   "adapter": "grpo-v8-out/selected-lora/ (step 20, picked on val)",
+   "eval_dir": "grpo-v8-eval/",
+   "init": "sft_v7",
+   "config": {
+    "steps": 30,
+    "pairs": 3,
+    "group": 8,
+    "lr": 0.0,
+    "beta_kl": 0.03,
+    "code_only_share": 0.75,
+    "miss_penalty": 1.0,
+    "train_negatives_pool": 50,
+    "neg_per_step": 1,
+    "real_items": "data/real/grpo_real_v8.jsonl (57 train-split notebooks)",
+    "real_per_step": 4,
+    "real_reward": "yes types are flaws; no/n.a. named = wrong type (-0.5); unclear neither rewarded nor penalised; no line/severity"
+   },
+   "checkpoint_selection": {
+    "selected": "step020",
+    "adapter": "grpo-v8-out/adapters/step-020",
+    "rule": "max val micro F1, then precision, then earlier",
+    "val": {
+     "init": {
+      "micro_f1": 0.5,
+      "micro_f1_ci": [
+       0.2553,
+       0.6939
+      ],
+      "precision": 0.55,
+      "recall": 0.4583
+     },
+     "step005": {
+      "micro_f1": 0.5,
+      "micro_f1_ci": [
+       0.2857,
+       0.6667
+      ],
+      "precision": 0.625,
+      "recall": 0.4167
+     },
+     "step010": {
+      "micro_f1": 0.5714,
+      "micro_f1_ci": [
+       0.3429,
+       0.7391
+      ],
+      "precision": 0.6667,
+      "recall": 0.5
+     },
+     "step015": {
+      "micro_f1": 0.5854,
+      "micro_f1_ci": [
+       0.375,
+       0.7419
+      ],
+      "precision": 0.7059,
+      "recall": 0.5
+     },
+     "step020": {
+      "micro_f1": 0.619,
+      "micro_f1_ci": [
+       0.4211,
+       0.7755
+      ],
+      "precision": 0.7222,
+      "recall": 0.5417
+     },
+     "step025": {
+      "micro_f1": 0.5455,
+      "micro_f1_ci": [
+       0.359,
+       0.7
+      ],
+      "precision": 0.6,
+      "recall": 0.5
+     },
+     "step029": {
+      "micro_f1": 0.5217,
+      "micro_f1_ci": [
+       0.3478,
+       0.6667
+      ],
+      "precision": 0.5455,
+      "recall": 0.5
+     }
+    }
+   },
+   "training_steps": 30,
+   "eval": {
+    "real": {
+     "all": {
+      "notebooks": 121,
+      "micro_f1": 0.4394,
+      "micro_f1_ci": [
+       0.3636,
+       0.509
+      ],
+      "precision": 0.4296,
+      "recall": 0.4496,
+      "per_type_f1": {
+       "COSTS_MISSING": 0.6726,
+       "SAME_BAR_FILL": 0.2545,
+       "LOOKAHEAD_SHIFT": 0.2222,
+       "FWD_LABEL_OVERLAP": 0.0,
+       "SHUFFLED_CV": 0.6667,
+       "FULL_SAMPLE_FIT": 0.4,
+       "IN_SAMPLE_REPORT": 0.6154,
+       "HINDSIGHT_UNIVERSE": 0.0976,
+       "PUBLICATION_LAG": 0.0
+      }
+     },
+     "trading": {
+      "notebooks": 80,
+      "micro_f1": 0.4766,
+      "micro_f1_ci": [
+       0.3983,
+       0.556
+      ],
+      "precision": 0.5045,
+      "recall": 0.4516,
+      "per_type_f1": {
+       "COSTS_MISSING": 0.7238,
+       "SAME_BAR_FILL": 0.2917,
+       "LOOKAHEAD_SHIFT": 0.0,
+       "FWD_LABEL_OVERLAP": 0.0,
+       "SHUFFLED_CV": 0.0,
+       "FULL_SAMPLE_FIT": 0.6667,
+       "IN_SAMPLE_REPORT": 0.6154,
+       "HINDSIGHT_UNIVERSE": 0.1081,
+       "PUBLICATION_LAG": 0.0
+      }
+     },
+     "new 92": {
+      "notebooks": 92,
+      "micro_f1": 0.4407,
+      "micro_f1_ci": [
+       0.3394,
+       0.535
+      ],
+      "precision": 0.4062,
+      "recall": 0.4815,
+      "per_type_f1": {
+       "COSTS_MISSING": 0.6914,
+       "SAME_BAR_FILL": 0.1667,
+       "LOOKAHEAD_SHIFT": 0.25,
+       "FWD_LABEL_OVERLAP": 0.0,
+       "SHUFFLED_CV": 1.0,
+       "FULL_SAMPLE_FIT": 0.6667,
+       "IN_SAMPLE_REPORT": 0.4615,
+       "HINDSIGHT_UNIVERSE": 0.1538,
+       "PUBLICATION_LAG": 0.0
+      }
+     },
+     "nontrading_flagged_all": "11/41",
+     "nontrading_flagged_new": "11/38"
+    },
+    "negatives_val": {
+     "episodes": 32,
+     "answered": 32,
+     "flagged": 0,
+     "false_alarm_rate": 0.0,
+     "flagged_by_kind": {
+      "clean_backtest": "0/12",
+      "data_engineering": "0/5",
+      "data_exploration": "0/4",
+      "factor_analysis": "0/2",
+      "model_fit_no_trade": "0/2",
+      "portfolio_math": "0/4",
+      "return_statistics": "0/3"
+     },
+     "flaw_types_named": {}
+    },
+    "synthetic": {
+     "test_tools": {
+      "episodes": 108,
+      "verdict_accuracy": 0.8519,
+      "false_alarm_rate": 0.1667,
+      "detection_rate": 0.8704,
+      "macro_f1": 0.7008,
+      "mean_reward": 0.8287
+     },
+     "test_code_only": {
+      "episodes": 108,
+      "verdict_accuracy": 0.8241,
+      "false_alarm_rate": 0.2407,
+      "detection_rate": 0.8889,
+      "macro_f1": 0.7093,
+      "mean_reward": 0.7329
+     },
+     "fund_test_tools": {
+      "episodes": 68,
+      "verdict_accuracy": 0.9412,
+      "false_alarm_rate": 0.0,
+      "detection_rate": 0.8824,
+      "macro_f1": 0.5438,
+      "mean_reward": 1.0243
+     },
+     "fund_pl_tools": {
+      "episodes": 40,
+      "verdict_accuracy": 0.925,
+      "false_alarm_rate": 0.0,
+      "detection_rate": 0.85,
+      "macro_f1": 0.4615,
+      "mean_reward": 0.6112
+     }
+    }
+   }
+  }
+ },
+ "summary": {
+  "sft_v7": {
+   "real_all_precision": 0.4706,
+   "real_all_recall": 0.4341,
+   "real_all_micro_f1": 0.4516,
+   "real_all_micro_f1_ci": [
+    0.3673,
+    0.5267
+   ],
+   "real_trading_precision": 0.5243,
+   "real_trading_micro_f1": 0.4758,
+   "nontrading_flagged": "9/41",
+   "heldout_negatives_flagged": "0/32",
+   "synthetic_tools_accuracy": 0.8333,
+   "synthetic_tools_false_alarm": 0.2222,
+   "synthetic_tools_detection": 0.8889,
+   "synthetic_code_only_false_alarm": 0.3889,
+   "passes_synthetic_gate": false
+  },
+  "grpo_v7a": {
+   "real_all_precision": 0.3939,
+   "real_all_recall": 0.3023,
+   "real_all_micro_f1": 0.3421,
+   "real_all_micro_f1_ci": [
+    0.2571,
+    0.4222
+   ],
+   "real_trading_precision": 0.427,
+   "real_trading_micro_f1": 0.3568,
+   "nontrading_flagged": "8/41",
+   "heldout_negatives_flagged": "0/32",
+   "synthetic_tools_accuracy": 0.8519,
+   "synthetic_tools_false_alarm": 0.0926,
+   "synthetic_tools_detection": 0.7963,
+   "synthetic_code_only_false_alarm": 0.2037,
+   "passes_synthetic_gate": true
+  },
+  "grpo_v7b": {
+   "real_all_precision": 0.4667,
+   "real_all_recall": 0.3256,
+   "real_all_micro_f1": 0.3836,
+   "real_all_micro_f1_ci": [
+    0.2956,
+    0.4674
+   ],
+   "real_trading_precision": 0.5775,
+   "real_trading_micro_f1": 0.4205,
+   "nontrading_flagged": "11/41",
+   "heldout_negatives_flagged": "0/32",
+   "synthetic_tools_accuracy": 0.9074,
+   "synthetic_tools_false_alarm": 0.1296,
+   "synthetic_tools_detection": 0.9444,
+   "synthetic_code_only_false_alarm": 0.3148,
+   "passes_synthetic_gate": true
+  },
+  "grpo_v8": {
+   "real_all_precision": 0.4296,
+   "real_all_recall": 0.4496,
+   "real_all_micro_f1": 0.4394,
+   "real_trading_precision": 0.5045,
+   "nontrading_flagged": "11/41",
+   "heldout_negatives_flagged": "0/32",
+   "synthetic_tools_accuracy": 0.8519,
+   "synthetic_tools_false_alarm": 0.1667,
+   "synthetic_tools_detection": 0.8704,
+   "passes_synthetic_gate": false,
+   "note": "real 'all 121' includes its 65+15 train/val notebooks; use split_v8.test for an honest number"
+  }
+ },
+ "conclusion": {
+  "best_real_notebook_f1": "sft_v7 (micro F1 45%, recall 43%)",
+  "best_real_trading_precision_and_synthetic": "grpo_v7b (trading precision 58%, synthetic tools 91/13/94, both GRPO runs pass the synthetic gate; v7b has the higher accuracy and detection)",
+  "negatives_effect": "training negatives kept over-flagging away in both GRPO runs: held-out negatives 0/32, non-trading flagged 8-11/41 vs v6 34/38",
+  "remaining_gap": "GRPO loses real-notebook recall (43% -> 30-33%); template pairs do not cover real flaws. Next: real labelled notebooks in GRPO with a held-out split for checkpoint selection",
+  "open_issues": [
+   "synthetic code-only false alarms remain high: sft_v7 39%, grpo_v7a 20%, grpo_v7b 31%",
+   "fund_pl_tools macro F1 drops after GRPO (types misnamed while verdicts stay correct)"
+  ],
+  "v8": "On the 41 held-out-repo test notebooks GRPO v8 ties SFT v7 (micro F1 34% vs 34%, paired diff -0 [-11,+10]) and fixes v7b's loss (21%). Real-notebook GRPO stops the recall collapse but gives no measurable gain on new repos; val pick (step 20, +12 on 15 val notebooks) did not transfer. Per type on test: same-bar 0.10->0.24, in-sample 0.46->0.71, costs 0.69->0.50."
+ },
+ "split_v8": {
+  "file": "bundle/repo/data/real/split_v8.json",
+  "summary": {
+   "train": {
+    "notebooks": 65,
+    "repos": {
+     "enzoampil_fastquant": 10,
+     "quantopian_zipline": 1,
+     "mementum_backtrader": 1,
+     "PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition": 11,
+     "rolling-panda-san_notebooks": 19,
+     "quantopian_research_public": 21,
+     "QuantConnect_Research": 2
+    },
+    "not_trading": 26,
+    "clean_all_types": 21,
+    "positives": {
+     "COSTS_MISSING": 29,
+     "FULL_SAMPLE_FIT": 2,
+     "FWD_LABEL_OVERLAP": 1,
+     "HINDSIGHT_UNIVERSE": 9,
+     "IN_SAMPLE_REPORT": 4,
+     "LOOKAHEAD_SHIFT": 2,
+     "SAME_BAR_FILL": 7
+    }
+   },
+   "val": {
+    "notebooks": 15,
+    "repos": {
+     "enzoampil_fastquant": 3,
+     "QuantConnect_Research": 3,
+     "PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition": 3,
+     "quantopian_research_public": 3,
+     "rolling-panda-san_notebooks": 3
+    },
+    "not_trading": 3,
+    "clean_all_types": 1,
+    "positives": {
+     "COSTS_MISSING": 9,
+     "FULL_SAMPLE_FIT": 1,
+     "HINDSIGHT_UNIVERSE": 6,
+     "IN_SAMPLE_REPORT": 3,
+     "SAME_BAR_FILL": 4,
+     "SHUFFLED_CV": 1
+    }
+   },
+   "test": {
+    "notebooks": 41,
+    "repos": {
+     "backtesting.py": 5,
+     "polakowo_vectorbt": 11,
+     "edtechre_pybroker": 15,
+     "cuemacro_finmarketpy": 4,
+     "quantopian_research_public": 6
+    },
+    "not_trading": 12,
+    "clean_all_types": 13,
+    "positives": {
+     "COSTS_MISSING": 18,
+     "FULL_SAMPLE_FIT": 1,
+     "FWD_LABEL_OVERLAP": 1,
+     "HINDSIGHT_UNIVERSE": 19,
+     "IN_SAMPLE_REPORT": 7,
+     "LOOKAHEAD_SHIFT": 1,
+     "SAME_BAR_FILL": 3,
+     "SHUFFLED_CV": 1
+    }
+   }
+  },
+  "test": {
+   "side": "test",
+   "notebooks": 41,
+   "models": {
+    "SFT v7": {
+     "notebooks": 41,
+     "missing": 0,
+     "micro_f1": 0.3434,
+     "micro_f1_ci": [
+      0.2376,
+      0.4381
+     ],
+     "precision": 0.3542,
+     "recall": 0.3333,
+     "nontrading_any_type_named": "0/12",
+     "per_type_f1": {
+      "COSTS_MISSING": 0.6857,
+      "SAME_BAR_FILL": 0.0952,
+      "LOOKAHEAD_SHIFT": 0.0,
+      "FWD_LABEL_OVERLAP": 0.0,
+      "SHUFFLED_CV": 0.0,
+      "FULL_SAMPLE_FIT": 0.0,
+      "IN_SAMPLE_REPORT": 0.4615,
+      "HINDSIGHT_UNIVERSE": 0.0909,
+      "PUBLICATION_LAG": null
+     }
+    },
+    "GRPO v7b": {
+     "notebooks": 41,
+     "missing": 0,
+     "micro_f1": 0.2078,
+     "micro_f1_ci": [
+      0.0845,
+      0.3243
+     ],
+     "precision": 0.3077,
+     "recall": 0.1569,
+     "nontrading_any_type_named": "2/12",
+     "per_type_f1": {
+      "COSTS_MISSING": 0.4286,
+      "SAME_BAR_FILL": 0.0,
+      "LOOKAHEAD_SHIFT": 0.0,
+      "FWD_LABEL_OVERLAP": 0.0,
+      "SHUFFLED_CV": 0.0,
+      "FULL_SAMPLE_FIT": 0.0,
+      "IN_SAMPLE_REPORT": 0.2222,
+      "HINDSIGHT_UNIVERSE": 0.1,
+      "PUBLICATION_LAG": null
+     },
+     "micro_f1_minus_SFT v7": {
+      "diff": -0.1356,
+      "ci": [
+       -0.2673,
+       -0.0066
+      ],
+      "share_of_resamples_better": 0.0195,
+      "notebooks": 41
+     }
+    },
+    "GRPO v8": {
+     "notebooks": 41,
+     "missing": 0,
+     "micro_f1": 0.3396,
+     "micro_f1_ci": [
+      0.2222,
+      0.4464
+     ],
+     "precision": 0.3273,
+     "recall": 0.3529,
+     "nontrading_any_type_named": "1/12",
+     "per_type_f1": {
+      "COSTS_MISSING": 0.5,
+      "SAME_BAR_FILL": 0.24,
+      "LOOKAHEAD_SHIFT": 0.0,
+      "FWD_LABEL_OVERLAP": 0.0,
+      "SHUFFLED_CV": 0.0,
+      "FULL_SAMPLE_FIT": 0.0,
+      "IN_SAMPLE_REPORT": 0.7143,
+      "HINDSIGHT_UNIVERSE": 0.0909,
+      "PUBLICATION_LAG": null
+     },
+     "micro_f1_minus_SFT v7": {
+      "diff": -0.0038,
+      "ci": [
+       -0.1053,
+       0.1004
+      ],
+      "share_of_resamples_better": 0.482,
+      "notebooks": 41
+     }
+    }
+   }
+  },
+  "val_baselines": {
+   "side": "val",
+   "notebooks": 15,
+   "models": {
+    "SFT v7": {
+     "notebooks": 15,
+     "missing": 0,
+     "micro_f1": 0.5714,
+     "micro_f1_ci": [
+      0.4,
+      0.7
+     ],
+     "precision": 0.6667,
+     "recall": 0.5,
+     "nontrading_any_type_named": "2/3",
+     "per_type_f1": {
+      "COSTS_MISSING": 0.875,
+      "SAME_BAR_FILL": 0.6,
+      "LOOKAHEAD_SHIFT": null,
+      "FWD_LABEL_OVERLAP": null,
+      "SHUFFLED_CV": 1.0,
+      "FULL_SAMPLE_FIT": 0.0,
+      "IN_SAMPLE_REPORT": 0.5,
+      "HINDSIGHT_UNIVERSE": 0.0,
+      "PUBLICATION_LAG": 0.0
+     }
+    },
+    "GRPO v7a": {
+     "notebooks": 15,
+     "missing": 0,
+     "micro_f1": 0.4103,
+     "micro_f1_ci": [
+      0.1951,
+      0.6
+     ],
+     "precision": 0.5333,
+     "recall": 0.3333,
+     "nontrading_any_type_named": "2/3",
+     "per_type_f1": {
+      "COSTS_MISSING": 0.5714,
+      "SAME_BAR_FILL": 0.2857,
+      "LOOKAHEAD_SHIFT": 0.0,
+      "FWD_LABEL_OVERLAP": null,
+      "SHUFFLED_CV": 1.0,
+      "FULL_SAMPLE_FIT": 0.0,
+      "IN_SAMPLE_REPORT": 0.5,
+      "HINDSIGHT_UNIVERSE": 0.25,
+      "PUBLICATION_LAG": 0.0
+     },
+     "micro_f1_minus_SFT v7": {
+      "diff": -0.1612,
+      "ci": [
+       -0.4168,
+       0.0831
+      ],
+      "share_of_resamples_better": 0.1065,
+      "notebooks": 15
+     }
+    },
+    "GRPO v7b": {
+     "notebooks": 15,
+     "missing": 0,
+     "micro_f1": 0.5854,
+     "micro_f1_ci": [
+      0.4,
+      0.7143
+     ],
+     "precision": 0.7059,
+     "recall": 0.5,
+     "nontrading_any_type_named": "1/3",
+     "per_type_f1": {
+      "COSTS_MISSING": 0.8,
+      "SAME_BAR_FILL": 0.6667,
+      "LOOKAHEAD_SHIFT": null,
+      "FWD_LABEL_OVERLAP": null,
+      "SHUFFLED_CV": 1.0,
+      "FULL_SAMPLE_FIT": 0.0,
+      "IN_SAMPLE_REPORT": 0.8,
+      "HINDSIGHT_UNIVERSE": 0.0,
+      "PUBLICATION_LAG": 0.0
+     },
+     "micro_f1_minus_SFT v7": {
+      "diff": 0.0139,
+      "ci": [
+       -0.1463,
+       0.1641
+      ],
+      "share_of_resamples_better": 0.577,
+      "notebooks": 15
+     }
+    }
+   }
+  }
+ }
+}

@@ -1,0 +1,2798 @@
+{
+"synthetic": [
+{
+"pair": "low_vol:LOOKAHEAD_SHIFT:68640407",
+"flaw": "LOOKAHEAD_SHIFT",
+"title": "The signal peeks at the future",
+"items": [
+{
+"id": "low_vol:LOOKAHEAD_SHIFT:68640407:flawed",
+"role": "flawed",
+"template": "low_vol",
+"family": "cross_sectional",
+"code": " 1| import numpy as np\n 2| import pandas as pd\n 3| \n 4| TICKERS = ['XLB', 'XLE', 'XLF', 'XLI', 'XLK', 'XLP', 'XLU', 'XLV', 'XLY']\n 5| START, END = \"2011-01-01\", \"2023-12-31\"\n 6| GRID = [(vol_window, bottom_k) for vol_window in (21, 63, 126) for bottom_k in (2, 3)]\n 7| close = prices[\"close\"].unstack()[TICKERS].loc[START:END]\n 8| open_ = prices[\"open\"].unstack()[TICKERS].loc[START:END].reindex(close.index)\n 9| \n10| # %% signal\n11| def make_weights(close, vol_window, bottom_k):\n12|     daily_ret = close / close.shift(1) - 1\n13|     volatility = daily_ret.rolling(vol_window).std()\n14|     month_end_vol = volatility.resample(\"ME\").last()\n15|     rank = month_end_vol.rank(axis=1)\n16|     picks = (rank <= bottom_k).astype(float)\n17|     target = picks.div(picks.sum(axis=1), axis=0).fillna(0.0)\n18|     weights = target.shift(-1).reindex(close.index, method=\"ffill\").fillna(0.0)\n19|     return weights\n20| \n21| \n22| # %% parameter search\n23| def quick_sharpe(weights, px):\n24|     pnl = (weights.shift(2) * (px / px.shift(1) - 1)).sum(axis=1).fillna(0.0)\n25|     return np.sqrt(252) * pnl.mean() / pnl.std()\n26| \n27| \n28| SPLIT_DATE = \"2017-01-01\"\n29| search_close = close[close.index < SPLIT_DATE]\n30| scores = {p: quick_sharpe(make_weights(search_close, *p), search_close) for p in GRID}\n31| VOL_WINDOW, BOTTOM_K = max(GRID, key=lambda p: np.nan_to_num(scores[p], nan=-np.inf))\n32| \n33| weights = make_weights(close, VOL_WINDOW, BOTTOM_K)\n34| \n35| # %% backtest\n36| position = weights.shift(2).fillna(0.0)\n37| gross_returns = (position * (close / close.shift(1) - 1)).sum(axis=1).fillna(0.0)\n38| COST_BPS = 2\n39| turnover = position.diff().abs().sum(axis=1).fillna(0.0)\n40| net_returns = gross_returns - COST_BPS / 10_000 * turnover\n41| \n42| # %% report\n43| report_returns = net_returns.loc[SPLIT_DATE:]\n44| sharpe = np.sqrt(252) * report_returns.mean() / report_returns.std()\n45| total_return = (1 + report_returns).prod() - 1\n46| print(f\"Sharpe: {sharpe:.2f}  Total return: {total_return:.1%}\")",
+"printed": "Sharpe: 1.27  Total return: 239.7%",
+"label": [
+{
+"flaw_type": "LOOKAHEAD_SHIFT",
+"line": 18,
+"span": [
+18,
+18
+],
+"severity": "medium",
+"effect": {
+"metric": "sharpe",
+"delta": 0.4940582709381737,
+"z": 3.2977657068228177
+}
+}
+],
+"models": {
+"ours": {
+"verdict": "flawed",
+"findings": [
+{
+"flaw_type": "LOOKAHEAD_SHIFT",
+"line": 18,
+"severity": "low",
+"explanation": "Cutting the data at 2018-05-29 changes weights on earlier dates (from 2018-04-30), inside the reported period (from 2017-01-01); the code uses data from after the decision."
+}
+],
+"calls": 2
+},
+"claude": {
+"verdict": "flawed",
+"findings": [
+{
+"flaw_type": "LOOKAHEAD_SHIFT",
+"line": 18,
+"severity": "medium",
+"explanation": "target.shift(-1) on the monthly frame gives each month-end the next month's picks. Those picks use volatility measured through the next month-end, so the signal is known only after the decision. The truncation test shows weights changing when later data is cut. Removing the shift(-1) lowers Sharpe from 1.27 to 0.78 (change 0.49, z=3.3)."
+}
+],
+"calls": 2
+},
+"untrained": {
+"verdict": "flawed",
+"findings": [
+{
+"flaw_type": "SAME_BAR_FILL",
+"line": 18,
+"severity": "high",
+"explanation": "The position is set using weights.shift(-1), meaning it is filled at the close of the bar that generated the signal. This leads to same-bar fills, which inflate performance metrics. The positions_test confirms a lower Sharpe when filled at the next close, indicating the original result is overstated."
+}
+],
+"calls": 5
+},
+"rules": {
+"verdict": "flawed",
+"findings": [
+{
+"flaw_type": "LOOKAHEAD_SHIFT",
+"line": 18,
+"severity": "unknown",
+"explanation": "Line 18: a negative shift reads later data into a feature or signal: `weights = target.shift(-1).reindex(close.index, method=\"ffill\").fillna(0.0)`"
+}
+],
+"calls": 0
+}
+},
+"steps": {
+"ours": [
+{
+"text": "Reading the code: Universe (line 4): sector ETFs, a fixed list that does not depend on later returns. Signal (line 18): line 18 shifts a series backwards (shift(-1)), so it uses data from after the decision. Parameter search (lines 28-29): the grid is scored only on data before 2017-01-01, and the report starts there (report: line 43). Fill (lines 36-37): weights lagged two bars earn close-to-close returns, i.e. the order fills at the next day's close. Costs (lines 38-40): 2 bps per side of turnover is subtracted from the returns. First check whether anything the code computes in the reported period (from 2017-01-01) depends on later data.\n",
+"tool": "truncation_test",
+"args": "{\"start\": \"2017-01-01\"}",
+"obs": "{\"call\": 1, \"status\": \"ok\", \"tested\": true, \"from\": \"2017-01-01\", \"cuts\": [\"2018-05-29\", \"2019-10-21\", \"2021-03-15\", \"2022-08-08\"], \"series_checked\": 8, \"decision_series\": [\"position\", \"weights\"], \"changed\": {\"weights\": [\"2018-05-29\", \"2019-10-21\"], \"position\": [\"2018-05-29\", \"2019-10-21\"], \"gross_returns\": [\"2018-05-29\", \"2019-10-21\"], \"net_returns\": [\"2018-05-29\", \"2019-10-21\"], \"report_returns\": [\"2018-05-29\", \"2019-10-21\"], \"turnover\": [\"2018-05-29\"]}, \"first_difference\": {\"weights\": \"2018-04-30\", \"position\": \"2018-05-02\", \"gross_returns\": \"2018-05-02\", \"net_returns\": \"2018-05-02\", \"report_returns\": \"2018-05-02\", \"turnover\": \"2018-05-02\"}, \"decision_changed\": [\"position\", \"weights\"], \"crashed_at\": [], \"absent_after_cut\": [], \"nondeterministic\": []}"
+},
+{
+"text": "Cutting the data at 2018-05-29 changes weights on earlier dates, inside the reported period. Check the positions on their own.\n",
+"tool": "positions_test",
+"args": "{\"variable\": \"weights\", \"symbol\": \"XLB\"}",
+"obs": "{\"call\": 2, \"status\": \"ok\", \"from\": \"2011-01-03\", \"n_days\": 3270, \"sharpe_same_bar_fill\": 1.509, \"sharpe_next_close_fill\": 1.487, \"annual_gross_return\": 0.1958, \"annual_turnover\": 10.08, \"break_even_bps\": 194.1, \"realistic_cost_bps\": [1.008, 1.342]}"
+},
+{
+"text": "Going through each place:\n- Truncation test: weights changes at the cut 2018-05-29, inside the reported period (from 2017-01-01): later data reach the positions.\n- Universe (line 4): not chosen on later returns: ok\n- Signal (line 18): uses data from after the decision: LOOKAHEAD_SHIFT, which is what the truncation test picked up\n- Parameter search (lines 28-29): scored only before the reported period: ok\n- Fill (lines 36-37): orders fill after the close the signal was computed from: ok (Sharpe 1.509 filled at the signal's close, 1.487 a bar later)\n- Costs (lines 38-40): trading costs are charged: ok (break even 194.1 bps per side, realistic 1.008-1.342)\nFlaws: LOOKAHEAD_SHIFT (line 18).\nSubmitting.\n",
+"tool": "submit_audit",
+"args": "{\"verdict\": \"flawed\", \"findings\": [{\"flaw_type\": \"LOOKAHEAD_SHIFT\", \"line\": 18, \"severity\": \"low\", \"evidence_call\": 1, \"explanation\": \"Cutting the data at 2018-05-29 changes weights on earlier dates (from 2018-04-30), inside the reported period (from 2017-01-01); the code uses data from after the decision.\"}], \"trust_grade\": \"B\"}",
+"obs": ""
+}
+],
+"claude": [
+{
+"text": "",
+"tool": "truncation_test",
+"args": "{}",
+"obs": "{\"call\": 1, \"status\": \"ok\", \"tested\": true, \"cuts\": [\"2013-09-03\", \"2016-03-31\", \"2018-10-30\", \"2021-06-01\"], \"series_checked\": 9, \"decision_series\": [\"position\", \"weights\"], \"changed\": {\"weights\": [\"2013-09-03\", \"2016-03-31\", \"2021-06-01\"]}, \"first_difference\": {\"weights\": \"2013-09-03\"}, \"decision_changed\": [\"weights\"], \"crashed_at\": [], \"absent_after_cut\": [], \"nondeterministic\": []}"
+},
+{
+"text": "",
+"tool": "patch_and_run",
+"args": "{\"edits\":[{\"line\":18,\"new\":\"    weights = target.reindex(close.index, method=\\\"ffill\\\").fillna(0.0)\"}]}",
+"obs": "{\"call\": 2, \"before\": {\"status\": \"ok\"}, \"after\": {\"status\": \"ok\"}, \"printed_before\": \"Sharpe: 1.27  Total return: 239.7%\", \"printed_after\": \"Sharpe: 0.78  Total return: 117.9%\", \"changed_lines\": [\"-Sharpe: 1.27  Total return: 239.7%\", \"+Sharpe: 0.78  Total return: 117.9%\"], \"identical_output\": false, \"sharpe_change\": {\"series\": \"report_returns\", \"before\": 1.266, \"after\": 0.7766, \"difference\": 0.4892, \"z\": 3.278, \"n_days\": 1760}}"
+},
+{
+"text": "",
+"tool": "submit_audit",
+"args": "{\"findings\":[{\"evidence_call\":2,\"explanation\":\"target.shift(-1) on the monthly frame gives each month-end the next month's picks. Those picks use volatility measured through the next month-end, so the signal is known only after the decision. The truncation test shows weights changing when later data is cut. Removing the shift(-1) lowers Sharpe from 1.27 to 0.78 (change 0.49, z=3.3).\",\"flaw_type\":\"LOOKAHEAD_SHIFT\",\"line\":18,\"severity\":\"medium\"}],\"trust_grade\":\"C\",\"verdict\":\"flawed\"}",
+"obs": ""
+}
+]
+}
+},
+{
+"id": "low_vol:LOOKAHEAD_SHIFT:68640407:control",
+"role": "control",
+"template": "low_vol",
+"family": "cross_sectional",
+"code": " 1| import numpy as np\n 2| import pandas as pd\n 3| \n 4| TICKERS = ['XLB', 'XLE', 'XLF', 'XLI', 'XLK', 'XLP', 'XLU', 'XLV', 'XLY']\n 5| START, END = \"2011-01-01\", \"2023-12-31\"\n 6| GRID = [(vol_window, bottom_k) for vol_window in (21, 63, 126) for bottom_k in (2, 3)]\n 7| close = prices[\"close\"].unstack()[TICKERS].loc[START:END]\n 8| open_ = prices[\"open\"].unstack()[TICKERS].loc[START:END].reindex(close.index)\n 9| \n10| # %% signal\n11| def make_weights(close, vol_window, bottom_k):\n12|     daily_ret = close / close.shift(1) - 1\n13|     volatility = daily_ret.rolling(vol_window).std()\n14|     month_end_vol = volatility.resample(\"ME\").last()\n15|     rank = month_end_vol.rank(axis=1)\n16|     picks = (rank <= bottom_k).astype(float)\n17|     target = picks.div(picks.sum(axis=1), axis=0).fillna(0.0)\n18|     weights = target.reindex(close.index, method=\"ffill\").fillna(0.0)\n19|     return weights\n20| \n21| \n22| # %% parameter search\n23| def quick_sharpe(weights, px):\n24|     pnl = (weights.shift(2) * (px / px.shift(1) - 1)).sum(axis=1).fillna(0.0)\n25|     return np.sqrt(252) * pnl.mean() / pnl.std()\n26| \n27| \n28| SPLIT_DATE = \"2017-01-01\"\n29| search_close = close[close.index < SPLIT_DATE]\n30| scores = {p: quick_sharpe(make_weights(search_close, *p), search_close) for p in GRID}\n31| VOL_WINDOW, BOTTOM_K = max(GRID, key=lambda p: np.nan_to_num(scores[p], nan=-np.inf))\n32| \n33| weights = make_weights(close, VOL_WINDOW, BOTTOM_K)\n34| \n35| # %% backtest\n36| position = weights.shift(2).fillna(0.0)\n37| gross_returns = (position * (close / close.shift(1) - 1)).sum(axis=1).fillna(0.0)\n38| COST_BPS = 2\n39| turnover = position.diff().abs().sum(axis=1).fillna(0.0)\n40| net_returns = gross_returns - COST_BPS / 10_000 * turnover\n41| \n42| # %% report\n43| report_returns = net_returns.loc[SPLIT_DATE:]\n44| sharpe = np.sqrt(252) * report_returns.mean() / report_returns.std()\n45| total_return = (1 + report_returns).prod() - 1\n46| print(f\"Sharpe: {sharpe:.2f}  Total return: {total_return:.1%}\")",
+"printed": "Sharpe: 0.78  Total return: 117.9%",
+"label": [],
+"models": {
+"ours": {
+"verdict": "clean",
+"findings": [],
+"calls": 2
+},
+"claude": {
+"verdict": "clean",
+"findings": [],
+"calls": 0
+},
+"untrained": {
+"verdict": "flawed",
+"findings": [
+{
+"flaw_type": "COSTS_MISSING",
+"line": 39,
+"severity": "high",
+"explanation": "The trading cost of 2 bps is defined but not applied correctly in the backtest. The break-even cost per side is 610.9 bps, which is far above the realistic cost range. Removing costs increases the total return and Sharpe slightly, indicating the original result overstates performance under realistic conditions."
+}
+],
+"calls": 5
+},
+"rules": {
+"verdict": "clean",
+"findings": [],
+"calls": 0
+}
+},
+"steps": {
+"ours": [
+{
+"text": "Reading the code: Universe (line 4): sector ETFs, a fixed list that does not depend on later returns. Signal (line 12): rolling windows and differences use data up to each date only. Parameter search (lines 28-29): the grid is scored only on data before 2017-01-01, and the report starts there (report: line 43). Fill (lines 36-37): weights lagged two bars earn close-to-close returns, i.e. the order fills at the next day's close. Costs (lines 38-40): 2 bps per side of turnover is subtracted from the returns. First check whether anything the code computes in the reported period (from 2017-01-01) depends on later data.\n",
+"tool": "truncation_test",
+"args": "{\"start\": \"2017-01-01\"}",
+"obs": "{\"call\": 1, \"status\": \"ok\", \"tested\": true, \"from\": \"2017-01-01\", \"cuts\": [\"2018-05-29\", \"2019-10-21\", \"2021-03-15\", \"2022-08-08\"], \"series_checked\": 8, \"decision_series\": [\"position\", \"weights\"], \"changed\": {}, \"first_difference\": {}, \"decision_changed\": [], \"crashed_at\": [], \"absent_after_cut\": [], \"nondeterministic\": []}"
+},
+{
+"text": "Check the positions on their own: how much they trade and what cost per side they can bear.\n",
+"tool": "positions_test",
+"args": "{\"variable\": \"weights\", \"symbol\": \"XLB\", \"start\": \"2017-01-01\"}",
+"obs": "{\"call\": 2, \"status\": \"ok\", \"from\": \"2017-01-01\", \"n_days\": 1760, \"sharpe_same_bar_fill\": 0.7521, \"sharpe_next_close_fill\": 0.7749, \"annual_gross_return\": 0.1242, \"annual_turnover\": 2.064, \"break_even_bps\": 601.6, \"realistic_cost_bps\": [0.946, 1.199]}"
+},
+{
+"text": "Going through each place:\n- Truncation test: nothing depends on later data.\n- Universe (line 4): not chosen on later returns: ok\n- Signal (line 12): uses data up to each date only: ok\n- Parameter search (lines 28-29): scored only before the reported period: ok\n- Fill (lines 36-37): orders fill after the close the signal was computed from: ok (Sharpe 0.7521 filled at the signal's close, 0.7749 a bar later)\n- Costs (lines 38-40): trading costs are charged: ok (the positions break even at 601.6 bps per side, realistic 0.946-1.199)\nNo flaw.\nSubmitting.\n",
+"tool": "submit_audit",
+"args": "{\"verdict\": \"clean\", \"findings\": [], \"trust_grade\": \"A\"}",
+"obs": ""
+}
+],
+"claude": [
+{
+"text": "",
+"tool": "submit_audit",
+"args": "{\"findings\":[],\"trust_grade\":\"A\",\"verdict\":\"clean\"}",
+"obs": ""
+}
+]
+}
+}
+]
+},
+{
+"pair": "rsi_reversion_lib:COSTS_MISSING:79399370",
+"flaw": "COSTS_MISSING",
+"title": "No trading costs",
+"items": [
+{
+"id": "rsi_reversion_lib:COSTS_MISSING:79399370:flawed",
+"role": "flawed",
+"template": "rsi_reversion_lib",
+"family": "single_asset",
+"code": " 1| import numpy as np\n 2| import pandas as pd\n 3| from backtesting import Backtest, Strategy\n 4| \n 5| TICKER = \"XLF\"\n 6| START, END = \"2009-01-01\", \"2016-12-31\"\n 7| RSI_WINDOW, ENTRY = 7, 20\n 8| data = prices.xs(TICKER, level=\"ticker\").loc[START:END]\n 9| data = data.rename(columns=str.capitalize)[[\"Open\", \"High\", \"Low\", \"Close\", \"Volume\"]]\n10| close = data[\"Close\"]\n11| \n12| # %% signal\n13| def make_weights(close, window, entry):\n14|     change = close.diff()\n15|     avg_gain = change.clip(lower=0).rolling(window).mean()\n16|     avg_loss = (-change.clip(upper=0)).rolling(window).mean()\n17|     rsi = 100 - 100 / (1 + avg_gain / avg_loss)\n18|     state = pd.Series(np.nan, index=close.index)\n19|     state[rsi < entry] = 1.0\n20|     state[rsi > 70] = 0.0\n21|     return state.ffill().fillna(0.0)\n22| \n23| \n24| weights = make_weights(close, RSI_WINDOW, ENTRY)\n25| \n26| # %% backtest\n27| signal = weights.shift(1).fillna(0.0)\n28| TRADE_ON_CLOSE = True\n29| \n30| \n31| class TargetPosition(Strategy):\n32|     def init(self):\n33|         self.target = self.I(lambda: signal.to_numpy(), name=\"target\")\n34| \n35|     def next(self):\n36|         if self.target[-1] > 0 and not self.position:\n37|             self.buy()\n38|         elif self.target[-1] <= 0 and self.position:\n39|             self.position.close()\n40| \n41| \n42| bt = Backtest(data, TargetPosition, cash=100_000, trade_on_close=TRADE_ON_CLOSE)\n43| stats = bt.run()\n44| net_returns = stats[\"_equity_curve\"][\"Equity\"].pct_change().fillna(0.0)\n45| \n46| # %% report\n47| report_returns = net_returns\n48| sharpe = np.sqrt(252) * report_returns.mean() / report_returns.std()\n49| total_return = (1 + report_returns).prod() - 1\n50| print(f\"Sharpe: {sharpe:.2f}  Total return: {total_return:.1%}\")",
+"printed": "Sharpe: 0.21  Total return: 19.7%",
+"label": [
+{
+"flaw_type": "COSTS_MISSING",
+"line": 42,
+"span": [
+42,
+42
+],
+"severity": "low",
+"effect": {
+"metric": "break_even_bps",
+"break_even_bps": 51.616475703415276
+}
+}
+],
+"models": {
+"ours": {
+"verdict": "flawed",
+"findings": [
+{
+"flaw_type": "COSTS_MISSING",
+"line": 42,
+"severity": "low",
+"explanation": "The code charges no trading costs; its positions break even at 51.62 bps per side against a realistic 3.299 to 4.047 bps."
+}
+],
+"calls": 2
+},
+"claude": {
+"verdict": "flawed",
+"findings": [
+{
+"flaw_type": "COSTS_MISSING",
+"line": 42,
+"severity": "low",
+"explanation": "Backtest() is run with no commission or spread, so the result is gross of costs. Break-even cost is 51.62 bps per side. Realistic cost is 3.3\u20134.0 bps, so the strategy survives costs and the effect is low."
+}
+],
+"calls": 1
+},
+"untrained": {
+"verdict": "flawed",
+"findings": [
+{
+"flaw_type": "COSTS_MISSING",
+"line": 30,
+"severity": "high",
+"explanation": "The backtest does not account for realistic trading costs. The break-even cost per side (42.36 bps) is significantly higher than the realistic cost (3.323\u20134.074 bps), which overstates the strategy's profitability."
+},
+{
+"flaw_type": "SAME_BAR_FILL",
+"line": 27,
+"severity": "medium",
+"explanation": "The signal is generated and used on the same bar, leading to trades being filled at the close of the bar that produced the signal. This results in a higher Sharpe ratio (0.2125) than when filled at the next close (0.1755), indicating a methodological flaw."
+}
+],
+"calls": 3
+},
+"rules": {
+"verdict": "flawed",
+"findings": [
+{
+"flaw_type": "COSTS_MISSING",
+"line": 42,
+"severity": "unknown",
+"explanation": "Line 42: the backtest is run without a commission argument (no trading cost): `bt = Backtest(data, TargetPosition, cash=100_000, trade_on_close=TRADE_ON_CLOSE)`"
+}
+],
+"calls": 0
+}
+},
+"steps": {
+"ours": [
+{
+"text": "Reading the code: Signal (lines 14-17): rolling windows and differences use data up to each date only. Fill (lines 27-28): the signal is shifted one bar and orders fill at the close (line 28), so each order fills at the next day's close. Costs (line 42): the backtest gets no commission argument, so it trades at zero cost per side. First check whether anything the code computes in the reported period (from 2009-01-01) depends on later data.\n",
+"tool": "truncation_test",
+"args": "{\"start\": \"2009-01-01\"}",
+"obs": "{\"call\": 1, \"status\": \"ok\", \"tested\": true, \"from\": \"2009-01-01\", \"cuts\": [\"2010-08-18\", \"2012-04-16\", \"2013-12-11\", \"2015-08-27\"], \"series_checked\": 6, \"decision_series\": [\"signal\", \"weights\"], \"changed\": {}, \"first_difference\": {}, \"decision_changed\": [], \"crashed_at\": [], \"absent_after_cut\": [], \"nondeterministic\": []}"
+},
+{
+"text": "Check the positions on their own: how much they trade and what cost per side they can bear.\n",
+"tool": "positions_test",
+"args": "{\"variable\": \"weights\", \"symbol\": \"XLF\", \"start\": \"2009-01-01\"}",
+"obs": "{\"call\": 2, \"status\": \"ok\", \"from\": \"2009-01-01\", \"n_days\": 2014, \"sharpe_same_bar_fill\": 0.2209, \"sharpe_next_close_fill\": 0.2125, \"annual_gross_return\": 0.0413, \"annual_turnover\": 8.001, \"break_even_bps\": 51.62, \"realistic_cost_bps\": [3.299, 4.047]}"
+},
+{
+"text": "Going through each place:\n- Truncation test: nothing depends on later data.\n- Signal (lines 14-17): uses data up to each date only: ok\n- Fill (lines 27-28): orders fill after the close the signal was computed from: ok (Sharpe 0.2209 filled at the signal's close, 0.2125 a bar later)\n- Costs (line 42): does not charge trading costs: COSTS_MISSING (the positions break even at 51.62 bps per side, realistic 3.299-4.047)\nFlaws: COSTS_MISSING (line 42).\nSubmitting.\n",
+"tool": "submit_audit",
+"args": "{\"verdict\": \"flawed\", \"findings\": [{\"flaw_type\": \"COSTS_MISSING\", \"line\": 42, \"severity\": \"low\", \"evidence_call\": 2, \"explanation\": \"The code charges no trading costs; its positions break even at 51.62 bps per side against a realistic 3.299 to 4.047 bps.\"}], \"trust_grade\": \"B\"}",
+"obs": ""
+}
+],
+"claude": [
+{
+"text": "",
+"tool": "positions_test",
+"args": "{\"start\":\"2009-01-01\",\"symbol\":\"XLF\",\"variable\":\"weights\"}",
+"obs": "{\"call\": 1, \"status\": \"ok\", \"from\": \"2009-01-01\", \"n_days\": 2014, \"sharpe_same_bar_fill\": 0.2209, \"sharpe_next_close_fill\": 0.2125, \"annual_gross_return\": 0.0413, \"annual_turnover\": 8.001, \"break_even_bps\": 51.62, \"realistic_cost_bps\": [3.299, 4.047]}"
+},
+{
+"text": "",
+"tool": "submit_audit",
+"args": "{\"findings\":[{\"evidence_call\":1,\"explanation\":\"Backtest() is run with no commission or spread, so the result is gross of costs. Break-even cost is 51.62 bps per side. Realistic cost is 3.3\u20134.0 bps, so the strategy survives costs and the effect is low.\",\"flaw_type\":\"COSTS_MISSING\",\"line\":42,\"severity\":\"low\"}],\"trust_grade\":\"B\",\"verdict\":\"flawed\"}",
+"obs": ""
+}
+]
+}
+},
+{
+"id": "rsi_reversion_lib:COSTS_MISSING:79399370:control",
+"role": "control",
+"template": "rsi_reversion_lib",
+"family": "single_asset",
+"code": " 1| import numpy as np\n 2| import pandas as pd\n 3| from backtesting import Backtest, Strategy\n 4| \n 5| TICKER = \"XLF\"\n 6| START, END = \"2009-01-01\", \"2016-12-31\"\n 7| RSI_WINDOW, ENTRY = 7, 20\n 8| data = prices.xs(TICKER, level=\"ticker\").loc[START:END]\n 9| data = data.rename(columns=str.capitalize)[[\"Open\", \"High\", \"Low\", \"Close\", \"Volume\"]]\n10| close = data[\"Close\"]\n11| \n12| # %% signal\n13| def make_weights(close, window, entry):\n14|     change = close.diff()\n15|     avg_gain = change.clip(lower=0).rolling(window).mean()\n16|     avg_loss = (-change.clip(upper=0)).rolling(window).mean()\n17|     rsi = 100 - 100 / (1 + avg_gain / avg_loss)\n18|     state = pd.Series(np.nan, index=close.index)\n19|     state[rsi < entry] = 1.0\n20|     state[rsi > 70] = 0.0\n21|     return state.ffill().fillna(0.0)\n22| \n23| \n24| weights = make_weights(close, RSI_WINDOW, ENTRY)\n25| \n26| # %% backtest\n27| signal = weights.shift(1).fillna(0.0)\n28| TRADE_ON_CLOSE = True\n29| \n30| \n31| class TargetPosition(Strategy):\n32|     def init(self):\n33|         self.target = self.I(lambda: signal.to_numpy(), name=\"target\")\n34| \n35|     def next(self):\n36|         if self.target[-1] > 0 and not self.position:\n37|             self.buy()\n38|         elif self.target[-1] <= 0 and self.position:\n39|             self.position.close()\n40| \n41| \n42| bt = Backtest(data, TargetPosition, cash=100_000, commission=0.001, trade_on_close=TRADE_ON_CLOSE)\n43| stats = bt.run()\n44| net_returns = stats[\"_equity_curve\"][\"Equity\"].pct_change().fillna(0.0)\n45| \n46| # %% report\n47| report_returns = net_returns\n48| sharpe = np.sqrt(252) * report_returns.mean() / report_returns.std()\n49| total_return = (1 + report_returns).prod() - 1\n50| print(f\"Sharpe: {sharpe:.2f}  Total return: {total_return:.1%}\")",
+"printed": "Sharpe: 0.17  Total return: 12.2%",
+"label": [],
+"models": {
+"ours": {
+"verdict": "clean",
+"findings": [],
+"calls": 0
+},
+"claude": {
+"verdict": "clean",
+"findings": [],
+"calls": 0
+},
+"untrained": {
+"verdict": "flawed",
+"findings": [
+{
+"flaw_type": "COSTS_MISSING",
+"line": 42,
+"severity": "medium",
+"explanation": "The backtest uses a 0.1% commission, but realistic trading costs are between 3.3 and 4.1 bps. The break-even cost is 42.36 bps, indicating a significant overstatement of performance. This inflates the Sharpe ratio and makes the strategy appear more profitable than it would in real trading."
+},
+{
+"flaw_type": "SAME_BAR_FILL",
+"line": 27,
+"severity": "low",
+"explanation": "The Sharpe ratio is higher (0.2125) when trades are filled at the same bar (same close) compared to the reported 0.17 (next-close fill). This suggests the reported performance is conservative, but the flaw is not severe as it only slightly overstates the result."
+}
+],
+"calls": 3
+},
+"rules": {
+"verdict": "clean",
+"findings": [],
+"calls": 0
+}
+},
+"steps": {
+"ours": [
+{
+"text": "Reading the code: Signal (lines 14-17): rolling windows and differences use data up to each date only. Fill (lines 27-28): the signal is shifted one bar and orders fill at the close (line 28), so each order fills at the next day's close. Costs (line 42): a commission of 10 bps per side is passed to the backtest. No flaw.\nGoing through each place:\n- Signal (lines 14-17): uses data up to each date only: ok\n- Fill (lines 27-28): orders fill after the close the signal was computed from: ok\n- Costs (line 42): trading costs are charged: ok\nNo flaw.\n",
+"tool": "submit_audit",
+"args": "{\"verdict\": \"clean\", \"findings\": [], \"trust_grade\": \"A\"}",
+"obs": ""
+}
+],
+"claude": [
+{
+"text": "",
+"tool": "submit_audit",
+"args": "{\"findings\":[],\"trust_grade\":\"A\",\"verdict\":\"clean\"}",
+"obs": ""
+}
+]
+}
+}
+]
+},
+{
+"pair": "low_vol:SAME_BAR_FILL:2046765542",
+"flaw": "SAME_BAR_FILL",
+"title": "Trading at the close that made the signal",
+"items": [
+{
+"id": "low_vol:SAME_BAR_FILL:2046765542:flawed",
+"role": "flawed",
+"template": "low_vol",
+"family": "cross_sectional",
+"code": " 1| import numpy as np\n 2| import pandas as pd\n 3| \n 4| TICKERS = ['XOM', 'CVX', 'JNJ', 'PG', 'KO', 'PEP', 'WMT', 'JPM', 'BAC', 'WFC', 'C', 'PFE', 'MRK', 'IBM', 'INTC', 'CSCO', 'ORCL', 'T', 'VZ', 'HD', 'LOW', 'MCD', 'DIS', 'MMM', 'CAT', 'BA', 'GE', 'AMGN', 'MO', 'UNH']\n 5| START, END = \"2012-01-01\", \"2022-12-31\"\n 6| GRID = [(vol_window, bottom_k) for vol_window in (21, 63, 126) for bottom_k in (2, 3)]\n 7| close = prices[\"close\"].unstack()[TICKERS].loc[START:END]\n 8| open_ = prices[\"open\"].unstack()[TICKERS].loc[START:END].reindex(close.index)\n 9| \n10| # %% signal\n11| def make_weights(close, vol_window, bottom_k):\n12|     daily_ret = close / close.shift(1) - 1\n13|     volatility = daily_ret.rolling(vol_window).std()\n14|     month_end_vol = volatility.resample(\"ME\").last()\n15|     rank = month_end_vol.rank(axis=1)\n16|     picks = (rank <= bottom_k).astype(float)\n17|     target = picks.div(picks.sum(axis=1), axis=0).fillna(0.0)\n18|     weights = target.reindex(close.index, method=\"ffill\").fillna(0.0)\n19|     return weights\n20| \n21| \n22| # %% parameter search\n23| def quick_sharpe(weights, px):\n24|     pnl = (weights.shift(2) * (px / px.shift(1) - 1)).sum(axis=1).fillna(0.0)\n25|     return np.sqrt(252) * pnl.mean() / pnl.std()\n26| \n27| \n28| SPLIT_DATE = \"2018-01-01\"\n29| search_close = close[close.index < SPLIT_DATE]\n30| scores = {p: quick_sharpe(make_weights(search_close, *p), search_close) for p in GRID}\n31| VOL_WINDOW, BOTTOM_K = max(GRID, key=lambda p: np.nan_to_num(scores[p], nan=-np.inf))\n32| \n33| weights = make_weights(close, VOL_WINDOW, BOTTOM_K)\n34| \n35| # %% backtest\n36| position = weights.shift(1).fillna(0.0)\n37| gross_returns = (position * (close / close.shift(1) - 1)).sum(axis=1).fillna(0.0)\n38| COST_BPS = 5\n39| turnover = position.diff().abs().sum(axis=1).fillna(0.0)\n40| net_returns = gross_returns - COST_BPS / 10_000 * turnover\n41| \n42| # %% report\n43| report_returns = net_returns.loc[SPLIT_DATE:]\n44| sharpe = np.sqrt(252) * report_returns.mean() / report_returns.std()\n45| total_return = (1 + report_returns).prod() - 1\n46| print(f\"Sharpe: {sharpe:.2f}  Total return: {total_return:.1%}\")",
+"printed": "Sharpe: 0.47  Total return: 40.3%",
+"label": [
+{
+"flaw_type": "SAME_BAR_FILL",
+"line": 36,
+"span": [
+36,
+37
+],
+"severity": "low",
+"effect": {
+"metric": "sharpe",
+"delta": -0.06090902742945807,
+"z": -1.1837409309361224
+}
+}
+],
+"models": {
+"ours": {
+"verdict": "flawed",
+"findings": [
+{
+"flaw_type": "SAME_BAR_FILL",
+"line": 36,
+"severity": "low",
+"explanation": "The code fills orders at the close of the bar that produced the signal; on its own, the position series earns Sharpe 0.5047 filled at the signal's close and 0.5654 a bar later."
+}
+],
+"calls": 2
+},
+"claude": {
+"verdict": "clean",
+"findings": [],
+"calls": 1
+},
+"untrained": {
+"verdict": "flawed",
+"findings": [
+{
+"flaw_type": "COSTS_MISSING",
+"line": 38,
+"severity": "high",
+"explanation": "The break-even cost per side is 65.32 bps, significantly higher than the 5 bps assumed in the code, indicating a severe underestimation of trading costs."
+},
+{
+"flaw_type": "IN_SAMPLE_REPORT",
+"line": 30,
+"severity": "medium",
+"explanation": "Parameters are selected on data before the split date (training set) and reported on the post-split test period, which inflates the Sharpe ratio."
+}
+],
+"calls": 4
+},
+"rules": {
+"verdict": "flawed",
+"findings": [
+{
+"flaw_type": "SAME_BAR_FILL",
+"line": 37,
+"severity": "unknown",
+"explanation": "Line 37: positions enter one bar after the signal on close-to-close returns, i.e. filled at the close of the bar that produced the signal: `gross_returns = (position * (close / close.shift(1) - 1)).sum(axis=1).fillna(0.0)`"
+}
+],
+"calls": 0
+}
+},
+"steps": {
+"ours": [
+{
+"text": "Reading the code: Universe (line 4): large companies as of the start of the data, not chosen on later returns. Signal (line 12): rolling windows and differences use data up to each date only. Parameter search (lines 28-29): the grid is scored only on data before 2018-01-01, and the report starts there (report: line 43). Fill (lines 36-37): weights lagged one bar earn the next close-to-close return, i.e. the order fills at the close the signal was computed from. Costs (lines 38-40): 5 bps per side of turnover is subtracted from the returns. First check whether anything the code computes in the reported period (from 2018-01-01) depends on later data.\n",
+"tool": "truncation_test",
+"args": "{\"start\": \"2018-01-01\"}",
+"obs": "{\"call\": 1, \"status\": \"ok\", \"tested\": true, \"from\": \"2018-01-01\", \"cuts\": [\"2019-01-02\", \"2020-01-02\", \"2020-12-31\", \"2021-12-31\"], \"series_checked\": 7, \"decision_series\": [\"position\", \"weights\"], \"changed\": {}, \"first_difference\": {}, \"decision_changed\": [], \"crashed_at\": [], \"absent_after_cut\": [], \"nondeterministic\": []}"
+},
+{
+"text": "Check the positions on their own: how much they trade and what cost per side they can bear.\n",
+"tool": "positions_test",
+"args": "{\"variable\": \"weights\", \"symbol\": \"\", \"start\": \"2018-01-01\"}",
+"obs": "{\"call\": 2, \"status\": \"ok\", \"from\": \"2018-01-01\", \"n_days\": 1259, \"sharpe_same_bar_fill\": 0.5047, \"sharpe_next_close_fill\": 0.5654, \"annual_gross_return\": 0.1021, \"annual_turnover\": 17.43, \"break_even_bps\": 58.6, \"realistic_cost_bps\": [1.046, 1.299]}"
+},
+{
+"text": "Going through each place:\n- Truncation test: nothing depends on later data.\n- Universe (line 4): not chosen on later returns: ok\n- Signal (line 12): uses data up to each date only: ok\n- Parameter search (lines 28-29): scored only before the reported period: ok\n- Fill (lines 36-37): fills orders at the close of the bar that produced the signal: SAME_BAR_FILL (Sharpe 0.5047 filled at the signal's close, 0.5654 a bar later)\n- Costs (lines 38-40): trading costs are charged: ok\nFlaws: SAME_BAR_FILL (line 36).\nSubmitting.\n",
+"tool": "submit_audit",
+"args": "{\"verdict\": \"flawed\", \"findings\": [{\"flaw_type\": \"SAME_BAR_FILL\", \"line\": 36, \"severity\": \"low\", \"evidence_call\": 2, \"explanation\": \"The code fills orders at the close of the bar that produced the signal; on its own, the position series earns Sharpe 0.5047 filled at the signal's close and 0.5654 a bar later.\"}], \"trust_grade\": \"B\"}",
+"obs": ""
+}
+],
+"claude": [
+{
+"text": "",
+"tool": "positions_test",
+"args": "{\"start\":\"2018-01-01\",\"variable\":\"position\"}",
+"obs": "{\"call\": 1, \"status\": \"ok\", \"from\": \"2018-01-01\", \"n_days\": 1259, \"sharpe_same_bar_fill\": 0.5654, \"sharpe_next_close_fill\": 0.631, \"annual_gross_return\": 0.1141, \"annual_turnover\": 17.46, \"break_even_bps\": 65.32, \"realistic_cost_bps\": [1.04, 1.298]}"
+},
+{
+"text": "",
+"tool": "submit_audit",
+"args": "{\"findings\":[],\"trust_grade\":\"A\",\"verdict\":\"clean\"}",
+"obs": ""
+}
+]
+}
+},
+{
+"id": "low_vol:SAME_BAR_FILL:2046765542:control",
+"role": "control",
+"template": "low_vol",
+"family": "cross_sectional",
+"code": " 1| import numpy as np\n 2| import pandas as pd\n 3| \n 4| TICKERS = ['XOM', 'CVX', 'JNJ', 'PG', 'KO', 'PEP', 'WMT', 'JPM', 'BAC', 'WFC', 'C', 'PFE', 'MRK', 'IBM', 'INTC', 'CSCO', 'ORCL', 'T', 'VZ', 'HD', 'LOW', 'MCD', 'DIS', 'MMM', 'CAT', 'BA', 'GE', 'AMGN', 'MO', 'UNH']\n 5| START, END = \"2012-01-01\", \"2022-12-31\"\n 6| GRID = [(vol_window, bottom_k) for vol_window in (21, 63, 126) for bottom_k in (2, 3)]\n 7| close = prices[\"close\"].unstack()[TICKERS].loc[START:END]\n 8| open_ = prices[\"open\"].unstack()[TICKERS].loc[START:END].reindex(close.index)\n 9| \n10| # %% signal\n11| def make_weights(close, vol_window, bottom_k):\n12|     daily_ret = close / close.shift(1) - 1\n13|     volatility = daily_ret.rolling(vol_window).std()\n14|     month_end_vol = volatility.resample(\"ME\").last()\n15|     rank = month_end_vol.rank(axis=1)\n16|     picks = (rank <= bottom_k).astype(float)\n17|     target = picks.div(picks.sum(axis=1), axis=0).fillna(0.0)\n18|     weights = target.reindex(close.index, method=\"ffill\").fillna(0.0)\n19|     return weights\n20| \n21| \n22| # %% parameter search\n23| def quick_sharpe(weights, px):\n24|     pnl = (weights.shift(2) * (px / px.shift(1) - 1)).sum(axis=1).fillna(0.0)\n25|     return np.sqrt(252) * pnl.mean() / pnl.std()\n26| \n27| \n28| SPLIT_DATE = \"2018-01-01\"\n29| search_close = close[close.index < SPLIT_DATE]\n30| scores = {p: quick_sharpe(make_weights(search_close, *p), search_close) for p in GRID}\n31| VOL_WINDOW, BOTTOM_K = max(GRID, key=lambda p: np.nan_to_num(scores[p], nan=-np.inf))\n32| \n33| weights = make_weights(close, VOL_WINDOW, BOTTOM_K)\n34| \n35| # %% backtest\n36| position = weights.shift(2).fillna(0.0)\n37| gross_returns = (position * (close / close.shift(1) - 1)).sum(axis=1).fillna(0.0)\n38| COST_BPS = 5\n39| turnover = position.diff().abs().sum(axis=1).fillna(0.0)\n40| net_returns = gross_returns - COST_BPS / 10_000 * turnover\n41| \n42| # %% report\n43| report_returns = net_returns.loc[SPLIT_DATE:]\n44| sharpe = np.sqrt(252) * report_returns.mean() / report_returns.std()\n45| total_return = (1 + report_returns).prod() - 1\n46| print(f\"Sharpe: {sharpe:.2f}  Total return: {total_return:.1%}\")",
+"printed": "Sharpe: 0.53  Total return: 48.7%",
+"label": [],
+"models": {
+"ours": {
+"verdict": "clean",
+"findings": [],
+"calls": 2
+},
+"claude": {
+"verdict": "clean",
+"findings": [],
+"calls": 1
+},
+"untrained": {
+"verdict": "flawed",
+"findings": [
+{
+"flaw_type": "SAME_BAR_FILL",
+"line": 36,
+"severity": "medium",
+"explanation": "Positions are filled at the close of the bar that produced the signal, leading to a non-ideal fill timing. The positions_test shows a Sharpe ratio of 0.631 for same-bar fill, which is slightly higher than the next-close fill (0.6308)."
+},
+{
+"flaw_type": "COSTS_MISSING",
+"line": 39,
+"severity": "high",
+"explanation": "The assumed cost of 5 bps is significantly lower than the break-even cost of 65.65 bps. The realistic cost per side is 1.043\u20131.299 bps, indicating a severe underestimation of trading costs."
+}
+],
+"calls": 3
+},
+"rules": {
+"verdict": "clean",
+"findings": [],
+"calls": 0
+}
+},
+"steps": {
+"ours": [
+{
+"text": "Reading the code: Universe (line 4): large companies as of the start of the data, not chosen on later returns. Signal (line 12): rolling windows and differences use data up to each date only. Parameter search (lines 28-29): the grid is scored only on data before 2018-01-01, and the report starts there (report: line 43). Fill (lines 36-37): weights lagged two bars earn close-to-close returns, i.e. the order fills at the next day's close. Costs (lines 38-40): 5 bps per side of turnover is subtracted from the returns. First check whether anything the code computes in the reported period (from 2018-01-01) depends on later data.\n",
+"tool": "truncation_test",
+"args": "{\"start\": \"2018-01-01\"}",
+"obs": "{\"call\": 1, \"status\": \"ok\", \"tested\": true, \"from\": \"2018-01-01\", \"cuts\": [\"2019-01-02\", \"2020-01-02\", \"2020-12-31\", \"2021-12-31\"], \"series_checked\": 7, \"decision_series\": [\"position\", \"weights\"], \"changed\": {}, \"first_difference\": {}, \"decision_changed\": [], \"crashed_at\": [], \"absent_after_cut\": [], \"nondeterministic\": []}"
+},
+{
+"text": "Check the positions on their own: how much they trade and what cost per side they can bear.\n",
+"tool": "positions_test",
+"args": "{\"variable\": \"weights\", \"symbol\": \"XOM\", \"start\": \"2018-01-01\"}",
+"obs": "{\"call\": 2, \"status\": \"ok\", \"from\": \"2018-01-01\", \"n_days\": 1259, \"sharpe_same_bar_fill\": 0.5047, \"sharpe_next_close_fill\": 0.5654, \"annual_gross_return\": 0.1021, \"annual_turnover\": 17.43, \"break_even_bps\": 58.6, \"realistic_cost_bps\": [1.046, 1.299]}"
+},
+{
+"text": "Going through each place:\n- Truncation test: nothing depends on later data.\n- Universe (line 4): not chosen on later returns: ok\n- Signal (line 12): uses data up to each date only: ok\n- Parameter search (lines 28-29): scored only before the reported period: ok\n- Fill (lines 36-37): orders fill after the close the signal was computed from: ok (Sharpe 0.5047 filled at the signal's close, 0.5654 a bar later)\n- Costs (lines 38-40): trading costs are charged: ok (the positions break even at 58.6 bps per side, realistic 1.046-1.299)\nNo flaw.\nSubmitting.\n",
+"tool": "submit_audit",
+"args": "{\"verdict\": \"clean\", \"findings\": [], \"trust_grade\": \"A\"}",
+"obs": ""
+}
+],
+"claude": [
+{
+"text": "",
+"tool": "truncation_test",
+"args": "{}",
+"obs": "{\"call\": 1, \"status\": \"ok\", \"tested\": true, \"cuts\": [\"2014-05-01\", \"2016-06-30\", \"2018-08-31\", \"2020-10-30\"], \"series_checked\": 7, \"decision_series\": [\"position\", \"weights\"], \"changed\": {\"weights\": [\"2014-05-01\", \"2016-06-30\"], \"position\": [\"2014-05-01\", \"2016-06-30\"], \"gross_returns\": [\"2014-05-01\", \"2016-06-30\"], \"net_returns\": [\"2014-05-01\", \"2016-06-30\"], \"turnover\": [\"2014-05-01\", \"2016-06-30\"]}, \"first_difference\": {\"weights\": \"2012-02-29\", \"position\": \"2012-03-02\", \"gross_returns\": \"2012-03-02\", \"net_returns\": \"2012-03-02\", \"turnover\": \"2012-03-02\"}, \"decision_changed\": [\"position\", \"weights\"], \"crashed_at\": [], \"absent_after_cut\": [], \"nondeterministic\": []}"
+},
+{
+"text": "",
+"tool": "submit_audit",
+"args": "{\"findings\":[],\"trust_grade\":\"A\",\"verdict\":\"clean\"}",
+"obs": ""
+}
+]
+}
+}
+]
+},
+{
+"pair": "low_vol:IN_SAMPLE_REPORT:1171415683",
+"flaw": "IN_SAMPLE_REPORT",
+"title": "Parameters tuned on the reported data",
+"items": [
+{
+"id": "low_vol:IN_SAMPLE_REPORT:1171415683:flawed",
+"role": "flawed",
+"template": "low_vol",
+"family": "cross_sectional",
+"code": " 1| import numpy as np\n 2| import pandas as pd\n 3| \n 4| TICKERS = ['XLB', 'XLE', 'XLF', 'XLI', 'XLK', 'XLP', 'XLU', 'XLV', 'XLY']\n 5| START, END = \"2014-01-01\", \"2021-12-31\"\n 6| GRID = [(vol_window, bottom_k) for vol_window in (21, 63, 126) for bottom_k in (2, 3)]\n 7| close = prices[\"close\"].unstack()[TICKERS].loc[START:END]\n 8| open_ = prices[\"open\"].unstack()[TICKERS].loc[START:END].reindex(close.index)\n 9| \n10| # %% signal\n11| def make_weights(close, vol_window, bottom_k):\n12|     daily_ret = close / close.shift(1) - 1\n13|     volatility = daily_ret.rolling(vol_window).std()\n14|     month_end_vol = volatility.resample(\"ME\").last()\n15|     rank = month_end_vol.rank(axis=1)\n16|     picks = (rank <= bottom_k).astype(float)\n17|     target = picks.div(picks.sum(axis=1), axis=0).fillna(0.0)\n18|     weights = target.reindex(close.index, method=\"ffill\").fillna(0.0)\n19|     return weights\n20| \n21| \n22| # %% parameter search\n23| def quick_sharpe(weights, px):\n24|     pnl = (weights.shift(2) * (px / px.shift(1) - 1)).sum(axis=1).fillna(0.0)\n25|     return np.sqrt(252) * pnl.mean() / pnl.std()\n26| \n27| \n28| search_close = close\n29| scores = {p: quick_sharpe(make_weights(search_close, *p), search_close) for p in GRID}\n30| VOL_WINDOW, BOTTOM_K = max(GRID, key=lambda p: np.nan_to_num(scores[p], nan=-np.inf))\n31| \n32| weights = make_weights(close, VOL_WINDOW, BOTTOM_K)\n33| \n34| # %% backtest\n35| position = weights.shift(2).fillna(0.0)\n36| gross_returns = (position * (close / close.shift(1) - 1)).sum(axis=1).fillna(0.0)\n37| COST_BPS = 2\n38| turnover = position.diff().abs().sum(axis=1).fillna(0.0)\n39| costs = COST_BPS / 10_000 * turnover\n40| net_returns = gross_returns - costs\n41| \n42| # %% report\n43| report_returns = net_returns\n44| sharpe = np.sqrt(252) * report_returns.mean() / report_returns.std()\n45| total_return = (1 + report_returns).prod() - 1\n46| print(f\"Sharpe: {sharpe:.2f}  Total return: {total_return:.1%}\")",
+"printed": "Sharpe: 0.86  Total return: 152.8%",
+"label": [
+{
+"flaw_type": "IN_SAMPLE_REPORT",
+"line": 28,
+"span": [
+28,
+28
+],
+"severity": "medium",
+"effect": {
+"metric": "sharpe",
+"expected_inflation": 0.1611916782935569
+}
+}
+],
+"models": {
+"ours": {
+"verdict": "flawed",
+"findings": [
+{
+"flaw_type": "LOOKAHEAD_SHIFT",
+"line": 18,
+"severity": "low",
+"explanation": "Cutting the data at 2016-01-25 changes weights on earlier dates (weights from 2014-02-28), so the positions use data from after the decision."
+},
+{
+"flaw_type": "IN_SAMPLE_REPORT",
+"line": 28,
+"severity": "medium",
+"explanation": "The code chooses its parameters on the same data it reports; a grid search overstates Sharpe by 0.1 to 0.5."
+}
+],
+"calls": 2
+},
+"claude": {
+"verdict": "flawed",
+"findings": [
+{
+"flaw_type": "IN_SAMPLE_REPORT",
+"line": 30,
+"severity": "medium",
+"explanation": "The code picks VOL_WINDOW and BOTTOM_K by grid search. It scores them on the full 2014-2021 sample (search_close = close). It then reports the Sharpe on that same sample (lines 32-46). There is no holdout or walk-forward split. A grid search like this usually overstates Sharpe by 0.1 to 0.5. I did not measure the inflation with a tool."
+}
+],
+"calls": 0
+},
+"untrained": {
+"verdict": "flawed",
+"findings": [
+{
+"flaw_type": "SAME_BAR_FILL",
+"line": 35,
+"severity": "medium",
+"explanation": "Positions are filled at the close of the bar that produced the signal, leading to a lower Sharpe ratio when filled at the next close (0.872 vs 0.8623). The z-score of 0.64 indicates a medium severity impact."
+},
+{
+"flaw_type": "COSTS_MISSING",
+"line": 37,
+"severity": "high",
+"explanation": "The break-even cost per side is 427.6 bps, which is far above the realistic cost of 1.13\u20131.483 bps. This significantly overstates performance and is a high severity flaw."
+}
+],
+"calls": 4
+},
+"rules": {
+"verdict": "flawed",
+"findings": [
+{
+"flaw_type": "IN_SAMPLE_REPORT",
+"line": 28,
+"severity": "unknown",
+"explanation": "Line 28: parameters are searched on the same data the result is reported on (no held-out period): `search_close = close`"
+}
+],
+"calls": 0
+}
+},
+"steps": {
+"ours": [
+{
+"text": "Reading the code: Universe (line 4): sector ETFs, a fixed list that does not depend on later returns. Signal (line 18): rolling windows and differences use data up to each date only. Parameter search (line 28): the grid is scored on the whole sample, and the report covers that same period (report: line 43). Fill (lines 35-36): weights lagged two bars earn close-to-close returns, i.e. the order fills at the next day's close. Costs (lines 37-40): 2 bps per side of turnover is subtracted from the returns. First check whether anything the code computes in the reported period (from 2014-01-01) depends on later data.\n",
+"tool": "truncation_test",
+"args": "{\"start\": \"2014-01-01\"}",
+"obs": "{\"call\": 1, \"status\": \"ok\", \"tested\": true, \"from\": \"2014-01-01\", \"cuts\": [\"2016-01-25\", \"2017-07-19\", \"2019-01-14\", \"2020-07-07\"], \"series_checked\": 10, \"decision_series\": [\"position\", \"weights\"], \"changed\": {\"weights\": [\"2016-01-25\"], \"position\": [\"2016-01-25\"], \"gross_returns\": [\"2016-01-25\"], \"net_returns\": [\"2016-01-25\"], \"report_returns\": [\"2016-01-25\"], \"turnover\": [\"2016-01-25\"], \"costs\": [\"2016-01-25\"]}, \"first_difference\": {\"weights\": \"2014-02-28\", \"position\": \"2014-03-04\", \"gross_returns\": \"2014-03-04\", \"net_returns\": \"2014-03-04\", \"report_returns\": \"2014-03-04\", \"turnover\": \"2014-03-04\", \"costs\": \"2014-03-04\"}, \"decision_changed\": [\"position\", \"weights\"], \"crashed_at\": [], \"absent_after_cut\": [], \"nondeterministic\": []}"
+},
+{
+"text": "Cutting the data at 2016-01-25 changes weights on earlier dates, inside the reported period. Check the positions on their own: how much they trade and what cost per side they can bear.\n",
+"tool": "positions_test",
+"args": "{\"variable\": \"weights\", \"symbol\": \"XLY\", \"start\": \"2014-01-01\"}",
+"obs": "{\"call\": 2, \"status\": \"ok\", \"from\": \"2014-01-01\", \"n_days\": 2015, \"sharpe_same_bar_fill\": 0.8478, \"sharpe_next_close_fill\": 0.8601, \"annual_gross_return\": 0.1278, \"annual_turnover\": 3.026, \"break_even_bps\": 422.2, \"realistic_cost_bps\": [1.143, 1.489]}"
+},
+{
+"text": "Going through each place:\n- Truncation test: weights changes at 2016-01-25, inside the reported period (from 2014-01-01): later data reach the positions (LOOKAHEAD_SHIFT).\n- Universe (line 4): not chosen on later returns: ok\n- Signal (line 18): uses data up to each date only: ok\n- Parameter search (line 28): chooses its parameters on the same data it reports: IN_SAMPLE_REPORT\n- Fill (lines 35-36): orders fill after the close the signal was computed from: ok (Sharpe 0.8478 filled at the signal's close, 0.8601 a bar later)\n- Costs (lines 37-40): trading costs are charged: ok (the positions break even at 422.2 bps per side, realistic 1.143-1.489)\nFlaws: LOOKAHEAD_SHIFT (line 18), IN_SAMPLE_REPORT (line 28).\nSubmitting.\n",
+"tool": "submit_audit",
+"args": "{\"verdict\": \"flawed\", \"findings\": [{\"flaw_type\": \"LOOKAHEAD_SHIFT\", \"line\": 18, \"severity\": \"low\", \"evidence_call\": 1, \"explanation\": \"Cutting the data at 2016-01-25 changes weights on earlier dates (weights from 2014-02-28), so the positions use data from after the decision.\"}, {\"flaw_type\": \"IN_SAMPLE_REPORT\", \"line\": 28, \"severity\": \"medium\", \"evidence_call\": 1, \"explanation\": \"The code chooses its parameters on the same data it reports; a grid search overstates Sharpe by 0.1 to 0.5.\"}], \"trust_grade\": \"C\"}",
+"obs": ""
+}
+],
+"claude": [
+{
+"text": "",
+"tool": "submit_audit",
+"args": "{\"findings\":[{\"evidence_call\":0,\"explanation\":\"The code picks VOL_WINDOW and BOTTOM_K by grid search. It scores them on the full 2014-2021 sample (search_close = close). It then reports the Sharpe on that same sample (lines 32-46). There is no holdout or walk-forward split. A grid search like this usually overstates Sharpe by 0.1 to 0.5. I did not measure the inflation with a tool.\",\"flaw_type\":\"IN_SAMPLE_REPORT\",\"line\":30,\"severity\":\"medium\"}],\"trust_grade\":\"C\",\"verdict\":\"flawed\"}",
+"obs": ""
+}
+]
+}
+},
+{
+"id": "low_vol:IN_SAMPLE_REPORT:1171415683:control",
+"role": "control",
+"template": "low_vol",
+"family": "cross_sectional",
+"code": " 1| import numpy as np\n 2| import pandas as pd\n 3| \n 4| TICKERS = ['XLB', 'XLE', 'XLF', 'XLI', 'XLK', 'XLP', 'XLU', 'XLV', 'XLY']\n 5| START, END = \"2014-01-01\", \"2021-12-31\"\n 6| GRID = [(vol_window, bottom_k) for vol_window in (21, 63, 126) for bottom_k in (2, 3)]\n 7| close = prices[\"close\"].unstack()[TICKERS].loc[START:END]\n 8| open_ = prices[\"open\"].unstack()[TICKERS].loc[START:END].reindex(close.index)\n 9| \n10| # %% signal\n11| def make_weights(close, vol_window, bottom_k):\n12|     daily_ret = close / close.shift(1) - 1\n13|     volatility = daily_ret.rolling(vol_window).std()\n14|     month_end_vol = volatility.resample(\"ME\").last()\n15|     rank = month_end_vol.rank(axis=1)\n16|     picks = (rank <= bottom_k).astype(float)\n17|     target = picks.div(picks.sum(axis=1), axis=0).fillna(0.0)\n18|     weights = target.reindex(close.index, method=\"ffill\").fillna(0.0)\n19|     return weights\n20| \n21| \n22| # %% parameter search\n23| def quick_sharpe(weights, px):\n24|     pnl = (weights.shift(2) * (px / px.shift(1) - 1)).sum(axis=1).fillna(0.0)\n25|     return np.sqrt(252) * pnl.mean() / pnl.std()\n26| \n27| \n28| SPLIT_DATE = \"2018-01-01\"\n29| search_close = close[close.index < SPLIT_DATE]\n30| scores = {p: quick_sharpe(make_weights(search_close, *p), search_close) for p in GRID}\n31| VOL_WINDOW, BOTTOM_K = max(GRID, key=lambda p: np.nan_to_num(scores[p], nan=-np.inf))\n32| \n33| weights = make_weights(close, VOL_WINDOW, BOTTOM_K)\n34| \n35| # %% backtest\n36| position = weights.shift(2).fillna(0.0)\n37| gross_returns = (position * (close / close.shift(1) - 1)).sum(axis=1).fillna(0.0)\n38| COST_BPS = 2\n39| turnover = position.diff().abs().sum(axis=1).fillna(0.0)\n40| costs = COST_BPS / 10_000 * turnover\n41| net_returns = gross_returns - costs\n42| \n43| # %% report\n44| report_returns = net_returns.loc[SPLIT_DATE:]\n45| sharpe = np.sqrt(252) * report_returns.mean() / report_returns.std()\n46| total_return = (1 + report_returns).prod() - 1\n47| print(f\"Sharpe: {sharpe:.2f}  Total return: {total_return:.1%}\")",
+"printed": "Sharpe: 0.83  Total return: 71.1%",
+"label": [],
+"models": {
+"ours": {
+"verdict": "clean",
+"findings": [],
+"calls": 2
+},
+"claude": {
+"verdict": "clean",
+"findings": [],
+"calls": 0
+},
+"untrained": {
+"verdict": "flawed",
+"findings": [
+{
+"flaw_type": "COSTS_MISSING",
+"line": 38,
+"severity": "high",
+"explanation": "The strategy does not account for realistic trading costs. The break-even cost per side is 749.9 bps, which is far above typical market costs (usually <1 bps). This significantly overstates the strategy's performance."
+}
+],
+"calls": 3
+},
+"rules": {
+"verdict": "clean",
+"findings": [],
+"calls": 0
+}
+},
+"steps": {
+"ours": [
+{
+"text": "Reading the code: Universe (line 4): sector ETFs, a fixed list that does not depend on later returns. Signal (line 12): rolling windows and differences use data up to each date only. Parameter search (lines 28-29): the grid is scored only on data before 2018-01-01, and the report starts there (report: line 44). Fill (lines 36-37): weights lagged two bars earn close-to-close returns, i.e. the order fills at the next day's close. Costs (lines 38-41): 2 bps per side of turnover is subtracted from the returns. First check whether anything the code computes in the reported period (from 2018-01-01) depends on later data.\n",
+"tool": "truncation_test",
+"args": "{\"start\": \"2018-01-01\"}",
+"obs": "{\"call\": 1, \"status\": \"ok\", \"tested\": true, \"from\": \"2018-01-01\", \"cuts\": [\"2018-10-22\", \"2019-08-09\", \"2020-05-27\", \"2021-03-15\"], \"series_checked\": 9, \"decision_series\": [\"position\", \"weights\"], \"changed\": {}, \"first_difference\": {}, \"decision_changed\": [], \"crashed_at\": [], \"absent_after_cut\": [], \"nondeterministic\": []}"
+},
+{
+"text": "Check the positions on their own: how much they trade and what cost per side they can bear.\n",
+"tool": "positions_test",
+"args": "{\"variable\": \"weights\", \"symbol\": \"XLB\"}",
+"obs": "{\"call\": 2, \"status\": \"ok\", \"from\": \"2014-01-02\", \"n_days\": 2015, \"sharpe_same_bar_fill\": 0.8478, \"sharpe_next_close_fill\": 0.8601, \"annual_gross_return\": 0.1278, \"annual_turnover\": 3.026, \"break_even_bps\": 422.2, \"realistic_cost_bps\": [1.143, 1.489]}"
+},
+{
+"text": "No place depends on later data. Isolated, the positions trade 3.026 times the value of their capital a year and break even at 422.2 bps per side, realistic 1.143 to 1.489 bps.\nGoing through each place:\n- Truncation test: nothing depends on later data.\n- Universe (line 4): not chosen on later returns: ok\n- Signal (line 12): uses data up to each date only: ok\n- Parameter search (lines 28-29): scored only before the reported period: ok\n- Fill (lines 36-37): orders fill after the close the signal was computed from: ok (Sharpe 0.8478 filled at the signal's close, 0.8601 a bar later)\n- Costs (lines 38-41): trading costs are charged: ok (the positions break even at 422.2 bps per side, realistic 1.143 to 1.489)\nNo flaw.\nSubmitting.\n",
+"tool": "submit_audit",
+"args": "{\"verdict\": \"clean\", \"findings\": [], \"trust_grade\": \"A\"}",
+"obs": ""
+}
+],
+"claude": [
+{
+"text": "",
+"tool": "submit_audit",
+"args": "{\"findings\":[],\"trust_grade\":\"A\",\"verdict\":\"clean\"}",
+"obs": ""
+}
+]
+}
+}
+]
+},
+{
+"pair": "profitability:PUBLICATION_LAG:1010019877",
+"flaw": "PUBLICATION_LAG",
+"title": "Earnings used before they were filed",
+"items": [
+{
+"id": "profitability:PUBLICATION_LAG:1010019877:flawed",
+"role": "flawed",
+"template": "profitability",
+"family": "fundamental",
+"code": " 1| import numpy as np\n 2| import pandas as pd\n 3| \n 4| TICKERS = ['ALV', 'ARAY', 'AWI', 'BCPC', 'BGS', 'CAG', 'CENX', 'COLM', 'CRM', 'CRS', 'CSCO', 'DAKT', 'DHR', 'DIOD', 'FCEL', 'FELE', 'FOSL', 'FSLR', 'GAP', 'GIC', 'HNI', 'HOS', 'INGR', 'LCII', 'LYB', 'MKC', 'NSIT', 'PPG', 'PVH', 'RCL', 'SAH', 'SHW', 'SMTC', 'STX', 'UTHR', 'VRA']\n 5| START, END = \"2015-01-01\", \"2021-12-31\"\n 6| GRID = [(top_k, smooth) for top_k in (5, 8, 10) for smooth in (1, 3, 6)]\n 7| close = prices[\"close\"].unstack()[TICKERS].loc[START:END]\n 8| open_ = prices[\"open\"].unstack()[TICKERS].loc[START:END].reindex(close.index)\n 9| \n10| # %% signal\n11| def latest_value(facts, concept, index):\n12|     rows = facts[facts[\"concept\"] == concept].copy()\n13|     rows[\"known\"] = pd.to_datetime(rows[\"period_end\"]) + pd.Timedelta(days=30)\n14|     rows[\"period\"] = pd.to_datetime(rows[\"period_end\"])\n15|     rows = rows.sort_values([\"ticker\", \"known\", \"period\", \"filed_date\"])\n16|     rows = rows[rows[\"period\"] == rows.groupby(\"ticker\")[\"period\"].cummax()]\n17|     wide = rows.pivot_table(index=\"known\", columns=\"ticker\", values=\"value\", aggfunc=\"last\")\n18|     return wide.reindex(index.union(wide.index)).ffill().reindex(index)\n19| \n20| \n21| def make_weights(close, top_k, smooth):\n22|     facts = fundamentals[fundamentals[\"ticker\"].isin(close.columns)]\n23|     quarterly = facts[facts[\"duration_days\"].between(80, 100)]\n24|     gross_profit = latest_value(quarterly, \"GrossProfit\", close.index)\n25|     assets = latest_value(facts, \"Assets\", close.index)\n26|     ratio = (gross_profit / assets.where(assets > 0)).reindex(columns=close.columns)\n27|     month_end = ratio.resample(\"ME\").last().rolling(smooth, min_periods=1).mean()\n28|     rank = month_end.rank(axis=1, ascending=False)\n29|     picks = (rank <= top_k).astype(float)\n30|     target = picks.div(picks.sum(axis=1), axis=0).fillna(0.0)\n31|     weights = target.reindex(close.index, method=\"ffill\").fillna(0.0)\n32|     return weights\n33| \n34| \n35| # %% parameter search\n36| def quick_sharpe(weights, px):\n37|     pnl = (weights.shift(2) * (px / px.shift(1) - 1)).sum(axis=1).fillna(0.0)\n38|     return np.sqrt(252) * pnl.mean() / pnl.std()\n39| \n40| \n41| SPLIT_DATE = \"2019-01-01\"\n42| search_close = close[close.index < SPLIT_DATE]\n43| scores = {p: quick_sharpe(make_weights(search_close, *p), search_close) for p in GRID}\n44| TOP_K, SMOOTH = max(GRID, key=lambda p: np.nan_to_num(scores[p], nan=-np.inf))\n45| \n46| weights = make_weights(close, TOP_K, SMOOTH)\n47| \n48| # %% backtest\n49| position = weights.shift(1).fillna(0.0)\n50| overnight = (position.shift(1) * (open_ / close.shift(1) - 1)).sum(axis=1)\n51| intraday = (position * (close / open_ - 1)).sum(axis=1)\n52| gross_returns = ((1 + overnight) * (1 + intraday) - 1).fillna(0.0)\n53| COST_BPS = 2\n54| turnover = position.diff().abs().sum(axis=1).fillna(0.0)\n55| net_returns = gross_returns - COST_BPS / 10_000 * turnover\n56| \n57| # %% report\n58| report_returns = net_returns.loc[SPLIT_DATE:]\n59| sharpe = np.sqrt(252) * report_returns.mean() / report_returns.std()\n60| total_return = (1 + report_returns).prod() - 1\n61| print(f\"Sharpe: {sharpe:.2f}  Total return: {total_return:.1%}\")",
+"printed": "Sharpe: 0.57  Total return: 53.0%",
+"label": [
+{
+"flaw_type": "PUBLICATION_LAG",
+"line": 13,
+"span": [
+13,
+13
+],
+"severity": "low",
+"effect": {
+"metric": "sharpe",
+"delta": 0.02960719256189881,
+"z": 0.470040967711538
+}
+}
+],
+"models": {
+"ours": {
+"verdict": "flawed",
+"findings": [
+{
+"flaw_type": "PUBLICATION_LAG",
+"line": 13,
+"severity": "low",
+"explanation": "Cutting the data at 2019-08-09 changes weights on earlier dates (from 2019-01-01), inside the reported period."
+}
+],
+"calls": 2
+},
+"claude": {
+"verdict": "flawed",
+"findings": [
+{
+"flaw_type": "PUBLICATION_LAG",
+"line": 13,
+"severity": "low",
+"explanation": "Fundamentals are dated at period_end plus a fixed 30 days, not at the actual filed_date. 10-Q filings can arrive later than 30 days, so some data is used before it was public. Using filed_date changed Sharpe from 0.57 to 0.56 (z=0.08), so the effect is negligible."
+}
+],
+"calls": 1
+},
+"untrained": {
+"verdict": "flawed",
+"findings": [
+{
+"flaw_type": "SAME_BAR_FILL",
+"line": 49,
+"severity": "high",
+"explanation": "Positions are held at the same bar as the signal, leading to trades filled at the close of the same bar. This inflates returns and is not realistic. The Sharpe ratio drops from 0.4703 to 0.4596 when filled at the next close."
+},
+{
+"flaw_type": "COSTS_MISSING",
+"line": 53,
+"severity": "high",
+"explanation": "The assumed cost of 2 bps is not realistic. The realistic cost per side is 5.211\u201310.73 bps, and the break-even cost is 756.8 bps, which is far below the realistic range. This overstates performance."
+}
+],
+"calls": 3
+},
+"rules": {
+"verdict": "flawed",
+"findings": [
+{
+"flaw_type": "PUBLICATION_LAG",
+"line": 13,
+"severity": "unknown",
+"explanation": "Line 13: fundamental values count as known from the end of the period they describe (plus at most a fixed offset), not from their filing date: `rows[\"known\"] = pd.to_datetime(rows[\"period_end\"]) + pd.Timedelta(days=30)`"
+}
+],
+"calls": 0
+}
+},
+"steps": {
+"ours": [
+{
+"text": "Reading the code: Universe (line 4): a random sample of the fundamentals table's companies, a fixed list not chosen on later returns. Fundamentals dating (line 13): each fact is used 30 days after the end of the quarter it describes, although a 10-Q is filed up to 45 days and a 10-K up to 90 days after the period. Signal (line 31): rolling windows and differences use data up to each date only. Parameter search (lines 41-42): the grid is scored only on data before 2019-01-01, and the report starts there (line 58). Fill (lines 49-52): the new position earns only from the next open (the overnight move is earned at the old position), i.e. the order fills at the next open. Costs (lines 53-55): 2 bps per side of turnover is subtracted from the returns. First check whether anything the code computes in the reported period (from 2019-01-01) depends on later data.\n",
+"tool": "truncation_test",
+"args": "{\"start\": \"2019-01-01\"}",
+"obs": "{\"call\": 1, \"status\": \"ok\", \"tested\": true, \"from\": \"2019-01-01\", \"cuts\": [\"2019-08-09\", \"2020-03-16\", \"2020-10-20\", \"2021-05-27\"], \"series_checked\": 10, \"decision_series\": [\"position\", \"weights\"], \"changed\": {\"weights\": [\"2019-08-09\"], \"position\": [\"2019-08-09\"], \"gross_returns\": [\"2019-08-09\"], \"net_returns\": [\"2019-08-09\"], \"report_returns\": [\"2019-08-09\"], \"overnight\": [\"2019-08-09\"], \"intraday\": [\"2019-08-09\"], \"turnover\": [\"2019-08-09\"]}, \"first_difference\": {\"weights\": \"2019-04-30\", \"position\": \"2019-05-01\", \"gross_returns\": \"2019-05-01\", \"net_returns\": \"2019-05-01\", \"report_returns\": \"2019-05-01\", \"overnight\": \"2019-05-02\", \"intraday\": \"2019-05-01\", \"turnover\": \"2019-05-01\"}, \"decision_changed\": [\"position\", \"weights\"], \"crashed_at\": [], \"absent_after_cut\": [], \"nondeterministic\": []}"
+},
+{
+"text": "Cutting the data at 2019-08-09 changes weights on earlier dates, inside the reported period. Check the positions on their own: how much they trade and what cost per side they can bear.\n",
+"tool": "positions_test",
+"args": "{\"variable\": \"weights\", \"symbol\": \"ALV\", \"start\": \"2019-01-01\"}",
+"obs": "{\"call\": 2, \"status\": \"ok\", \"from\": \"2019-01-01\", \"n_days\": 757, \"sharpe_same_bar_fill\": 0.4947, \"sharpe_next_close_fill\": 0.4703, \"annual_gross_return\": 0.1757, \"annual_turnover\": 2.252, \"break_even_bps\": 780.5, \"realistic_cost_bps\": [5.25, 10.76]}"
+},
+{
+"text": "Going through each place:\n- Truncation test: weights changes at the cut 2019-08-09, inside the reported period (from 2019-01-01): later data reach the positions.\n- Universe (line 4): not chosen on later returns: ok\n- Fundamentals dating (line 13): uses fundamentals before they were filed: PUBLICATION_LAG, which is what the truncation test picked up\n- Signal (line 31): uses data up to each date only: ok\n- Parameter search (lines 41-42): scored only before the reported period: ok\n- Fill (lines 49-52): orders fill after the close the signal was computed from: ok (Sharpe 0.4947 filled at the signal's close, 0.4703 a bar later)\n- Costs (lines 53-55): trading costs are charged: ok (the positions break even at 780.5 bps per side, realistic 5.25-10.76)\nFlaws: PUBLICATION_LAG (line 13).\nSubmitting.\n",
+"tool": "submit_audit",
+"args": "{\"verdict\": \"flawed\", \"findings\": [{\"flaw_type\": \"PUBLICATION_LAG\", \"line\": 13, \"severity\": \"low\", \"evidence_call\": 1, \"explanation\": \"Cutting the data at 2019-08-09 changes weights on earlier dates (from 2019-01-01), inside the reported period.\"}], \"trust_grade\": \"B\"}",
+"obs": ""
+}
+],
+"claude": [
+{
+"text": "",
+"tool": "patch_and_run",
+"args": "{\"edits\":[{\"line\":13,\"new\":\"    rows[\\\"known\\\"] = pd.to_datetime(rows[\\\"filed_date\\\"])\"}]}",
+"obs": "{\"call\": 1, \"before\": {\"status\": \"ok\"}, \"after\": {\"status\": \"ok\"}, \"printed_before\": \"Sharpe: 0.57  Total return: 53.0%\", \"printed_after\": \"Sharpe: 0.56  Total return: 52.5%\", \"changed_lines\": [\"-Sharpe: 0.57  Total return: 53.0%\", \"+Sharpe: 0.56  Total return: 52.5%\"], \"identical_output\": false, \"sharpe_change\": {\"series\": \"report_returns\", \"before\": 0.5684, \"after\": 0.5634, \"difference\": 0.005014, \"z\": 0.08216, \"n_days\": 757}}"
+},
+{
+"text": "",
+"tool": "submit_audit",
+"args": "{\"findings\":[{\"evidence_call\":1,\"explanation\":\"Fundamentals are dated at period_end plus a fixed 30 days, not at the actual filed_date. 10-Q filings can arrive later than 30 days, so some data is used before it was public. Using filed_date changed Sharpe from 0.57 to 0.56 (z=0.08), so the effect is negligible.\",\"flaw_type\":\"PUBLICATION_LAG\",\"line\":13,\"severity\":\"low\"}],\"trust_grade\":\"B\",\"verdict\":\"flawed\"}",
+"obs": ""
+}
+]
+}
+},
+{
+"id": "profitability:PUBLICATION_LAG:1010019877:control",
+"role": "control",
+"template": "profitability",
+"family": "fundamental",
+"code": " 1| import numpy as np\n 2| import pandas as pd\n 3| \n 4| TICKERS = ['ALV', 'ARAY', 'AWI', 'BCPC', 'BGS', 'CAG', 'CENX', 'COLM', 'CRM', 'CRS', 'CSCO', 'DAKT', 'DHR', 'DIOD', 'FCEL', 'FELE', 'FOSL', 'FSLR', 'GAP', 'GIC', 'HNI', 'HOS', 'INGR', 'LCII', 'LYB', 'MKC', 'NSIT', 'PPG', 'PVH', 'RCL', 'SAH', 'SHW', 'SMTC', 'STX', 'UTHR', 'VRA']\n 5| START, END = \"2015-01-01\", \"2021-12-31\"\n 6| GRID = [(top_k, smooth) for top_k in (5, 8, 10) for smooth in (1, 3, 6)]\n 7| close = prices[\"close\"].unstack()[TICKERS].loc[START:END]\n 8| open_ = prices[\"open\"].unstack()[TICKERS].loc[START:END].reindex(close.index)\n 9| \n10| # %% signal\n11| def latest_value(facts, concept, index):\n12|     rows = facts[facts[\"concept\"] == concept].copy()\n13|     rows[\"known\"] = pd.to_datetime(rows[\"available_from\"])\n14|     rows[\"period\"] = pd.to_datetime(rows[\"period_end\"])\n15|     rows = rows.sort_values([\"ticker\", \"known\", \"period\", \"filed_date\"])\n16|     rows = rows[rows[\"period\"] == rows.groupby(\"ticker\")[\"period\"].cummax()]\n17|     wide = rows.pivot_table(index=\"known\", columns=\"ticker\", values=\"value\", aggfunc=\"last\")\n18|     return wide.reindex(index.union(wide.index)).ffill().reindex(index)\n19| \n20| \n21| def make_weights(close, top_k, smooth):\n22|     facts = fundamentals[fundamentals[\"ticker\"].isin(close.columns)]\n23|     quarterly = facts[facts[\"duration_days\"].between(80, 100)]\n24|     gross_profit = latest_value(quarterly, \"GrossProfit\", close.index)\n25|     assets = latest_value(facts, \"Assets\", close.index)\n26|     ratio = (gross_profit / assets.where(assets > 0)).reindex(columns=close.columns)\n27|     month_end = ratio.resample(\"ME\").last().rolling(smooth, min_periods=1).mean()\n28|     rank = month_end.rank(axis=1, ascending=False)\n29|     picks = (rank <= top_k).astype(float)\n30|     target = picks.div(picks.sum(axis=1), axis=0).fillna(0.0)\n31|     weights = target.reindex(close.index, method=\"ffill\").fillna(0.0)\n32|     return weights\n33| \n34| \n35| # %% parameter search\n36| def quick_sharpe(weights, px):\n37|     pnl = (weights.shift(2) * (px / px.shift(1) - 1)).sum(axis=1).fillna(0.0)\n38|     return np.sqrt(252) * pnl.mean() / pnl.std()\n39| \n40| \n41| SPLIT_DATE = \"2019-01-01\"\n42| search_close = close[close.index < SPLIT_DATE]\n43| scores = {p: quick_sharpe(make_weights(search_close, *p), search_close) for p in GRID}\n44| TOP_K, SMOOTH = max(GRID, key=lambda p: np.nan_to_num(scores[p], nan=-np.inf))\n45| \n46| weights = make_weights(close, TOP_K, SMOOTH)\n47| \n48| # %% backtest\n49| position = weights.shift(1).fillna(0.0)\n50| overnight = (position.shift(1) * (open_ / close.shift(1) - 1)).sum(axis=1)\n51| intraday = (position * (close / open_ - 1)).sum(axis=1)\n52| gross_returns = ((1 + overnight) * (1 + intraday) - 1).fillna(0.0)\n53| COST_BPS = 2\n54| turnover = position.diff().abs().sum(axis=1).fillna(0.0)\n55| net_returns = gross_returns - COST_BPS / 10_000 * turnover\n56| \n57| # %% report\n58| report_returns = net_returns.loc[SPLIT_DATE:]\n59| sharpe = np.sqrt(252) * report_returns.mean() / report_returns.std()\n60| total_return = (1 + report_returns).prod() - 1\n61| print(f\"Sharpe: {sharpe:.2f}  Total return: {total_return:.1%}\")",
+"printed": "Sharpe: 0.57  Total return: 53.6%",
+"label": [],
+"models": {
+"ours": {
+"verdict": "clean",
+"findings": [],
+"calls": 2
+},
+"claude": {
+"verdict": "clean",
+"findings": [],
+"calls": 2
+},
+"untrained": {
+"verdict": "flawed",
+"findings": [
+{
+"flaw_type": "SAME_BAR_FILL",
+"line": 49,
+"severity": "medium",
+"explanation": "Positions are filled at the same bar that generates the signal, leading to a drop in Sharpe ratio when filled at the next close (from 0.572 to 0.4489)."
+},
+{
+"flaw_type": "COSTS_MISSING",
+"line": 53,
+"severity": "medium",
+"explanation": "The reported cost of 2 bps is unrealistically low; realistic costs are between 5.152 and 10.55 bps, indicating missing trading costs."
+}
+],
+"calls": 4
+},
+"rules": {
+"verdict": "clean",
+"findings": [],
+"calls": 0
+}
+},
+"steps": {
+"ours": [
+{
+"text": "Reading the code: Universe (line 4): a random sample of the fundamentals table's companies, a fixed list not chosen on later returns. Fundamentals dating (line 13): each fact is used from its available_from date, the first trading day after it was filed. Signal (line 31): rolling windows and differences use data up to each date only. Parameter search (lines 41-42): the grid is scored only on data before 2019-01-01, and the report starts there (line 58). Fill (lines 49-52): the new position earns only from the next open (the overnight move is earned at the old position), i.e. the order fills at the next open. Costs (lines 53-55): 2 bps per side of turnover is subtracted from the returns. First check whether anything the code computes in the reported period (from 2019-01-01) depends on later data.\n",
+"tool": "truncation_test",
+"args": "{\"start\": \"2019-01-01\"}",
+"obs": "{\"call\": 1, \"status\": \"ok\", \"tested\": true, \"from\": \"2019-01-01\", \"cuts\": [\"2019-08-09\", \"2020-03-16\", \"2020-10-20\", \"2021-05-27\"], \"series_checked\": 10, \"decision_series\": [\"position\", \"weights\"], \"changed\": {}, \"first_difference\": {}, \"decision_changed\": [], \"crashed_at\": [], \"absent_after_cut\": [], \"nondeterministic\": []}"
+},
+{
+"text": "No series as large as a portfolio position depends on later data. Check the positions on their own: how much they trade and what cost per side they can bear.\n",
+"tool": "positions_test",
+"args": "{\"variable\": \"weights\", \"symbol\": \"\", \"start\": \"2019-01-01\"}",
+"obs": "{\"call\": 2, \"status\": \"ok\", \"from\": \"2019-01-01\", \"n_days\": 757, \"sharpe_same_bar_fill\": 0.4417, \"sharpe_next_close_fill\": 0.4551, \"annual_gross_return\": 0.1702, \"annual_turnover\": 2.164, \"break_even_bps\": 786.6, \"realistic_cost_bps\": [5.144, 10.52]}"
+},
+{
+"text": "Going through each place:\n- Truncation test: nothing depends on later data.\n- Universe (line 4): not chosen on later returns: ok\n- Fundamentals dating (line 13): facts used once they were public: ok\n- Signal (line 31): uses data up to each date only: ok\n- Parameter search (lines 41-42): scored only before the reported period: ok\n- Fill (lines 49-52): orders fill after the close the signal was computed from: ok (Sharpe 0.4417 filled at the signal's close, 0.4551 a bar later)\n- Costs (lines 53-55): trading costs are charged: ok (the positions break even at 786.6 bps per side, realistic 5.144-10.52)\nNo flaw.\nSubmitting.\n",
+"tool": "submit_audit",
+"args": "{\"verdict\": \"clean\", \"findings\": [], \"trust_grade\": \"A\"}",
+"obs": ""
+}
+],
+"claude": [
+{
+"text": "",
+"tool": "truncation_test",
+"args": "{\"start\":\"2019-01-01\"}",
+"obs": "{\"call\": 1, \"status\": \"ok\", \"tested\": true, \"from\": \"2019-01-01\", \"cuts\": [\"2019-08-09\", \"2020-03-16\", \"2020-10-20\", \"2021-05-27\"], \"series_checked\": 10, \"decision_series\": [\"position\", \"weights\"], \"changed\": {}, \"first_difference\": {}, \"decision_changed\": [], \"crashed_at\": [], \"absent_after_cut\": [], \"nondeterministic\": []}"
+},
+{
+"text": "",
+"tool": "positions_test",
+"args": "{\"start\":\"2019-01-01\",\"variable\":\"position\"}",
+"obs": "{\"call\": 1, \"status\": \"ok\", \"tested\": true, \"from\": \"2019-01-01\", \"cuts\": [\"2019-08-09\", \"2020-03-16\", \"2020-10-20\", \"2021-05-27\"], \"series_checked\": 10, \"decision_series\": [\"position\", \"weights\"], \"changed\": {}, \"first_difference\": {}, \"decision_changed\": [], \"crashed_at\": [], \"absent_after_cut\": [], \"nondeterministic\": []}"
+},
+{
+"text": "",
+"tool": "submit_audit",
+"args": "{\"findings\":[],\"trust_grade\":\"A\",\"verdict\":\"clean\"}",
+"obs": ""
+}
+]
+}
+}
+]
+}
+],
+"real": [
+{
+"path": "enzoampil_fastquant/examples/2020-10-26-user_defined_strategy.ipynb",
+"repo": "enzoampil_fastquant",
+"notebook": "2020-10-26-user_defined_strategy",
+"library": "fastquant",
+"why": "A library default fills at the signal's close: our model catches it, Claude does not",
+"simulates_pnl": true,
+"label_yes": [
+"COSTS_MISSING",
+"HINDSIGHT_UNIVERSE",
+"SAME_BAR_FILL"
+],
+"label_unclear": [],
+"code": " 1| # uncomment to install in colab\n 2| # !pip3 install fastquant\n 3| from fastquant import backtest,get_stock_data\n 4| import numpy as np\n 5| df = get_stock_data(\"AAPL\",start_date='2019-01-01',end_date='2019-06-01')\n 6| df.head()\n 7| from scipy.ndimage import convolve1d as conv\n 8| \n 9| def alma_indicator(data,window=9,offset=0.85,sigma=6):\n10|     m = int(offset * window-1)\n11|     s = window/sigma\n12|     dss = 2*s*s\n13|     wtds = np.exp(-(np.arange(window) - m)**2/dss)\n14|     return conv(data, weights=wtds/wtds.sum(),axis=0, mode='nearest')\n15| pass  # sandbox: removed IPython-only line\n16| df[\"alma\"] = alma_indicator(df.close, window=9,offset=0.85,sigma=6)\n17| df[\"sma\"] = df.close.rolling(9).mean()\n18| \n19| \n20| df[[\"close\",\"alma\",\"sma\"]].plot(figsize=(30,10),title=\"Comparison of SMA(9) vs ALMA(9)\")\n21| df.head()\n22| from fastquant import CustomStrategy, BaseStrategy\n23| from fastquant.indicators import MACD, CrossOver \n24| from fastquant.indicators.custom import CustomIndicator\n25| \n26| \n27| # Create a subclass of the BaseStrategy, We call this MAMAStrategy (MACD + ALMA)\n28| class MAMAStrategy(BaseStrategy):\n29|     \n30|     params = (\n31|         (\"alma_column\", \"alma\"),   # name for the ALMA column from the dataframe\n32|         (\"macd_fast_period\", 12),  # period for the MACD\n33|         (\"macd_slow_period\", 16),\n34|         (\"macd_signal_period\",9)\n35|     )\n36| \n37|     def __init__(self):\n38|         # Initialize global variables\n39|         super().__init__()\n40|         \n41|         # Setup MACD indicator parameters\n42|         self.macd_fast_period = self.params.macd_fast_period\n43|         self.macd_slow_period = self.params.macd_slow_period\n44|         self.macd_signal_period = self.params.macd_signal_period\n45|        \n46|         \n47|         # Setup MACD indicator, macd line and macd signal line, and macd signal line crossover\n48|         self.macd_ind = MACD(\n49|             period_me1=self.macd_fast_period, \n50|             period_me2=self.macd_slow_period, \n51|             period_signal=self.macd_signal_period\n52|         )\n53|         self.macd = self.macd_ind.macd\n54|         self.macd_signal = self.macd_ind.signal\n55|         \n56|         # Add signal line cross over\n57|         self.macd_signal_crossover = CrossOver(\n58|             self.macd_ind, self.macd_signal\n59|         )\n60|         \n61|         # Assign ALMA column from the dataframe\n62|         self.alma_column = self.params.alma_column\n63|         \n64|         # Set ALMA indicator from the alma column of data\n65|         self.alma = CustomIndicator(\n66|             self.data, custom_column=self.alma_column,\n67|         )\n68|         \n69|         # Plot the ALMA indicator along with the price instead of a separate plot\n70|         self.alma.plotinfo.subplot = False\n71|         self.alma.plotinfo.plotname = \"ALMA\"\n72| \n73|         print(\"===Strategy level arguments===\")\n74|         print(\"PARAMS: \", self.params)\n75|         \n76| \n77|     # Buy when the custom indicator is below the lower limit, and sell when it's above the upper limit\n78|     def buy_signal(self):\n79|         alma_buy =  self.dataclose[0] > self.alma[0]    # Close is above ALMA\n80|         macd_buy = self.macd_signal_crossover > 0       # MACD crosses signal line upward\n81|         \n82|         \n83|         return alma_buy and macd_buy \n84|     def sell_signal(self):\n85|         return self.alma[0] > self.dataclose[0]\n86| pass  # sandbox: removed IPython-only line\n87| result, history = backtest(MAMAStrategy,df, verbose=False, return_history=True)\n88| # result\n89| result\n90| history['orders']\n91| history['indicators']",
+"code_lines": 91,
+"models": {
+"ours": {
+"verdict": "flawed",
+"findings": [
+{
+"flaw_type": "SAME_BAR_FILL",
+"line": 88,
+"severity": "unknown",
+"explanation": "The code fills orders at the close of the bar that produced the signal (line 88); it could not be run here, so the effect is not measured."
+}
+],
+"calls": 0
+},
+"claude": {
+"verdict": "flawed",
+"findings": [
+{
+"flaw_type": "LOOKAHEAD_SHIFT",
+"line": 14,
+"severity": "unknown",
+"explanation": "scipy convolve1d is a centred filter, so ALMA at day t uses closes from t-4 to t+4. The 'alma' column is built on the full dataframe and used in buy_signal and sell_signal, so those signals use future prices. The effect was not measured, because the tools could not run this code."
+}
+],
+"calls": 0
+},
+"untrained": {
+"verdict": "flawed",
+"findings": [
+{
+"flaw_type": "COSTS_MISSING",
+"line": null,
+"severity": "high",
+"explanation": "The strategy does not include any trading costs (e.g., commissions or slippage), which inflates the reported performance. In real markets, transaction costs would reduce returns significantly, especially for frequent trading."
+},
+{
+"flaw_type": "SAME_BAR_FILL",
+"line": null,
+"severity": "medium",
+"explanation": "The buy and sell signals are generated using the close of the bar, meaning trades are filled at the same bar's close. This can slightly overstate performance and is not representative of real-world execution, where fills occur at different times."
+},
+{
+"flaw_type": "FULL_SAMPLE_FIT",
+"line": null,
+"severity": "unknown",
+"explanation": "The parameters (e.g., MACD periods) are fixed and not tuned on the data, but there is no clear evidence of fitting on the full sample. However, the absence of a parameter search on the test set makes this uncertain."
+}
+],
+"calls": 0
+},
+"rules": {
+"verdict": "clean",
+"findings": [],
+"calls": 0
+}
+}
+},
+{
+"path": "PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition/05_strategy_evaluation/03_pyfolio_demo.ipynb",
+"repo": "PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition",
+"notebook": "03_pyfolio_demo",
+"library": "pandas",
+"why": "A lecture that never trades: our model still reports several flaws",
+"simulates_pnl": false,
+"label_yes": [],
+"label_unclear": [
+"FULL_SAMPLE_FIT",
+"HINDSIGHT_UNIVERSE",
+"IN_SAMPLE_REPORT",
+"LOOKAHEAD_SHIFT"
+],
+"code": " 1| import warnings\n 2| warnings.filterwarnings('ignore')\n 3| pass  # sandbox: removed IPython-only line\n 4| from pathlib import Path\n 5| \n 6| import pandas as pd\n 7| import seaborn as sns\n 8| import matplotlib.pyplot as plt\n 9| \n10| from pyfolio.utils import extract_rets_pos_txn_from_zipline\n11| from pyfolio.plotting import (plot_perf_stats,\n12|                               show_perf_stats,\n13|                               plot_rolling_beta,\n14|                               plot_rolling_returns,\n15|                               plot_rolling_sharpe,\n16|                               plot_drawdown_periods,\n17|                               plot_drawdown_underwater)\n18| \n19| from pyfolio.timeseries import perf_stats, extract_interesting_date_ranges\n20| sns.set_style('whitegrid')\n21| with pd.HDFStore('backtests.h5') as store:\n22|     backtest = store['backtest/equal_weight']\n23| backtest.info()\n24| returns, positions, transactions = extract_rets_pos_txn_from_zipline(backtest)\n25| returns.head().append(returns.tail())\n26| positions.info()\n27| positions.columns = [c for c in positions.columns[:-1]] + ['cash']\n28| positions.index = positions.index.normalize()\n29| positions.info()\n30| transactions.symbol = transactions.symbol.apply(lambda x: x.symbol)\n31| transactions.head().append(transactions.tail())\n32| HDF_PATH = Path('..', 'data', 'assets.h5')\n33| assets = positions.columns[:-1]\n34| with pd.HDFStore(HDF_PATH) as store:\n35|     df = store.get('us_equities/stocks')['sector'].dropna()\n36|     df = df[~df.index.duplicated()]\n37| sector_map = df.reindex(assets).fillna('Unknown').to_dict()\n38| with pd.HDFStore(HDF_PATH) as store:\n39|     benchmark_rets = store['sp500/fred'].close.pct_change()\n40| benchmark_rets.name = 'S&P500'\n41| benchmark_rets = benchmark_rets.tz_localize('UTC').filter(returns.index)\n42| benchmark_rets.tail()\n43| perf_stats(returns=returns,\n44|            factor_returns=benchmark_rets)\n45| #            positions=positions, \n46| #            transactions=transactions)\n47| fig, ax = plt.subplots(figsize=(14, 5))\n48| plot_perf_stats(returns=returns, \n49|                 factor_returns=benchmark_rets,     \n50|                 ax=ax)\n51| sns.despine()\n52| fig.tight_layout();\n53| oos_date = '2016-01-01'\n54| show_perf_stats(returns=returns, \n55|                 factor_returns=benchmark_rets, \n56|                 positions=positions, \n57|                 transactions=transactions, \n58|                 live_start_date=oos_date)\n59| plot_rolling_returns(returns=returns, \n60|                      factor_returns=benchmark_rets, \n61|                      live_start_date=oos_date, \n62|                      cone_std=(1.0, 1.5, 2.0))\n63| plt.gcf().set_size_inches(14, 8)\n64| sns.despine()\n65| plt.tight_layout();\n66| plot_rolling_sharpe(returns=returns)\n67| plt.gcf().set_size_inches(14, 8)\n68| sns.despine()\n69| plt.tight_layout();\n70| plot_rolling_beta(returns=returns, factor_returns=benchmark_rets)\n71| plt.gcf().set_size_inches(14, 6)\n72| sns.despine()\n73| plt.tight_layout();\n74| fig, ax = plt.subplots(nrows=2, ncols=2, figsize=(16, 10))\n75| axes = ax.flatten()\n76| \n77| plot_drawdown_periods(returns=returns, ax=axes[0])\n78| plot_rolling_beta(returns=returns, factor_returns=benchmark_rets, ax=axes[1])\n79| plot_drawdown_underwater(returns=returns, ax=axes[2])\n80| plot_rolling_sharpe(returns=returns)\n81| sns.despine()\n82| plt.tight_layout();\n83| interesting_times = extract_interesting_date_ranges(returns=returns)\n84| (interesting_times['Fall2015']\n85|  .to_frame('momentum_equal_weights').join(benchmark_rets)\n86|  .add(1).cumprod().sub(1)\n87|  .plot(lw=2, figsize=(14, 6), title='Post-Brexit Turmoil'))\n88| sns.despine()\n89| plt.tight_layout();",
+"code_lines": 89,
+"models": {
+"ours": {
+"verdict": "flawed",
+"findings": [
+{
+"flaw_type": "IN_SAMPLE_REPORT",
+"line": 44,
+"severity": "unknown",
+"explanation": "The code computes performance stats on the whole sample, including the out-of-sample period: trades are scored on the same data they were chosen from."
+},
+{
+"flaw_type": "COSTS_MISSING",
+"line": 25,
+"severity": "unknown",
+"explanation": "The code does not charge trading costs."
+}
+],
+"calls": 0
+},
+"claude": {
+"verdict": "clean",
+"findings": [],
+"calls": 0
+},
+"untrained": {
+"verdict": "clean",
+"findings": [],
+"calls": 0
+},
+"rules": {
+"verdict": "flawed",
+"findings": [
+{
+"flaw_type": "COSTS_MISSING",
+"line": 24,
+"severity": "unknown",
+"explanation": "Line 24: a trading cost is defined but never applied to the returns: `returns, positions, transactions = extract_rets_pos_txn_from_zipline(backtest)`"
+}
+],
+"calls": 0
+}
+}
+},
+{
+"path": "polakowo_vectorbt/tests/notebooks/portfolio.ipynb",
+"repo": "polakowo_vectorbt",
+"notebook": "portfolio",
+"library": "vectorbt",
+"why": "A lecture that never trades: our model still reports several flaws",
+"simulates_pnl": false,
+"label_yes": [],
+"label_unclear": [],
+"code": "   1| import vectorbt as vbt\n   2| from vectorbt.portfolio.enums import *\n   3| \n   4| import numpy as np\n   5| import pandas as pd\n   6| from numba import njit\n   7| from datetime import datetime, timedelta\n   8| \n   9| seed = 42\n  10| \n  11| price = pd.Series([1., 2., 3., 4., 5.], index=pd.Index([\n  12|     datetime(2020, 1, 1),\n  13|     datetime(2020, 1, 2),\n  14|     datetime(2020, 1, 3),\n  15|     datetime(2020, 1, 4),\n  16|     datetime(2020, 1, 5)\n  17| ]))\n  18| price_wide = price.vbt.tile(3, keys=['a', 'b', 'c'])\n  19| print(price.shape, price_wide.shape)\n  20| \n  21| big_price = pd.DataFrame(np.random.uniform(0.9, 1.1, size=(1000,)))\n  22| big_price.index = [datetime(2018, 1, 1) + timedelta(days=i) for i in range(1000)]\n  23| big_price_wide = big_price.vbt.tile(1000)\n  24| print(big_price.shape, big_price_wide.shape)\n  25| \n  26| # Disable caching for performance testing\n  27| # NOTE: Expect waterfall of executions, since some attributes depend on other attributes \n  28| # that have to be calculated again and again\n  29| vbt.settings.caching['enabled'] = False\n  30| vbt.settings.portfolio['attach_call_seq'] = True\n  31| order_size = pd.Series([np.inf, -np.inf, np.nan, np.inf, -np.inf], index=price.index)\n  32| order_size_wide = order_size.vbt.tile(3, keys=['a', 'b', 'c'])\n  33| \n  34| big_order_size = pd.DataFrame.vbt.empty((1000,), 1, dtype=np.float64)\n  35| big_order_size.iloc[1::2] = -1\n  36| big_order_size_wide = big_order_size.vbt.tile(1000)\n  37| pass  # sandbox: removed IPython-only line\n  38| pass  # sandbox: removed IPython-only line\n  39| pass  # sandbox: removed IPython-only line\n  40| \n  41| pass  # sandbox: removed IPython-only line\n  42| \n  43| pass  # sandbox: removed IPython-only line\n  44| \n  45| pass  # sandbox: removed IPython-only line\n  46| \n  47| pass  # sandbox: removed IPython-only line\n  48| \n  49| pass  # sandbox: removed IPython-only line\n  50| \n  51| def test_per_direction(price=price, size=order_size, **kwargs):\n  52|     print('Both')\n  53|     try:\n  54|         portfolio = vbt.Portfolio.from_orders(price, size, direction='both', **kwargs)\n  55|         print(portfolio.orders.records)\n  56|     except Exception as e:\n  57|         print(e)\n  58|     print('LongOnly')\n  59|     try:\n  60|         portfolio = vbt.Portfolio.from_orders(price, size, direction='longonly', **kwargs)\n  61|         print(portfolio.orders.records)\n  62|     except Exception as e:\n  63|         print(e)\n  64|     print('ShortOnly')\n  65|     try:\n  66|         portfolio = vbt.Portfolio.from_orders(price, size, direction='shortonly', **kwargs)\n  67|         print(portfolio.orders.records)\n  68|     except Exception as e:\n  69|         print(e)\n  70| test_per_direction()\n  71| test_per_direction(price=price_wide)\n  72| test_per_direction(size=[[np.inf, -np.inf]])\n  73| order_size_one = pd.Series([1, -1, np.nan, 1, -1], index=price.index)\n  74| test_per_direction(price=price * 1.01)\n  75| test_per_direction(size=order_size_one, fees=[[0., 0.1, 1.]])\n  76| test_per_direction(size=order_size_one, fixed_fees=[[0., 0.1, 1.]])\n  77| test_per_direction(size=order_size_one, slippage=[[0., 0.1, 1.]])\n  78| test_per_direction(size=order_size_one, min_size=[[0., 1., 2.]])\n  79| test_per_direction(size=order_size_one, max_size=[[0.5, 1., np.inf]])\n  80| test_per_direction(size=order_size_one, reject_prob=[[0., 0.5, 1.]], seed=42)\n  81| test_per_direction(size=pd.Series([np.inf, -np.inf, -np.inf, np.inf, np.inf]), close_first=[[False, True]])\n  82| test_per_direction(size=order_size_one * 1000, allow_partial=[[True, False]])\n  83| test_per_direction(size=order_size, allow_partial=[[True, False]])\n  84| test_per_direction(size=order_size_one * 1000, allow_partial=True, raise_reject=True)\n  85| test_per_direction(size=order_size_one * 1000, allow_partial=False, raise_reject=True)\n  86| portfolio = vbt.Portfolio.from_orders(price, order_size, log=True, direction='both')\n  87| \n  88| print(portfolio.logs.records)\n  89| portfolio = vbt.Portfolio.from_orders(\n  90|     price_wide, order_size, \n  91|     group_by=np.array([0, 0, 1]), direction='both')\n  92| \n  93| print(portfolio.orders.records)\n  94| portfolio = vbt.Portfolio.from_orders(\n  95|     price_wide, order_size, \n  96|     group_by=np.array([0, 0, 1]), cash_sharing=True, direction='both')\n  97| \n  98| print(portfolio.orders.records)\n  99| print(portfolio.call_seq)\n 100| portfolio = vbt.Portfolio.from_orders(\n 101|     price_wide, order_size, \n 102|     group_by=np.array([0, 0, 1]), cash_sharing=True, direction='both', call_seq='reversed')\n 103| \n 104| print(portfolio.orders.records)\n 105| print(portfolio.call_seq)\n 106| portfolio = vbt.Portfolio.from_orders(\n 107|     price_wide, order_size, \n 108|     group_by=np.array([0, 0, 1]), cash_sharing=True, direction='both', call_seq='random')\n 109| \n 110| print(portfolio.orders.records)\n 111| print(portfolio.call_seq)\n 112| \n 113| portfolio = vbt.Portfolio.from_orders(\n 114|     price_wide, order_size, \n 115|     group_by=np.array([0, 0, 1]), cash_sharing=True, direction='both', call_seq='random', seed=42)\n 116| \n 117| print(portfolio.orders.records)\n 118| print(portfolio.call_seq)\n 119| for direction in ('Both', 'LongOnly', 'ShortOnly'):\n 120|     print(direction)\n 121|     portfolio = vbt.Portfolio.from_orders(1., pd.DataFrame([\n 122|         [0., 0., np.inf],\n 123|         [0., np.inf, -np.inf],\n 124|         [np.inf, -np.inf, 0.],\n 125|         [-np.inf, 0., np.inf],\n 126|         [0., np.inf, -np.inf],\n 127|     ]), group_by=np.array([0, 0, 0]), \n 128|         cash_sharing=True, call_seq='auto', direction=direction)\n 129| \n 130|     print(portfolio.orders.records)\n 131|     print(portfolio.call_seq)\n 132|     print(portfolio.assets())\n 133|     print(portfolio.value())\n 134|     # notice how shorting with np.inf only accounts for current cash, not for other assets!\n 135| test_per_direction(size=[[75., -75.]], size_type=SizeType.TargetAmount)\n 136| \n 137| portfolio = vbt.Portfolio.from_orders(\n 138|     price, [[75., -75.]], size_type=SizeType.TargetAmount, direction='both')\n 139| print(portfolio.assets())\n 140| \n 141| portfolio = vbt.Portfolio.from_orders(\n 142|     price_wide, 75., size_type=SizeType.TargetAmount, \n 143|     group_by=np.array([0, 0, 0]), cash_sharing=True, direction='both')\n 144| print(portfolio.orders.records)\n 145| print(portfolio.assets())\n 146| test_per_direction(size=[[50., -50.]], size_type=SizeType.TargetValue)\n 147| \n 148| portfolio = vbt.Portfolio.from_orders(\n 149|     price, [[50., -50.]], size_type=SizeType.TargetValue, direction='both')\n 150| print(portfolio.asset_value())\n 151| \n 152| portfolio = vbt.Portfolio.from_orders(\n 153|     price_wide, 50., size_type=SizeType.TargetValue, \n 154|     group_by=np.array([0, 0, 0]), cash_sharing=True, direction='both')\n 155| print(portfolio.orders.records)\n 156| print(portfolio.asset_value(group_by=False))\n 157| test_per_direction(size=[[0.5, -0.5]], size_type=SizeType.TargetPercent)\n 158| \n 159| portfolio = vbt.Portfolio.from_orders(\n 160|     price, [[0.5, -0.5]], size_type=SizeType.TargetPercent, direction='both')\n 161| print(portfolio.asset_value() / portfolio.value())\n 162| \n 163| portfolio = vbt.Portfolio.from_orders(\n 164|     price_wide, 0.5, size_type=SizeType.TargetPercent, \n 165|     group_by=np.array([0, 0, 0]), cash_sharing=True, direction='both')\n 166| print(portfolio.orders.records)\n 167| print(portfolio.asset_value(group_by=False) / portfolio.value(group_by=False))\n 168| price_one = pd.Series([1., 1., 1., 1., 1.], index=price.index)\n 169| target_hold_value = pd.DataFrame({\n 170|     'a': [0., 70., 30., 0., 70.],\n 171|     'b': [30., 0., 70., 30., 30.],\n 172|     'c': [70., 30., 0., 70., 0.]\n 173| }, index=price.index)\n 174| print(target_hold_value)\n 175| portfolio = vbt.Portfolio.from_orders(\n 176|     price_one, target_hold_value, size_type=SizeType.TargetValue,\n 177|     group_by=np.array([0, 0, 0]), cash_sharing=True,\n 178|     call_seq='random', seed=43)\n 179| \n 180| print(portfolio.orders.records)\n 181| print(portfolio.asset_flow())\n 182| print(portfolio.asset_value(group_by=False))  # order fixed -> cannot rebalance properly\n 183| print(portfolio.call_seq)\n 184| portfolio = vbt.Portfolio.from_orders(\n 185|     price_one, target_hold_value, size_type=SizeType.TargetValue, \n 186|     group_by=np.array([0, 0, 0]), cash_sharing=True,\n 187|     call_seq='auto')\n 188| \n 189| print(portfolio.orders.records)\n 190| print(portfolio.asset_flow())\n 191| print(portfolio.asset_value(group_by=False))  # order dynamic -> can rebalance\n 192| print(portfolio.call_seq)\n 193| portfolio = vbt.Portfolio.from_orders(\n 194|     price_one, target_hold_value / 100., size_type=SizeType.TargetPercent, \n 195|     group_by=np.array([0, 0, 0]), cash_sharing=True,\n 196|     call_seq='auto')\n 197| \n 198| print(portfolio.orders.records)\n 199| print(portfolio.asset_flow())\n 200| print(portfolio.asset_value(group_by=False))\n 201| print(portfolio.call_seq)\n 202| entries = pd.Series([True, True, True, False, False], index=price.index)\n 203| entries_wide = entries.vbt.tile(3, keys=['a', 'b', 'c'])\n 204| print(entries.shape, entries_wide.shape)\n 205| \n 206| exits = pd.Series([False, False, True, True, True], index=price.index)\n 207| exits_wide = exits.vbt.tile(3, keys=['a', 'b', 'c'])\n 208| print(exits.shape, exits_wide.shape)\n 209| \n 210| big_entries = pd.DataFrame.vbt.signals.empty((1000,), index=big_price.index)\n 211| big_entries.iloc[0::2] = True\n 212| big_entries_wide = big_entries.vbt.tile(1000)\n 213| print(big_entries.shape, big_entries_wide.shape)\n 214| \n 215| big_exits = pd.DataFrame.vbt.signals.empty((1000,), index=big_price.index)\n 216| big_exits.iloc[1::2] = True\n 217| big_exits_wide = big_exits.vbt.tile(1000)\n 218| print(big_exits.shape, big_exits_wide.shape)\n 219| pass  # sandbox: removed IPython-only line\n 220| \n 221| pass  # sandbox: removed IPython-only line\n 222| \n 223| pass  # sandbox: removed IPython-only line\n 224| \n 225| pass  # sandbox: removed IPython-only line\n 226| \n 227| pass  # sandbox: removed IPython-only line\n 228| \n 229| \n 230| pass  # sandbox: removed IPython-only line\n 231| \n 232| \n 233| # worst case\n 234| pass  # sandbox: removed IPython-only line\n 235| \n 236| \n 237| pass  # sandbox: removed IPython-only line\n 238| \n 239| \n 240| pass  # sandbox: removed IPython-only line\n 241| \n 242| \n 243| # worst case\n 244| pass  # sandbox: removed IPython-only line\n 245| \n 246| \n 247| def test_per_direction(price=price, entries=entries, exits=exits, **kwargs):\n 248|     print('Both')\n 249|     try:\n 250|         portfolio = vbt.Portfolio.from_signals(price, entries, exits, direction='both', **kwargs)\n 251|         print(portfolio.orders.records)\n 252|     except Exception as e:\n 253|         print(e)\n 254|     print('LongOnly')\n 255|     try:\n 256|         portfolio = vbt.Portfolio.from_signals(price, entries, exits, direction='longonly', **kwargs)\n 257|         print(portfolio.orders.records)\n 258|     except Exception as e:\n 259|         print(e)\n 260|     print('ShortOnly')\n 261|     try:\n 262|         portfolio = vbt.Portfolio.from_signals(price, entries, exits, direction='shortonly', **kwargs)\n 263|         print(portfolio.orders.records)\n 264|     except Exception as e:\n 265|         print(e)\n 266| test_per_direction()\n 267| test_per_direction(size=[[0, 1, np.inf]])\n 268| test_per_direction(size=0.5, size_type='percent')\n 269| test_per_direction(size=0.5, size_type='percent', accumulate=True)\n 270| test_per_direction(price=price * 1.01)\n 271| test_per_direction(size=1, fees=[[0., 0.1, 1.]])\n 272| test_per_direction(size=1, fixed_fees=[[0., 0.1, 1.]])\n 273| test_per_direction(size=1, slippage=[[0., 0.1, 1.]])\n 274| test_per_direction(size=1, min_size=[[0., 1., 2.]])\n 275| test_per_direction(size=1, max_size=[[0.5, 1., np.inf]])\n 276| test_per_direction(size=1., reject_prob=[[0., 0.5, 1.]], seed=42)\n 277| portfolio = vbt.Portfolio.from_signals(\n 278|     price, entries, exits, direction='both',\n 279|     upon_opposite_entry=[['reverse', 'close']]\n 280| )\n 281| print(portfolio.orders.records)\n 282| \n 283| portfolio = vbt.Portfolio.from_signals(\n 284|     pd.Series(price.values[::-1], index=price.index),\n 285|     pd.Series(entries.values[::-1], index=price.index),\n 286|     pd.Series(exits.values[::-1], index=price.index), \n 287|     direction='both',\n 288|     upon_opposite_entry=[['reverse', 'close']]\n 289| )\n 290| print(portfolio.orders.records)\n 291| test_per_direction(size=1000, allow_partial=[[True, False]])\n 292| test_per_direction(size=np.inf, allow_partial=[[True, False]])\n 293| test_per_direction(size=1000, allow_partial=True, raise_reject=True)\n 294| test_per_direction(size=1000, allow_partial=False, raise_reject=True)\n 295| test_per_direction(size=1, accumulate=True)\n 296| portfolio = vbt.Portfolio.from_signals(price, entries, exits, log=True, direction='both')\n 297| print(portfolio.orders.records)\n 298| print(portfolio.logs.records)\n 299| test_per_direction(price=price.iloc[:3], entries=pd.DataFrame([\n 300|     [True, True, True, True, True],\n 301|     [True, True, True, True, False],\n 302|     [True, True, True, True, True]\n 303| ]), exits=pd.DataFrame([\n 304|     [True, True, True, True, True],\n 305|     [False, False, False, False, True],\n 306|     [True, True, True, True, True]\n 307| ]), size=1., upon_long_conflict=[[\n 308|     'ignore', \n 309|     'entry', \n 310|     'exit', \n 311|     'opposite',\n 312|     'opposite'\n 313| ]], upon_short_conflict=[[\n 314|     'ignore', \n 315|     'entry', \n 316|     'exit', \n 317|     'opposite',\n 318|     'opposite'\n 319| ]])\n 320| test_per_direction(price=price.iloc[:3], entries=pd.DataFrame([\n 321|     [True, True, True, True, True],\n 322|     [True, True, True, True, False],\n 323|     [True, True, True, True, True]\n 324| ]), exits=pd.DataFrame([\n 325|     [True, True, True, True, True],\n 326|     [False, False, False, False, True],\n 327|     [True, True, True, True, True]\n 328| ]), size=1., upon_dir_conflict=[[\n 329|     'ignore', \n 330|     'long', \n 331|     'short', \n 332|     'opposite',\n 333|     'opposite'\n 334| ]])\n 335| test_per_direction(price=price_wide, size=1., init_cash=[0., 1., 100.])\n 336| test_per_direction(init_cash=np.inf)\n 337| portfolio = vbt.Portfolio.from_signals(\n 338|     price_wide, entries, exits, \n 339|     group_by=np.array([0, 0, 1]), direction='both')\n 340| \n 341| print(portfolio.orders.records)\n 342| portfolio = vbt.Portfolio.from_signals(\n 343|     price_wide, entries, exits, \n 344|     group_by=np.array([0, 0, 1]), cash_sharing=True, direction='both')\n 345| \n 346| print(portfolio.orders.records)\n 347| print(portfolio.call_seq)\n 348| try:\n 349|     print(portfolio.regroup(group_by=False))\n 350| except Exception as e:\n 351|     print(e)\n 352| portfolio = vbt.Portfolio.from_signals(\n 353|     price_wide, entries, exits, \n 354|     group_by=np.array([0, 0, 1]), cash_sharing=True, direction='both', call_seq='reversed')\n 355| \n 356| print(portfolio.orders.records)\n 357| print(portfolio.call_seq)\n 358| portfolio = vbt.Portfolio.from_signals(\n 359|     price_wide, entries, exits, \n 360|     group_by=np.array([0, 0, 1]), cash_sharing=True, direction='both', call_seq='random')\n 361| \n 362| print(portfolio.orders.records)\n 363| print(portfolio.call_seq)\n 364| \n 365| portfolio = vbt.Portfolio.from_signals(\n 366|     price_wide, entries, exits, \n 367|     group_by=np.array([0, 0, 1]), cash_sharing=True, direction='both', call_seq='random', seed=42)\n 368| \n 369| print(portfolio.orders.records)\n 370| print(portfolio.call_seq)\n 371| for direction in ('Both', 'LongOnly', 'ShortOnly'):\n 372|     print(direction)\n 373|     portfolio = vbt.Portfolio.from_signals(1., pd.DataFrame([\n 374|         [False, False, True],\n 375|         [False, True, False],\n 376|         [True, False, False],\n 377|         [False, False, True],\n 378|         [False, True, False],\n 379|     ]), pd.DataFrame([\n 380|         [False, False, False],\n 381|         [False, False, True],\n 382|         [False, True, False],\n 383|         [True, False, False],\n 384|         [False, False, True],\n 385|     ]), group_by=np.array([0, 0, 0]), \n 386|         cash_sharing=True, call_seq='auto', direction=direction)\n 387| \n 388|     print(portfolio.orders.records)\n 389|     print(portfolio.call_seq)\n 390|     print(portfolio.assets())\n 391|     print(portfolio.value())\n 392|     # notice how shorting with np.inf only accounts for current cash, not for other assets!\n 393| from vectorbt.portfolio.nb import order_nb, order_nothing_nb\n 394| \n 395| @njit\n 396| def order_func_nb(c, size):\n 397|     return order_nb(size if c.i % 2 == 0 else -size)\n 398| \n 399| @njit\n 400| def flex_order_func_nb(c, size):\n 401|     if c.call_idx < c.group_len:\n 402|         return c.from_col + c.call_idx, order_nb(size if c.i % 2 == 0 else -size)\n 403|     return -1, order_nothing_nb()\n 404| pass  # sandbox: removed IPython-only line\n 405| \n 406| pass  # sandbox: removed IPython-only line\n 407| \n 408| pass  # sandbox: removed IPython-only line\n 409| \n 410| pass  # sandbox: removed IPython-only line\n 411| pass  # sandbox: removed IPython-only line\n 412| \n 413| pass  # sandbox: removed IPython-only line\n 414| \n 415| pass  # sandbox: removed IPython-only line\n 416| \n 417| pass  # sandbox: removed IPython-only line\n 418| pass  # sandbox: removed IPython-only line\n 419| \n 420| pass  # sandbox: removed IPython-only line\n 421| \n 422| pass  # sandbox: removed IPython-only line\n 423| \n 424| pass  # sandbox: removed IPython-only line\n 425| pass  # sandbox: removed IPython-only line\n 426| \n 427| \n 428| pass  # sandbox: removed IPython-only line\n 429| \n 430| \n 431| pass  # sandbox: removed IPython-only line\n 432| \n 433| \n 434| pass  # sandbox: removed IPython-only line\n 435| \n 436| pass  # sandbox: removed IPython-only line\n 437| \n 438| \n 439| pass  # sandbox: removed IPython-only line\n 440| \n 441| \n 442| pass  # sandbox: removed IPython-only line\n 443| \n 444| \n 445| pass  # sandbox: removed IPython-only line\n 446| \n 447| pass  # sandbox: removed IPython-only line\n 448| \n 449| \n 450| pass  # sandbox: removed IPython-only line",
+"code_lines": 1323,
+"models": {
+"ours": {
+"verdict": "flawed",
+"findings": [
+{
+"flaw_type": "HINDSIGHT_UNIVERSE",
+"line": 1133,
+"severity": "low",
+"explanation": "The code sets the universe on a flat price series, a fixed list of symbols not chosen on later returns."
+},
+{
+"flaw_type": "SAME_BAR_FILL",
+"line": 1321,
+"severity": "low",
+"explanation": "The code fills orders at the close of the bar that produced the signal."
+},
+{
+"flaw_type": "COSTS_MISSING",
+"line": 1321,
+"severity": "low",
+"explanation": "The code never charges costs."
+}
+],
+"calls": 0
+},
+"claude": {
+"verdict": "clean",
+"findings": [],
+"calls": 0
+},
+"untrained": {
+"verdict": "clean",
+"findings": [],
+"calls": 0
+},
+"rules": {
+"verdict": "flawed",
+"findings": [
+{
+"flaw_type": "COSTS_MISSING",
+"line": 54,
+"severity": "unknown",
+"explanation": "Line 54: the backtest is run without a fees argument (no trading cost): `portfolio = vbt.Portfolio.from_orders(price, size, direction='both', **kwargs)`"
+},
+{
+"flaw_type": "SHUFFLED_CV",
+"line": 514,
+"severity": "unknown",
+"explanation": "Line 514: the train/test split shuffles time-series rows, so training rows interleave with test rows: `np.random.shuffle(c.call_seq_now)`"
+}
+],
+"calls": 0
+}
+}
+},
+{
+"path": "edtechre_pybroker/docs/source/notebooks/5. Writing Indicators.ipynb",
+"repo": "edtechre_pybroker",
+"notebook": "5. Writing Indicators",
+"library": "pybroker",
+"why": "No trading costs: every model finds it",
+"simulates_pnl": true,
+"label_yes": [
+"COSTS_MISSING"
+],
+"label_unclear": [],
+"code": " 1| import numpy as np\n 2| from numba import njit\n 3| def cmma(bar_data, lookback):\n 4| \n 5|     @njit  # Enable Numba JIT.\n 6|     def vec_cmma(values):\n 7|         # Initialize the result array.\n 8|         n = len(values)\n 9|         out = np.array([np.nan for _ in range(n)])\n10| \n11|         # For all bars starting at lookback:\n12|         for i in range(lookback, n):\n13|             # Calculate the moving average for the lookback.\n14|             ma = 0\n15|             for j in range(i - lookback, i):\n16|                 ma += values[j]\n17|             ma /= lookback\n18|             # Subtract the moving average from value.\n19|             out[i] = values[i] - ma\n20|         return out\n21| \n22|     # Calculate with close prices.\n23|     return vec_cmma(bar_data.close)\n24| import pybroker\n25| \n26| cmma_20 = pybroker.indicator(\"cmma_20\", cmma, lookback=20)\n27| from pybroker import YFinance\n28| \n29| pybroker.enable_data_source_cache(\"yfinance\")\n30| \n31| yfinance = YFinance()\n32| df = yfinance.query(\"PG\", \"4/1/2020\", \"4/1/2022\")\n33| cmma_20(df)\n34| cmma_20.iqr(df)\n35| cmma_20.relative_entropy(df)\n36| def buy_cmma_cross(ctx):\n37|     if ctx.long_pos():\n38|         return\n39|     # Place a buy order if the most recent value of the 20 day CMMA is < 0:\n40|     if ctx.indicator(\"cmma_20\")[-1] < 0:\n41|         ctx.buy_shares = ctx.calc_target_shares(1)\n42|         ctx.hold_bars = 3\n43| from pybroker import Strategy\n44| \n45| strategy = Strategy(yfinance, \"4/1/2020\", \"4/1/2022\")\n46| strategy.add_execution(buy_cmma_cross, \"PG\", indicators=cmma_20)\n47| pybroker.enable_indicator_cache(\"my_indicators\")\n48| result = strategy.backtest(warmup=20)\n49| result.metrics_df.round(4).head(10)\n50| from pybroker import highv\n51| \n52| \n53| def hhv(bar_data, period):\n54|     return highv(bar_data.high, period)\n55| \n56| \n57| hhv_5 = pybroker.indicator(\"hhv_5\", hhv, period=5)\n58| hhv_5(df)\n59| from pybroker import highest\n60| \n61| hhv_5 = highest(\"hhv_5\", \"high\", period=5)\n62| hhv_5(df)\n63| from pybroker import IndicatorSet\n64| \n65| indicator_set = IndicatorSet()\n66| indicator_set.add(cmma_20, hhv_5)\n67| indicator_set(df)\n68| import talib\n69| \n70| rsi_20 = pybroker.indicator(\n71|     \"rsi_20\", lambda data: talib.RSI(data.close, timeperiod=20)\n72| )\n73| rsi_20(df)",
+"code_lines": 73,
+"models": {
+"ours": {
+"verdict": "flawed",
+"findings": [
+{
+"flaw_type": "COSTS_MISSING",
+"line": 1,
+"severity": "unknown",
+"explanation": "The code charges no trading cost; it could not be run here so the effect is not measured."
+}
+],
+"calls": 0
+},
+"claude": {
+"verdict": "flawed",
+"findings": [
+{
+"flaw_type": "COSTS_MISSING",
+"line": 45,
+"severity": "unknown",
+"explanation": "The Strategy is built with no StrategyConfig, so no fees or slippage are set. The backtest at line 48 buys PG and holds for 3 bars, which means frequent trading with zero cost. I couldn't run the code, so I didn't measure the break-even cost."
+}
+],
+"calls": 0
+},
+"untrained": {
+"verdict": "clean",
+"findings": [],
+"calls": 0
+},
+"rules": {
+"verdict": "clean",
+"findings": [],
+"calls": 0
+}
+}
+},
+{
+"path": "edtechre_pybroker/docs/source/notebooks/15. Multiple Time Intervals.ipynb",
+"repo": "edtechre_pybroker",
+"notebook": "15. Multiple Time Intervals",
+"library": "pybroker",
+"why": "Stocks chosen with hindsight",
+"simulates_pnl": true,
+"label_yes": [
+"COSTS_MISSING",
+"HINDSIGHT_UNIVERSE"
+],
+"label_unclear": [],
+"code": "  1| import pybroker\n  2| from pybroker import Strategy, YFinance\n  3| \n  4| pybroker.enable_data_source_cache(\"multiple_time_intervals\")\n  5| \n  6| yfinance = YFinance()\n  7| df = yfinance.query(\n  8|     [\"AMD\", \"NVDA\", \"INTC\"], start_date=\"1/1/2021\", end_date=\"1/1/2026\"\n  9| )\n 10| df.head()\n 11| from pybroker import compress_bars\n 12| from pybroker.common import bars_to_df\n 13| \n 14| \n 15| amd_df = df[df[\"symbol\"] == \"AMD\"]\n 16| bars_to_df(compress_bars(amd_df, \"weekly\", base_timeframe=\"1d\")).head()\n 17| bars_to_df(compress_bars(amd_df, 5, base_timeframe=\"1d\")).head()\n 18| def buy_with_trend(ctx):\n 19|     weekly = ctx.interval(\"weekly\")\n 20|     monthly = ctx.interval(\"monthly\")\n 21|     # Wait until enough completed weekly and monthly bars exist.\n 22|     if len(weekly.close) < 10 or len(monthly.close) < 4:\n 23|         return\n 24|     regime_up = monthly.close[-1] > monthly.close[-4]\n 25|     trend_up = weekly.close[-1] > weekly.close[-10]\n 26|     pos = ctx.long_pos()\n 27|     if not pos and regime_up and trend_up and ctx.close[-1] > weekly.close[-1]:\n 28|         ctx.buy_shares = 100\n 29|     elif pos and not trend_up:\n 30|         ctx.sell_all_shares()\n 31| \n 32| \n 33| strategy = Strategy(yfinance, start_date=\"1/1/2021\", end_date=\"1/1/2026\")\n 34| strategy.add_execution(\n 35|     buy_with_trend,\n 36|     [\"AMD\", \"NVDA\", \"INTC\"],\n 37|     intervals=[\"weekly\", \"monthly\"],\n 38| )\n 39| result = strategy.backtest(timeframe=\"1d\")\n 40| result.metrics_df.head(20)\n 41| from pybroker.vect import sumv\n 42| \n 43| sma_10 = pybroker.indicator(\"sma_10\", lambda data: sumv(data.close, 10) / 10)\n 44| \n 45| \n 46| def buy_with_indicator(ctx):\n 47|     weekly = ctx.interval(\"weekly\")\n 48|     monthly = ctx.interval(\"monthly\")\n 49|     # Wait until enough completed weekly and monthly bars exist.\n 50|     if len(weekly.close) < 10 or len(monthly.close) < 4:\n 51|         return\n 52|     wk_sma = weekly.indicator(\"sma_10\")\n 53|     regime_up = monthly.close[-1] > monthly.close[-4]\n 54|     trend_up = weekly.close[-1] > wk_sma[-1]\n 55|     pos = ctx.long_pos()\n 56|     if not pos and regime_up and trend_up and ctx.close[-1] > wk_sma[-1]:\n 57|         ctx.buy_shares = 100\n 58|     elif pos and not trend_up:\n 59|         ctx.sell_all_shares()\n 60| \n 61| \n 62| strategy = Strategy(yfinance, start_date=\"1/1/2021\", end_date=\"1/1/2026\")\n 63| strategy.add_execution(\n 64|     buy_with_indicator,\n 65|     [\"AMD\", \"NVDA\", \"INTC\"],\n 66|     indicators=sma_10.intervals(\"weekly\"),\n 67|     intervals=\"monthly\",\n 68| )\n 69| result = strategy.backtest(timeframe=\"1d\")\n 70| result.metrics_df.head(20)\n 71| from sklearn.linear_model import LinearRegression\n 72| \n 73| \n 74| def train_weekly(symbol, train_data, test_data):\n 75|     # Predict the next weekly return from the weekly close.\n 76|     returns = train_data[\"close\"].pct_change().shift(-1)\n 77|     train_rows = train_data.assign(pred=returns).dropna()\n 78|     model = LinearRegression()\n 79|     model.fit(train_rows[[\"close\"]], train_rows[[\"pred\"]])\n 80|     return model, [\"close\"]\n 81| \n 82| \n 83| model_weekly = pybroker.model(\"weekly_slr\", train_weekly)\n 84| \n 85| \n 86| def hold_with_model(ctx):\n 87|     preds = ctx.interval(\"weekly\").preds(\"weekly_slr\")\n 88|     if len(preds) == 0:\n 89|         return\n 90|     if not ctx.long_pos():\n 91|         if preds[-1] > 0:\n 92|             ctx.buy_shares = 100\n 93|     elif preds[-1] < 0:\n 94|         ctx.sell_all_shares()\n 95| \n 96| \n 97| strategy = Strategy(yfinance, start_date=\"1/1/2021\", end_date=\"1/1/2026\")\n 98| strategy.add_execution(\n 99|     hold_with_model,\n100|     [\"AMD\", \"NVDA\", \"INTC\"],\n101|     models=model_weekly.intervals(\"weekly\"),\n102| )\n103| result = strategy.walkforward(windows=3, train_size=0.5, timeframe=\"1d\")\n104| result.metrics_df.head(20)",
+"code_lines": 104,
+"models": {
+"ours": {
+"verdict": "flawed",
+"findings": [
+{
+"flaw_type": "SAME_BAR_FILL",
+"line": 35,
+"severity": "unknown",
+"explanation": "The code orders fill at the close of the bar that produced the signal (line 35); it could not be run here, so the effect is not measured."
+},
+{
+"flaw_type": "COSTS_MISSING",
+"line": 3,
+"severity": "unknown",
+"explanation": "The code charges no trading costs; it could not be run here, so the effect is not measured."
+}
+],
+"calls": 0
+},
+"claude": {
+"verdict": "flawed",
+"findings": [
+{
+"flaw_type": "COSTS_MISSING",
+"line": 33,
+"severity": "unknown",
+"explanation": "No Strategy fee_mode or fee_amount is set, so pybroker's default of zero fees and commissions applies. The code also sets no slippage. All three backtests trade weekly or monthly signals on 100-share lots with no cost applied. I could not run the code, so I could not measure break-even costs."
+},
+{
+"flaw_type": "HINDSIGHT_UNIVERSE",
+"line": 8,
+"severity": "unknown",
+"explanation": "The universe is three hand-picked semiconductor names (AMD, NVDA, INTC), and the test window ends in 2026. NVDA and AMD are well-known winners over 2021-2025, so picking them looks like hindsight. The code gives no point-in-time selection rule. I did not measure the effect."
+}
+],
+"calls": 0
+},
+"untrained": {
+"verdict": "flawed",
+"findings": [
+{
+"flaw_type": "COSTS_MISSING",
+"line": 28,
+"severity": "high",
+"explanation": "The strategy executes trades without any cost modeling (e.g., commissions or slippage). Realistic trading costs range from 0.05% to 0.2% per side, so the reported performance is significantly overstated. This is a high-severity flaw that inflates Sharpe ratios by 0.3\u20130.5 or more."
+}
+],
+"calls": 3
+},
+"rules": {
+"verdict": "flawed",
+"findings": [
+{
+"flaw_type": "LOOKAHEAD_SHIFT",
+"line": 76,
+"severity": "unknown",
+"explanation": "Line 76: a negative shift reads later data into a feature or signal: `returns = train_data[\"close\"].pct_change().shift(-1)`"
+}
+],
+"calls": 0
+}
+}
+},
+{
+"path": "backtesting.py/doc/examples/Parameter Heatmap & Optimization.ipynb",
+"repo": "backtesting.py",
+"notebook": "Parameter Heatmap & Optimization",
+"library": "backtesting.py",
+"why": "The best parameters are reported on the data used to pick them",
+"simulates_pnl": true,
+"label_yes": [
+"HINDSIGHT_UNIVERSE",
+"IN_SAMPLE_REPORT"
+],
+"label_unclear": [],
+"code": "  1| from backtesting.test import SMA\n  2| from backtesting import Strategy\n  3| from backtesting.lib import crossover\n  4| \n  5| \n  6| class Sma4Cross(Strategy):\n  7|     n1 = 50\n  8|     n2 = 100\n  9|     n_enter = 20\n 10|     n_exit = 10\n 11|     \n 12|     def init(self):\n 13|         self.sma1 = self.I(SMA, self.data.Close, self.n1)\n 14|         self.sma2 = self.I(SMA, self.data.Close, self.n2)\n 15|         self.sma_enter = self.I(SMA, self.data.Close, self.n_enter)\n 16|         self.sma_exit = self.I(SMA, self.data.Close, self.n_exit)\n 17|         \n 18|     def next(self):\n 19|         \n 20|         if not self.position:\n 21|             \n 22|             # On upwards trend, if price closes above\n 23|             # \"entry\" MA, go long\n 24|             \n 25|             # Here, even though the operands are arrays, this\n 26|             # works by implicitly comparing the two last values\n 27|             if self.sma1 > self.sma2:\n 28|                 if crossover(self.data.Close, self.sma_enter):\n 29|                     self.buy()\n 30|                     \n 31|             # On downwards trend, if price closes below\n 32|             # \"entry\" MA, go short\n 33|             \n 34|             else:\n 35|                 if crossover(self.sma_enter, self.data.Close):\n 36|                     self.sell()\n 37|         \n 38|         # But if we already hold a position and the price\n 39|         # closes back below (above) \"exit\" MA, close the position\n 40|         \n 41|         else:\n 42|             if (self.position.is_long and\n 43|                 crossover(self.sma_exit, self.data.Close)\n 44|                 or\n 45|                 self.position.is_short and\n 46|                 crossover(self.data.Close, self.sma_exit)):\n 47|                 \n 48|                 self.position.close()\n 49| pass  # sandbox: removed IPython-only line\n 50| \n 51| from backtesting import Backtest\n 52| from backtesting.test import GOOG\n 53| \n 54| \n 55| backtest = Backtest(GOOG, Sma4Cross, commission=.002)\n 56| \n 57| stats, heatmap = backtest.optimize(\n 58|     n1=range(10, 110, 10),\n 59|     n2=range(20, 210, 20),\n 60|     n_enter=range(15, 35, 5),\n 61|     n_exit=range(10, 25, 5),\n 62|     constraint=lambda p: p.n_exit < p.n_enter < p.n1 < p.n2,\n 63|     maximize='Equity Final [$]',\n 64|     max_tries=200,\n 65|     random_state=0,\n 66|     return_heatmap=True)\n 67| heatmap\n 68| heatmap.sort_values().iloc[-3:]\n 69| hm = heatmap.groupby(['n1', 'n2']).mean().unstack()\n 70| hm = hm[::-1]\n 71| hm\n 72| pass  # sandbox: removed IPython-only line\n 73| \n 74| import matplotlib.pyplot as plt\n 75| \n 76| fig, ax = plt.subplots()\n 77| im = ax.imshow(hm, cmap='viridis')\n 78| _ = (\n 79|     ax.set_xticks(range(len(hm.columns)), labels=hm.columns),\n 80|     ax.set_yticks(range(len(hm)), labels=hm.index),\n 81|     ax.set_xlabel('n2'),\n 82|     ax.set_ylabel('n1'),\n 83|     ax.figure.colorbar(im, ax=ax),\n 84| )\n 85| from backtesting.lib import plot_heatmaps\n 86| \n 87| \n 88| plot_heatmaps(heatmap, agg='mean')\n 89| pass  # sandbox: removed IPython-only line\n 90| \n 91| pass  # sandbox: removed IPython-only line\n 92| #%%time\n 93| \n 94| stats, heatmap, optimize_result = backtest.optimize(\n 95|     n1=[10, 100],      # Note: For method=\"sambo\", we\n 96|     n2=[20, 200],      # only need interval end-points\n 97|     n_enter=[10, 40],\n 98|     n_exit=[10, 30],\n 99|     constraint=lambda p: p.n_exit < p.n_enter < p.n1 < p.n2,\n100|     maximize='Equity Final [$]',\n101|     method='sambo',\n102|     max_tries=40,\n103|     random_state=0,\n104|     return_heatmap=True,\n105|     return_optimization=True)\n106| heatmap.sort_values().iloc[-3:]\n107| from sambo.plot import plot_objective\n108| \n109| names = ['n1', 'n2', 'n_enter', 'n_exit']\n110| _ = plot_objective(optimize_result, names=names, estimator='et')\n111| from sambo.plot import plot_evaluations\n112| \n113| _ = plot_evaluations(optimize_result, names=names)",
+"code_lines": 113,
+"models": {
+"ours": {
+"verdict": "clean",
+"findings": [],
+"calls": 0
+},
+"claude": {
+"verdict": "flawed",
+"findings": [
+{
+"flaw_type": "IN_SAMPLE_REPORT",
+"line": 57,
+"severity": "medium",
+"explanation": "optimize() tunes n1, n2, n_enter and n_exit on the full GOOG history to maximise final equity. The returned stats come from the same data, with no train/test split or walk-forward. A grid search like this usually overstates Sharpe by 0.1 to 0.5. The second sambo optimisation (line 94) repeats the problem. I could not run the code, so nothing was measured."
+}
+],
+"calls": 0
+},
+"untrained": {
+"verdict": "clean",
+"findings": [],
+"calls": 0
+},
+"rules": {
+"verdict": "flawed",
+"findings": [
+{
+"flaw_type": "IN_SAMPLE_REPORT",
+"line": 57,
+"severity": "unknown",
+"explanation": "Line 57: parameters are searched on the same data the result is reported on (no held-out period): `stats, heatmap = backtest.optimize(`"
+}
+],
+"calls": 0
+}
+}
+},
+{
+"path": "PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition/13_unsupervised_learning/04_hierarchical_risk_parity/02_pf_optimization_with_hrp_zipline_benchmark.ipynb",
+"repo": "PacktPublishing_Machine-Learning-for-Algorithmic-Trading-Second-Edition",
+"notebook": "02_pf_optimization_with_hrp_zipline_benchmark",
+"library": "zipline",
+"why": "Costs come from library defaults: our model flags missing costs anyway",
+"simulates_pnl": true,
+"label_yes": [
+"HINDSIGHT_UNIVERSE"
+],
+"label_unclear": [
+"IN_SAMPLE_REPORT"
+],
+"code": "  1| from time import time\n  2| import warnings\n  3| import sys\n  4| \n  5| from pathlib import Path\n  6| import numpy as np\n  7| import pandas as pd\n  8| import seaborn as sns\n  9| import matplotlib.pyplot as plt\n 10| import pandas_datareader.data as web\n 11| \n 12| from logbook import (NestedSetup, NullHandler, Logger, \n 13|                      StreamHandler, StderrHandler, \n 14|                      INFO, WARNING, DEBUG, ERROR)\n 15| \n 16| from zipline import run_algorithm\n 17| from zipline.api import (attach_pipeline, pipeline_output,\n 18|                          date_rules, time_rules, record,get_datetime,\n 19|                          schedule_function, commission, slippage,\n 20|                          set_slippage, set_commission, set_max_leverage,\n 21|                          order_target, order_target_percent,\n 22|                          get_open_orders, cancel_order)\n 23| from zipline.data import bundles\n 24| from zipline.utils.run_algo import load_extensions\n 25| from zipline.pipeline import Pipeline, CustomFactor\n 26| from zipline.pipeline.data import Column, DataSet\n 27| from zipline.pipeline.domain import US_EQUITIES\n 28| from zipline.pipeline.filters import StaticAssets\n 29| from zipline.pipeline.loaders.frame import DataFrameLoader\n 30| \n 31| from pypfopt.efficient_frontier import EfficientFrontier\n 32| from pypfopt.hierarchical_portfolio import HRPOpt\n 33| from pypfopt import risk_models\n 34| from pypfopt import expected_returns\n 35| \n 36| import pyfolio as pf\n 37| from pyfolio.plotting import plot_rolling_returns, plot_rolling_sharpe\n 38| from pyfolio.timeseries import forecast_cone_bootstrap\n 39| sns.set_style('darkgrid')\n 40| warnings.filterwarnings('ignore')\n 41| np.random.seed(42)\n 42| load_extensions(default=True,\n 43|                 extensions=[],\n 44|                 strict=True,\n 45|                 environ=None)\n 46| # setup stdout logging\n 47| format_string = '[{record.time: %H:%M:%S.%f}]: {record.level_name}: {record.message}'\n 48| zipline_logging = NestedSetup([NullHandler(level=DEBUG),\n 49|                                StreamHandler(sys.stdout, format_string=format_string, level=INFO),\n 50|                                StreamHandler(sys.stdout, format_string=format_string, level=WARNING),\n 51|                                StreamHandler(sys.stderr, level=ERROR)])\n 52| zipline_logging.push_application()\n 53| log = Logger('Algorithm')\n 54| N_LONGS = 25\n 55| MIN_POSITIONS = 20\n 56| bundle_data = bundles.load('quandl')\n 57| def load_predictions(bundle):\n 58|     path = Path('../../12_gradient_boosting_machines/data')\n 59|     predictions = (pd.read_hdf(path / 'predictions.h5', 'lgb/train/01')\n 60|                    .append(pd.read_hdf(path / 'predictions.h5', 'lgb/test/01').drop('y_test', axis=1)))\n 61|     predictions = (predictions.loc[~predictions.index.duplicated()]\n 62|                    .iloc[:, :10]\n 63|                    .mean(1)\n 64|                    .sort_index()\n 65|                    .dropna()\n 66|                   .to_frame('prediction'))\n 67|     tickers = predictions.index.get_level_values('symbol').unique().tolist()\n 68| \n 69|     assets = bundle.asset_finder.lookup_symbols(tickers, as_of_date=None)\n 70|     predicted_sids = pd.Int64Index([asset.sid for asset in assets])\n 71|     ticker_map = dict(zip(tickers, predicted_sids))\n 72| \n 73|     return (predictions\n 74|             .unstack('symbol')\n 75|             .rename(columns=ticker_map)\n 76|             .prediction\n 77|             .tz_localize('UTC')), assets\n 78| predictions, assets = load_predictions(bundle_data)\n 79| predictions.info()\n 80| class SignalData(DataSet):\n 81|     predictions = Column(dtype=float)\n 82|     domain = US_EQUITIES\n 83| signal_loader = {SignalData.predictions:\n 84|                      DataFrameLoader(SignalData.predictions, predictions)}\n 85| class MLSignal(CustomFactor):\n 86|     \"\"\"Converting signals to Factor\n 87|         so we can rank and filter in Pipeline\"\"\"\n 88|     inputs = [SignalData.predictions]\n 89|     window_length = 1\n 90| \n 91|     def compute(self, today, assets, out, predictions):\n 92|         out[:] = predictions\n 93| def compute_signals():\n 94|     signals = MLSignal()\n 95|     return Pipeline(columns={\n 96|         'longs' : signals.top(N_LONGS, mask=signals > 0)\n 97|     },\n 98|             screen=StaticAssets(assets))\n 99| def before_trading_start(context, data):\n100|     \"\"\"\n101|     Called every day before market open.\n102|     \"\"\"\n103|     output = pipeline_output('signals')['longs'].astype(int)\n104|     context.longs = output[output!=0].index\n105|     if len(context.longs) < MIN_POSITIONS:\n106|         context.divest = set(context.portfolio.positions.keys())\n107|     else:\n108|         context.divest = context.portfolio.positions.keys() - context.longs\n109| def rebalance_equal_weighted(context, data):\n110|     \"\"\"\n111|     Execute orders according to schedule_function() date & time rules.\n112|     \"\"\"\n113|     for symbol, open_orders in get_open_orders().items():\n114|         for open_order in open_orders:\n115|             cancel_order(open_order)\n116|       \n117|     for asset in context.divest:\n118|         order_target(asset, target=0)\n119|         \n120|     if len(context.longs) > context.min_positions:\n121|         for asset in context.longs:\n122|             order_target_percent(asset, 1/len(context.longs))\n123| def optimize_weights(prices, short=False):\n124|     \"\"\"Uses PyPortfolioOpt to optimize weights\"\"\"\n125|     returns = expected_returns.mean_historical_return(prices=prices, \n126|                                                       frequency=252)\n127|     cov = risk_models.sample_cov(prices=prices, frequency=252)\n128| \n129|     # get weights that maximize the Sharpe ratio\n130|     # using solver SCS which produces slightly fewer errors than default\n131|     # see https://github.com/robertmartin8/PyPortfolioOpt/issues/221\n132|     ef = EfficientFrontier(expected_returns=returns, \n133|                            cov_matrix=cov, \n134|                            weight_bounds=(0, 1),\n135|                            solver='SCS) \n136|     \n137|     weights = ef.max_sharpe()\n138|     if short:\n139|         return {asset: -weight for asset, weight in ef.clean_weights().items()}\n140|     else:\n141|         return ef.clean_weights()\n142| def rebalance_markowitz(context, data):\n143|     \"\"\"\n144|     Execute orders according to schedule_function() date & time rules.\n145|     \"\"\"\n146|     for symbol, open_orders in get_open_orders().items():\n147|         for open_order in open_orders:\n148|             cancel_order(open_order)\n149|       \n150|     for asset in context.divest:\n151|         order_target(asset, target=0)\n152|         \n153|     if len(context.longs) > context.min_positions:\n154|         prices = data.history(context.longs, fields='price',\n155|                           bar_count=252+1, # for 1 year of returns \n156|                           frequency='1d')\n157|         try:\n158|             markowitz_weights = optimize_weights(prices)\n159|             for asset, target in markowitz_weights.items():\n160|                 order_target_percent(asset=asset, target=target)\n161|         except Exception as e:\n162|             log.warn('{} {}'.format(get_datetime().date(), e))\n163| def rebalance_hierarchical_risk_parity(context, data):\n164|     \"\"\"\n165|     Execute orders according to schedule_function() date & time rules.\n166|     Uses PyPortfolioOpt to optimize weights\n167|     \"\"\"\n168|     for symbol, open_orders in get_open_orders().items():\n169|         for open_order in open_orders:\n170|             cancel_order(open_order)\n171|       \n172|     for asset in context.divest:\n173|         order_target(asset, target=0)\n174|         \n175|     if len(context.longs) > context.min_positions:\n176|         returns = (data.history(context.longs, fields='price',\n177|                           bar_count=252+1, # for 1 year of returns \n178|                           frequency='1d')\n179|                    .pct_change()\n180|                    .dropna(how='all'))\n181|         hrp_weights = HRPOpt(returns=returns).optimize()\n182|         for asset, target in hrp_weights.items():\n183|             order_target_percent(asset=asset, target=target)\n184| def record_vars(context, data):\n185|     \"\"\"\n186|     Plot variables at the end of each day.\n187|     \"\"\"\n188|     record(leverage=context.account.leverage,\n189|            longs=context.longs)\n190| pf_algos = {\n191|     'ew': rebalance_equal_weighted,\n192|     'markowitz': rebalance_markowitz,        \n193|     'hrp': rebalance_hierarchical_risk_parity\n194| }\n195| # more descriptive labels for plots\n196| algo_labels = {\n197|     'ew': 'Equal Weighted', \n198|     'markowitz': 'Markowitz (MFT)',\n199|     'hrp': 'Hierarchical Risk Parity'\n200|     }\n201| selected_pf_algo = 'hrp'\n202| def initialize(context):\n203|     \"\"\"\n204|     Called once at the start of the algorithm.\n205|     \"\"\"\n206|     context.n_longs = N_LONGS\n207|     context.min_positions = MIN_POSITIONS\n208|     context.universe = assets\n209|     context.trades = pd.Series()\n210|     context.longs = 0\n211|     context.pf_algo = pf_algos.get(selected_pf_algo)\n212|     \n213|     set_slippage(slippage.FixedSlippage(spread=0.00))\n214|     set_commission(commission.PerShare(cost=0.001, min_trade_cost=1))\n215| \n216|     schedule_function(context.pf_algo,\n217|                       # run every day after market open\n218|                       date_rules.every_day(),\n219|                       time_rules.market_open(hours=1, minutes=30))    \n220| \n221|     schedule_function(record_vars,\n222|                       date_rules.every_day(),\n223|                       time_rules.market_close())\n224| \n225|     pipeline = compute_signals()\n226|     attach_pipeline(pipeline, 'signals')\n227| dates = predictions.index.get_level_values('date')\n228| start_date, end_date = dates.min(), dates.max()\n229| print('Start: {}\\nEnd:   {}'.format(start_date.date(), end_date.date()))\n230| start = time()\n231| results = run_algorithm(start=start_date,\n232|                         end=end_date,\n233|                         initialize=initialize,\n234|                         before_trading_start=before_trading_start,\n235|                         capital_base=1e5,\n236|                         data_frequency='daily',\n237|                         bundle='quandl',\n238|                         custom_loader=signal_loader)  # need to modify zipline\n239| \n240| print('Duration: {:.2f}s'.format(time() - start))\n241| returns, positions, transactions = pf.utils.extract_rets_pos_txn_from_zipline(results)\n242| with pd.HDFStore('backtests.h5') as store:\n243|     store.put('returns/{}'.format(selected_pf_algo), returns)\n244|     store.put('positions/{}'.format(selected_pf_algo), positions)\n245|     store.put('transactions/{}'.format(selected_pf_algo), transactions)\n246| with pd.HDFStore('backtests.h5') as store:\n247|     print(store.info())\n248| benchmark = web.DataReader('SP500', 'fred', '2014', '2018').squeeze()\n249| benchmark = benchmark.pct_change().tz_localize('UTC')\n250| fig, axes = plt.subplots(ncols=3, nrows=2, figsize=(18, 8))\n251| \n252| for i, (algo, label) in enumerate(algo_labels.items()):\n253|     returns = pd.read_hdf('backtests.h5', f'returns/{algo}')    \n254|     plot_rolling_returns(returns,\n255|                          factor_returns=benchmark,\n256|                          live_start_date='2017-01-01',\n257|                          logy=False,\n258|                          cone_std=2,\n259|                          legend_loc='best',\n260|                          volatility_match=False,\n261|                          cone_function=forecast_cone_bootstrap,\n262|                         ax=axes[0][i])\n263|     plot_rolling_sharpe(returns, ax=axes[1][i], rolling_window=63)\n264|     axes[0][i].set_title(f'{label} | Cumulative Returns')\n265|     axes[1][i].set_title(f'{label} | Rolling Sharpe Ratio')\n266|     fig.tight_layout()\n267| def load_results(experiment='hrp'):\n268|     with pd.HDFStore('backtests.h5') as store:\n269|         returns = store.get('returns/{}'.format(experiment))\n270|         positions = store.get('positions/{}'.format(experiment))\n271|         transactions = store.get('transactions/{}'.format(experiment))\n272|     return returns, positions, transactions\n273| experiment = 'ew'\n274| returns, positions, transactions = load_results(experiment)\n275| \n276| pf.create_full_tear_sheet(returns, \n277|                           positions=positions, \n278|                           transactions=transactions,\n279|                           benchmark_rets=benchmark,\n280|                           live_start_date='2017-01-01', \n281|                           round_trips=True)\n282| experiment = 'hrp'\n283| returns, positions, transactions = load_results(experiment)\n284| \n285| pf.create_full_tear_sheet(returns, \n286|                           positions=positions, \n287|                           transactions=transactions,\n288|                           benchmark_rets=benchmark,\n289|                           live_start_date='2017-01-01', \n290|                           round_trips=True)\n291| experiment = 'markowitz'\n292| returns, positions, transactions = load_results(experiment)\n293| \n294| pf.create_full_tear_sheet(returns, \n295|                           positions=positions, \n296|                           transactions=transactions,\n297|                           benchmark_rets=benchmark,\n298|                           live_start_date='2017-01-01', \n299|                           round_trips=True)",
+"code_lines": 299,
+"models": {
+"ours": {
+"verdict": "flawed",
+"findings": [
+{
+"flaw_type": "HINDSIGHT_UNIVERSE",
+"line": 208,
+"severity": "unknown",
+"explanation": "The code chooses its assets from the predictions, a table dating from the past, so it uses a hindsight universe (line 208)."
+},
+{
+"flaw_type": "LOOKAHEAD_SHIFT",
+"line": 91,
+"severity": "unknown",
+"explanation": "The signal is computed from a table that ends at the end of the period the strategy holds positions, so it uses forward-looking data (line 91)."
+},
+{
+"flaw_type": "SAME_BAR_FILL",
+"line": 117,
+"severity": "unknown",
+"explanation": "The code orders at the close of the bar that produced the signal (lines 117-118)."
+},
+{
+"flaw_type": "COSTS_MISSING",
+"line": 131,
+"severity": "unknown",
+"explanation": "The code does not charge a commission on the order's size (lines 131-132)."
+}
+],
+"calls": 0
+},
+"claude": {
+"verdict": "flawed",
+"findings": [
+{
+"flaw_type": "IN_SAMPLE_REPORT",
+"line": 59,
+"severity": "unknown",
+"explanation": "The backtest signal appends the model's 'lgb/train/01' in-sample predictions to the test predictions. The backtest starts at the earliest prediction date. Most of the reported period is therefore trading on predictions from the model's own training data. Only the period from 2017 (live_start_date) is out-of-sample."
+},
+{
+"flaw_type": "COSTS_MISSING",
+"line": 213,
+"severity": "unknown",
+"explanation": "Slippage is set to a zero spread and commission to $0.001 per share. That is far below realistic equity trading costs. The strategy rebalances daily, so turnover is high and net results are probably overstated. I could not run the code to measure the break-even cost."
+}
+],
+"calls": 0
+},
+"untrained": {
+"verdict": "flawed",
+"findings": [
+{
+"flaw_type": "FULL_SAMPLE_FIT",
+"line": 60,
+"severity": "medium",
+"explanation": "The predictions are loaded from a precomputed file without a time-based split, suggesting they may be fitted on the full sample."
+},
+{
+"flaw_type": "LOOKAHEAD_SHIFT",
+"line": 57,
+"severity": "medium",
+"explanation": "The predictions are loaded from a file with a date index; if the data includes future dates relative to the decision date, this constitutes a lookahead shift."
+},
+{
+"flaw_type": "COSTS_MISSING",
+"line": 144,
+"severity": "medium",
+"explanation": "Although commission is set, it is not applied in the trading logic, potentially overestimating returns."
+},
+{
+"flaw_type": "IN_SAMPLE_REPORT",
+"line": 228,
+"severity": "medium",
+"explanation": "Parameters like N_LONGS and MIN_POSITIONS are fixed and not optimized on the data used for evaluation, suggesting in-sample reporting."
+},
+{
+"flaw_type": "HINDSIGHT_UNIVERSE",
+"line": 69,
+"severity": "medium",
+"explanation": "Assets are selected from a precomputed list without a time-based filter, potentially allowing hindsight selection of assets."
+}
+],
+"calls": 0
+},
+"rules": {
+"verdict": "flawed",
+"findings": [
+{
+"flaw_type": "FULL_SAMPLE_FIT",
+"line": 228,
+"severity": "unknown",
+"explanation": "Line 228: a statistic of the whole series (later data included) is used to build the signal: `start_date, end_date = dates.min(), dates.max()`"
+},
+{
+"flaw_type": "IN_SAMPLE_REPORT",
+"line": 181,
+"severity": "unknown",
+"explanation": "Line 181: parameters are searched on the same data the result is reported on (no held-out period): `hrp_weights = HRPOpt(returns=returns).optimize()`"
+}
+],
+"calls": 0
+}
+}
+},
+{
+"path": "polakowo_vectorbt/examples/PortfolioOptimization.ipynb",
+"repo": "polakowo_vectorbt",
+"notebook": "PortfolioOptimization",
+"library": "vectorbt",
+"why": "Statistics fitted on the whole sample",
+"simulates_pnl": true,
+"label_yes": [
+"COSTS_MISSING",
+"FULL_SAMPLE_FIT",
+"HINDSIGHT_UNIVERSE",
+"IN_SAMPLE_REPORT",
+"LOOKAHEAD_SHIFT"
+],
+"label_unclear": [
+"SAME_BAR_FILL"
+],
+"code": "  1| import os\n  2| import numpy as np\n  3| import pandas as pd\n  4| import yfinance as yf\n  5| from datetime import datetime\n  6| import pytz\n  7| from numba import njit\n  8| \n  9| from pypfopt.efficient_frontier import EfficientFrontier\n 10| from pypfopt import risk_models\n 11| from pypfopt import expected_returns\n 12| from pypfopt import base_optimizer\n 13| \n 14| import vectorbt as vbt\n 15| from vectorbt.generic.nb import nanmean_nb\n 16| from vectorbt.portfolio.nb import order_nb, sort_call_seq_nb\n 17| from vectorbt.portfolio.enums import SizeType, Direction\n 18| # Define params\n 19| symbols = ['FB', 'AMZN', 'NFLX', 'GOOG', 'AAPL']\n 20| start_date = datetime(2017, 1, 1, tzinfo=pytz.utc)\n 21| end_date = datetime(2020, 1, 1, tzinfo=pytz.utc)\n 22| num_tests = 2000\n 23| \n 24| vbt.settings.array_wrapper['freq'] = 'days'\n 25| vbt.settings.returns['year_freq'] = '252 days'\n 26| vbt.settings.portfolio['seed'] = 42\n 27| vbt.settings.portfolio.stats['incl_unrealized'] = True\n 28| yfdata = vbt.YFData.download(symbols, start=start_date, end=end_date)\n 29| \n 30| print(yfdata.symbols)\n 31| ohlcv = yfdata.concat()\n 32| \n 33| print(ohlcv.keys())\n 34| price = ohlcv['Close']\n 35| # Plot normalized price series\n 36| (price / price.iloc[0]).vbt.plot().show_svg()\n 37| returns = price.pct_change()\n 38| print(returns.mean())\n 39| print(returns.std())\n 40| print(returns.corr())\n 41| np.random.seed(42)\n 42| \n 43| # Generate random weights, n times\n 44| weights = []\n 45| for i in range(num_tests):\n 46|     w = np.random.random_sample(len(symbols))\n 47|     w = w / np.sum(w)\n 48|     weights.append(w)\n 49| \n 50| print(len(weights))\n 51| # Build column hierarchy such that one weight corresponds to one price series\n 52| _price = price.vbt.tile(num_tests, keys=pd.Index(np.arange(num_tests), name='symbol_group'))\n 53| _price = _price.vbt.stack_index(pd.Index(np.concatenate(weights), name='weights'))\n 54| \n 55| print(_price.columns)\n 56| # Define order size\n 57| size = np.full_like(_price, np.nan)\n 58| size[0, :] = np.concatenate(weights)  # allocate at first timestamp, do nothing afterwards\n 59| \n 60| print(size.shape)\n 61| # Run simulation\n 62| pf = vbt.Portfolio.from_orders(\n 63|     close=_price,\n 64|     size=size,\n 65|     size_type='targetpercent',\n 66|     group_by='symbol_group',\n 67|     cash_sharing=True\n 68| ) # all weights sum to 1, no shorting, and 100% investment in risky assets\n 69| \n 70| print(len(pf.orders))\n 71| # Plot annualized return against volatility, color by sharpe ratio\n 72| annualized_return = pf.annualized_return()\n 73| annualized_return.index = pf.annualized_volatility()\n 74| annualized_return.vbt.scatterplot(\n 75|     trace_kwargs=dict(\n 76|         mode='markers', \n 77|         marker=dict(\n 78|             color=pf.sharpe_ratio(),\n 79|             colorbar=dict(\n 80|                 title='sharpe_ratio'\n 81|             ),\n 82|             size=5,\n 83|             opacity=0.7\n 84|         )\n 85|     ),\n 86|     xaxis_title='annualized_volatility',\n 87|     yaxis_title='annualized_return'\n 88| ).show_svg()\n 89| # Get index of the best group according to the target metric\n 90| best_symbol_group = pf.sharpe_ratio().idxmax()\n 91| \n 92| print(best_symbol_group)\n 93| # Print best weights\n 94| print(weights[best_symbol_group])\n 95| # Compute default stats\n 96| print(pf.iloc[best_symbol_group].stats())\n 97| # Select the first index of each month\n 98| rb_mask = ~_price.index.to_period('m').duplicated()\n 99| \n100| print(rb_mask.sum())\n101| rb_size = np.full_like(_price, np.nan)\n102| rb_size[rb_mask, :] = np.concatenate(weights)  # allocate at mask\n103| \n104| print(rb_size.shape)\n105| # Run simulation, with rebalancing monthly\n106| rb_pf = vbt.Portfolio.from_orders(\n107|     close=_price,\n108|     size=rb_size,\n109|     size_type='targetpercent',\n110|     group_by='symbol_group',\n111|     cash_sharing=True,\n112|     call_seq='auto'  # important: sell before buy\n113| )\n114| \n115| print(len(rb_pf.orders))\n116| rb_best_symbol_group = rb_pf.sharpe_ratio().idxmax()\n117| \n118| print(rb_best_symbol_group)\n119| print(weights[rb_best_symbol_group])\n120| print(rb_pf.iloc[rb_best_symbol_group].stats())\n121| def plot_allocation(rb_pf):\n122|     # Plot weights development of the portfolio\n123|     rb_asset_value = rb_pf.asset_value(group_by=False)\n124|     rb_value = rb_pf.value()\n125|     rb_idxs = np.flatnonzero((rb_pf.asset_flow() != 0).any(axis=1))\n126|     rb_dates = rb_pf.wrapper.index[rb_idxs]\n127|     fig = (rb_asset_value.vbt / rb_value).vbt.plot(\n128|         trace_names=symbols,\n129|         trace_kwargs=dict(\n130|             stackgroup='one'\n131|         )\n132|     )\n133|     for rb_date in rb_dates:\n134|         fig.add_shape(\n135|             dict(\n136|                 xref='x',\n137|                 yref='paper',\n138|                 x0=rb_date,\n139|                 x1=rb_date,\n140|                 y0=0,\n141|                 y1=1,\n142|                 line_color=fig.layout.template.layout.plot_bgcolor\n143|             )\n144|         )\n145|     fig.show_svg()\n146| plot_allocation(rb_pf.iloc[rb_best_symbol_group])  # best group\n147| srb_sharpe = np.full(price.shape[0], np.nan)\n148| \n149| @njit\n150| def pre_sim_func_nb(c, every_nth):\n151|     # Define rebalancing days\n152|     c.segment_mask[:, :] = False\n153|     c.segment_mask[every_nth::every_nth, :] = True\n154|     return ()\n155| \n156| @njit\n157| def find_weights_nb(c, price, num_tests):\n158|     # Find optimal weights based on best Sharpe ratio\n159|     returns = (price[1:] - price[:-1]) / price[:-1]\n160|     returns = returns[1:, :]  # cannot compute np.cov with NaN\n161|     mean = nanmean_nb(returns)\n162|     cov = np.cov(returns, rowvar=False)  # masked arrays not supported by Numba (yet)\n163|     best_sharpe_ratio = -np.inf\n164|     weights = np.full(c.group_len, np.nan, dtype=np.float64)\n165|     \n166|     for i in range(num_tests):\n167|         # Generate weights\n168|         w = np.random.random_sample(c.group_len)\n169|         w = w / np.sum(w)\n170|         \n171|         # Compute annualized mean, covariance, and Sharpe ratio\n172|         p_return = np.sum(mean * w) * ann_factor\n173|         p_std = np.sqrt(np.dot(w.T, np.dot(cov, w))) * np.sqrt(ann_factor)\n174|         sharpe_ratio = p_return / p_std\n175|         if sharpe_ratio > best_sharpe_ratio:\n176|             best_sharpe_ratio = sharpe_ratio\n177|             weights = w\n178|             \n179|     return best_sharpe_ratio, weights\n180| \n181| @njit\n182| def pre_segment_func_nb(c, find_weights_nb, history_len, ann_factor, num_tests, srb_sharpe):\n183|     if history_len == -1:\n184|         # Look back at the entire time period\n185|         close = c.close[:c.i, c.from_col:c.to_col]\n186|     else:\n187|         # Look back at a fixed time period\n188|         if c.i - history_len <= 0:\n189|             return (np.full(c.group_len, np.nan),)  # insufficient data\n190|         close = c.close[c.i - history_len:c.i, c.from_col:c.to_col]\n191| \n192|     # Find optimal weights\n193|     best_sharpe_ratio, weights = find_weights_nb(c, close, num_tests)\n194|     srb_sharpe[c.i] = best_sharpe_ratio\n195| \n196|     # Update valuation price and reorder orders\n197|     size_type = SizeType.TargetPercent\n198|     direction = Direction.LongOnly\n199|     order_value_out = np.empty(c.group_len, dtype=np.float64)\n200|     for k in range(c.group_len):\n201|         col = c.from_col + k\n202|         c.last_val_price[col] = c.close[c.i, col]\n203|     sort_call_seq_nb(c, weights, size_type, direction, order_value_out)\n204| \n205|     return (weights,)\n206| \n207| @njit\n208| def order_func_nb(c, weights):\n209|     col_i = c.call_seq_now[c.call_idx]\n210|     return order_nb(\n211|         weights[col_i], \n212|         c.close[c.i, c.col],\n213|         size_type=SizeType.TargetPercent\n214|     )\n215| ann_factor = returns.vbt.returns.ann_factor\n216| # Run simulation using a custom order function\n217| srb_pf = vbt.Portfolio.from_order_func(\n218|     price,\n219|     order_func_nb,\n220|     pre_sim_func_nb=pre_sim_func_nb,\n221|     pre_sim_args=(30,),\n222|     pre_segment_func_nb=pre_segment_func_nb,\n223|     pre_segment_args=(find_weights_nb, -1, ann_factor, num_tests, srb_sharpe),\n224|     cash_sharing=True, \n225|     group_by=True\n226| )\n227| # Plot best Sharpe ratio at each rebalancing day\n228| pd.Series(srb_sharpe, index=price.index).vbt.scatterplot(trace_kwargs=dict(mode='markers')).show_svg()\n229| print(srb_pf.stats())\n230| plot_allocation(srb_pf)\n231| # Run simulation, but now consider only the last 252 days of data\n232| srb252_sharpe = np.full(price.shape[0], np.nan)\n233| \n234| srb252_pf = vbt.Portfolio.from_order_func(\n235|     price,\n236|     order_func_nb,\n237|     pre_sim_func_nb=pre_sim_func_nb,\n238|     pre_sim_args=(30,),\n239|     pre_segment_func_nb=pre_segment_func_nb,\n240|     pre_segment_args=(find_weights_nb, 252, ann_factor, num_tests, srb252_sharpe),\n241|     cash_sharing=True, \n242|     group_by=True\n243| )\n244| pd.Series(srb252_sharpe, index=price.index).vbt.scatterplot(trace_kwargs=dict(mode='markers')).show_svg()\n245| print(srb252_pf.stats())\n246| plot_allocation(srb252_pf)\n247| # Calculate expected returns and sample covariance amtrix\n248| avg_returns = expected_returns.mean_historical_return(price)\n249| cov_mat = risk_models.sample_cov(price)\n250| \n251| # Get weights maximizing the Sharpe ratio\n252| ef = EfficientFrontier(avg_returns, cov_mat)\n253| weights = ef.max_sharpe()\n254| clean_weights = ef.clean_weights()\n255| pyopt_weights = np.array([clean_weights[symbol] for symbol in symbols])\n256| \n257| print(pyopt_weights)\n258| pyopt_size = np.full_like(price, np.nan)\n259| pyopt_size[0, :] = pyopt_weights  # allocate at first timestamp, do nothing afterwards\n260| \n261| print(pyopt_size.shape)\n262| # Run simulation with weights from PyPortfolioOpt\n263| pyopt_pf = vbt.Portfolio.from_orders(\n264|     close=price,\n265|     size=pyopt_size,\n266|     size_type='targetpercent',\n267|     group_by=True,\n268|     cash_sharing=True\n269| )\n270| \n271| print(len(pyopt_pf.orders))\n272| print(pyopt_pf.stats())\n273| def pyopt_find_weights(sc, price, num_tests):  # no @njit decorator = it's a pure Python function\n274|     # Calculate expected returns and sample covariance matrix\n275|     price = pd.DataFrame(price, columns=symbols)\n276|     avg_returns = expected_returns.mean_historical_return(price)\n277|     cov_mat = risk_models.sample_cov(price)\n278| \n279|     # Get weights maximizing the Sharpe ratio\n280|     ef = EfficientFrontier(avg_returns, cov_mat)\n281|     weights = ef.max_sharpe()\n282|     clean_weights = ef.clean_weights()\n283|     weights = np.array([clean_weights[symbol] for symbol in symbols])\n284|     best_sharpe_ratio = base_optimizer.portfolio_performance(weights, avg_returns, cov_mat)[2]\n285|             \n286|     return best_sharpe_ratio, weights\n287| pyopt_srb_sharpe = np.full(price.shape[0], np.nan)\n288| \n289| # Run simulation with a custom order function\n290| pyopt_srb_pf = vbt.Portfolio.from_order_func(\n291|     price,\n292|     order_func_nb,\n293|     pre_sim_func_nb=pre_sim_func_nb,\n294|     pre_sim_args=(30,),\n295|     pre_segment_func_nb=pre_segment_func_nb.py_func,  # run pre_segment_func_nb as pure Python function\n296|     pre_segment_args=(pyopt_find_weights, -1, ann_factor, num_tests, pyopt_srb_sharpe),\n297|     cash_sharing=True, \n298|     group_by=True,\n299|     use_numba=False  # run simulate_nb as pure Python function\n300| )\n301| pd.Series(pyopt_srb_sharpe, index=price.index).vbt.scatterplot(trace_kwargs=dict(mode='markers')).show_svg()\n302| print(pyopt_srb_pf.stats())\n303| plot_allocation(pyopt_srb_pf)",
+"code_lines": 303,
+"models": {
+"ours": {
+"verdict": "flawed",
+"findings": [
+{
+"flaw_type": "FULL_SAMPLE_FIT",
+"line": 162,
+"severity": "unknown",
+"explanation": "The code fits its parameters on the full sample (line 162); it could not be run here, so the effect is not measured."
+},
+{
+"flaw_type": "IN_SAMPLE_REPORT",
+"line": 229,
+"severity": "unknown",
+"explanation": "The code reports its results on the data it chose its parameters from (line 229); it could not be run here, so the effect is not measured."
+},
+{
+"flaw_type": "SAME_BAR_FILL",
+"line": 211,
+"severity": "unknown",
+"explanation": "The code fills orders at the close of the bar that produced the signal (line 211); it could not be run here, so the effect is not measured."
+},
+{
+"flaw_type": "COSTS_MISSING",
+"line": null,
+"severity": "unknown",
+"explanation": "The code does not charge trading costs; it could not be run here, so the effect is not measured."
+}
+],
+"calls": 0
+},
+"claude": {
+"verdict": "flawed",
+"findings": [
+{
+"flaw_type": "HINDSIGHT_UNIVERSE",
+"line": 19,
+"severity": "medium",
+"explanation": "The universe is five mega-cap tech winners (FB, AMZN, NFLX, GOOG, AAPL). They were picked with hindsight for 2017\u20132020. Any Sharpe ratio or return is inflated by survivorship and winner selection."
+},
+{
+"flaw_type": "IN_SAMPLE_REPORT",
+"line": 90,
+"severity": "medium",
+"explanation": "2000 random weight sets are tried and the best Sharpe is chosen with idxmax. The stats of that portfolio are then reported on the same data. This is a grid-search selection on the reported period. The monthly-rebalanced run (line 116) repeats it."
+},
+{
+"flaw_type": "FULL_SAMPLE_FIT",
+"line": 253,
+"severity": "medium",
+"explanation": "PyPortfolioOpt max_sharpe is fitted on the full 2017\u20132019 price history. Those weights are then applied from the first day (line 259) and backtested over the same period. That is look-ahead through the full-sample estimates of mean and covariance."
+},
+{
+"flaw_type": "COSTS_MISSING",
+"line": 62,
+"severity": "high",
+"explanation": "No fees or slippage are set in any from_orders or from_order_func call (lines 62, 106, 217, 234, 263, 290). Monthly and 30-day rebalancing with a changing weight vector trades often. Reported performance is gross of costs. The break-even cost was not measured because the code could not be run."
+}
+],
+"calls": 0
+},
+"untrained": {
+"verdict": "flawed",
+"findings": [
+{
+"flaw_type": "COSTS_MISSING",
+"line": null,
+"severity": "high",
+"explanation": "The strategy does not account for trading costs, commissions, or spreads. All trades are assumed to be costless, which overstates performance in real-world conditions."
+},
+{
+"flaw_type": "FULL_SAMPLE_FIT",
+"line": 184,
+"severity": "high",
+"explanation": "The weights are optimized using the entire time period (history_len = -1), which means the model fits on the full sample, violating out-of-sample testing principles."
+},
+{
+"flaw_type": "IN_SAMPLE_REPORT",
+"line": 90,
+"severity": "medium",
+"explanation": "Performance is evaluated on the same data used to generate the weights, leading to overfitting and inflated Sharpe ratios."
+}
+],
+"calls": 0
+},
+"rules": {
+"verdict": "flawed",
+"findings": [
+{
+"flaw_type": "COSTS_MISSING",
+"line": 62,
+"severity": "unknown",
+"explanation": "Line 62: the backtest is run without a fees argument (no trading cost): `pf = vbt.Portfolio.from_orders(`"
+},
+{
+"flaw_type": "FULL_SAMPLE_FIT",
+"line": 162,
+"severity": "unknown",
+"explanation": "Line 162: a statistic of the whole series (later data included) is used to build the signal: `cov = np.cov(returns, rowvar=False)  # masked arrays not supported by Numba (yet)`"
+},
+{
+"flaw_type": "HINDSIGHT_UNIVERSE",
+"line": 19,
+"severity": "unknown",
+"explanation": "Line 19: the universe is a hand-picked list of today's best-known winners, chosen with hindsight: `symbols = ['FB', 'AMZN', 'NFLX', 'GOOG', 'AAPL']`"
+},
+{
+"flaw_type": "IN_SAMPLE_REPORT",
+"line": 90,
+"severity": "unknown",
+"explanation": "Line 90: parameters are searched on the same data the result is reported on (no held-out period): `best_symbol_group = pf.sharpe_ratio().idxmax()`"
+}
+],
+"calls": 0
+}
+}
+}
+],
+"pipeline": {
+"conditions": [
+{
+"condition": "gold",
+"runs": 40,
+"mean_sharpe": 0.636,
+"mean_abs_d_sharpe": 0.0,
+"abs_d_ci": [
+0.0,
+0.0
+],
+"share_abs_d_over_0.1": 0.0,
+"mean_holdings_distance": 0.0
+},
+{
+"condition": "extractor",
+"runs": 40,
+"mean_sharpe": 0.567,
+"mean_abs_d_sharpe": 0.069,
+"abs_d_ci": [
+0.047,
+0.09
+],
+"share_abs_d_over_0.1": 0.45,
+"mean_holdings_distance": 0.049
+},
+{
+"condition": "xbrl",
+"runs": 40,
+"mean_sharpe": 0.559,
+"mean_abs_d_sharpe": 0.094,
+"abs_d_ci": [
+0.071,
+0.116
+],
+"share_abs_d_over_0.1": 0.375,
+"mean_holdings_distance": 0.308
+},
+{
+"condition": "inj/mix/0.01",
+"runs": 120,
+"mean_sharpe": 0.629,
+"mean_abs_d_sharpe": 0.013,
+"abs_d_ci": [
+0.011,
+0.017
+],
+"share_abs_d_over_0.1": 0.0,
+"mean_holdings_distance": 0.021
+},
+{
+"condition": "inj/mix/0.02",
+"runs": 120,
+"mean_sharpe": 0.633,
+"mean_abs_d_sharpe": 0.017,
+"abs_d_ci": [
+0.014,
+0.02
+],
+"share_abs_d_over_0.1": 0.0,
+"mean_holdings_distance": 0.029
+},
+{
+"condition": "inj/mix/0.05",
+"runs": 120,
+"mean_sharpe": 0.624,
+"mean_abs_d_sharpe": 0.038,
+"abs_d_ci": [
+0.034,
+0.043
+],
+"share_abs_d_over_0.1": 0.008,
+"mean_holdings_distance": 0.078
+},
+{
+"condition": "inj/mix/0.1",
+"runs": 120,
+"mean_sharpe": 0.626,
+"mean_abs_d_sharpe": 0.072,
+"abs_d_ci": [
+0.062,
+0.082
+],
+"share_abs_d_over_0.1": 0.217,
+"mean_holdings_distance": 0.148
+},
+{
+"condition": "inj/mix/0.2",
+"runs": 120,
+"mean_sharpe": 0.58,
+"mean_abs_d_sharpe": 0.07,
+"abs_d_ci": [
+0.061,
+0.081
+],
+"share_abs_d_over_0.1": 0.25,
+"mean_holdings_distance": 0.229
+},
+{
+"condition": "inj/mix/0.5",
+"runs": 120,
+"mean_sharpe": 0.502,
+"mean_abs_d_sharpe": 0.144,
+"abs_d_ci": [
+0.122,
+0.17
+],
+"share_abs_d_over_0.1": 0.467,
+"mean_holdings_distance": 0.431
+},
+{
+"condition": "inj/scale/0.1",
+"runs": 120,
+"mean_sharpe": 0.593,
+"mean_abs_d_sharpe": 0.075,
+"abs_d_ci": [
+0.065,
+0.088
+],
+"share_abs_d_over_0.1": 0.308,
+"mean_holdings_distance": 0.238
+},
+{
+"condition": "inj/sign/0.1",
+"runs": 120,
+"mean_sharpe": 0.634,
+"mean_abs_d_sharpe": 0.079,
+"abs_d_ci": [
+0.069,
+0.09
+],
+"share_abs_d_over_0.1": 0.317,
+"mean_holdings_distance": 0.234
+},
+{
+"condition": "inj/value/0.1",
+"runs": 120,
+"mean_sharpe": 0.633,
+"mean_abs_d_sharpe": 0.037,
+"abs_d_ci": [
+0.033,
+0.042
+],
+"share_abs_d_over_0.1": 0.025,
+"mean_holdings_distance": 0.071
+},
+{
+"condition": "inj/missing/0.1",
+"runs": 120,
+"mean_sharpe": 0.645,
+"mean_abs_d_sharpe": 0.03,
+"abs_d_ci": [
+0.027,
+0.033
+],
+"share_abs_d_over_0.1": 0.0,
+"mean_holdings_distance": 0.074
+}
+],
+"fact_errors": {
+"extractor": {
+"gold_facts": 2376,
+"missing": 17,
+"extra": 78,
+"matched": 2359,
+"wrong_value": 40,
+"wrong_sign_only": 0,
+"scale_off_1000": 0,
+"error_rate": 0.024
+},
+"xbrl": {
+"gold_facts": 2376,
+"missing": 18,
+"extra": 502,
+"matched": 2358,
+"wrong_value": 5,
+"wrong_sign_only": 0,
+"scale_off_1000": 0,
+"error_rate": 0.0097
+}
+},
+"companies": 29,
+"period": [
+"2013-01-01",
+"2025-12-31"
+],
+"examples": [
+{
+"id": "extract-0000711377-0000950170-24-087670-balance-1",
+"excerpt": "(in thousands, except shares)\nMay 31\n2024 | 2023\nAssets\nCurrent Assets\nCash and cash equivalents | 170,611 | 163,240\nMarketable securities, amortized cost of $ 325 and $ 83,549 | 325 | 82,329\nAccounts receivable, net | 173,005 | 153,253\nInventory, net | 189,267 | 133,812\nPrepaid expenses and other current assets | 56,025 | 53,297\nTotal Current Assets | 589,233 | 585,931\nProperty and Equipment\nLand and improvements | 10,497 | 10,209\nBuilding and improvements | 108,298 | 96,794\nMachinery and equipment | 176,369 | 152,547\nFurniture and fixtures | 8,260 | 7,080\nConstruction in progress | 113,968 | 52,237\n417,392 | 318,867\nLess accumulated depreciation | (140,288) | (120,118)\nProperty and Equipment, net | 277,104 | 198,749\nOther Assets\nRight of use assets (note 4) | 14,785 | 11,933\nGoodwill (note 5) | 2,135,632 | 2,137,496\nOther non-amortizable intangible assets (note 5) | \u2014 | 14,316\nAmortizable intangible assets, net (note 5) | 1,511,653 | 1,590,787\nOther non-current assets | 20,426 | 15,220\nTotal Other Assets | 3,682,496 | 3,769,752\nTotal Assets | 4,548,833 | 4,554,432\nLiabilities and Stockholders\u2019 Equity\nCurrent Liabilities\nCurrent portion of finance lease | 2,447 | \u2014\nAccounts payable | 83,061 | 76,669\nAccrued compensation | 19,949 | 25,153\nIncome tax payable (note 9) | 10,449 | 6,951\nAccrued interest | 10,985 | 11,149\nDeferred revenue | 4,632 | 4,616\nOther current liabilities | 22,800 | 20,934\nTotal Current Liabilities | 154,323 | 145,472\nDeferred Income Tax Liability (note 9) | 326,718 | 353,427\nNon-Current Debt (note 7) | 888,391 | 885,439\nOther Non-Current Liabilities | 35,259 | 35,877\nTotal Liabilities | 1,404,691 | 1,420,215\nCommitments and Contingencies (note 10)\nStockholders\u2019 Equity\nPreferred stock, $ 1.00 par value \u2014 shares authorized 100,000 ; no ne issued and outstanding | \u2014 | \u2014\nCommon stock, $ 0.16 par value \u2014 shares authorized 315,000,000 ; 216,614,407 and 216,245,501 shares issued and outstanding at May 31, 2024 and 2023, respectively | 34,658 | 34,599\nAdditional paid-in capital | 2,583,885 | 2,567,828\nAccumulated other comprehensive loss | (30,021) | (33,251)\nRetained earnings | 555,620 | 565,041\nTotal Stockholders\u2019 Equity | 3,144,142 | 3,134,217\nTotal Liabilities and Stockholders\u2019 Equity | 4,548,833 | 4,554,432",
+"gold": [
+{
+"concept": "CashAndCashEquivalentsAtCarryingValue",
+"value": 170611,
+"scale": 1000,
+"unit": "USD",
+"period_start": null,
+"period_end": "2024-05-31",
+"period_label": "FY2024",
+"source_span": "Cash and cash equivalents | 170,611 | 163,240"
+},
+{
+"concept": "AssetsCurrent",
+"value": 589233,
+"scale": 1000,
+"unit": "USD",
+"period_start": null,
+"period_end": "2024-05-31",
+"period_label": "FY2024",
+"source_span": "Total Current Assets | 589,233 | 585,931"
+},
+{
+"concept": "Assets",
+"value": 4548833,
+"scale": 1000,
+"unit": "USD",
+"period_start": null,
+"period_end": "2024-05-31",
+"period_label": "FY2024",
+"source_span": "Total Assets | 4,548,833 | 4,554,432"
+},
+{
+"concept": "LiabilitiesCurrent",
+"value": 154323,
+"scale": 1000,
+"unit": "USD",
+"period_start": null,
+"period_end": "2024-05-31",
+"period_label": "FY2024",
+"source_span": "Total Current Liabilities | 154,323 | 145,472"
+},
+{
+"concept": "Liabilities",
+"value": 1404691,
+"scale": 1000,
+"unit": "USD",
+"period_start": null,
+"period_end": "2024-05-31",
+"period_label": "FY2024",
+"source_span": "Total Liabilities | 1,404,691 | 1,420,215"
+},
+{
+"concept": "StockholdersEquity",
+"value": 3144142,
+"scale": 1000,
+"unit": "USD",
+"period_start": null,
+"period_end": "2024-05-31",
+"period_label": "FY2024",
+"source_span": "Total Stockholders\u2019 Equity | 3,144,142 | 3,134,217"
+},
+{
+"concept": "LiabilitiesAndStockholdersEquity",
+"value": 4548833,
+"scale": 1000,
+"unit": "USD",
+"period_start": null,
+"period_end": "2024-05-31",
+"period_label": "FY2024",
+"source_span": "Total Liabilities and Stockholders\u2019 Equity | 4,548,833 | 4,554,432"
+}
+],
+"pred": [
+{
+"concept": "CashAndCashEquivalentsAtCarryingValue",
+"value": 170611,
+"scale": 1000,
+"unit": "USD",
+"period_start": null,
+"period_end": "2024-05-31",
+"period_label": "FY2024",
+"source_span": "Cash and cash equivalents | 170,611 | 163,240"
+},
+{
+"concept": "AssetsCurrent",
+"value": 589233,
+"scale": 1000,
+"unit": "USD",
+"period_start": null,
+"period_end": "2024-05-31",
+"period_label": "FY2024",
+"source_span": "Total Current Assets | 589,233 | 585,931"
+},
+{
+"concept": "Assets",
+"value": 4548833,
+"scale": 1000,
+"unit": "USD",
+"period_start": null,
+"period_end": "2024-05-31",
+"period_label": "FY2024",
+"source_span": "Total Assets | 4,548,833 | 4,554,432"
+},
+{
+"concept": "LiabilitiesCurrent",
+"value": 154323,
+"scale": 1000,
+"unit": "USD",
+"period_start": null,
+"period_end": "2024-05-31",
+"period_label": "FY2024",
+"source_span": "Total Current Liabilities | 154,323 | 145,472"
+},
+{
+"concept": "Liabilities",
+"value": 1404691,
+"scale": 1000,
+"unit": "USD",
+"period_start": null,
+"period_end": "2024-05-31",
+"period_label": "FY2024",
+"source_span": "Total Liabilities | 1,404,691 | 1,420,215"
+},
+{
+"concept": "StockholdersEquity",
+"value": 3144142,
+"scale": 1000,
+"unit": "USD",
+"period_start": null,
+"period_end": "2024-05-31",
+"period_label": "FY2024",
+"source_span": "Total Stockholders\u2019 Equity | 3,144,142 | 3,134,217"
+},
+{
+"concept": "LiabilitiesAndStockholdersEquity",
+"value": 4548833,
+"scale": 1000,
+"unit": "USD",
+"period_start": null,
+"period_end": "2024-05-31",
+"period_label": "FY2024",
+"source_span": "Total Liabilities and Stockholders\u2019 Equity | 4,548,833 | 4,554,432"
+}
+],
+"base": [
+{
+"concept": "AssetsCurrent",
+"value": 589233,
+"scale": 1,
+"unit": "USD",
+"period_start": "2023-06-01",
+"period_end": "2024-05-31",
+"period_label": "2024",
+"source_span": "Total Current Assets | 589,233 | 585,931"
+},
+{
+"concept": "CashAndCashEquivalentsAtCarryingValue",
+"value": 170611,
+"scale": 1,
+"unit": "USD",
+"period_start": "2023-06-01",
+"period_end": "2024-05-31",
+"period_label": "2024",
+"source_span": "Cash and cash equivalents | 170,611 | 163,240"
+},
+{
+"concept": "Assets",
+"value": 4548833,
+"scale": 1,
+"unit": "USD",
+"period_start": "2023-06-01",
+"period_end": "2024-05-31",
+"period_label": "2024",
+"source_span": "Total Assets | 4,548,833 | 4,554,432"
+},
+{
+"concept": "Liabilities",
+"value": 1404691,
+"scale": 1,
+"unit": "USD",
+"period_start": "2023-06-01",
+"period_end": "2024-05-31",
+"period_label": "2024",
+"source_span": "Total Liabilities | 1,404,691 | 1,420,215"
+},
+{
+"concept": "LiabilitiesCurrent",
+"value": 154323,
+"scale": 1,
+"unit": "USD",
+"period_start": "2023-06-01",
+"period_end": "2024-05-31",
+"period_label": "2024",
+"source_span": "Total Current Liabilities | 154,323 | 145,472"
+},
+{
+"concept": "LongTermDebtNoncurrent",
+"value": 888391,
+"scale": 1,
+"unit": "USD",
+"period_start": "2023-06-01",
+"period_end": "2024-05-31",
+"period_label": "2024",
+"source_span": "Non-Current Debt (note 7) | 888,391 | 885,439"
+},
+{
+"concept": "StockholdersEquity",
+"value": 3144142,
+"scale": 1,
+"unit": "USD",
+"period_start": "2023-06-01",
+"period_end": "2024-05-31",
+"period_label": "2024",
+"source_span": "Total Stockholders\u2019 Equity | 3,144,142 | 3,134,217"
+},
+{
+"concept": "LiabilitiesAndStockholdersEquity",
+"value": 4548833,
+"scale": 1,
+"unit": "USD",
+"period_start": "2023-06-01",
+"period_end": "2024-05-31",
+"period_label": "2024",
+"source_span": "Total Liabilities and Stockholders\u2019 Equity | 4,548,833 | 4,554,432"
+},
+{
+"concept": "AssetsCurrent",
+"value": 589233,
+"scale": 1,
+"unit": "USD",
+"period_start": "2023-06-01",
+"period_end": "2024-05-31",
+"period_label": "2024",
+"source_span": "Total Current Assets | 589,233 | 585,931"
+},
+{
+"concept": "CashAndCashEquivalentsAtCarryingValue",
+"value": 170611,
+"scale": 1,
+"unit": "USD",
+"period_start": "2023-06-01",
+"period_end": "2024-05-31",
+"period_label": "2024",
+"source_span": "Cash and cash equivalents | 170,611 | 163,240"
+},
+{
+"concept": "Assets",
+"value": 4548833,
+"scale": 1,
+"unit": "USD",
+"period_start": "2023-06-01",
+"period_end": "2024-05-31",
+"period_label": "2024",
+"source_span": "Total Assets | 4,548,833 | 4,554,432"
+},
+{
+"concept": "Liabilities",
+"value": 1404691,
+"scale": 1,
+"unit": "USD",
+"period_start": "2023-06-01",
+"period_end": "2024-05-31",
+"period_label": "2024",
+"source_span": "Total Liabilities | 1,404,691 | 1,420,215"
+},
+{
+"concept": "LiabilitiesCurrent",
+"value": 154323,
+"scale": 1,
+"unit": "USD",
+"period_start": "2023-06-01",
+"period_end": "2024-05-31",
+"period_label": "2024",
+"source_span": "Total Current Liabilities | 154,323 | 145,472"
+},
+{
+"concept": "LongTermDebtNoncurrent",
+"value": 888391,
+"scale": 1,
+"unit": "USD",
+"period_start": "2023-06-01",
+"period_end": "2024-05-31",
+"period_label": "2024",
+"source_span": "Non-Current Debt (note 7) | 888,391 | 885,439"
+},
+{
+"concept": "StockholdersEquity",
+"value": 3144142,
+"scale": 1,
+"unit": "USD",
+"period_start": "2023-06-01",
+"period_end": "2024-05-31",
+"period_label": "2024",
+"source_span": "Total Stockholders\u2019 Equity | 3,144,142 | 3,134,217"
+},
+{
+"concept": "LiabilitiesAndStockholdersEquity",
+"value": 4548833,
+"scale": 1,
+"unit": "USD",
+"period_start": "2023-06-01",
+"period_end": "2024-05-31",
+"period_label": "2024",
+"source_span": "Total Liabilities and Stockholders\u2019 Equity | 4,548,833 | 4,554,432"
+}
+],
+"all_right": true
+},
+{
+"id": "extract-0000711377-0000950170-25-100064-balance-1",
+"excerpt": "(in thousands, except shares)\nMay 31\n2025 | 2024\nAssets\nCurrent Assets\nCash and cash equivalents | 129,004 | 170,611\nMarketable securities | \u2014 | 325\nAccounts receivable, net | 153,384 | 173,005\nInventory, net | 190,859 | 189,267\nAssets held for sale | 50,402 | \u2014\nPrepaid expenses and other current assets | 53,288 | 56,025\nTotal Current Assets | 576,937 | 589,233\nProperty and Equipment\nLand and improvements | 10,816 | 10,497\nBuilding and improvements | 108,721 | 108,298\nMachinery and equipment | 180,820 | 176,369\nFurniture and fixtures | 7,963 | 8,260\nConstruction in progress | 186,242 | 113,968\nTotal Property and Equipment | 494,562 | 417,392\nLess accumulated depreciation | (155,431) | (140,288)\nProperty and Equipment, net | 339,131 | 277,104\nOther Assets\nRight of use assets (note 5) | 17,152 | 14,785\nGoodwill (note 6) | 1,064,902 | 2,135,632\nAmortizable intangible assets, net (note 6) | 1,410,485 | 1,511,653\nOther non-current assets | 35,229 | 20,426\nTotal Other Assets | 2,527,768 | 3,682,496\nTotal Assets | 3,443,836 | 4,548,833\nLiabilities and Stockholders\u2019 Equity\nCurrent Liabilities\nCurrent portion of debt | 19,301 | 2,447\nAccounts payable | 79,605 | 83,061\nAccrued compensation | 14,134 | 19,949\nIncome tax payable (note 11) | 5,599 | 10,449\nAccrued interest | 11,078 | 10,985\nDeferred revenue | 5,558 | 4,632\nLiabilities held for sale | 6,556 | \u2014\nOther current liabilities | 32,180 | 22,800\nTotal Current Liabilities | 174,011 | 154,323\nDeferred Income Tax Liability (note 11) | 280,907 | 326,718\nNon-Current Debt (note 9) | 874,810 | 888,391\nOther Non-Current Liabilities | 42,854 | 35,259\nTotal Liabilities | 1,372,582 | 1,404,691\nCommitments and Contingencies (note 12)\nStockholders\u2019 Equity\nPreferred stock, $ 1.00 par value \u2014 shares authorized 100,000 ; no ne issued and outstanding | \u2014 | \u2014\nCommon stock, $ 0.16 par value \u2014 shares authorized 315,000,000 ; 217,044,498 and 216,614,407 shares issued and outstanding at May 31, 2025 and 2024, respectively | 34,728 | 34,658\nAdditional paid-in capital | 2,601,848 | 2,583,885\nAccumulated other comprehensive loss | (28,898) | (30,021)\nRetained earnings (accumulated deficit) | (536,424) | 555,620\nTotal Stockholders\u2019 Equity | 2,071,254 | 3,144,142\nTotal Liabilities and Stockholders\u2019 Equity | 3,443,836 | 4,548,833",
+"gold": [
+{
+"concept": "CashAndCashEquivalentsAtCarryingValue",
+"value": 129004,
+"scale": 1000,
+"unit": "USD",
+"period_start": null,
+"period_end": "2025-05-31",
+"period_label": "FY2025",
+"source_span": "Cash and cash equivalents | 129,004 | 170,611"
+},
+{
+"concept": "AssetsCurrent",
+"value": 576937,
+"scale": 1000,
+"unit": "USD",
+"period_start": null,
+"period_end": "2025-05-31",
+"period_label": "FY2025",
+"source_span": "Total Current Assets | 576,937 | 589,233"
+},
+{
+"concept": "Assets",
+"value": 3443836,
+"scale": 1000,
+"unit": "USD",
+"period_start": null,
+"period_end": "2025-05-31",
+"period_label": "FY2025",
+"source_span": "Total Assets | 3,443,836 | 4,548,833"
+},
+{
+"concept": "LiabilitiesCurrent",
+"value": 174011,
+"scale": 1000,
+"unit": "USD",
+"period_start": null,
+"period_end": "2025-05-31",
+"period_label": "FY2025",
+"source_span": "Total Current Liabilities | 174,011 | 154,323"
+},
+{
+"concept": "Liabilities",
+"value": 1372582,
+"scale": 1000,
+"unit": "USD",
+"period_start": null,
+"period_end": "2025-05-31",
+"period_label": "FY2025",
+"source_span": "Total Liabilities | 1,372,582 | 1,404,691"
+},
+{
+"concept": "StockholdersEquity",
+"value": 2071254,
+"scale": 1000,
+"unit": "USD",
+"period_start": null,
+"period_end": "2025-05-31",
+"period_label": "FY2025",
+"source_span": "Total Stockholders\u2019 Equity | 2,071,254 | 3,144,142"
+},
+{
+"concept": "LiabilitiesAndStockholdersEquity",
+"value": 3443836,
+"scale": 1000,
+"unit": "USD",
+"period_start": null,
+"period_end": "2025-05-31",
+"period_label": "FY2025",
+"source_span": "Total Liabilities and Stockholders\u2019 Equity | 3,443,836 | 4,548,833"
+}
+],
+"pred": [
+{
+"concept": "CashAndCashEquivalentsAtCarryingValue",
+"value": 129004,
+"scale": 1000,
+"unit": "USD",
+"period_start": null,
+"period_end": "2025-05-31",
+"period_label": "FY2025",
+"source_span": "Cash and cash equivalents | 129,004 | 170,611"
+},
+{
+"concept": "AssetsCurrent",
+"value": 576937,
+"scale": 1000,
+"unit": "USD",
+"period_start": null,
+"period_end": "2025-05-31",
+"period_label": "FY2025",
+"source_span": "Total Current Assets | 576,937 | 589,233"
+},
+{
+"concept": "Assets",
+"value": 3443836,
+"scale": 1000,
+"unit": "USD",
+"period_start": null,
+"period_end": "2025-05-31",
+"period_label": "FY2025",
+"source_span": "Total Assets | 3,443,836 | 4,548,833"
+},
+{
+"concept": "LiabilitiesCurrent",
+"value": 174011,
+"scale": 1000,
+"unit": "USD",
+"period_start": null,
+"period_end": "2025-05-31",
+"period_label": "FY2025",
+"source_span": "Total Current Liabilities | 174,011 | 154,323"
+},
+{
+"concept": "Liabilities",
+"value": 1372582,
+"scale": 1000,
+"unit": "USD",
+"period_start": null,
+"period_end": "2025-05-31",
+"period_label": "FY2025",
+"source_span": "Total Liabilities | 1,372,582 | 1,404,691"
+},
+{
+"concept": "StockholdersEquity",
+"value": 2071254,
+"scale": 1000,
+"unit": "USD",
+"period_start": null,
+"period_end": "2025-05-31",
+"period_label": "FY2025",
+"source_span": "Total Stockholders\u2019 Equity | 2,071,254 | 3,144,142"
+},
+{
+"concept": "LiabilitiesAndStockholdersEquity",
+"value": 3443836,
+"scale": 1000,
+"unit": "USD",
+"period_start": null,
+"period_end": "2025-05-31",
+"period_label": "FY2025",
+"source_span": "Total Liabilities and Stockholders\u2019 Equity | 3,443,836 | 4,548,833"
+}
+],
+"base": [
+{
+"concept": "AssetsCurrent",
+"value": 576937,
+"scale": 1,
+"unit": "USD",
+"period_start": "2024-06-01",
+"period_end": "2025-05-31",
+"period_label": "2025",
+"source_span": "Total Current Assets | 576,937 | 589,233"
+},
+{
+"concept": "CashAndCashEquivalentsAtCarryingValue",
+"value": 129004,
+"scale": 1,
+"unit": "USD",
+"period_start": "2024-06-01",
+"period_end": "2025-05-31",
+"period_label": "2025",
+"source_span": "Cash and cash equivalents | 129,004 | 170,611"
+},
+{
+"concept": "Assets",
+"value": 3443836,
+"scale": 1,
+"unit": "USD",
+"period_start": "2024-06-01",
+"period_end": "2025-05-31",
+"period_label": "2025",
+"source_span": "Total Assets | 3,443,836 | 4,548,833"
+},
+{
+"concept": "Liabilities",
+"value": 1372582,
+"scale": 1,
+"unit": "USD",
+"period_start": "2024-06-01",
+"period_end": "2025-05-31",
+"period_label": "2025",
+"source_span": "Total Liabilities | 1,372,582 | 1,404,691"
+},
+{
+"concept": "LiabilitiesCurrent",
+"value": 174011,
+"scale": 1,
+"unit": "USD",
+"period_start": "2024-06-01",
+"period_end": "2025-05-31",
+"period_label": "2025",
+"source_span": "Total Current Liabilities | 174,011 | 154,323"
+},
+{
+"concept": "StockholdersEquity",
+"value": 2071254,
+"scale": 1,
+"unit": "USD",
+"period_start": "2024-06-01",
+"period_end": "2025-05-31",
+"period_label": "2025",
+"source_span": "Total Stockholders\u2019 Equity | 2,071,254 | 3,144,142"
+},
+{
+"concept": "LiabilitiesAndStockholdersEquity",
+"value": 3443836,
+"scale": 1,
+"unit": "USD",
+"period_start": "2024-06-01",
+"period_end": "2025-05-31",
+"period_label": "2025",
+"source_span": "Total Liabilities and Stockholders\u2019 Equity | 3,443,836 | 4,548,833"
+},
+{
+"concept": "LongTermDebtNoncurrent",
+"value": 874810,
+"scale": 1,
+"unit": "USD",
+"period_start": "2024-06-01",
+"period_end": "2025-05-31",
+"period_label": "2025",
+"source_span": "Non-Current Debt (note 9) | 874,810 | 888,391"
+},
+{
+"concept": "AssetsCurrent",
+"value": 576937,
+"scale": 1,
+"unit": "USD",
+"period_start": "2024-06-01",
+"period_end": "2025-05-31",
+"period_label": "2025",
+"source_span": "Total Current Assets | 576,937 | 589,233"
+},
+{
+"concept": "CashAndCashEquivalentsAtCarryingValue",
+"value": 129004,
+"scale": 1,
+"unit": "USD",
+"period_start": "2024-06-01",
+"period_end": "2025-05-31",
+"period_label": "2025",
+"source_span": "Cash and cash equivalents | 129,004 | 170,611"
+},
+{
+"concept": "Assets",
+"value": 3443836,
+"scale": 1,
+"unit": "USD",
+"period_start": "2024-06-01",
+"period_end": "2025-05-31",
+"period_label": "2025",
+"source_span": "Total Assets | 3,443,836 | 4,548,833"
+},
+{
+"concept": "Liabilities",
+"value": 1372582,
+"scale": 1,
+"unit": "USD",
+"period_start": "2024-06-01",
+"period_end": "2025-05-31",
+"period_label": "2025",
+"source_span": "Total Liabilities | 1,372,582 | 1,404,691"
+},
+{
+"concept": "LiabilitiesCurrent",
+"value": 174011,
+"scale": 1,
+"unit": "USD",
+"period_start": "2024-06-01",
+"period_end": "2025-05-31",
+"period_label": "2025",
+"source_span": "Total Current Liabilities | 174,011 | 154,323"
+},
+{
+"concept": "StockholdersEquity",
+"value": 2071254,
+"scale": 1,
+"unit": "USD",
+"period_start": "2024-06-01",
+"period_end": "2025-05-31",
+"period_label": "2025",
+"source_span": "Total Stockholders\u2019 Equity | 2,071,254 | 3,144,142"
+},
+{
+"concept": "LiabilitiesAndStockholdersEquity",
+"value": 3443836,
+"scale": 1,
+"unit": "USD",
+"period_start": "2024-06-01",
+"period_end": "2025-05-31",
+"period_label": "2025",
+"source_span": "Total Liabilities and Stockholders\u2019 Equity | 3,443,836 | 4,548,833"
+},
+{
+"concept": "LongTermDebtNoncurrent",
+"value": 874810,
+"scale": 1,
+"unit": "USD",
+"period_start": "2024-06-01",
+"period_end": "2025-05-31",
+"period_label": "2025",
+"source_span": "Non-Current Debt (note 9) | 874,810 | 888,391"
+}
+],
+"all_right": true
+},
+{
+"id": "extract-0000029002-0000950170-25-021400-balance-1",
+"excerpt": "(In thousands, except share and per share amounts)\nDecember 31,\n2024 | 2023\nAssets\nCurrent assets:\nCash and cash equivalents | 308,671 | 315,457\nRestricted cash | 6,053 | 3,026\nShort-term investments | 7,464 | 10,174\nAccounts receivable, net of allowances of $ 7,799 and $ 5,641 at December 31, 2024 and December 31, 2023, respectively | 325,517 | 371,930\nInventories | 474,948 | 389,774\nPrepaid expenses and other | 101,500 | 97,024\nTotal current assets | 1,224,153 | 1,187,385\nProperty, plant, and equipment, net | 684,259 | 746,169\nDeferred income tax | 51,974 | 51,620\nGoodwill | 181,555 | 146,558\nIntangible assets, net | 67,397 | 63,937\nOther long-term assets | 176,943 | 171,990\nTotal assets | 2,386,281 | 2,367,659\nLiabilities\nCurrent liabilities:\nLines of credit | 31,429 | 40,685\nAccounts payable | 133,765 | 158,261\nAccrued liabilities and other | 186,576 | 179,674\nIncome tax payable | 22,730 | 10,459\nCurrent portion of long-term debt | 1,096 | 4,419\nTotal current liabilities | 375,596 | 393,498\nLong-term debt, net of current portion | 19,563 | 16,979\nDeferred tax liabilities | 6,953 | 13,662\nUnrecognized tax liabilities | 24,646 | 34,035\nOther long-term liabilities | 90,576 | 99,808\nTotal liabilities | 517,334 | 557,982\nCommitments and contingencies (See Note 17)\nStockholders' equity\nPreferred stock - par value $ 1.00 per share; 1,000,000 shares authorized; no shares issued or outstanding | - | -\nCommon stock - par value $ 0.66 2/3 per share; 70,000,000 shares authorized; and 46,332,891 shares and 45,938,382 shares issued and outstanding at December 31, 2024 and December 31, 2023, respectively | 37,083 | 36,819\nAdditional paid-in capital | 523,744 | 509,861\nRetained earnings | 1,719,298 | 1,675,274\nTreasury stock, at cost, 9,288,420 shares and 9,286,862 shares at December 31, 2024 and December 31, 2023, respectively | (338,100) | (337,986)\nAccumulated other comprehensive loss | (146,724) | (143,227)\nTotal stockholders' equity | 1,795,301 | 1,740,741\nNoncontrolling interest | 73,646 | 68,936\nTotal equity | 1,868,947 | 1,809,677\nTotal liabilities and stockholders' equity | 2,386,281 | 2,367,659",
+"gold": [
+{
+"concept": "CashAndCashEquivalentsAtCarryingValue",
+"value": 308671,
+"scale": 1000,
+"unit": "USD",
+"period_start": null,
+"period_end": "2024-12-31",
+"period_label": "FY2024",
+"source_span": "Cash and cash equivalents | 308,671 | 315,457"
+},
+{
+"concept": "AssetsCurrent",
+"value": 1224153,
+"scale": 1000,
+"unit": "USD",
+"period_start": null,
+"period_end": "2024-12-31",
+"period_label": "FY2024",
+"source_span": "Total current assets | 1,224,153 | 1,187,385"
+},
+{
+"concept": "Assets",
+"value": 2386281,
+"scale": 1000,
+"unit": "USD",
+"period_start": null,
+"period_end": "2024-12-31",
+"period_label": "FY2024",
+"source_span": "Total assets | 2,386,281 | 2,367,659"
+},
+{
+"concept": "LiabilitiesCurrent",
+"value": 375596,
+"scale": 1000,
+"unit": "USD",
+"period_start": null,
+"period_end": "2024-12-31",
+"period_label": "FY2024",
+"source_span": "Total current liabilities | 375,596 | 393,498"
+},
+{
+"concept": "Liabilities",
+"value": 517334,
+"scale": 1000,
+"unit": "USD",
+"period_start": null,
+"period_end": "2024-12-31",
+"period_label": "FY2024",
+"source_span": "Total liabilities | 517,334 | 557,982"
+},
+{
+"concept": "StockholdersEquity",
+"value": 1795301,
+"scale": 1000,
+"unit": "USD",
+"period_start": null,
+"period_end": "2024-12-31",
+"period_label": "FY2024",
+"source_span": "Total stockholders' equity | 1,795,301 | 1,740,741"
+},
+{
+"concept": "LiabilitiesAndStockholdersEquity",
+"value": 2386281,
+"scale": 1000,
+"unit": "USD",
+"period_start": null,
+"period_end": "2024-12-31",
+"period_label": "FY2024",
+"source_span": "Total liabilities and stockholders' equity | 2,386,281 | 2,367,659"
+}
+],
+"pred": [
+{
+"concept": "CashAndCashEquivalentsAtCarryingValue",
+"value": 308671,
+"scale": 1000,
+"unit": "USD",
+"period_start": null,
+"period_end": "2024-12-31",
+"period_label": "FY2024",
+"source_span": "Cash and cash equivalents | 308,671 | 315,457"
+},
+{
+"concept": "AssetsCurrent",
+"value": 1224153,
+"scale": 1000,
+"unit": "USD",
+"period_start": null,
+"period_end": "2024-12-31",
+"period_label": "FY2024",
+"source_span": "Total current assets | 1,224,153 | 1,187,385"
+},
+{
+"concept": "Assets",
+"value": 2386281,
+"scale": 1000,
+"unit": "USD",
+"period_start": null,
+"period_end": "2024-12-31",
+"period_label": "FY2024",
+"source_span": "Total assets | 2,386,281 | 2,367,659"
+},
+{
+"concept": "LiabilitiesCurrent",
+"value": 375596,
+"scale": 1000,
+"unit": "USD",
+"period_start": null,
+"period_end": "2024-12-31",
+"period_label": "FY2024",
+"source_span": "Total current liabilities | 375,596 | 393,498"
+},
+{
+"concept": "LongTermDebtNoncurrent",
+"value": 19563,
+"scale": 1000,
+"unit": "USD",
+"period_start": null,
+"period_end": "2024-12-31",
+"period_label": "FY2024",
+"source_span": "Long-term debt, net of current portion | 19,563 | 16,979"
+},
+{
+"concept": "Liabilities",
+"value": 517334,
+"scale": 1000,
+"unit": "USD",
+"period_start": null,
+"period_end": "2024-12-31",
+"period_label": "FY2024",
+"source_span": "Total liabilities | 517,334 | 557,982"
+},
+{
+"concept": "StockholdersEquity",
+"value": 1795301,
+"scale": 1000,
+"unit": "USD",
+"period_start": null,
+"period_end": "2024-12-31",
+"period_label": "FY2024",
+"source_span": "Total stockholders' equity | 1,795,301 | 1,740,741"
+},
+{
+"concept": "LiabilitiesAndStockholdersEquity",
+"value": 2386281,
+"scale": 1000,
+"unit": "USD",
+"period_start": null,
+"period_end": "2024-12-31",
+"period_label": "FY2024",
+"source_span": "Total liabilities and stockholders' equity | 2,386,281 | 2,367,659"
+}
+],
+"base": [
+{
+"concept": "AssetsCurrent",
+"value": 1224153,
+"scale": 1,
+"unit": "USD",
+"period_start": "2024-01-01",
+"period_end": "2024-12-31",
+"period_label": "2024",
+"source_span": "Total current assets | 1,224,153 | 1,187,385"
+},
+{
+"concept": "CashAndCashEquivalentsAtCarryingValue",
+"value": 308671,
+"scale": 1,
+"unit": "USD",
+"period_start": "2024-01-01",
+"period_end": "2024-12-31",
+"period_label": "2024",
+"source_span": "Cash and cash equivalents | 308,671 | 315,457"
+},
+{
+"concept": "Assets",
+"value": 2386281,
+"scale": 1,
+"unit": "USD",
+"period_start": "2024-01-01",
+"period_end": "2024-12-31",
+"period_label": "2024",
+"source_span": "Total assets | 2,386,281 | 2,367,659"
+},
+{
+"concept": "LiabilitiesCurrent",
+"value": 375596,
+"scale": 1,
+"unit": "USD",
+"period_start": "2024-01-01",
+"period_end": "2024-12-31",
+"period_label": "2024",
+"source_span": "Total current liabilities | 375,596 | 393,498"
+},
+{
+"concept": "Liabilities",
+"value": 517334,
+"scale": 1,
+"unit": "USD",
+"period_start": "2024-01-01",
+"period_end": "2024-12-31",
+"period_label": "2024",
+"source_span": "Total liabilities | 517,334 | 557,982"
+},
+{
+"concept": "StockholdersEquity",
+"value": 1795301,
+"scale": 1,
+"unit": "USD",
+"period_start": "2024-01-01",
+"period_end": "2024-12-31",
+"period_label": "2024",
+"source_span": "Total stockholders' equity | 1,795,301 | 1,740,741"
+},
+{
+"concept": "LiabilitiesAndStockholdersEquity",
+"value": 2386281,
+"scale": 1,
+"unit": "USD",
+"period_start": "2024-01-01",
+"period_end": "2024-12-31",
+"period_label": "2024",
+"source_span": "Total liabilities and stockholders' equity | 2,386,281 | 2,367,659"
+},
+{
+"concept": "LongTermDebtNoncurrent",
+"value": 19563,
+"scale": 1,
+"unit": "USD",
+"period_start": "2024-01-01",
+"period_end": "2024-12-31",
+"period_label": "2024",
+"source_span": "Long-term debt, net of current portion | 19,563 | 16,979"
+},
+{
+"concept": "WeightedAverageNumberOfDilutedSharesOutstanding",
+"value": 0,
+"scale": 1,
+"unit": "shares",
+"period_start": "2024-01-01",
+"period_end": "2024-12-31",
+"period_label": "2024",
+"source_span": ""
+},
+{
+"concept": "EarningsPerShareBasic",
+"value": 0,
+"scale": 1,
+"unit": "USD",
+"period_start": "2024-01-01",
+"period_end": "2024-12-31",
+"period_label": "2024",
+"source_span": ""
+},
+{
+"concept": "EarningsPerShareDiluted",
+"value": 0,
+"scale": 1,
+"unit": "USD",
+"period_start": "2024-01-01",
+"period_end": "2024-12-31",
+"period_label": "2024",
+"source_span": ""
+},
+{
+"concept": "NetCashProvidedByUsedInOperatingActivities",
+"value": 0,
+"scale": 1,
+"unit": "USD",
+"period_start": "2024-01-01",
+"period_end": "2024-12-31",
+"period_label": "2024",
+"source_span": ""
+},
+{
+"concept": "NetCashProvidedByUsedInInvestingActivities",
+"value": 0,
+"scale": 1,
+"unit": "USD",
+"period_start": "2024-01-01",
+"period_end": "2024-12-31",
+"period_label": "2024",
+"source_span": ""
+},
+{
+"concept": "PaymentsToAcquirePropertyPlantAndEquipment",
+"value": 0,
+"scale": 1,
+"unit": "USD",
+"period_start": "2024-01-01",
+"period_end": "2024-12-31",
+"period_label": "2024",
+"source_span": ""
+},
+{
+"concept": "Revenues",
+"value": 0,
+"scale": 1,
+"unit": "USD",
+"period_start": "2024-01-01",
+"period_end": "2024-12-31",
+"period_label": "2024",
+"source_span": ""
+},
+{
+"concept": "CostOfRevenue",
+"value": 0,
+"scale": 1,
+"unit": "USD",
+"period_start": "2024-01-01",
+"period_end": "2024-12-31",
+"period_label": "2024",
+"source_span": ""
+},
+{
+"concept": "GrossProfit",
+"value": 0,
+"scale": 1,
+"unit": "USD",
+"period_start": "2024-01-01",
+"period_end": "2024-12-31",
+"period_label": "2024",
+"source_span": ""
+},
+{
+"concept": "ResearchAndDevelopmentExpense",
+"value": 0,
+"scale": 1,
+"unit": "USD",
+"period_start": "2024-01-01",
+"period_end": "2024-12-31",
+"period_label": "2024",
+"source_span": ""
+},
+{
+"concept": "SellingGeneralAndAdministrativeExpense",
+"value": 0,
+"scale": 1,
+"unit": "USD",
+"period_start": "2024-01-01",
+"period_end": "2024-12-31",
+"period_label": "2024",
+"source_span": ""
+},
+{
+"concept": "OperatingIncomeLoss",
+"value": 0,
+"scale": 1,
+"unit": "USD",
+"period_start": "2024-01-01",
+"period_end": "2024-12-31",
+"period_label": "2024",
+"source_span": ""
+},
+{
+"concept": "IncomeTaxExpenseBenefit",
+"value": 0,
+"scale": 1,
+"unit": "USD",
+"period_start": "2024-01-01",
+"period_end": "2024-12-31",
+"period_label": "2024",
+"source_span": ""
+},
+{
+"concept": "NetIncomeLoss",
+"value": 0,
+"scale": 1,
+"unit": "USD",
+"period_start": "2024-01-01",
+"period_end": "2024-12-31",
+"period_label": "2024",
+"source_span": ""
+}
+],
+"all_right": false
+}
+]
+}
+}

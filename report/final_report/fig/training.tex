@@ -1,0 +1,16 @@
+\begin{tikzpicture}[font=\small,
+  box/.style={align=left, text width=2.75cm, inner sep=3pt},
+  arr/.style={-{Stealth[length=2.2mm]}, thick, inkgrey, shorten >=2pt, shorten <=2pt}]
+\node[box, anchor=north west] (t) at (0,0) {\textbf{Templates}\\ \footnotesize 11 + 2 fundamental, two code styles};
+\node[box, anchor=north west] (p) at (3.3,0) {\textbf{Matched pairs}\\ \footnotesize flawed + clean control, severity measured};
+\node[box, anchor=north west] (e) at (6.6,0) {\textbf{Teacher episodes}\\ \footnotesize same checks on flawed and clean};
+\node[box, anchor=north west] (s) at (9.9,0) {\textbf{\color{ours}SFT}\\ \footnotesize QLoRA, loss on agent turns};
+\node[box, anchor=north west] (g) at (13.2,0) {\textbf{\color{ours}GRPO}\\ \footnotesize group advantages, real tools};
+\foreach \x in {2.85,6.15,9.45,12.75}{\draw[arr] (\x,-0.25) -- (\x+0.45,-0.25);}
+\node[anchor=north west, align=left, inner sep=3pt] (c) at (0,-1.85) {\textbf{Clean code-only examples}\\ \footnotesize second round: 274 non-trading or clean backtests};
+\draw[arr] (c.east) -| (8.0,-1.68);
+\draw[rulegrey, line width=0.8pt] (0,-3.05) -- (16.0,-3.05);
+\node[box, anchor=north west, text width=4.6cm] at (0,-3.2) {\textbf{Held-out templates}\\ \footnotesize synthetic test, never trained on};
+\node[box, anchor=north west, text width=5.6cm] at (5.4,-3.2) {\textbf{121 real notebooks, hand-labelled}\\ \footnotesize real-code test};
+\node[anchor=north west, font=\footnotesize\itshape, text=inkgrey] at (12.2,-3.3) {evaluation only};
+\end{tikzpicture}

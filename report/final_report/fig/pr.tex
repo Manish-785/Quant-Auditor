@@ -1,0 +1,23 @@
+\begin{tikzpicture}
+\begin{axis}[qa, width=\linewidth, height=5.4cm, xmin=25, xmax=65, ymin=20, ymax=90,
+  xlabel={Micro recall (\%)}, ylabel={Micro precision (\%)}, clip=true]
+\addplot[rulegrey, thick, domain=25:65, samples=60] {30*x/(2*x-30)};
+\addplot[rulegrey, thick, domain=25.8:65, samples=60] {40*x/(2*x-40)};
+\addplot[rulegrey, thick, domain=34.7:65, samples=60] {50*x/(2*x-50)};
+\addplot[rulegrey, thick, domain=45:65, samples=60] {60*x/(2*x-60)};
+\node[font=\tiny, text=inkgrey, anchor=south east] at (axis cs:65,23.2) {F1 = 0.3};
+\node[font=\tiny, text=inkgrey, anchor=south east] at (axis cs:65,32.9) {0.4};
+\node[font=\tiny, text=inkgrey, anchor=south east] at (axis cs:65,45.1) {0.5};
+\node[font=\tiny, text=inkgrey, anchor=south east] at (axis cs:65,60.4) {0.6};
+\addplot[only marks, mark=*, mark size=2.4pt, claude] coordinates {(54,80)};
+\addplot[only marks, mark=*, mark size=2.4pt, ours] coordinates {(43,47) (33,47) (40,27)};
+\addplot[only marks, mark=*, mark size=2.4pt, untr] coordinates {(46,41)};
+\addplot[only marks, mark=*, mark size=2.4pt, rules] coordinates {(36,47)};
+\node[font=\scriptsize, anchor=west] at (axis cs:55,80) {Claude};
+\node[font=\scriptsize, anchor=south west] at (axis cs:43.5,47.5) {R2-SFT};
+\node[font=\scriptsize, anchor=north west] at (axis cs:46.5,40.5) {Untrained};
+\node[font=\scriptsize, anchor=south] at (axis cs:36.5,48.5) {Rules};
+\node[font=\scriptsize, anchor=north east] at (axis cs:32.5,46.5) {R2-GRPO};
+\node[font=\scriptsize, anchor=west] at (axis cs:41,27) {First-round};
+\end{axis}
+\end{tikzpicture}

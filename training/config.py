@@ -1,4 +1,4 @@
-"""Validated run configuration (context.md section 6.2).
+"""Validated run configuration (the design notes section 6.2).
 
 Every Kaggle notebook and local script loads its settings through :func:`load_config`, so a
 typo or an invalid value fails at startup instead of hours into a GPU session.
@@ -52,7 +52,7 @@ class ModelCfg(_Strict):
     @classmethod
     def _no_bf16(cls, v: Any) -> Any:
         if isinstance(v, str) and v.lower() in {"bfloat16", "bf16"}:
-            raise ValueError("Kaggle T4 GPUs have no bf16 support; use float16 (context.md §8)")
+            raise ValueError("Kaggle T4 GPUs have no bf16 support; use float16 (the design notes §8)")
         return v
 
 
@@ -166,7 +166,7 @@ def check_run_name(name: str, component: str, method: str, data_version: int, se
     if not (name.startswith(prefix) and name.endswith(suffix) and _MODEL_SHORT.match(model)):
         raise ValueError(
             f"run.name {name!r} does not match the config; expected "
-            f"'{prefix}<model>{suffix}' (context.md §6.3)"
+            f"'{prefix}<model>{suffix}' (the design notes §6.3)"
         )
 
 

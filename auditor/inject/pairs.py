@@ -1,5 +1,5 @@
 """Matched pairs: a flawed item and its clean control, with line labels and effect-based
-severity (context.md sections 5 and 5.1).
+severity (the design notes sections 5 and 5.1).
 
 ``make_pair(template, flaws, seed, prices)``:
 

@@ -1,4 +1,4 @@
-"""Auditor SFT data (context.md sections 5.1, 6 and 8): splits by template, prompts and
+"""Auditor SFT data (the design notes sections 5.1, 6 and 8): splits by template, prompts and
 targets from generated pairs, scoring, and model-free baselines.
 
 ``python scripts/build_sft_data.py --items data/auditor/gen-v2/items.jsonl --out

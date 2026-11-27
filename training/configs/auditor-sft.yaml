@@ -1,4 +1,4 @@
-# Auditor SFT (context.md §6.2 draft defaults). Run on A's Kaggle account, GPU T4 x2.
+# Auditor SFT (the design notes §6.2 draft defaults). Run on A's Kaggle account, GPU T4 x2.
 run:   {name: auditor-sft-q3-4b-d1-s3407, task: audit, seed: 3407, output_dir: /kaggle/working/ckpt}
 model: {base: Qwen/Qwen3-4B-Instruct-2507, load_in_4bit: true, dtype: float16, max_seq_length: 4096}
 lora:  {r: 16, alpha: 16, dropout: 0.0,

@@ -1,29 +1,53 @@
 # Quant Auditor
 
-IE624 course project: a locally fine-tuned multi-agent system that audits trading backtests
-(by running diagnostic experiments) and extracts grounded facts from SEC filings.
+IE624 course project (IIT Bombay). Two fine-tuned Qwen3-4B models:
 
-**Read [`context.md`](context.md) first.** It is the single source of truth for scope,
-contracts (section 6), data rules and team roles.
+- **Backtest auditor**: reads trading backtest code, runs diagnostic experiments on it with
+  tools (truncation test, patch-and-run, positions test) and submits an audit: verdict,
+  findings (flaw type, line, severity, evidence) and a trust grade A–F.
+- **Filing extractor**: reads SEC 10-K/10-Q filings and produces point-in-time financial facts,
+  each with its source text and filing date.
+
+## Where to start
+
+- **Final report:** [`report/final_report/quant_auditor_report.pdf`](report/final_report/quant_auditor_report.pdf)
+- **Project guide** (what everything is, why it was done that way, how to reproduce):
+  [`docs/project_guide.md`](docs/project_guide.md)
+- **Result tables:** [`report/tables/`](report/tables/) (synthetic: `results.md`; real
+  notebooks: `real_v2.md`, `real_v7.md`; pipeline: `pipeline_v1.md`); v7/v8 cluster runs:
+  [`to_cluster/results.json`](to_cluster/results.json)
 
 ## Setup
 
 ```bash
-uv venv && source .venv/bin/activate        # or python -m venv .venv
-uv pip install -e ".[auditor,dev]"          # or pip install -e ".[auditor,dev]"
-pytest                                      # A's tests + B's verification tests
-ruff check .
+python -m venv .venv && source .venv/bin/activate
+pip install -e ".[auditor,dev]"
+pytest
 ```
+
+Training and evaluation ran on Kaggle (`kaggle/`) and on a GPU cluster (`to_cluster/`).
+Large data, model adapters and raw evaluation runs are not in the repository; the scripts in
+`scripts/` regenerate the data, and the project guide lists the steps.
 
 ## Layout
 
-See `context.md` section 14. Ownership: `auditor/`, `strategy_gen/` = A; `extractor/`,
-`training/` pipelines, `eval/`, `kaggle/` = B. `auditor/verification/` holds B's known-answer
-tests for A's code; A (and A's coding assistant) does not edit them.
+| Folder | Contents |
+|---|---|
+| `auditor/` | templates, flaw injection, cost model, sandbox, audit environment, teacher, scoring |
+| `extractor/` | SEC filing extractor: data building, labelling, scoring |
+| `pipeline/` | extractor → fundamentals table → strategies → auditor |
+| `scripts/` | data generation, training-data building, evaluation and result tables |
+| `kaggle/` | training and evaluation notebooks (SFT, GRPO, baselines, Claude baseline) |
+| `to_cluster/` | cluster versions of training/evaluation, v8 split and results |
+| `data/real/` | hand labels for the 121 real notebooks and the labelling guide |
+| `report/` | final report, pre-project report, tables, replay demo |
 
-## Conventions
+## Team
 
-- Branches: `a/<feature>`, `b/<feature>`. Changes to `schemas/` or `context.md` section 6 go
-  through a pull request reviewed by the other person.
-- Every training/eval run reads a config (`training/configs/*.yaml`) and is logged in
-  `training/runs.md`.
+Manish Singh: backtest auditor. Arpita: filing extractor.
+
+## Use of AI tools
+
+We used AI assistants (Claude) for help with code, data analysis and drafting text. Claude
+Sonnet 5.5 is also one of the evaluated baselines. All labels for the real-notebook test set
+were made by hand, without LLMs.

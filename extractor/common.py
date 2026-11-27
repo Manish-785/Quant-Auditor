@@ -12,7 +12,7 @@ DATA = pathlib.Path(os.environ.get("QA_DATA", "data"))
 FORMS = {"10-K", "10-Q"}                      # 10-K/A etc. excluded on purpose
 FINANCIAL_SIC = range(6000, 6800)             # SIC 6000-6799 = finance, insurance, real estate
 FY_START, FY_END = 2011, 2025
-CUTOFF_FY = 2023                              # "Y" in context.md section 7
+CUTOFF_FY = 2023                              # "Y" in the design notes section 7
 SPLIT_COUNTS = {"train": 200, "val": 25, "test": 25}
 SEED = 3407
 N_COMPANIES = sum(SPLIT_COUNTS.values())

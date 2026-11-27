@@ -1,6 +1,6 @@
 # GRPO on Kaggle
 
-Reinforcement learning on top of the SFT auditor (context.md 6.5, 8): `grpo.ipynb` serves the
+Reinforcement learning on top of the SFT auditor (the design notes 6.5, 8): `grpo.ipynb` serves the
 current LoRA with vLLM on one T4 and trains it on the other.
 
 Each step takes about 8 minutes: the next step's rollouts run in the background while this step trains (policy one update behind); run 1 without that took 14 minutes a step.

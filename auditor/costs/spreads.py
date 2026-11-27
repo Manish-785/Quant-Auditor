@@ -1,4 +1,4 @@
-"""Point-in-time bid-ask spread estimates (context.md section 5.2, Layer 2).
+"""Point-in-time bid-ask spread estimates (the design notes section 5.2, Layer 2).
 
 **Which estimator to use.** On liquid US stocks and ETFs, the daily-bar estimators below
 (``edge``, ``corwin_schultz``) overstate spreads by tens of bps (SPY ~35 bps vs a true spread

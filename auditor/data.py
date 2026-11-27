@@ -1,6 +1,6 @@
 """Daily price data in the section 6.1 format: (date, ticker) MultiIndex, columns OHLCV.
 
-Adjustment (one setting for all OHLC columns, context.md section 7):
+Adjustment (one setting for all OHLC columns, the design notes section 7):
 Yahoo's raw ``Close``/``Open``/``High``/``Low`` are split-adjusted but not dividend-adjusted,
 and ``Adj Close`` is split- and dividend-adjusted. With ``adjustment="total_return"`` (the
 default) every OHLC column is multiplied by the same daily factor ``Adj Close / Close``, so

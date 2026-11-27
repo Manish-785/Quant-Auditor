@@ -1,4 +1,4 @@
-"""Baselines that need no model (context.md section 9): the trained auditor must beat them.
+"""Baselines that need no model (the design notes section 9): the trained auditor must beat them.
 
 * :func:`always_clean`: says every backtest is clean (accuracy = share of clean items, no
   false alarms, detects nothing).

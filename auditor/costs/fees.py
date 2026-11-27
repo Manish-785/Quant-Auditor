@@ -1,4 +1,4 @@
-"""Layer 3 of the cost model (context.md section 5.2): fixed fees from dated official schedules.
+"""Layer 3 of the cost model (the design notes section 5.2): fixed fees from dated official schedules.
 
 * SEC Section 31 fee on sells: rate ($ per million of sale proceeds) in force on the trade date.
 * FINRA Trading Activity Fee on sells: $ per share sold, capped per trade, by trade date.

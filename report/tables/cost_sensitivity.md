@@ -1,6 +1,6 @@
 # Cost-model sensitivity
 
-COSTS_MISSING severity (context.md 5.2) recomputed with the spread estimate x0.5 and x2; fees (fees-v2026.10: SEC Section 31, FINRA TAF, IBKR Pro Fixed) added unscaled. Clean template instances and 1-day reversal strategies on real prices, $100,000 account, 10 instances each.
+COSTS_MISSING severity (the design notes 5.2) recomputed with the spread estimate x0.5 and x2; fees (fees-v2026.10: SEC Section 31, FINRA TAF, IBKR Pro Fixed) added unscaled. Clean template instances and 1-day reversal strategies on real prices, $100,000 account, 10 instances each.
 
 | strategy | n | median break-even (bps) | median spread range (bps/side) | median fees (bps/side) | high/medium/low at x1 | label changes at x0.5 or x2 |
 |---|---|---|---|---|---|---|

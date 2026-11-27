@@ -1,4 +1,4 @@
-"""Dataset-level checks on generated items (context.md section 5.1).
+"""Dataset-level checks on generated items (the design notes section 5.1).
 
 Pairs are checked one at a time when they are built (:func:`auditor.inject.make_pair`: the
 two texts differ only inside the flaw's slots). These checks look across the whole dataset:
@@ -114,7 +114,7 @@ def _close(a, b, tol: float = 1e-9) -> bool:
 
 
 def check_evidence(items: Iterable[dict[str, Any]]) -> dict[str, Any]:
-    """Labels vs diagnostics (context.md 5.4/6.1): for every finding, the cited diagnostic on
+    """Labels vs diagnostics (the design notes 5.4/6.1): for every finding, the cited diagnostic on
     the flawed item reproduces the label's severity, and (single-flaw pairs) its before/after
     are exactly the flawed and control items' reported numbers; clean controls never fail the
     truncation test; both items of a pair carry the same diagnostics. Returns a report with

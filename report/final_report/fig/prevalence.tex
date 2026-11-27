@@ -1,0 +1,10 @@
+\begin{tikzpicture}
+\begin{axis}[qa, xbar, width=0.62\linewidth, height=3.8cm, bar width=9pt, xmin=0, xmax=108,
+  symbolic y coords={Same-bar fill,In-sample tuning,No trading costs,At least one flaw}, ytick={Same-bar fill,In-sample tuning,No trading costs,At least one flaw},
+  y tick label style={font=\small}, xlabel={Share of the 80 notebooks that trade (\%)},
+  nodes near coords={\pgfmathprintnumber\pgfplotspointmeta\%}, nodes near coords align=horizontal,
+  every node near coord/.append style={font=\scriptsize}, enlarge y limits=0.15]
+\addplot[fill=neu, draw=none, bar shift=0pt] coordinates {(18,Same-bar fill) (18,In-sample tuning) (70,No trading costs)};
+\addplot[fill=inkdark, draw=none, bar shift=0pt] coordinates {(79,At least one flaw)};
+\end{axis}
+\end{tikzpicture}

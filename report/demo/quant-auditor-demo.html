@@ -1,0 +1,412 @@
+<title>Quant Auditor Demo</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a working audit desk. Top bar with four views; each view is a two-pane bench
+   (evidence on the left, the auditors' answers on the right) that stacks on phones. */
+:root {
+  --bg: #f6f7f9; --panel: #ffffff; --ink: #18202b; --muted: #5b6676; --line: #dfe3ea;
+  --code-bg: #f1f3f6; --accent: #1f5f8b; --accent-soft: #e2edf5;
+  --flaw: #b4402a; --flaw-soft: #f8e5e0; --ok: #2f7a4f; --ok-soft: #e1f1e7;
+  --warn: #8a6a12; --warn-soft: #f6efd6; --mark: #fff1c2;
+  --f-display: "Archivo", "Segoe UI", system-ui, sans-serif;
+  --f-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #11161d; --panel: #18202a; --ink: #e6eaf0; --muted: #9aa5b4; --line: #2a3441;
+  --code-bg: #141b24; --accent: #7fb6dd; --accent-soft: #1d3346;
+  --flaw: #f08a72; --flaw-soft: #3a2420; --ok: #79c99a; --ok-soft: #1c3326;
+  --warn: #e0c165; --warn-soft: #3a321a; --mark: #3d3518; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #11161d; --panel: #18202a; --ink: #e6eaf0; --muted: #9aa5b4; --line: #2a3441;
+  --code-bg: #141b24; --accent: #7fb6dd; --accent-soft: #1d3346;
+  --flaw: #f08a72; --flaw-soft: #3a2420; --ok: #79c99a; --ok-soft: #1c3326;
+  --warn: #e0c165; --warn-soft: #3a321a; --mark: #3d3518; color-scheme: dark }
+
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font: 15px/1.55 var(--f-body); margin: 0; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--panel); }
+.wrap { max-width: 1280px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+header.top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--panel); border-bottom: 1px solid var(--line); }
+header.top .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; padding-block: 10px; }
+.brand { font: 700 18px/1.2 var(--f-display); letter-spacing: .01em; }
+.brand small { display: block; font: 400 12px/1.3 var(--f-body); color: var(--muted); letter-spacing: 0; }
+nav { display: flex; gap: 4px; flex-wrap: wrap; }
+nav a { text-decoration: none; color: var(--muted); font: 500 14px var(--f-body); padding: 6px 12px; border-radius: 6px; }
+nav a:hover { color: var(--ink); background: var(--code-bg); }
+nav a[aria-current="page"] { color: var(--accent); background: var(--accent-soft); }
+a:focus-visible, button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+main .wrap { padding-block: 24px 48px; }
+h1, h2, h3 { font-family: var(--f-display); text-wrap: balance; margin: 0; }
+h1 { font-size: 26px; font-weight: 700; line-height: 1.2; }
+h2 { font-size: 19px; font-weight: 600; }
+h3 { font-size: 15px; font-weight: 600; }
+p { margin: 0; max-width: 72ch; }
+.lede { color: var(--muted); font-size: 15.5px; }
+.eyebrow { font: 600 11px/1 var(--f-body); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.stack { display: flex; flex-direction: column; gap: 16px; }
+.view[hidden] { display: none !important; }
+
+/* overview */
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.fact { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; }
+.fact b { font: 700 26px/1.1 var(--f-display); font-variant-numeric: tabular-nums; }
+.fact span { color: var(--muted); font-size: 13.5px; }
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+.chart { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.chart svg { width: 100%; height: auto; display: block; }
+#chart-dose svg { max-width: 1000px; }
+.chart .note { color: var(--muted); font-size: 13px; }
+.svg-text { fill: var(--ink); font: 12px var(--f-body); }
+.svg-muted { fill: var(--muted); font: 11px var(--f-body); }
+.svg-grid { stroke: var(--line); }
+
+/* bench */
+.controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip-btn { border: 1px solid var(--line); background: var(--panel); color: var(--ink); font: 500 13.5px var(--f-body); padding: 6px 12px; border-radius: 999px; cursor: pointer; }
+.chip-btn:hover { border-color: var(--accent); }
+.chip-btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--panel); }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.seg button { border: 0; background: var(--panel); color: var(--muted); font: 500 13.5px var(--f-body); padding: 6px 12px; cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
+.bench { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 900px) { .bench { grid-template-columns: minmax(0, 1fr); } }
+.pane { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.pane-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: baseline; }
+.meta { color: var(--muted); font-size: 13px; }
+.code { background: var(--code-bg); border-radius: 6px; overflow: auto; max-height: 560px; font: 12.5px/1.6 var(--f-mono); }
+.code table { border-collapse: collapse; width: max-content; min-width: 100%; }
+.code td { padding: 0 12px 0 0; white-space: pre; vertical-align: top; }
+.code td.n { color: var(--muted); text-align: right; padding: 0 10px 0 10px; user-select: none; position: sticky; left: 0; background: var(--code-bg); }
+.code tr.lab td { background: var(--flaw-soft); }
+.code tr.lab td.n { color: var(--flaw); font-weight: 500; }
+.code tr.pick td:not(.n) { box-shadow: inset 3px 0 0 var(--accent); background: var(--mark); }
+.code tr.lab.pick td:not(.n) { background: var(--mark); }
+.printed { font: 12.5px/1.5 var(--f-mono); background: var(--code-bg); padding: 8px 12px; border-radius: 6px; white-space: pre-wrap; }
+.legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12.5px; color: var(--muted); }
+.legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -2px; margin-right: 6px; }
+
+.verdicts { display: flex; flex-direction: column; gap: 8px; }
+.vrow { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 10px; align-items: start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; background: var(--panel); text-align: left; font: inherit; color: inherit; width: 100%; }
+.vrow:hover { border-color: var(--accent); }
+.vrow[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+@media (max-width: 480px) { .vrow { grid-template-columns: minmax(0, 1fr); } }
+.vname { font-weight: 600; font-size: 14px; }
+.vname small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.tag { font: 500 12px/1 var(--f-mono); padding: 5px 7px; border-radius: 5px; border: 1px solid transparent; }
+.tag.right { background: var(--ok-soft); color: var(--ok); }
+.tag.wrong { background: var(--flaw-soft); color: var(--flaw); }
+.tag.missed { background: transparent; color: var(--muted); border: 1px dashed var(--line); text-decoration: line-through; }
+.tag.unclear { background: var(--warn-soft); color: var(--warn); }
+.tag.label { background: var(--accent-soft); color: var(--accent); }
+.pill { font: 600 11px/1 var(--f-body); letter-spacing: .05em; text-transform: uppercase; padding: 5px 8px; border-radius: 999px; }
+.pill.flawed { background: var(--flaw-soft); color: var(--flaw); }
+.pill.clean { background: var(--ok-soft); color: var(--ok); }
+.pill.none { background: var(--code-bg); color: var(--muted); }
+.mark-ok { color: var(--ok); font-weight: 600; } .mark-bad { color: var(--flaw); font-weight: 600; }
+
+.steps { display: flex; flex-direction: column; gap: 10px; }
+.step { border-left: 2px solid var(--line); padding-left: 12px; display: flex; flex-direction: column; gap: 6px; }
+.step .tool { font: 500 12.5px var(--f-mono); color: var(--accent); }
+.step .think { font-size: 13.5px; white-space: pre-wrap; }
+.step details { font-size: 12.5px; }
+.step summary { cursor: pointer; color: var(--muted); }
+.step pre { font: 12px/1.5 var(--f-mono); background: var(--code-bg); padding: 8px 10px; border-radius: 6px; overflow-x: auto; white-space: pre-wrap; word-break: break-word; margin: 6px 0 0; }
+.explain { font-size: 13px; color: var(--muted); }
+.callout { background: var(--accent-soft); border-radius: 8px; padding: 12px 14px; font-size: 14px; }
+
+/* pipeline */
+.excerpt { font: 12.5px/1.6 var(--f-mono); background: var(--code-bg); border-radius: 6px; padding: 10px 12px; white-space: pre-wrap; overflow-x: auto; max-height: 420px; }
+.excerpt mark { background: var(--mark); color: inherit; border-radius: 3px; padding: 0 1px; }
+.tbl { overflow-x: auto; }
+.tbl table { border-collapse: collapse; width: 100%; font-size: 13px; }
+.tbl th, .tbl td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.tbl th { font: 600 11px var(--f-body); letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.tbl td.num { font-variant-numeric: tabular-nums; font-family: var(--f-mono); }
+@media (prefers-reduced-motion: no-preference) { .chip-btn, .vrow, nav a { transition: background .15s, border-color .15s, color .15s; } }
+</style>
+
+<header class="top"><div class="wrap">
+  <div class="brand">Quant Auditor<small>Small models that audit trading backtests · IE 624</small></div>
+  <nav aria-label="Views">
+    <a href="#overview" data-view="overview">Overview</a>
+    <a href="#synthetic" data-view="synthetic">Synthetic cases</a>
+    <a href="#real" data-view="real">Real notebooks</a>
+    <a href="#pipeline" data-view="pipeline">Pipeline</a>
+  </nav>
+</div></header>
+
+<main><div class="wrap">
+
+<section class="view stack" id="v-overview">
+  <div class="stack" style="gap:8px">
+    <span class="eyebrow">What the project found</span>
+    <h1>A 4B auditor trained on synthetic backtests matches a frontier model there, and falls behind it on real code</h1>
+    <p class="lede">We trained Qwen3-4B to audit backtest code with tools that run the code (supervised fine-tuning, then GRPO, on free Kaggle GPUs). Every number on this page comes from recorded runs; the other tabs replay them case by case.</p>
+  </div>
+  <div class="facts">
+    <div class="fact"><b>91%</b><span>of 80 public backtest notebooks had at least one methodology flaw (checked by hand against nine flaw types)</span></div>
+    <div class="fact"><b>96% → 6%</b><span>false alarms on clean held-out backtests, untrained vs trained (with tools)</span></div>
+    <div class="fact"><b>97%</b><span>of facts found by the fine-tuned SEC-filing extractor (base model: 21%), 0.1% hallucinated</span></div>
+    <div class="fact"><b>45%</b><span>of strategy runs moved by more than 0.1 Sharpe when 2.4% of their input facts were wrong</span></div>
+  </div>
+  <div class="charts">
+    <div class="chart"><h3>Held-out synthetic backtests</h3><div class="note">Verdict accuracy, reading the code only · 108 episodes per model</div><div id="chart-syn"></div></div>
+    <div class="chart"><h3>121 hand-labelled real notebooks</h3><div class="note">Micro F1 over nine flaw types, code only · bars show 95% bootstrap intervals</div><div id="chart-real"></div></div>
+  </div>
+  <div class="callout">On synthetic code a 600-line rule checker scores 95%, so that test is easy. On real notebooks the rules drop to 41%, and our trained model to 32%: it learned that every backtest has something wrong and flags notebooks that never trade. Claude Sonnet 5.5 with the same tools is the most precise auditor on real code.</div>
+</section>
+
+<section class="view stack" id="v-synthetic" hidden>
+  <div class="stack" style="gap:8px">
+    <span class="eyebrow">Held-out strategy templates</span>
+    <h2>A flaw, its clean twin, and how each auditor answered</h2>
+    <p class="lede">Each case is a matched pair: the flawed backtest and the same code with only the flaw fixed. Pick an auditor on the right to see the lines it flagged and how it investigated.</p>
+  </div>
+  <div class="controls">
+    <div class="chips" id="syn-cases" role="group" aria-label="Case"></div>
+    <div class="seg" id="syn-role" role="group" aria-label="Version"><button type="button" data-role="flawed" aria-pressed="true">Flawed</button><button type="button" data-role="control" aria-pressed="false">Clean twin</button></div>
+  </div>
+  <div class="bench">
+    <div class="pane">
+      <div class="pane-head"><h3 id="syn-title"></h3><span class="meta" id="syn-meta"></span></div>
+      <div class="legend"><span><i style="background:var(--flaw-soft)"></i>Labelled flaw</span><span><i style="background:var(--mark);box-shadow:inset 3px 0 0 var(--accent)"></i>Line flagged by the selected auditor</span></div>
+      <div class="code" id="syn-code"></div>
+      <div><span class="eyebrow">What the backtest printed</span><div class="printed" id="syn-printed"></div></div>
+    </div>
+    <div class="pane">
+      <div><span class="eyebrow">Ground truth</span><div class="tags" id="syn-label" style="margin-top:6px"></div><div class="explain" id="syn-effect" style="margin-top:6px"></div></div>
+      <div class="verdicts" id="syn-verdicts"></div>
+      <div id="syn-steps-wrap" class="stack" style="gap:8px"><span class="eyebrow" id="syn-steps-head"></span><div class="steps" id="syn-steps"></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="view stack" id="v-real" hidden>
+  <div class="stack" style="gap:8px">
+    <span class="eyebrow">Public notebooks · code only</span>
+    <h2>Real notebooks against the hand labels</h2>
+    <p class="lede">These come from open-source backtesting libraries and tutorials. They mostly cannot run outside their original setup, so every auditor reads the code. Green is a flaw the label confirms, red a flaw the label does not have, struck out a labelled flaw the auditor missed.</p>
+  </div>
+  <div class="controls"><label for="real-pick" class="meta">Notebook</label><select id="real-pick" style="font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink);max-width:100%"></select></div>
+  <div class="bench">
+    <div class="pane">
+      <div class="pane-head"><h3 id="real-title"></h3><span class="meta" id="real-meta"></span></div>
+      <div class="legend"><span><i style="background:var(--mark);box-shadow:inset 3px 0 0 var(--accent)"></i>Line flagged by the selected auditor</span></div>
+      <div class="code" id="real-code"></div>
+      <div class="meta" id="real-trunc"></div>
+    </div>
+    <div class="pane">
+      <div class="callout" id="real-why"></div>
+      <div><span class="eyebrow">Hand label</span><div class="tags" id="real-label" style="margin-top:6px"></div></div>
+      <div class="verdicts" id="real-verdicts"></div>
+      <div class="stack" style="gap:6px"><span class="eyebrow" id="real-exp-head"></span><div id="real-exp" class="stack" style="gap:8px"></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="view stack" id="v-pipeline" hidden>
+  <div class="stack" style="gap:8px">
+    <span class="eyebrow">Filing → facts → strategy</span>
+    <h2>Extracting fundamentals, and what extraction errors do to a backtest</h2>
+    <p class="lede">The extractor reads a section of a 10-K or 10-Q and returns each fact with the exact text it came from, so every number can be checked against the filing.</p>
+  </div>
+  <div class="controls"><div class="chips" id="ex-pick" role="group" aria-label="Example"></div></div>
+  <div class="bench">
+    <div class="pane"><div class="pane-head"><h3>Filing excerpt</h3><span class="meta">highlighted: text the extractor cited</span></div><div class="excerpt" id="ex-text"></div></div>
+    <div class="pane"><div class="pane-head"><h3>Extracted facts</h3><span class="meta" id="ex-meta"></span></div><div class="tbl" id="ex-table"></div></div>
+  </div>
+  <div class="chart"><h3>How sensitive are the strategies to wrong facts?</h3><div class="note" id="dose-note"></div><div id="chart-dose"></div></div>
+</section>
+
+</div></main>
+
+<script>
+const MODELS = [
+  ["ours", "GRPO v6", "our trained 4B"],
+  ["claude", "Claude Sonnet 5.5", "prompted, same tools"],
+  ["untrained", "Untrained Qwen3-4B", "same prompt and tools"],
+  ["rules", "Fixed rules", "no model, code only"],
+];
+const NICE = {COSTS_MISSING:"costs missing", SAME_BAR_FILL:"same-bar fill", LOOKAHEAD_SHIFT:"look-ahead", FWD_LABEL_OVERLAP:"label overlap",
+  SHUFFLED_CV:"shuffled CV", FULL_SAMPLE_FIT:"full-sample fit", IN_SAMPLE_REPORT:"in-sample report", HINDSIGHT_UNIVERSE:"hindsight universe", PUBLICATION_LAG:"publication lag"};
+const nice = t => NICE[t] || t;
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const $ = id => document.getElementById(id);
+let D = null;
+
+/* ---------- routing ---------- */
+const VIEWS = ["overview", "synthetic", "real", "pipeline"];
+function show() {
+  const v = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "overview";
+  VIEWS.forEach(n => { $("v-" + n).hidden = n !== v; });
+  document.querySelectorAll("nav a").forEach(a => a.setAttribute("aria-current", a.dataset.view === v ? "page" : "false"));
+}
+window.addEventListener("hashchange", show);
+
+/* ---------- charts ---------- */
+function barChart(el, rows, opts) {
+  const W = 460, rowH = 34, top = 8, left = 150, right = 54, H = top + rows.length * rowH + 26;
+  const x = v => left + (W - left - right) * v / 100;
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opts.label)}">`;
+  [0, 25, 50, 75, 100].forEach(t => { s += `<line class="svg-grid" x1="${x(t)}" x2="${x(t)}" y1="${top}" y2="${H - 22}"/><text class="svg-muted" x="${x(t)}" y="${H - 6}" text-anchor="middle">${t}%</text>`; });
+  rows.forEach((r, i) => {
+    const y = top + i * rowH + 7, h = rowH - 14;
+    const fill = r.ours ? "var(--accent)" : "var(--muted)";
+    s += `<text class="svg-text" x="${left - 10}" y="${y + h / 2 + 4}" text-anchor="end" style="font-weight:${r.ours ? 600 : 400}">${esc(r.name)}</text>`;
+    s += `<rect x="${x(0)}" y="${y}" width="${x(r.v) - x(0)}" height="${h}" rx="3" fill="${fill}" opacity="${r.ours ? 1 : .55}"/>`;
+    if (r.lo != null) s += `<line x1="${x(r.lo)}" x2="${x(r.hi)}" y1="${y + h / 2}" y2="${y + h / 2}" stroke="var(--ink)" stroke-width="1.5"/><line x1="${x(r.lo)}" x2="${x(r.lo)}" y1="${y + 4}" y2="${y + h - 4}" stroke="var(--ink)" stroke-width="1.5"/><line x1="${x(r.hi)}" x2="${x(r.hi)}" y1="${y + 4}" y2="${y + h - 4}" stroke="var(--ink)" stroke-width="1.5"/>`;
+    s += `<text class="svg-text" x="${x(r.hi ?? r.v) + 8}" y="${y + h / 2 + 4}" style="font-variant-numeric:tabular-nums">${r.v}%</text>`;
+  });
+  el.innerHTML = s + "</svg>";
+}
+function doseChart(el, conds) {
+  const inj = conds.filter(c => c.condition.startsWith("inj/mix/")).map(c => ({r: parseFloat(c.condition.split("/")[2]), ...c}));
+  const ext = conds.find(c => c.condition === "extractor"), xb = conds.find(c => c.condition === "xbrl");
+  const W = 1000, H = 340, L = 64, R = 24, T = 20, B = 48;
+  const lx = r => L + (W - L - R) * (Math.log10(r) - Math.log10(0.005)) / (Math.log10(0.6) - Math.log10(0.005));
+  const ymax = 0.2, y = v => T + (H - T - B) * (1 - v / ymax);
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Mean absolute change in Sharpe against the share of wrong facts">`;
+  [0, 0.05, 0.1, 0.15, 0.2].forEach(t => { s += `<line class="svg-grid" x1="${L}" x2="${W - R}" y1="${y(t)}" y2="${y(t)}"/><text class="svg-muted" x="${L - 8}" y="${y(t) + 4}" text-anchor="end">${t.toFixed(2)}</text>`; });
+  [0.01, 0.02, 0.05, 0.1, 0.2, 0.5].forEach(t => { s += `<text class="svg-muted" x="${lx(t)}" y="${H - B + 18}" text-anchor="middle">${Math.round(t * 100)}%</text>`; });
+  s += `<text class="svg-muted" x="${(L + W - R) / 2}" y="${H - 8}" text-anchor="middle">share of the facts the strategies read that are wrong (log scale)</text>`;
+  s += `<text class="svg-muted" transform="translate(14 ${(T + H - B) / 2}) rotate(-90)" text-anchor="middle">mean |change in Sharpe|</text>`;
+  const pts = inj.map(c => `${lx(c.r)},${y(c.mean_abs_d_sharpe)}`).join(" ");
+  s += `<polyline points="${pts}" fill="none" stroke="var(--muted)" stroke-width="2"/>`;
+  inj.forEach(c => { s += `<line x1="${lx(c.r)}" x2="${lx(c.r)}" y1="${y(c.abs_d_ci[0])}" y2="${y(c.abs_d_ci[1])}" stroke="var(--muted)"/><circle cx="${lx(c.r)}" cy="${y(c.mean_abs_d_sharpe)}" r="4" fill="var(--muted)"/>`; });
+  const er = D.pipeline.fact_errors;
+  [[ext, er.extractor.error_rate, "Our extractor", "var(--accent)"], [xb, er.xbrl.error_rate, "XBRL company facts", "var(--warn)"]].forEach(([c, r, name, col], i) => {
+    s += `<line x1="${lx(r)}" x2="${lx(r)}" y1="${y(c.abs_d_ci[0])}" y2="${y(c.abs_d_ci[1])}" stroke="${col}" stroke-width="2"/><rect x="${lx(r) - 5}" y="${y(c.mean_abs_d_sharpe) - 5}" width="10" height="10" fill="${col}"/>`;
+    s += `<text class="svg-text" x="${lx(r) + (i ? -10 : 10)}" y="${y(c.mean_abs_d_sharpe) - 10}" text-anchor="${i ? "end" : "start"}" style="fill:${col};font-weight:600">${name}</text>`;
+  });
+  s += `<text class="svg-muted" x="${lx(0.5) - 6}" y="${y(inj[inj.length - 1].mean_abs_d_sharpe) - 10}" text-anchor="end">random errors injected</text>`;
+  el.innerHTML = s + "</svg>";
+}
+
+/* ---------- code panes ---------- */
+function codeTable(code, labSpans, picked) {
+  const rows = code.split("\n").map(ln => {
+    const m = ln.match(/^\s*(\d+)\|\s?(.*)$/);
+    return m ? [parseInt(m[1]), m[2]] : [null, ln];
+  });
+  const inSpan = n => labSpans.some(([a, b]) => n >= a && n <= b);
+  return "<table>" + rows.map(([n, t]) => `<tr class="${n != null && inSpan(n) ? "lab " : ""}${n != null && picked.has(n) ? "pick" : ""}" ${n != null ? `id="L${n}"` : ""}><td class="n">${n ?? ""}</td><td>${esc(t) || " "}</td></tr>`).join("") + "</table>";
+}
+function scrollToLine(box, n) {
+  const row = box.querySelector(`#L${n}`);
+  if (row) box.scrollTop = Math.max(0, row.offsetTop - box.clientHeight / 3);
+}
+function verdictPill(v) { return v ? `<span class="pill ${v}">${v}</span>` : `<span class="pill none">no answer</span>`; }
+
+/* ---------- synthetic ---------- */
+const S = {c: 0, role: "flawed", model: "ours"};
+function renderSyn() {
+  const cs = D.synthetic[S.c], it = cs.items.find(i => i.role === S.role);
+  $("syn-cases").querySelectorAll("button").forEach((b, i) => b.setAttribute("aria-pressed", i === S.c));
+  $("syn-role").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.role === S.role));
+  $("syn-title").textContent = S.role === "flawed" ? cs.title : cs.title + " · fixed";
+  $("syn-meta").textContent = `template ${it.template} (${it.family}) · held out from training`;
+  const lab = it.label, labTypes = new Set(lab.map(l => l.flaw_type));
+  const spans = lab.map(l => l.span || [l.line, l.line]);
+  const mm = it.models[S.model];
+  const picked = new Set((mm?.findings || []).map(f => f.line).filter(Boolean));
+  $("syn-code").innerHTML = codeTable(it.code, spans, picked);
+  $("syn-printed").textContent = it.printed || "(nothing printed)";
+  $("syn-label").innerHTML = lab.length ? lab.map(l => `<span class="tag label">${nice(l.flaw_type)} · line ${l.line} · ${l.severity}</span>`).join("") : `<span class="pill clean">clean</span><span class="meta">same code with the flaw fixed</span>`;
+  const e = lab[0]?.effect;
+  $("syn-effect").textContent = !e ? "A good auditor calls this version clean." :
+    e.break_even_bps != null ? `Measured: the strategy breaks even at ${e.break_even_bps.toFixed(0)} bps of cost per trade.` :
+    e.delta != null ? `Measured by running both versions: the flaw changes the Sharpe ratio by ${(e.delta >= 0 ? "+" : "") + e.delta.toFixed(2)}${e.z != null ? ` (z = ${e.z.toFixed(1)})` : ""}.` : "";
+  $("syn-verdicts").innerHTML = MODELS.map(([k, name, sub]) => {
+    const m = it.models[k];
+    const types = new Set((m?.findings || []).map(f => f.flaw_type));
+    const right = m && ((m.verdict === "flawed") === (S.role === "flawed")) && [...labTypes].every(t => types.has(t)) && [...types].every(t => labTypes.has(t));
+    const tags = [...types].map(t => `<span class="tag ${labTypes.has(t) ? "right" : "wrong"}">${nice(t)}</span>`).join("") + [...labTypes].filter(t => !types.has(t)).map(t => `<span class="tag missed">${nice(t)}</span>`).join("");
+    return `<button type="button" class="vrow" data-model="${k}" aria-pressed="${k === S.model}"><span class="vname">${name}<small>${sub}${m && k !== "rules" ? ` · ${m.calls} tool call${m.calls === 1 ? "" : "s"}` : ""}</small></span><span class="tags">${verdictPill(m?.verdict)}${tags}<span class="${right ? "mark-ok" : "mark-bad"}">${right ? "✓ correct" : "✗ wrong"}</span></span></button>`;
+  }).join("");
+  $("syn-verdicts").querySelectorAll(".vrow").forEach(b => b.onclick = () => { S.model = b.dataset.model; renderSyn(); });
+  const steps = it.steps[S.model] || [];
+  $("syn-steps-wrap").hidden = !(S.model === "ours" || S.model === "claude");
+  $("syn-steps-head").textContent = S.model === "ours" ? "How our model investigated" : "How Claude investigated";
+  $("syn-steps").innerHTML = (S.model === "claude" ? `<div class="explain">Claude's reasoning text is not returned by the model proxy; its tool calls and answer are.</div>` : "") +
+    steps.map(st => `<div class="step">${st.text ? `<div class="think">${esc(st.text.trim())}</div>` : ""}<div class="tool">→ ${esc(st.tool)}${st.tool !== "submit_audit" ? "(" + esc(st.args) + ")" : ""}</div>${st.obs ? `<details><summary>tool result</summary><pre>${esc(st.obs)}</pre></details>` : ""}</div>`).join("") +
+    ((mm?.findings || []).map(f => f.explanation ? `<div class="explain"><b>${nice(f.flaw_type)}, line ${f.line}:</b> ${esc(f.explanation)}</div>` : "").join(""));
+  const first = picked.size ? Math.min(...picked) : spans[0]?.[0];
+  if (first) scrollToLine($("syn-code"), first);
+}
+
+/* ---------- real ---------- */
+const Rr = {i: 0, model: "ours"};
+function renderReal() {
+  const nb = D.real[Rr.i];
+  $("real-pick").value = String(Rr.i);
+  $("real-title").textContent = nb.notebook;
+  $("real-meta").textContent = `${nb.repo} · ${nb.library} · ${nb.simulates_pnl ? "simulates trading P&L" : "does not trade"}`;
+  const picked = new Set((nb.models[Rr.model]?.findings || []).map(f => f.line).filter(Boolean));
+  $("real-code").innerHTML = codeTable(nb.code, [], picked);
+  $("real-trunc").textContent = nb.code_lines > 450 ? `Showing the first 450 of ${nb.code_lines} code lines.` : `${nb.code_lines} code lines.`;
+  $("real-why").textContent = nb.why;
+  const yes = new Set(nb.label_yes), unc = new Set(nb.label_unclear);
+  $("real-label").innerHTML = (nb.label_yes.length ? nb.label_yes.map(t => `<span class="tag label">${nice(t)}</span>`).join("") : `<span class="pill clean">no flaw</span>`) +
+    nb.label_unclear.map(t => `<span class="tag unclear">${nice(t)}?</span>`).join("");
+  $("real-verdicts").innerHTML = MODELS.map(([k, name, sub]) => {
+    const m = nb.models[k], types = new Set((m?.findings || []).map(f => f.flaw_type));
+    const tags = [...types].map(t => `<span class="tag ${yes.has(t) ? "right" : unc.has(t) ? "unclear" : "wrong"}">${nice(t)}</span>`).join("") + [...yes].filter(t => !types.has(t)).map(t => `<span class="tag missed">${nice(t)}</span>`).join("");
+    return `<button type="button" class="vrow" data-model="${k}" aria-pressed="${k === Rr.model}"><span class="vname">${name}<small>${sub}</small></span><span class="tags">${verdictPill(m?.verdict)}${tags || ""}</span></button>`;
+  }).join("");
+  $("real-verdicts").querySelectorAll(".vrow").forEach(b => b.onclick = () => { Rr.model = b.dataset.model; renderReal(); });
+  const fs = nb.models[Rr.model]?.findings || [];
+  $("real-exp-head").textContent = fs.length ? `What ${MODELS.find(m => m[0] === Rr.model)[1]} wrote` : "";
+  $("real-exp").innerHTML = fs.map(f => `<div class="explain"><b>${nice(f.flaw_type)}${f.line ? ", line " + f.line : ""}:</b> ${esc(f.explanation || "")}</div>`).join("");
+  if (picked.size) scrollToLine($("real-code"), Math.min(...picked)); else $("real-code").scrollTop = 0;
+}
+
+/* ---------- pipeline ---------- */
+let EX = 0;
+const fmtNum = (v, s) => { const n = Number(v) * Number(s || 1); return Math.abs(n) >= 1e6 ? (n / 1e6).toLocaleString(undefined, {maximumFractionDigits: 1}) + "M" : n.toLocaleString(undefined, {maximumFractionDigits: 2}); };
+function renderEx() {
+  const e = D.pipeline.examples[EX];
+  $("ex-pick").querySelectorAll("button").forEach((b, i) => b.setAttribute("aria-pressed", i === EX));
+  let txt = esc(e.excerpt);
+  const spans = [...new Set(e.pred.map(f => f.source_span).filter(Boolean))].sort((a, b) => b.length - a.length);
+  spans.forEach(sp => { const s = esc(sp); if (s && txt.includes(s)) txt = txt.split(s).join(`\u0000${s}\u0001`); });
+  $("ex-text").innerHTML = txt.replace(/\u0000/g, "<mark>").replace(/\u0001/g, "</mark>");
+  const key = f => f.concept + "|" + Math.round(Number(f.value) * Number(f.scale || 1) * 100);
+  const gold = new Map(e.gold.map(f => [f.concept, f])), predK = new Set(e.pred.map(key)), goldK = new Set(e.gold.map(key));
+  const concepts = [...new Set([...e.gold.map(f => f.concept), ...e.pred.map(f => f.concept)])];
+  const base = e.base ? new Map(e.base.map(f => [f.concept, f])) : null;
+  $("ex-meta").textContent = e.all_right ? "matches the labels" : "differs from the labels";
+  $("ex-table").innerHTML = `<table><tr><th>Concept</th><th>Label</th><th>Extractor</th>${base ? "<th>Base model</th>" : ""}</tr>` + concepts.map(c => {
+    const g = gold.get(c), p = e.pred.find(f => f.concept === c), b = base?.get(c);
+    const pc = p ? (goldK.has(key(p)) ? "mark-ok" : g ? "mark-bad" : "") : "";
+    const bc = b ? (goldK.has(key(b)) ? "mark-ok" : g ? "mark-bad" : "") : "";
+    return `<tr><td>${esc(c)}</td><td class="num">${g ? fmtNum(g.value, g.scale) : "—"}</td><td class="num"><span class="${pc}">${p ? fmtNum(p.value, p.scale) : "—"}</span>${p && !g ? ' <span class="meta">(not in labels)</span>' : ""}</td>${base ? `<td class="num"><span class="${bc}">${b ? fmtNum(b.value, b.scale) : "—"}</span></td>` : ""}</tr>`;
+  }).join("") + "</table>";
+}
+
+/* ---------- boot ---------- */
+async function boot() {
+  show();
+  try { D = await (await fetch("data.json")).json(); }
+  catch (err) { document.querySelector("main .wrap").insertAdjacentHTML("afterbegin", `<p class="callout">The case data did not load (${esc(err.message)}). Reload the page to try again.</p>`); return; }
+  barChart($("chart-syn"), [{name: "Fixed rules", v: 95}, {name: "Untrained Qwen3-4B", v: 54}, {name: "Claude Sonnet 5.5", v: 94}, {name: "GRPO v6 (ours)", v: 83, ours: true}], {label: "Synthetic accuracy"});
+  barChart($("chart-real"), [{name: "Fixed rules", v: 41, lo: 32, hi: 50}, {name: "Untrained Qwen3-4B", v: 43, lo: 36, hi: 50}, {name: "Claude Sonnet 5.5", v: 65, lo: 56, hi: 72}, {name: "GRPO v6 (ours)", v: 32, lo: 25, hi: 39, ours: true}], {label: "Real-notebook micro F1"});
+  $("syn-cases").innerHTML = D.synthetic.map((c, i) => `<button type="button" class="chip-btn" aria-pressed="false">${esc(nice(c.flaw))}</button>`).join("");
+  $("syn-cases").querySelectorAll("button").forEach((b, i) => b.onclick = () => { S.c = i; S.role = "flawed"; renderSyn(); });
+  $("syn-role").querySelectorAll("button").forEach(b => b.onclick = () => { S.role = b.dataset.role; renderSyn(); });
+  $("real-pick").innerHTML = D.real.map((n, i) => `<option value="${i}">${esc(n.notebook)} (${esc(n.library)})</option>`).join("");
+  $("real-pick").onchange = e => { Rr.i = parseInt(e.target.value); renderReal(); };
+  $("ex-pick").innerHTML = D.pipeline.examples.map((e, i) => `<button type="button" class="chip-btn" aria-pressed="false">${e.id.includes("balance") ? "Balance sheet" : e.id.includes("income") ? "Income statement" : "Cash flows"} ${i + 1}</button>`).join("");
+  $("ex-pick").querySelectorAll("button").forEach((b, i) => b.onclick = () => { EX = i; renderEx(); });
+  const p = D.pipeline;
+  $("dose-note").textContent = `${p.companies} companies the extractor never saw, annual profitability strategies, ${p.period[0].slice(0, 4)}–${p.period[1].slice(0, 4)}, 40 runs per table, compared with the same strategy on verified values. Bars: 95% intervals.`;
+  doseChart($("chart-dose"), p.conditions);
+  renderSyn(); renderReal(); renderEx();
+}
+boot();
+</script>

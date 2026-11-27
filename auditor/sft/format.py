@@ -1,4 +1,4 @@
-"""Prompt and target for one auditor SFT example (context.md sections 6 and 8).
+"""Prompt and target for one auditor SFT example (the design notes sections 6 and 8).
 
 **Prompt** (system + user). The user message holds only what an auditor would see: the code
 with line numbers, the result the code reports, and the output of every applicable

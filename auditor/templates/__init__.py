@@ -1,4 +1,4 @@
-"""Strategy templates (context.md section 5.1): 13 clean templates in 4 families, two of them
+"""Strategy templates (the design notes section 5.1): 13 clean templates in 4 families, two of them
 in the library code style (``backtesting.py``, :mod:`.library`), in ``TEMPLATES``; and the
 pipeline's fundamental templates (:mod:`.fundamental`, on the fundamentals table and its
 companies' prices) in ``FUNDAMENTAL_TEMPLATES``, kept apart so the auditor datasets and their

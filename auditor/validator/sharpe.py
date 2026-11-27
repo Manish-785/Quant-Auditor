@@ -1,4 +1,4 @@
-"""How much a Sharpe ratio can be trusted (context.md section 6.4).
+"""How much a Sharpe ratio can be trusted (the design notes section 6.4).
 
 All Sharpe ratios here are **per period** (daily for our backtests), not annualised, because
 that is how the formulas are written; ``annualise`` converts for display.

@@ -1,4 +1,4 @@
-"""Audit tools that work on any backtest code (context.md section 6.5).
+"""Audit tools that work on any backtest code (the design notes section 6.5).
 
 The multi-turn auditor reads code and calls these tools; every tool runs the code in the
 sandbox (:mod:`auditor.sandbox`) with the market-data stand-in, so it needs nothing
