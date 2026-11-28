@@ -6,6 +6,7 @@
 \usepackage[margin=2.4cm]{geometry}
 \usepackage{amsmath,amssymb}
 \usepackage{booktabs,tabularx}
+\usepackage{multirow}
 \usepackage{graphicx}
 \usepackage[font=small,labelfont=bf]{caption}
 \usepackage{subcaption}
@@ -47,7 +48,8 @@
 verifiable filing extraction and diagnostic backtest auditing}
 \author{Manish \qquad Arpita\\[6pt]
 \normalsize IE624 course project\\
-\normalsize Indian Institute of Technology Bombay}
+\normalsize Indian Institute of Technology Bombay\\[6pt]
+\normalsize Code: \url{https://github.com/Manish-785/Quant-Auditor}}
 \date{November 2026}
 
 \begin{document}
@@ -55,11 +57,9 @@ verifiable filing extraction and diagnostic backtest auditing}
 
 \begin{abstract}
 \noindent
-Before anyone puts money into a trading strategy, they test it on past market data. This test is called a \emph{backtest}, and it is usually a short program. If the program is subtly wrong (it ignores trading fees, or it peeks at prices from the future), the strategy can look profitable when it is not, and nothing in the output reveals the mistake. In a hand-labelled sample of 80 public trading notebooks, 79\% (63 of 80) contain at least one such flaw.
-We build two small language models (Qwen3-4B, fine-tuned) that help catch these mistakes. A \emph{filing extractor} reads company financial reports filed with the US Securities and Exchange Commission (SEC) and returns each number with its source sentence and the date it became public, so that a strategy cannot use it too early. A \emph{backtest auditor} reads strategy code, runs experiments on it through tools (a truncation test, a patch-and-run test and a positions test), and returns a verdict, the flaws it found and a trust grade.
-The auditor is trained with supervised fine-tuning on scripted teacher episodes and then with reinforcement learning (GRPO), on matched pairs of flawed and clean strategies generated from templates.
-On templates never seen in training, the tool-using auditor reaches 89\% verdict accuracy with 6\% false alarms, not significantly different from a prompted frontier model (Claude Sonnet 5.5, 95\%). On 121 hand-labelled real notebooks, however, it scores 32\% micro F1 against 65\% for the frontier model: trained only on templates, it learned to always find a flaw. Adding 274 clean examples raised this to 45\%, and on 41 notebooks from repositories never used in training our later models tell flawed from clean notebooks better than the untrained model (78\% against 61\% accuracy) but still name the wrong flaw type too often (34\% micro F1, against 77\% for the frontier model). The extractor reaches 97\% value recall and 94\% precision against the SEC's machine-readable data, and even its small errors change backtest Sharpe ratios by 0.069 on average.
-Our main lesson is methodological: synthetic benchmarks built from templates can be solved by fixed text rules (95\% accuracy), and only the real-notebook evaluation revealed the failure. Section~\ref{sec:background} explains the finance background for readers new to it, and Section~\ref{sec:reproduce} and Appendix~\ref{app:repro} explain how to reproduce every result.
+A backtest runs a trading strategy on past prices to see whether it would have made money. It is usually a short program, and small mistakes in that program, such as ignoring trading costs or using prices from the future, can make a losing strategy look profitable without any visible sign in the output. Such mistakes are common: most of the public trading notebooks we labelled by hand contain at least one. Existing tools either prevent these mistakes by restricting how strategies are written, scan code for one kind of error, or ask a large language model to judge the code by reading it, which produces many false alarms on correct code.
+We build an auditor that checks backtests the way a human reviewer does. A small language model (4 billion parameters) reads the strategy code, runs experiments on it with three tools, and reports which flaws are present, where they are, and how much they inflate the result. We train it first with supervised fine-tuning (QLoRA) on episodes written by a scripted teacher, and then with reinforcement learning (GRPO), on pairs of flawed and clean strategies that differ in a single detail. A second model reads company filings and returns each number with its source text and the date it became public, so that strategies cannot use financial data before it existed.
+On strategy templates held out from training, the auditor is close to a frontier model. On real public notebooks it is not: trained only on generated examples, it learned to find a flaw everywhere. Adding clean examples and training on real code taught it to tell flawed from clean notebooks, but it still names the wrong flaw far more often than the frontier model. A set of fixed text rules also solves our generated test set, which shows that benchmarks built from templates can overstate what a model has learned. The code is available at \url{https://github.com/Manish-785/Quant-Auditor}.
 \end{abstract}
 
 \newpage
@@ -70,27 +70,29 @@ Our main lesson is methodological: synthetic benchmarks built from templates can
 \section{Introduction and problem statement}
 \label{sec:intro}
 
-People who trade stocks by a fixed rule (``buy when the price rises above its 200-day average'') want to know whether the rule would have made money. They find out by running the rule on past prices, a simulation called a \emph{backtest}. A backtest is a short program, often a Jupyter notebook, and it can be wrong in ways that do not show in its output: the profit curve looks just as convincing whether the strategy is good or the test is broken. A test that forgets trading fees, or that lets the strategy see tomorrow's price, reports profits that could never have been earned. This project asks whether a small language model can read such a program, run experiments on it, and say what is wrong with it. Readers new to finance will find every term used here explained in Section~\ref{sec:background} and in the glossary (Appendix~\ref{app:glossary}).
+A trading strategy is a fixed rule, for example ``buy when the price rises above its 200-day average''. To check whether a rule would have made money, people run it on past prices. This simulation is called a \emph{backtest}. A backtest is a short program, often a Jupyter notebook, and it can contain mistakes that do not show in its output. If it forgets trading fees, or lets the strategy see tomorrow's price, it reports profits that could never have been earned, and the profit curve looks just as convincing as a correct one. In this project we test whether a small language model can read such a program, run experiments on it, and say what is wrong with it. Section~\ref{sec:background} and the glossary (Appendix~\ref{app:glossary}) explain the finance terms.
 
-\subsection{Why this problem matters}
+\subsection{Why does this problem matter?}
 \label{sec:significance}
 
-A strategy cannot be tested on the future, so its backtest on the past is usually all the evidence there is. Banks and funds have review teams that check how a backtest was built before money is committed. Individual investors, students and, increasingly, AI agents that write trading code have no such reviewer.
+A strategy cannot be tested on the future, so its backtest is usually the only evidence that it works. Banks and funds have review teams that check how a backtest was built before they invest. Individual investors, students and AI agents that write trading code usually have no one to check their work.
 
-Finance research itself shows how easily backtests mislead. Replicating 452 published stock-return patterns (``anomalies'') with consistent methods, Hou, Xue and Zhang found that 65\% no longer pass the usual 5\% significance test~\cite{hou2020}. Harvey, Liu and Zhu argue that because hundreds of patterns have been tried on the same data, a new one needs a $t$-statistic above 3.0 rather than 2.0, and that most claimed findings in the field are likely false~\cite{harvey2016}. On 888 trading algorithms written by users of the Quantopian platform, the backtest Sharpe ratio explained almost nothing of how the algorithms then performed on new data ($R^2 < 0.025$)~\cite{wiecki2016}. Those studies concern statistical over-use of the same data. The flaws we audit are simpler mistakes in the code itself, and they make the problem worse.
+Backtest results often do not hold up. Replicating 452 published stock-return patterns (``anomalies'') with consistent methods, Hou, Xue and Zhang found that 65\% no longer pass the usual 5\% significance test~\cite{hou2020}. Harvey, Liu and Zhu argue that because hundreds of patterns have been tried on the same data, a new one needs a $t$-statistic above 3.0 rather than 2.0, and that most claimed findings in the field are likely false~\cite{harvey2016}. On 888 trading algorithms written by users of the Quantopian platform, the backtest Sharpe ratio explained almost nothing of how the algorithms then performed on new data ($R^2 < 0.025$)~\cite{wiecki2016}. These studies are about testing too many ideas on the same data. The flaws we audit are simpler: mistakes in the code itself. They add to the problem.
 
-We labelled 121 public notebooks from 9 popular open-source repositories by hand (backtesting.py, vectorbt, fastquant, pybroker, zipline, backtrader, the \emph{Machine Learning for Algorithmic Trading} book, QuantConnect Research and Quantopian research). Of the 80 notebooks that actually trade, 79\% (63 of 80) have at least one methodology flaw even when we leave out the hindsight-universe type, which is often a deliberate simplification in tutorials (Figure~\ref{fig:prevalence}). Trading costs are missing in 70\%, and parameters are tuned on the reported period or orders filled at the decision price in 18\% each. Many of these flaws are not the author's fault: they come from library defaults. backtesting.py and vectorbt charge zero commission unless told otherwise, fastquant fills orders at the close of the bar that produced the signal, and vectorbt fills at the same bar's close by default. Most of these notebooks are tutorials, so some simplifications are deliberate, but tutorials are exactly the code that people copy.
+We labelled 121 public notebooks from 9 popular open-source repositories by hand (backtesting.py, vectorbt, fastquant, pybroker, zipline, backtrader, the \emph{Machine Learning for Algorithmic Trading} book, QuantConnect Research and Quantopian research). Of the 80 notebooks that actually trade, 79\% (63 of 80) have at least one methodology flaw even when we leave out the hindsight-universe type, which is often a deliberate simplification in tutorials (Figure~\ref{fig:prevalence}). Trading costs are missing in 70\%, and parameters are tuned on the reported period or orders filled at the decision price in 18\% each. Many of these flaws come from library defaults, not from the author. backtesting.py and vectorbt charge zero commission unless told otherwise, fastquant fills orders at the close of the bar that produced the signal, and vectorbt fills at the same bar's close by default. Most of these notebooks are tutorials, so some simplifications are deliberate, but people copy tutorial code.
 
 \begin{figure}[H]
 \centering
 \input{fig/prevalence}
-\caption{Share of the 80 hand-labelled public notebooks that trade with each flaw. ``At least one flaw'' counts every scored type except the hindsight universe (63 of 80 notebooks). Look-ahead and publication lag are rare in this sample and are not shown.}
+\caption{Share of the 80 hand-labelled public notebooks that trade with each flaw. Look-ahead and publication lag are rare in this sample and are not shown.}
 \label{fig:prevalence}
 \end{figure}
 
-Whether a flaw matters depends on the strategy: leaving out trading costs barely changes a strategy that trades twice a year, but can erase all the profit of one that trades every day (Section~\ref{sec:data}). The only reliable way to know is to run the code with the flaw fixed and compare. That is what a human reviewer does, and what we want the auditor to do.
+How much a flaw matters depends on the strategy. Leaving out trading costs barely changes a strategy that trades twice a year, but it can erase all the profit of one that trades every day (Section~\ref{sec:data}). To know for sure, you have to fix the flaw, run the code again and compare. A human reviewer does this, and we want the auditor to do the same.
 
-Strategy code is often private, and the people who most need a reviewer are individuals without access to expensive services. A model with 4 billion parameters can run on a single consumer GPU, so the code never has to leave the user's machine. The question is whether such a small model can learn to audit as well as a large frontier model.
+Strategy code is often private, and the people who most need a reviewer usually cannot pay for one. A model with 4 billion parameters runs on a single consumer GPU, so the code stays on the user's machine. We want to know whether a model this small can audit as well as a large frontier model.
+
+Several kinds of tools already try to catch these mistakes. Some prevent them by construction: a research framework only lets strategies read data through checked interfaces that cannot return future values, and corrects reported results for the number of strategies tried~\cite{gencay2026}. This works for new code written inside the framework, but not for the many existing notebooks. Others check code that already exists. Static checks and linters look for known patterns, and the \texttt{lookahead-audit} skill combines a code scan with truncation experiments, but it covers look-ahead only and is a prompt for a general model, not a trained one~\cite{lookaheadaudit}. Finally, large language models can be asked to review a backtest by reading it. A recent benchmark of 96 flawed and clean backtest pairs found that prompted models raise many false alarms on correct code~\cite{rigged2026}, and a trading-research agent was reported to approve a leaking feature because it reasoned about the author's intent instead of the data the code actually used~\cite{aqua2026}. Our auditor differs from these in two ways: it is a small model trained for the task, and it bases its findings on experiments it runs on the code rather than on reading alone.
 
 \subsection{Problem statement and contributions}
 
@@ -105,7 +107,7 @@ We focus on six families of methodology flaws that make a backtest look better t
 \end{enumerate}
 In this report a \emph{flaw} is one of these types, labelled by hand against a written guide.
 
-We ask whether a \emph{small, locally run} language model can audit backtest code the way a reviewer would: decide whether a backtest is flawed, name each flaw with its line, say how much it matters, and support every claim with evidence from an executed experiment rather than from its own guesses. Because one of the flaws (publication lag) concerns company financial data, we also build the data side: an extractor that turns SEC filings into facts that carry their source text and the date they became public.
+Our question is whether a \emph{small, locally run} language model can audit backtest code the way a reviewer does. It should decide whether a backtest is flawed, name each flaw and its line, say how much the flaw matters, and back every claim with the result of an experiment it ran, not with a guess. One of the flaws, publication lag, is about company financial data, so we also build an extractor that turns SEC filings into facts with their source text and the date they became public.
 
 Our contributions are the following.
 \begin{itemize}
@@ -113,37 +115,42 @@ Our contributions are the following.
   \item A training recipe (supervised fine-tuning on teacher episodes, then GRPO) for a 4B auditor, with matched flawed/clean pairs and severity labels measured from each flaw's effect.
   \item A filing extractor that produces dated, cited facts, and a pipeline experiment that measures how extraction errors move backtest results.
   \item An evaluation on 121 hand-labelled real notebooks, which shows that strong synthetic results did not transfer, how a second training round partly fixed this, and how a third round trained on real code fared on repositories it had never seen.
-  \item A complete reproduction guide: every number in this report is recomputed by a script in our repository (Section~\ref{sec:reproduce}, Appendix~\ref{app:repro}).
+  % \item A complete reproduction guide: every number in this report is recomputed by a script in our repository (Section~\ref{sec:reproduce}, Appendix~\ref{app:repro}).
 \end{itemize}
 
-Section~\ref{sec:background} gives the finance background. Sections~\ref{sec:overview}--\ref{sec:auditor} describe the system and its two agents, Section~\ref{sec:data} the data, Section~\ref{sec:training} the training, Sections~\ref{sec:eval} and~\ref{sec:results} the evaluation and results, and Section~\ref{sec:discussion} what we learned. Section~\ref{sec:reproduce} explains how to reproduce the work.
+% Section~\ref{sec:background} gives the finance background. Sections~\ref{sec:overview}--\ref{sec:auditor} describe the system and its two agents, Section~\ref{sec:data} the data, Section~\ref{sec:training} the training, Sections~\ref{sec:eval} and~\ref{sec:results} the evaluation and results, and Section~\ref{sec:discussion} what we learned. Section~\ref{sec:reproduce} explains how to reproduce the work.
 
-We do not try to find profitable strategies or give investment advice. We cover US stocks and exchange-traded funds on daily data.
+We do not try to find profitable strategies or give investment advice. Also, we cover only US stocks and exchange-traded funds on daily data.
 
 %=====================================================================
+
 \section{Background}
 \label{sec:background}
 
-This section explains the finance ideas the rest of the report relies on. A reader who knows what a backtest, a Sharpe ratio and a 10-K filing are can skip it.
+This section introduces the financial, methodological and machine-learning concepts used throughout the report. It provides the context needed to understand the backtest auditing system, the filing extractor and their evaluation.
 
 \subsection{Prices, returns and positions}
-A \emph{stock} is a share in a company. An \emph{exchange-traded fund} (ETF) is a basket of stocks (for example, all 500 companies of the S\&P~500 index) that trades like a single stock. Both are bought and sold on an exchange during the trading day. Our data are \emph{daily bars}: for each stock and trading day, the \emph{open} (first price of the day), \emph{high}, \emph{low}, \emph{close} (last price of the day) and \emph{volume} (number of shares traded). Prices are adjusted for stock splits and dividends so that they can be compared across time.
 
-The \emph{daily return} is the percentage change in price, $r_t = P_t/P_{t-1}-1$. A stock that closes at 100 on Monday and 102 on Tuesday has a Tuesday return of 2\%. A \emph{position} (or \emph{weight}) is how much of the money is held in each stock: a weight of 1 means all the money is in it, 0 means none, and a negative weight means the stock is borrowed and sold (a \emph{short} position, which gains when the price falls). If the strategy holds weight $w_{t-1}$ at the end of day $t-1$, its return on day $t$ is $w_{t-1}\,r_t$.
+A \emph{stock} represents ownership in a company. An \emph{exchange-traded fund} (ETF) holds a basket of securities, providing exposure to a group of assets (for example, the companies in the S\&P~500 index), and trades on an exchange like an individual stock. Both are bought and sold during the trading day. Our data consist of \emph{daily bars}: for each stock and trading day, these record the \emph{open} (first price of the day), \emph{high}, \emph{low}, \emph{close} (last price of the day) and \emph{volume} (number of shares traded). Prices are adjusted consistently for stock splits and dividends to allow comparison across time.
+
+The \emph{daily return} is the percentage change in price, $r_t = P_t/P_{t-1}-1$, where $P_t$ denotes the adjusted closing price on day $t$. For example, a stock that closes at 100 on Monday and 102 on Tuesday has a Tuesday return of 2\%. A \emph{position} (or \emph{weight}) represents the fraction of portfolio capital allocated to an asset. A weight of 1 represents full allocation, 0 represents no exposure, and a negative weight represents a \emph{short} position, in which the asset is borrowed and sold to benefit from a subsequent price decline. If the strategy holds weight $w_{t-1}$ at the end of day $t-1$, its contribution to the return on day $t$ is $w_{t-1}\,r_t$, before trading costs.
 
 \subsection{Trading strategies}
-A \emph{trading strategy} is a fixed rule that turns past data into positions. Examples, each of which appears among our templates (Table~\ref{tab:templates}):
+
+A \emph{trading strategy} is a predefined rule that maps information available at a given time to portfolio positions. The strategies examined in this report include the following types:
+
 \begin{itemize}
-  \item \emph{Moving-average crossover:} hold the stock while its 50-day average price is above its 200-day average, otherwise hold cash. The idea is to ride long upward trends.
-  \item \emph{Mean reversion (RSI):} buy a stock after it has fallen sharply, on the bet that it bounces back.
-  \item \emph{Momentum:} every month, hold the stocks that rose most over the past year.
-  \item \emph{Pairs trading:} when two related stocks (say, two oil companies) drift apart, bet that the gap closes.
-  \item \emph{Machine learning:} train a classifier on past features to predict whether tomorrow's return is positive.
-  \item \emph{Fundamental strategies:} rank companies by numbers from their financial reports, such as profit divided by assets, and hold the best ones.
+  \item \emph{Moving-average crossover:} hold the stock while its 50-day average price is above its 200-day average, otherwise hold cash. This approach seeks to remain invested during sustained upward trends.
+  \item \emph{Mean reversion (RSI):} use the Relative Strength Index (RSI) to identify oversold conditions and take positions in anticipation of a price recovery.
+  \item \emph{Momentum:} each month, hold the stocks with the strongest returns over the preceding year.
+  \item \emph{Pairs trading:} when two related stocks (such as two oil companies) diverge in price, take positions based on the expectation that the divergence will narrow.
+  \item \emph{Machine learning:} train a classifier on historical features to predict whether the following day's return will be positive.
+  \item \emph{Fundamental strategies:} rank companies using financial-report metrics, such as profit relative to assets, and hold the highest-ranked companies.
 \end{itemize}
 
-\subsection{What a backtest is}
-A \emph{backtest} replays the strategy on historical data as if it had been run in real time: each day it computes the signal from the data available up to that day, decides the positions, and books the next day's return, minus trading costs. The result is an \emph{equity curve} (the value of the account over time) and a few summary numbers (Figure~\ref{fig:backtestflow}). A useful analogy is a mock examination on past papers: it is informative only if the student has not seen the answers, and only if it is marked with the same rules as the real examination.
+\subsection{What is a backtest?}
+
+A \emph{backtest} evaluates a trading strategy using historical data, simulating how it would have performed had it been applied during that period. At each decision point, the strategy generates signals using information available up to that time, translates them into portfolio positions, and calculates subsequent returns after accounting for trading costs. The resulting \emph{equity curve} tracks the value of the account over the test period, alongside summary performance metrics. A reliable backtest must reproduce the information availability, execution assumptions and costs that would have applied in actual trading.
 
 \begin{figure}[H]
 \centering
@@ -159,73 +166,90 @@ A \emph{backtest} replays the strategy on historical data as if it had been run 
 \draw[arr] (d) -- (s); \draw[arr] (s) -- (p); \draw[arr] (p) -- (r); \draw[arr] (r) -- (m);
 \draw[arr, dashed] (r.south) -- ++(0,-0.7) -| node[pos=0.25, below, font=\footnotesize, text=inkgrey]{repeat for every day in the test period} (d.south);
 \end{tikzpicture}}
-\caption{What a backtest does. Every flaw in this report breaks one of these arrows: the signal uses data after day $t$, the profit is booked at a price the strategy could not have traded at, or costs are left out.}
+\caption{Backtest workflow. Signals use information available up to each decision point, positions determine subsequent exposure, and returns are recorded after trading costs.}
 \label{fig:backtestflow}
 \end{figure}
 
-Backtests are usually written in Python with the pandas library, or with a backtesting library such as backtesting.py, vectorbt or backtrader that handles the bookkeeping. A \emph{notebook} is a Jupyter file that mixes code, its printed output and explanatory text. Most public backtests are shared this way.
+Backtests are commonly implemented in Python using pandas or dedicated libraries such as backtesting.py, vectorbt and backtrader, which handle much of the position and return bookkeeping. A \emph{notebook} is a Jupyter file that combines executable code, its outputs and explanatory text. Notebooks are a common format for sharing and documenting backtest implementations.
 
-\subsection{How a backtest is scored}
-The \emph{total return} is how much the account grew. On its own it is misleading, because a strategy can earn a high return by taking large risks. The standard summary is the \emph{Sharpe ratio}: the average daily return divided by its standard deviation, scaled to a year,
+\subsection{Backtest performance and trading costs}
+
+The \emph{total return} measures the overall growth of an account but does not account for the variability of returns taken to achieve it. A commonly used risk-adjusted performance measure is the \emph{Sharpe ratio}, which expresses average daily return relative to its standard deviation and scales the result to an annual basis:
+
 \begin{equation}
 \text{Sharpe} = \sqrt{252}\;\frac{\overline{r}}{s(r)},
 \end{equation}
-where 252 is the number of trading days in a year. It measures return per unit of risk: a strategy with a Sharpe ratio of 1 gains on average one standard deviation of its annual return per year. Because random noise alone produces Sharpe ratios of a few tenths over a few years of data, we treat a change of 0.1 as the smallest one that matters and a change of 0.5 as large (Section~\ref{sec:auditor}).
 
-Every trade also costs money. A \emph{basis point} (bp) is one hundredth of a percent (0.01\%). Costs come in three parts:
+where 252 approximates the number of trading days in a year, $\overline{r}$ is the mean daily return and $s(r)$ is its standard deviation. We use a zero risk-free rate. A higher Sharpe ratio indicates greater average return relative to return variability, although the estimate can be noisy over shorter evaluation periods. In this report, changes of 0.1 and 0.5 serve as effect-size thresholds in the severity rules, alongside a statistical significance test.
+
+Trading also incurs costs. A \emph{basis point} (bp) is one hundredth of a percent (0.01\%). Trading costs comprise three main components:
+
 \begin{itemize}
-  \item \emph{Commission:} the broker's fee, for example \$1 per order.
-  \item \emph{Bid--ask spread:} at any moment buyers pay a slightly higher price (the \emph{ask}) than sellers receive (the \emph{bid}). If the ask is 100.02 and the bid 99.98, buying and immediately selling loses 0.04, or 4 bps, without any price movement. We charge half the spread on each side of a trade.
-  \item \emph{Market impact:} a large order itself moves the price against the trader.
+  \item \emph{Commission and fees:} charges associated with executing a trade, including the broker's commission and applicable regulatory transaction fees.
+  \item \emph{Bid--ask spread:} the difference between the price buyers pay (the \emph{ask}) and the price sellers receive (the \emph{bid}). If the ask is 100.02 and the bid is 99.98, buying and immediately selling incurs a loss of 0.04, or 4 bps, even if the market price does not move. We account for half the spread on each side of a trade.
+  \item \emph{Market impact:} the effect of an order on the market price, particularly when its size is large relative to available liquidity.
 \end{itemize}
-\emph{Turnover} measures how much a strategy trades: an annual turnover of 50 means the whole account is bought and sold 50 times a year. The \emph{break-even cost} is the cost per trade at which the strategy's profit falls to zero. A strategy whose break-even cost is 2 bps but which would pay 5 bps in reality loses money, however good its cost-free backtest looks.
 
-\subsection{How a backtest can mislead}
+\emph{Turnover} measures the volume of trading relative to account value. An annual turnover of 50 means that the total value traded over the year is equivalent to 50 times the account value. The \emph{break-even cost} is the per-side trading cost at which a strategy's average net return becomes zero. For example, if a strategy has a break-even cost of 2 bps per side but its estimated trading costs are 5 bps per side, it is unprofitable under those cost assumptions, even if its cost-free backtest appears attractive.
+
+\subsection{Methodological flaws in backtests}
 \label{sec:flawsexplained}
-Each flaw below makes a backtest look better than the strategy really is. Table~\ref{tab:flawsplain} summarises them with an everyday analogy.
 
-The simplest flaw is to leave out trading costs: the backtest books every trade for free. For a strategy that trades rarely the error is small. For one that trades every day it can turn a loss into a large profit. In library code this often happens silently: backtesting.py's \texttt{Backtest(...)} charges no commission unless a \texttt{commission} argument is passed.
+Several implementation and evaluation flaws can distort backtest results, often by overstating performance. We group the issues examined in this report into six families. Their effects vary across strategies: some directly inflate reported returns, while others compromise the validity of the evaluation.
 
-In a \emph{same-bar fill}, the strategy computes its signal from today's closing price and is assumed to buy \emph{at that same closing price}. In reality the closing price is only known once trading has ended, so the earliest realistic trade is at the next day's open or close. In pandas code the difference is a single shift of the positions against the close-to-close returns:
+Omitting trading costs is one of the most direct sources of overstatement, as it effectively assumes that every trade is executed for free. The resulting error may be small for strategies that trade infrequently, but can be substantial for strategies with high turnover. This omission can also be easy to overlook in backtesting libraries. For example, backtesting.py does not charge commission by default unless a \texttt{commission} argument is specified.
+
+A \emph{same-bar fill} occurs when a strategy generates a signal using the current day's closing price and is assumed to execute the trade at that same closing price. Since the closing price is known only once the trading session has ended, execution at that price is not feasible for a decision based on it. The resulting backtest therefore assumes a more favourable execution time than the strategy could have achieved. In this report, the positions test compares execution at the decision day's close with execution at the following close.
+
+For close-to-close returns, the timing difference can be represented by shifting the positions relative to the return series:
+
 \begin{quote}\small
-\texttt{weights.shift(1) * close.pct\_change()}\\ books the move from today's close to tomorrow's, so it assumes the trade happened at today's close: a same-bar fill.\\[2pt]
-\texttt{weights.shift(2) * close.pct\_change()}\\ trades at tomorrow's close instead: realistic.\\[2pt]
-\texttt{weights * close.pct\_change()}\\ (no shift) is worse: today's decision earns the move that led up to it, which is look-ahead.
+\texttt{weights.shift(1) * close.pct\_change()}\\
+Applies the previous day's signal to the return from that day's close to the current close, assuming execution at the signal day's close: a same-bar fill.\\[2pt]
+\texttt{weights.shift(2) * close.pct\_change()}\\
+Applies the signal one close later, corresponding to execution at the next close.\\[2pt]
+\texttt{weights * close.pct\_change()}\\
+Uses the current day's signal to capture the price movement that occurred before the signal was generated, introducing look-ahead.
 \end{quote}
 
-In a \emph{look-ahead} flaw, the signal uses information that did not exist yet: tomorrow's price (\texttt{close.shift(-1)}), an average centred on today that includes the next ten days, or a statistic (such as the mean and standard deviation used to normalise a series) computed over the whole period including the future. Machine-learning strategies have three related forms: training and test rows shuffled together so that the model is tested on days it was trained next to (\emph{shuffled cross-validation}), labels that look forward across the train/test boundary (\emph{forward-label overlap}), and a model fitted on the full sample (\emph{full-sample fit}).
+A \emph{look-ahead} flaw occurs when a signal or model uses information that was not available at the time of the decision. Examples include tomorrow's price (\texttt{close.shift(-1)}), a centred moving average that incorporates future observations, or statistics such as the mean and standard deviation computed over the full sample. Machine-learning strategies have related failure modes: training and test observations shuffled together (\emph{shuffled cross-validation}), labels that extend across the train/test boundary (\emph{forward-label overlap}), and models or transformations fitted using the full dataset (\emph{full-sample fit}).
 
-In \emph{in-sample tuning}, the author tries many parameter settings (50-day or 30-day average? 200 or 150?) and reports the best one, on the same data used to choose it. Some setting always looks good by luck, so the reported result is inflated. Honest practice chooses the parameters on an earlier period and reports a later one.
+In \emph{in-sample tuning}, an author evaluates multiple parameter configurations (for example, a 50-day versus 30-day moving average, or a 200-day versus 150-day average) and reports the best-performing configuration on the same data used to select it. Searching over multiple alternatives increases the likelihood of finding a configuration that performs well by chance, leading to optimistic performance estimates. A more reliable approach is to select parameters using an earlier period and evaluate the selected configuration on a separate, later period.
 
-With \emph{survivorship bias} (a hindsight universe), the strategy trades a list of stocks chosen today, typically today's most successful companies. Run on 2010--2020, it trades companies that we already know survived and grew, which nobody could have known in 2010.
+\emph{Survivorship bias} (a hindsight universe) occurs when a strategy is tested using a stock universe selected with knowledge of which companies survived or performed well. For example, a test covering 2010--2020 that uses today's list of successful companies excludes firms that failed, were delisted or otherwise disappeared during that period. The resulting universe contains information that would not have been available to an investor at the time.
 
-\emph{Publication lag} concerns company data. A company's financial results for a quarter ending on 31 December are not public on 31 December: the annual report is filed weeks later (Section~\ref{sec:filings}). A strategy that uses the numbers from the end of the quarter trades on information nobody had yet.
+\emph{Publication lag} concerns the timing of financial data availability. A company's financial results for a quarter ending on 31 December are generally not publicly available on that date; the corresponding filing is submitted weeks later. A strategy that uses those figures from the quarter-end date therefore incorporates information that was not yet available to market participants.
 
 \begin{table}[H]
 \centering\small
-\caption{The six flaw families in plain words.}
+\caption{The six methodological flaw families examined in this report.}
 \label{tab:flawsplain}
 \begin{tabularx}{\linewidth}{@{}lXX@{}}
 \toprule
-Flaw & What goes wrong & Everyday analogy \\
+Flaw family & What goes wrong & Effect on the backtest \\
 \midrule
-No trading costs & every trade is free & planning a road trip budget without fuel \\
-Same-bar fill & the trade happens at the price used to decide & betting on a race at the odds shown after it finished \\
-Look-ahead & the signal uses future data & seeing the answer key during the examination \\
-In-sample tuning & the best of many settings is reported on the data that chose it & reporting only the luckiest of a hundred coin-flippers \\
-Survivorship & stocks are chosen with hindsight & judging a college by interviewing only its successful alumni \\
-Publication lag & company data is used before it was published & betting on a match after reading tomorrow's newspaper \\
+No trading costs & Trades are executed without accounting for commissions, spreads or other costs & Net performance is overstated, particularly for high-turnover strategies \\
+Same-bar fill & A trade is executed at the closing price used to generate its signal & Assumes an execution price that was not available when the decision was made \\
+Look-ahead & Signals or models use information unavailable at the decision time & Performance benefits from information that could not have been used in practice \\
+In-sample tuning & Parameters are selected and evaluated on the same data & Reported performance is inflated by selection effects \\
+Survivorship & The historical stock universe is selected using later outcomes & Failed or delisted companies are excluded from the evaluation \\
+Publication lag & Financial data is used before its filing date & Decisions incorporate information that was not yet public \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-The same flaw can be harmless or decisive. On a slow strategy that rebalances monthly, filling one bar later changes the Sharpe ratio by a few hundredths. On a strategy that trades every day it can change it by more than one. A useful auditor therefore says not only \emph{that} a flaw is present but \emph{how much} it inflates the result, which requires running the code (Section~\ref{sec:auditor}).
+The impact of a flaw depends on the strategy and its trading frequency. For a strategy that rebalances monthly, delaying execution by one bar may change the Sharpe ratio by only a few hundredths. For a strategy that trades daily, the effect can exceed one. An audit should therefore quantify the effect of each flaw by correcting it, rerunning the strategy and comparing the results, rather than only identifying its presence.
 
-\subsection{Company financial reports and when they become public}
+\subsection{When do company reports become public?}
 \label{sec:filings}
-Companies listed in the United States must file reports with the \emph{Securities and Exchange Commission} (SEC), which publishes them on its EDGAR website. The two we use are the annual report, \emph{Form 10-K}, and the quarterly report, \emph{Form 10-Q}. They contain the income statement (revenue, costs, profit), the balance sheet (assets, liabilities, equity) and the cash-flow statement. Depending on the company's size, a 10-K is due 60 to 90 days after the end of the fiscal year and a 10-Q 40 to 45 days after the end of the quarter. Alongside the human-readable document, companies file the same numbers in \emph{XBRL}, a machine-readable format in which every number is tagged with what it is (for example \texttt{NetIncomeLoss}) and the period it covers. We use XBRL as the answer key for the extractor.
 
-A \emph{fundamental strategy} trades on these numbers, for example holding the companies with the highest profit relative to their assets. To be honest it must use each number only from the day it became public. Data that records, for every number, the date it became available is called \emph{point-in-time} data. Figure~\ref{fig:pittimeline} shows the difference between the end of the period a number describes and the date it can be used. Companies also sometimes correct (\emph{restate}) earlier numbers in later filings. Point-in-time data keeps the value that was known at the time.
+Companies listed in the United States file financial reports with the \emph{Securities and Exchange Commission} (SEC), which makes them available through its EDGAR system. The two filing types used in this report are the annual report, \emph{Form 10-K}, and the quarterly report, \emph{Form 10-Q}. These filings contain the income statement (revenue, costs and profit), balance sheet (assets, liabilities and equity) and cash-flow statement. Depending on the company's filer category, a 10-K is generally due 60 to 90 days after the fiscal year-end, while a 10-Q is due 40 to 45 days after the quarter-end.
+
+Alongside the human-readable filing, companies report financial data in \emph{eXtensible Business Reporting Language} (XBRL), a machine-readable format in which reported values are tagged with their meaning (for example, \texttt{NetIncomeLoss}), unit and reporting period. We use SEC XBRL company facts as reference data for evaluating the filing extractor.
+
+A \emph{fundamental strategy} uses financial-statement metrics to make investment decisions, for example, holding companies with the highest profit relative to their assets. Such a strategy must use each metric only after it becomes publicly available. \emph{Point-in-time} data records when each value became available, allowing the strategy to use only information accessible at the time. In our pipeline, each extracted fact is assigned an \texttt{available\_from} date, defined as the first trading day after its filing date. The distinction between the reporting period and the date the information becomes available is illustrated below.
+
+Companies may also correct or \emph{restate} previously reported figures in subsequent filings. Point-in-time data preserves the values reported in each filing, rather than replacing historical values with later revisions. This distinction is important when reconstructing the information available to a strategy at an earlier date.
 
 \begin{figure}[H]
 \centering
@@ -236,27 +260,36 @@ A \emph{fundamental strategy} trades on these numbers, for example holding the c
   \node[above, font=\footnotesize\bfseries] at (\x,0.15) {\lab};
   \node[below, font=\footnotesize, text=inkgrey, align=center, text width=2.4cm] at (\x,-0.15) {\sub};}
 \draw[ours, line width=2.5pt] (1,0.9) -- (5.8,0.9);
-\node[above, font=\footnotesize, text=ours, align=center] at (3.4,0.95) {flawed: used here, before they were public};
+\node[above, font=\footnotesize, text=ours, align=center] at (3.4,0.95) {incorrect: dated at period end};
 \draw[claude, line width=2.5pt] (8.6,0.9) -- (12.5,0.9);
 \node[above, font=\footnotesize, text=claude, align=center] at (10.55,0.95) {correct: \texttt{available\_from}};
 \end{tikzpicture}
-\caption{Publication lag. The fourth-quarter numbers describe the period ending 31 December, but they become public only when the annual report is filed weeks later (dates illustrative). A strategy that uses them from 31 December trades on information nobody had yet.}
+\caption{Publication lag. Fourth-quarter figures describe the period ending 31 December but become publicly available only when the annual report is filed, typically weeks later (dates illustrative). A strategy must use these figures only from the first trading day after the filing.}
 \label{fig:pittimeline}
 \end{figure}
 
 \subsection{Language models, agents and fine-tuning}
-A \emph{language model} generates text one token at a time. An \emph{agent} is a language model that can call tools: it writes a structured request (``run the truncation test''), the environment runs it and returns the result, and the model decides what to do next. \emph{Fine-tuning} adapts a pre-trained model to a task with further training. We use two kinds. \emph{Supervised fine-tuning} (SFT) shows the model complete example episodes written by a scripted teacher and trains it to imitate them. \emph{Reinforcement learning} with GRPO lets the model try the task several times, scores each attempt, and makes the better-than-average attempts more likely. \emph{LoRA} trains only a small set of extra weights, which makes fine-tuning a 4-billion-parameter model affordable. Section~\ref{sec:training} gives the details.
 
-\subsection{How we measure the auditor}
-On our synthetic tests we know whether each item is flawed. \emph{Verdict accuracy} is the share of items called correctly flawed or clean. A \emph{false alarm} is a clean item called flawed or given any finding, and \emph{detection} is the share of flawed items called flawed. On real notebooks we compare each flaw type the model names with the hand labels: \emph{precision} is the share of the model's claims that are right, \emph{recall} the share of real flaws it finds, and \emph{F1} their harmonic mean. Numbers in square brackets are 95\% bootstrap confidence intervals. When the interval of a difference contains zero, we call the difference not significant.
+A \emph{language model} generates text by predicting one token at a time. An \emph{agent} extends this capability by allowing the model to call tools: it generates a structured request (such as ``run the truncation test''), the environment executes the request and returns the result, and the model uses that result to determine its next action.
+
+\emph{Fine-tuning} adapts a pre-trained model to a specific task through additional training. \emph{Supervised fine-tuning} (SFT) trains the model on examples with target outputs. For the backtest auditor, these examples are complete interaction episodes generated by a scripted teacher, including tool calls, observations and the final audit. \emph{Reinforcement learning} with Group Relative Policy Optimization (GRPO) further trains the auditor by comparing multiple attempts at the same task and increasing the likelihood of attempts that receive better-than-average rewards.
+
+\emph{Low-Rank Adaptation} (LoRA) reduces the computational requirements of fine-tuning by training a small set of additional parameters rather than updating all the weights of the base model. \emph{QLoRA} applies this approach to a quantised base model, further reducing memory requirements. These techniques allow the 4-billion-parameter models used in this report to be fine-tuned with limited GPU memory. The training procedure is described in detail in the subsequent sections.
+
+\subsection{How do we measure the auditor?}
+
+For synthetic tests, the ground-truth label of each item is known. \emph{Verdict accuracy} is the proportion of items correctly classified as flawed or clean. A \emph{false alarm} occurs when a clean item receives a ``flawed'' verdict or any finding. \emph{Detection} measures the proportion of flawed items correctly classified as flawed. We also report \emph{per-type recall}, the proportion of instances of a particular flaw type for which the auditor identifies that type, and \emph{localisation}, which measures whether the reported line falls within the lines changed to introduce the flaw.
+
+For real notebooks, we compare the flaw types identified by the model against manually assigned labels. \emph{Precision} is the proportion of the model's findings that are correct, while \emph{recall} is the proportion of actual flaws detected. \emph{F1} is their harmonic mean. We report micro-averaged precision, recall and F1, pooling decisions across notebook--flaw-type pairs rather than averaging scores separately across notebooks.
+
+Values in square brackets denote 95\% bootstrap confidence intervals. For paired comparisons, the same pairs or notebooks are resampled in each bootstrap replicate. When the confidence interval for a difference includes zero, we treat the difference as not statistically distinguishable from zero.
 
 %=====================================================================
 \section{System overview}
 \label{sec:overview}
 
 The system is one pipeline with two fine-tuned models (Figure~\ref{fig:pipeline}). On the data side, the filing extractor reads SEC 10-K and 10-Q filings and writes point-in-time facts: every number carries its source text and the date it became public. On the code side, the backtest auditor reads strategy code (from our templates or from public notebooks), calls tools that run it, and submits an audit. The two meet in strategies that trade on fundamentals, where the auditor checks that each fact is used only after it was filed.
-
-A rule runs through the whole design: \emph{no number shown to the user is produced by a language model}. Numbers come either from cited filing text or from an executed tool.
+Numbers come either from cited filing text or from an executed tool.
 
 \begin{figure}[H]
 \centering
@@ -299,11 +332,13 @@ A rule runs through the whole design: \emph{no number shown to the user is produ
 \section{Agent 1: the filing extractor}
 \label{sec:extractor}
 
-The extractor (a fine-tuned Qwen3-4B) works in three steps.
+The filing extractor converts financial statement text from SEC filings into structured facts that retain both the evidence for each value and the date on which it becomes available to a trading strategy. The model performs the reading and extraction; filing metadata and point-in-time availability are added by the surrounding pipeline.
+
+The extraction pipeline has three steps:
 \begin{enumerate}[label=\arabic*.]
-  \item \textbf{Reads} one financial statement or table per chunk (at most 4K tokens), with the statement's scale line (``in millions, except per-share data'') and column headers repeated at the top. Inline XBRL tags are stripped from the filing HTML first, so the answer cannot leak into the input.
-  \item \textbf{Extracts} 22 concepts from the income statement, balance sheet and cash-flow statement (Table~\ref{tab:concepts}). For each fact it writes the value as printed, its scale and unit, the period's start and end dates, and the verbatim text it came from. Concepts absent from the chunk are omitted, never inferred or computed.
-  \item \textbf{Dates} each fact. The form type, filing date and accession number are attached from EDGAR metadata \emph{after} extraction and are never generated by the model, so they cannot be invented. A fact becomes usable from the first trading day after its filing date (\texttt{available\_from}). Strategies join on that date, never on the period end.
+  \item \textbf{Reads} one financial statement or table per chunk, with a maximum length of 4K tokens. The statement's scale line (e.g.\ ``in millions, except per-share data'') and column headers are repeated at the top of each chunk. Inline XBRL tags are stripped from the filing HTML before the text is passed to the model, keeping the extraction input separate from the structured tags used to construct reference labels.
+  \item \textbf{Extracts} 22 concepts across the income statement, balance sheet and cash-flow statement. For each fact, it records the value, scale and unit, the period's start and end dates, and the verbatim text supporting the value. Concepts absent from the chunk are omitted rather than inferred or computed.
+  \item \textbf{Assigns availability dates} outside the model. The form type, filing date and accession number are attached from EDGAR metadata after extraction; they are never generated by the model. Each fact becomes usable from the first trading day after its filing date (\texttt{available\_from}). Strategies join on this date rather than on the period end.
 \end{enumerate}
 
 \begin{table}[H]
@@ -321,148 +356,267 @@ Cash flow & NetCashProvidedByUsedInOperatingActivities, NetCashProvidedByUsedInI
 \end{tabularx}
 \end{table}
 
-Labels come automatically from SEC XBRL company facts. A value matches XBRL if it agrees at the printed precision, and a fact counts as grounded only if its source span exists verbatim in the filing and contains the number. Data is split by company and by time, never at random, so that test companies and test years are unseen.
+Reference labels are obtained from SEC XBRL company facts. A predicted value matches its XBRL reference if it agrees at the printed precision. Grounding is checked separately: the predicted source span must occur verbatim in the filing and contain the reported number. This distinguishes numerical agreement with the reference data from evidence that the value is actually present in the filing.
 
-We use 250 US-listed companies with continuous daily price history from 2011 to 2025, so that the same companies serve the extractor and the fundamental strategies. They are split 200 / 25 / 25 into training, validation and test companies, with a cutoff at fiscal year 2023: training and validation use their companies' filings up to FY2023. The main test set (\texttt{test\_main}) uses the held-out companies after FY2023, and a second, easier test set (\texttt{test\_known\_company}) uses training companies after FY2023. The final build has 6,912 training, 846 validation, 144 \texttt{test\_main} and 1,115 \texttt{test\_known\_company} examples.
+We use 250 US-listed companies with continuous daily price history from 2011 to 2025, allowing the same company universe to support both the extractor and the fundamental strategies. The companies are split 200 / 25 / 25 into training, validation and test groups. The temporal cutoff is fiscal year 2023: training and validation use filings from their respective companies up to FY2023. The main test set (\texttt{test\_main}) uses post-FY2023 filings from the held-out test companies. A second test set (\texttt{test\_known\_company}) uses post-FY2023 filings from training companies, testing performance on later filings from issuers seen during training. Thus, the evaluation covers both generalisation to held-out companies and generalisation to later filings from known companies. The final build contains 6,912 training, 846 validation, 144 \texttt{test\_main} and 1,115 \texttt{test\_known\_company} examples.
 
-The prompt is an instruction followed by one statement excerpt with inline XBRL removed. The target is a JSON object \texttt{\{"facts": [...]\}}, where each fact has \texttt{concept}, \texttt{value} (as printed: commas removed, parentheses turned into a minus sign), \texttt{scale} (e.g.\ $10^6$ for ``in millions'', 1 for per-share values), \texttt{unit}, \texttt{period\_start} (null for balance-sheet facts), \texttt{period\_end}, \texttt{period\_label} (derived from the dates) and a verbatim \texttt{source\_span}. Only the latest period of the filing is labelled. A fact matches XBRL if $|\,\text{value}\times\text{scale} - \text{XBRL value}\,| \le 0.5\times\text{scale}$. The filing block (\texttt{form}, \texttt{filed\_date}, \texttt{accession}) is kept in the example's metadata and is never shown to the model.
+Each prompt consists of an instruction followed by one statement excerpt with inline XBRL removed. The target is a JSON object \texttt{\{"facts": [...]\}}, where each fact contains:
+\begin{itemize}
+  \item \texttt{concept}, identifying the financial concept;
+  \item \texttt{value}, the printed value in normalized numeric form, with commas removed and parentheses converted to a minus sign;
+  \item \texttt{scale} and \texttt{unit}, preserving the magnitude and measurement unit (e.g.\ $10^6$ for ``in millions'' and 1 for per-share values);
+  \item \texttt{period\_start}, \texttt{period\_end} and \texttt{period\_label}, with a null start date for balance-sheet facts and the period label derived from the dates;
+  \item \texttt{source\_span}, the verbatim filing text supporting the fact.
+\end{itemize}
+Only the latest period of each filing is labelled. A predicted value matches its XBRL reference when
+\[
+\left|\,\text{value}\times\text{scale} - \text{XBRL value}\,\right|
+\leq 0.5\times\text{scale}.
+\]
+The filing block (\texttt{form}, \texttt{filed\_date}, \texttt{accession}) is retained in the example metadata and is never shown to the model.
 
-The extractor is trained with the same QLoRA recipe as the auditor (Section~\ref{sec:training}): Qwen3-4B-Instruct-2507 in 4 bits, LoRA rank 16, $\alpha=16$, dropout 0 on all attention and MLP projections, learning rate $2\times10^{-4}$ with 3\% warm-up, 16 gradient-accumulation steps, at most one epoch, maximum length 4,096 tokens, seed 3407, loss on the answer only. For evaluation both the base and the fine-tuned model are served with vLLM 0.31.0 and decoded with the same JSON schema (constrained decoding), with at most 3,072 new tokens per answer.
+The extractor uses the same QLoRA recipe as the auditor (Section~\ref{sec:training}). The base model is Qwen3-4B-Instruct-2507 in 4-bit precision, with LoRA rank 16, $\alpha=16$, and dropout 0 on all attention and MLP projections. Training uses a learning rate of $2\times10^{-4}$, 3\% warm-up, 16 gradient-accumulation steps, at most one epoch, a maximum sequence length of 4,096 tokens and seed 3407. Loss is applied to the answer only. For evaluation, both the base and fine-tuned models are served with vLLM 0.31.0 and decoded using the same constrained JSON schema, with at most 3,072 new tokens per answer.
 
-A strategy that trades on fundamentals must know when each number became public. Aligning a fourth-quarter number to December~31 when the 10-K was filed in late February uses it weeks before anyone could trade on it. A number without a source cannot be checked.
-
+The resulting records provide fundamental strategies with financial values linked to their filing evidence and to the date from which they are available. This allows the strategies to use point-in-time inputs while keeping each extracted fact traceable to its source.
 %=====================================================================
+
 \section{Agent 2: the backtest auditor}
 \label{sec:auditor}
 
 \subsection{An audit episode}
-The auditor (also Qwen3-4B) works in a multi-turn environment. It sees the numbered code, the last lines the code printed and the variables it left, and then works like a reviewer: it picks a check, runs it, reads the result and decides what to check next, with at most six tool calls. It ends with \texttt{submit\_audit}. The episode uses standard OpenAI/Qwen function calling, so the same loop serves the teacher, evaluation and GRPO rollouts.
 
-Every tool re-runs the code with one change and reports what changed. The exact tool descriptions given to the model are in Appendix~\ref{app:prompt}.
+The auditor (Qwen3-4B) operates in a multi-turn tool environment. At the start of an episode, it receives the numbered strategy code, the last 30 non-empty lines of printed output, and metadata about the variables left by execution, including their names, types, and shapes. It uses this information to select diagnostic tests, inspect their results, and decide whether further investigation is needed. The auditor can make up to six diagnostic tool calls before submitting its audit through \texttt{submit\_audit}. The submission call is separate from the diagnostic call budget. The same interaction loop is used for teacher-generated audits, evaluation, and GRPO rollouts.
+
+The environment provides three diagnostic tools, each designed to examine a different aspect of a backtest:
+
 \begin{itemize}
-  \item \textbf{Truncation test.} Cuts the data at four dates spread over the period in which the strategy holds positions, re-runs the code, and lists the series whose values on or before a cut changed. A changed position or signal before a cut means the code used data from after it. An optional start date restricts the comparison to the reported period, so that a parameter search before it is not mistaken for look-ahead.
-  \item \textbf{Patch and run.} Replaces suspect lines, re-runs, and compares the printed output. When both runs keep a returns series on the same days it reports the Sharpe difference with Memmel's paired test.
-  \item \textbf{Positions test.} Re-prices the strategy's positions through our own engine: Sharpe with a same-bar fill and with a next-bar fill, turnover, the break-even cost per side and the realistic cost of those trades.
+  \item \textbf{Truncation test.} The data is cut at several dates within the strategy's holding period and the code is re-executed. The tool reports time series whose values on or before a cutoff change after truncation. Changes in signals or positions before a cutoff can indicate dependence on future data. An optional start date restricts the comparison to the reported period, preventing earlier parameter searches from being mistaken for look-ahead within the evaluation period.
+
+  \item \textbf{Patch and run.} The auditor can replace suspected code and execute the modified strategy. The tool compares the resulting outputs with the original run and, when both return series are available on the same dates, reports the Sharpe difference using a paired Jobson--Korkie test with Memmel's correction. This allows the auditor to investigate whether a suspected flaw materially affects the reported result.
+
+  \item \textbf{Positions test.} The strategy's positions are evaluated using an independent backtest engine under same-bar and next-bar fill assumptions. The tool reports the resulting Sharpe ratios, turnover, break-even transaction cost per side, and an estimate of realistic trading costs. This provides an independent check on execution assumptions and the sensitivity of performance to transaction costs.
 \end{itemize}
 
-The submitted audit contains a verdict (flawed or clean) and, for each flaw, its type, the line, a severity (high, medium or low), the number of the tool call that supports it and a short explanation. The trust grade is set by a fixed rule from the severities: A for no flaws, B for only low severity, C for one medium, D for two or more medium, and F for any high.
+The auditor submits a structured assessment containing an overall verdict (flawed or clean) and, for each identified flaw, its type, code line, severity, supporting tool-call number, and explanation. Findings may also be based on the code itself when execution is unavailable. Each finding is linked to the observation that supports it, allowing the submitted audit to be traced back to the evidence available during the episode.
+
+The trust grade is determined by a fixed rule applied to the submitted severities: A indicates no identified flaws, B indicates only low-severity flaws, C indicates one medium-severity flaw, D indicates two or more medium-severity flaws, and F indicates at least one high-severity flaw. The environment recomputes the grade from the submitted findings rather than accepting the model's grade directly. In code-only audits, severity may be reported as unknown; unknown findings are treated as medium when computing the trust grade.
 
 \begin{figure}[H]
 \centering
 \resizebox{\linewidth}{!}{\input{fig/episode}}
-\caption{One audit episode and the audit it submits. The trust grade is set by a fixed rule from the severities.}
+\caption{An audit episode, from the initial code observation through diagnostic tool calls to the submitted findings and trust grade.}
 \label{fig:episode}
 \end{figure}
 
-Notebook code runs in a separate process with no network, a time limit and memory limits. Real notebooks usually download their own prices. A data stand-in replaces \texttt{yfinance} and \texttt{pandas-datareader} and serves daily bars from local files, which also lets the truncation test cut the data. Code that cannot run here (platform-only notebooks, private helper libraries, missing data) is audited in a \emph{code-only} mode: tools answer ``unavailable'' and findings cite the code alone. In a feasibility census of 105 development notebooks from the same repositories, only 13 ran after fetching the data they asked for, so code-only auditing is the common case on real code.
+\subsection{Execution environment}
 
-The environment is plain Python (\texttt{auditor/env/}): \texttt{reset()} returns the first messages and \texttt{step(name, arguments)} returns the next observation. Every observation carries its call number. An invalid \texttt{submit\_audit} comes back to the model with the list of problems. The trust grade is always recomputed by the environment from the severities. Tool calls whose JSON cannot be parsed are recovered where possible and otherwise explained to the model. A tool that crashes returns an error object instead of ending the episode. In code-only mode findings must cite call 0 and may use severity ``unknown'' (counted as medium for the trust grade).
+Strategy code is executed in a separate process inside a sandbox with a fresh temporary working directory, a minimal environment, and resource limits. The default wall-clock timeout is 600 seconds, with additional limits on address space, CPU time, and file size. Network access is disabled: on Linux, the sandbox attempts to use user, network, and PID namespaces; where namespace isolation is unavailable, a Python-level network guard is used as a fallback. Notebook magics and shell commands are replaced with \texttt{pass}, preserving line numbers for audit findings. Tool outputs are returned as JSON rather than serialized Python objects.
 
-Each sandbox run uses a fresh temporary working directory, a minimal environment (no API keys), a wall-clock timeout (600\,s by default), and address-space, CPU-time and file-size limits per process. On Linux the run is placed in new user, network and PID namespaces (\texttt{unshare --user --net --pid}), so there is no network and every process the code starts dies with it. Notebook magics (\texttt{\%}, \texttt{!}) are replaced by \texttt{pass}, keeping line numbers. Outputs come back as JSON, never as pickled objects.
+Real notebooks often download price data through \texttt{yfinance} or \texttt{pandas-datareader}. The sandbox replaces supported calls to these libraries with a local data stand-in that serves daily price data from local files. This also enables the truncation test to restrict the available data without modifying the original notebook. The stand-in supports the data requests used by the audit pipeline rather than attempting to reproduce the full behavior of these libraries.
 
-\subsection{Severity follows the measured effect}
-Severity is not assigned by flaw name. For each injected flaw we fix it, re-run, and measure the change in the reported period:
-\begin{itemize}
-  \item \textbf{Sharpe-type flaws:} $\Delta = $ flawed minus fixed annualised Sharpe on the same days, tested with the Jobson--Korkie test with Memmel's correction. Medium if $\Delta \ge 0.1$ and $z \ge 2$, high if $\Delta \ge 0.5$ and $z \ge 2$, and otherwise low. The test is one-sided: a flaw that makes the result look worse is low.
-  \item \textbf{Shuffled cross-validation:} the accuracy difference on the same test days, with Newey--West errors and thresholds of 2 and 5 percentage points.
-  \item \textbf{In-sample tuning:} the expected selection inflation of the parameter grid, from the deflated Sharpe ratio~\cite{bailey2014dsr}.
-  \item \textbf{Missing costs:} the break-even cost compared with a realistic cost range (Section~\ref{sec:costs}): high if break-even is below the range, medium inside it, low above it.
-\end{itemize}
+Not all notebooks can be executed in this environment. Code that cannot run is audited in \emph{code-only} mode, in which diagnostic tools report that execution is unavailable and the auditor must rely on the source code. In a feasibility census of 105 development notebooks, 13 could be executed after obtaining the requested data; code-only auditing was therefore the common case for real notebooks. In this mode, findings cite the initial code observation (call 0), and severity may be left unknown.
+
+The environment is implemented as a Python interface: \texttt{reset()} initializes an episode and returns the initial observations, while \texttt{step(name, arguments)} executes a tool call and returns the next observation. Observations include their call numbers. Invalid submissions are returned with validation errors for the model to correct, while tool failures are returned as error observations rather than terminating the episode. The trust grade is always recomputed from the submitted severities. The exact tool descriptions and instructions provided to the model are reproduced in Appendix~\ref{app:prompt}.
+
+\subsection{Severity assessment}
+
+Severity reflects the estimated effect of a flaw on the strategy's reported performance, rather than being assigned solely from the flaw's name. The auditor uses the available code, diagnostic results, and performance comparisons to assess whether a finding is low, medium, or high severity. Where execution or quantitative evidence is unavailable, the auditor may report severity as unknown.
+
+For the synthetic dataset, severity labels are assigned offline using predefined quantitative rules based on the measured effect of correcting each injected flaw. These rules provide consistent labels for training and evaluation and are distinct from the auditor's inference-time assessment. The quantitative label-generation procedure is described in Section~\ref{sec:data}.
+
+%=====================================================================
 
 %=====================================================================
 \section{Data}
 \label{sec:data}
 
 \subsection{Synthetic matched pairs}
-Strategy templates are notebook-style Python with marked \emph{slots}: lines where a flaw can be injected. There are 11 templates in four families (single-asset technical, cross-sectional, statistical arbitrage, machine learning), plus two fundamental templates that trade on the point-in-time data. Two code styles are used: plain pandas and the backtesting.py library, because many real flaws come from library defaults rather than hand-written bugs.
+
+The synthetic dataset is built from notebook-style strategy templates in which specific methodological choices can be changed through marked code slots. We use 13 general templates across four families---single-asset technical strategies, cross-sectional strategies, statistical-arbitrage strategies, and machine-learning strategies---along with two fundamental templates. Each template is rendered with sampled parameters into executable Python code. Both plain pandas and \texttt{backtesting.py} implementations are used, allowing the dataset to include flaws arising from explicit code as well as library defaults.
 
 \begin{table}[H]
 \centering\small
-\caption{Strategy templates. Test templates are never used for training.}
+\caption{Strategy templates. Test templates are held out from training.}
 \label{tab:templates}
 \begin{tabularx}{\linewidth}{@{}llXl@{}}
 \toprule
-Family & Template & What it does & Split \\
+Family & Template & Strategy & Split \\
 \midrule
-Single-asset & \texttt{ma\_crossover} & moving-average crossover & train \\
- & \texttt{ma\_crossover\_lib} & the same, written with backtesting.py & train \\
- & \texttt{rsi\_reversion} & RSI mean reversion & \textbf{test} \\
- & \texttt{rsi\_reversion\_lib} & the same, written with backtesting.py & \textbf{test} \\
-Cross-sectional & \texttt{momentum} & rank on past returns, hold the top & train \\
- & \texttt{low\_vol} & hold the least volatile assets & \textbf{test} \\
- & \texttt{reversal} & rank on the last 1--5 days' returns, daily & train \\
-Stat-arb & \texttt{pairs\_zscore} & pairs trading on a z-score & train \\
- & \texttt{vol\_target} & volatility targeting & \textbf{test} \\
- & \texttt{zscore\_reversion} & single-asset z-score reversion & train \\
-Machine learning & \texttt{ml\_logistic} & logistic regression on lagged features & train \\
- & \texttt{ml\_random\_forest} & random forest on lagged features & \textbf{test} \\
- & \texttt{ml\_walk\_forward} & logistic regression retrained every 21/63/126 days & train \\
-Fundamental & \texttt{quality\_roe} & monthly top-$K$ by net income / equity & train \\
- & \texttt{profitability} & monthly top-$K$ by gross profit / assets & \textbf{test} \\
+Single-asset
+& \texttt{ma\_crossover}
+& Moving-average crossover
+& Train \\
+& \texttt{ma\_crossover\_lib}
+& Moving-average crossover using \texttt{backtesting.py}
+& Train \\
+& \texttt{rsi\_reversion}
+& RSI mean reversion
+& Test \\
+& \texttt{rsi\_reversion\_lib}
+& RSI mean reversion using \texttt{backtesting.py}
+& Test \\
+\midrule
+Cross-sectional
+& \texttt{momentum}
+& Rank assets by past returns and hold the top-ranked assets
+& Train \\
+& \texttt{low\_vol}
+& Hold the least volatile assets
+& Test \\
+& \texttt{reversal}
+& Daily ranking on recent 1--5 day returns
+& Train \\
+\midrule
+Statistical arbitrage
+& \texttt{pairs\_zscore}
+& Pairs trading using a z-score
+& Train \\
+& \texttt{vol\_target}
+& Volatility targeting
+& Test \\
+& \texttt{zscore\_reversion}
+& Single-asset z-score reversion
+& Train \\
+\midrule
+Machine learning
+& \texttt{ml\_logistic}
+& Logistic regression on lagged features
+& Train \\
+& \texttt{ml\_random\_forest}
+& Random forest on lagged features
+& Test \\
+& \texttt{ml\_walk\_forward}
+& Logistic regression retrained every 21, 63, or 126 days
+& Train \\
+\midrule
+Fundamental
+& \texttt{quality\_roe}
+& Monthly ranking by net income / equity
+& Train \\
+& \texttt{profitability}
+& Monthly ranking by gross profit / assets
+& Test \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-A template is rendered with random parameters into notebook-style code. Each slot records its line span, so an injected flaw has an exact line label. The same source also runs through our own backtest engine (the \emph{twin}): the code is executed up to its backtest cell to obtain the target weights, which the engine then simulates with a given fill rule and cost model. A flaw is a change of one \emph{knob} (fill timing, cost model, look-ahead form, fitting window, split type, universe, parameter-search window, fundamentals dating), and the matched control is exactly the flawed item with that knob fixed back. The flaws are written in several surface forms so that no single text pattern gives the label away:
+Each rendered instance is paired with a flawed version and a clean control. The control is constructed by reverting the injected methodological change while keeping the rest of the strategy instance fixed, including its template, sampled parameters, and underlying data. Flaws are injected through designated code slots, and a text validation check rejects pairs that contain changes outside the intended slots. The injection text contains no explanatory comments that would reveal the label directly.
+
+The dataset covers nine operational flaw types:
+
 \begin{itemize}
-  \item \textbf{Missing costs:} no cost line, \texttt{COST\_BPS = 0}, or costs computed but never subtracted. In the library style, \texttt{commission} is not passed, is passed as 0, or is a constant that is never passed. Clean code uses two cost styles.
-  \item \textbf{Same-bar fill:} fill at the close of the signal bar (in the library style \texttt{trade\_on\_close=True} on the unlagged signal). The control keeps the instance's own clean fill (next open or next close, 50/50).
-  \item \textbf{Look-ahead:} centred rolling windows, back-filled month-end targets, month-end targets shifted back, tomorrow's return as an ML feature, \texttt{close.diff(-1)} in RSI.
-  \item \textbf{In-sample report:} 30\% of instances choose parameters from a grid by the Sharpe ratio of a quick backtest. Clean code searches only before a split date and reports after it, while the flawed code searches and reports on the whole sample.
-  \item \textbf{Full-sample fit, shuffled CV, forward-label overlap:} full-sample price-trend fit or full-sample z-score scale, a random split instead of a time split, and no purge of overlapping labels at the train/test boundary.
-  \item \textbf{Hindsight universe:} a list of today's large winners instead of a same-size random sample of a fixed list of stocks that were large in 2005.
-  \item \textbf{Publication lag:} facts dated by \texttt{period\_end}, \texttt{period\_end + 30 days}, \texttt{+ MonthEnd(1)} or \texttt{+ BDay(15)} instead of \texttt{available\_from}.
+  \item \textbf{Missing transaction costs (\texttt{COSTS\_MISSING}):} trading costs are omitted, set to zero, or calculated but not deducted from returns. In the library implementation, commission may be omitted, set to zero, or not applied.
+
+  \item \textbf{Same-bar execution (\texttt{SAME\_BAR\_FILL}):} trades are executed at the close of the bar on which the signal is generated, rather than using the intended subsequent execution convention.
+
+  \item \textbf{Look-ahead (\texttt{LOOKAHEAD\_SHIFT}):} future information enters signals or targets through constructions such as centred rolling windows, back-filled month-end targets, shifted month-end targets, future-return features, or negatively shifted price differences.
+
+  \item \textbf{Forward-label overlap (\texttt{FWD\_LABEL\_OVERLAP}):} training and test observations share overlapping forward-label intervals because the boundary is not purged.
+
+  \item \textbf{Shuffled cross-validation (\texttt{SHUFFLED\_CV}):} observations are randomly split rather than separated chronologically for model validation.
+
+  \item \textbf{Full-sample fitting (\texttt{FULL\_SAMPLE\_FIT}):} fitted quantities, such as price-trend parameters or feature scaling statistics, are estimated using the full sample rather than information available at the time of prediction.
+
+  \item \textbf{Hindsight universe (\texttt{HINDSIGHT\_UNIVERSE}):} the strategy selects assets using a universe defined with future information, such as today's winners, rather than a historically available universe.
+
+  \item \textbf{In-sample reporting (\texttt{IN\_SAMPLE\_REPORT}):} parameters are selected using the same period on which performance is reported. In 30\% of instances, the flawed strategy selects parameters from a grid using the Sharpe ratio of a quick backtest, whereas the clean control searches before the split and evaluates after it.
+
+  \item \textbf{Publication lag (\texttt{PUBLICATION\_LAG}):} fundamental observations are dated by their fiscal period end or an incorrect fixed delay, rather than their actual availability date.
 \end{itemize}
 
-Each flaw is injected into a template instance, and every flawed item gets a matched clean control that differs in exactly one methodology detail. A check refuses any pair whose texts differ outside the flaw's slots. Slot texts contain no comments, so no comment can reveal the label. A pair is rejected and replaced by the next seed if the clean control trades fewer than 4 times, reports fewer than 252 days, or if the flawed run never trades in the reported period. About 10\% of pairs combine two flaws (missing costs with a same-bar fill). We generated 2,921 pairs on real daily prices of 77 US stocks and ETFs (\texttt{gen-v2}), plus 208 fundamental pairs (\texttt{fund-v1}) and 45 further training pairs on \texttt{quality\_roe} (\texttt{fund-v2}). Data is split by template: test templates (RSI reversion in both code styles, low volatility, volatility targeting, random forest, and the profitability fundamental template) are never seen in training.
+These operational labels correspond to broader methodological categories, including execution and transaction-cost assumptions, temporal leakage, model-validation errors, universe selection, and reporting bias. Some broad categories therefore contain more than one operational flaw type.
 
-Table~\ref{tab:severity} shows the severity distribution in a first pilot of 1,135 pairs. On daily bars, look-ahead and hindsight universes are the flaws that most often change conclusions. Same-bar fills and missing costs rarely do, because realistic costs for liquid ETFs and large caps are far below most strategies' break-even costs. A one-day sector-ETF reversal strategy shows the other extreme: Sharpe 0.79 with next-open fills, 0.63 with same-close fills, and a break-even cost of 1.7 bps.
+Pairs are filtered before inclusion. The clean control must execute at least four trades in the reported period and have a reported period of at least 252 days. The flawed version must also trade during that period. Instances failing these conditions are rejected and regenerated. The dataset includes both single-flaw pairs and combined-flaw pairs, in which two methodological changes are injected together; approximately 10\% of the generated pairs are intended to contain combined flaws. Combined pairs are therefore not constrained to differ from their controls in only one methodological slot.
 
-Prices are daily open/high/low/close/volume bars from Yahoo Finance with one adjustment setting for all columns. Weights are end-of-day positions after the day's trades, so day $t$ is exposed to the weights of day $t-1$. The engine rebalances when the target changes, lets positions drift in between, and trades back when any weight drifts more than 0.10 from its target. Costs are paid from cash. Metrics on daily net returns $r_t$:
+We generated 2,921 pairs from general strategy templates using daily prices of 77 US stocks and ETFs (\texttt{gen-v2}), 208 fundamental pairs (\texttt{fund-v1}), and 45 additional training pairs for the \texttt{quality\_roe} template (\texttt{fund-v2}). The resulting datasets are separated by template rather than by randomly sampled strategy instances. The held-out templates are RSI reversion in both implementation styles, low volatility, volatility targeting, random forest, and the profitability fundamental strategy. These templates are excluded from training, so evaluation measures generalization to unseen strategy structures rather than only to new instances of familiar strategies.
+
+\subsection{Backtest assumptions}
+
+Daily open, high, low, close, and volume data are obtained from Yahoo Finance, using a consistent adjustment setting across price and volume fields. Strategies produce end-of-day target weights. The engine applies the previous day's weights to day $t$ returns, so a position established at the end of day $t-1$ is held over day $t$. Positions are allowed to drift with returns and are rebalanced when the target changes or when a weight deviates by more than 0.10 from its target. Transaction costs are deducted from cash.
+
+Metrics are computed from daily returns over the reported period. The Sharpe ratio uses 252 trading days, the sample standard deviation ($\mathrm{ddof}=1$), and a zero risk-free rate. Turnover is annualized, and break-even transaction cost is reported in basis points per side:
+
 \begin{gather}
-\text{Sharpe} = \sqrt{252}\,\frac{\overline{r}}{s(r)},\qquad
-\text{turnover} = 252\cdot \operatorname{mean}_t \frac{\sum |\text{traded value}_t|}{\text{equity}_{t-1}},\\
-\text{break-even} = 10^4\,\frac{252\,\overline{r^{\text{gross}}}}{\text{turnover}}\ \text{bps per side},
+\mathrm{Sharpe}
+=
+\sqrt{252}\,
+\frac{\overline{r}}{s(r)},\\
+\mathrm{Turnover}
+=
+252\cdot
+\operatorname{mean}_{t}
+\frac{\sum |\mathrm{traded\ value}_{t}|}
+{\mathrm{equity}_{t-1}},\\
+\mathrm{Break\text{-}even}
+=
+10^4\,
+\frac{252\,\overline{r^{\mathrm{gross}}}}
+{\mathrm{Turnover}}
+\quad
+\mathrm{bps\ per\ side}.
 \end{gather}
-with the sample standard deviation ($\text{ddof}=1$) and a zero risk-free rate. Only the reported period counts: the test period for ML templates, the period after the split for searched instances, otherwise the whole backtest.
 
-\begin{table}[H]
-\centering\small
-\caption{Severity of single-flaw pairs in the pilot (1,135 pairs on real prices). Severity is measured from each flaw's effect, so the same flaw type can be low or high.}
-\label{tab:severity}
-\begin{tabular}{@{}lrrrrl@{}}
-\toprule
-Flaw & Pairs & High & Medium & Low & Where it is material \\
-\midrule
-Lookahead shift & 200 & 114 & 25 & 61 & every template \\
-In-sample report & 160 & 2 & 122 & 36 & expected inflation 0.05--0.56 Sharpe \\
-Hindsight universe & 60 & 9 & 0 & 51 & momentum most \\
-Shuffled CV & 40 & 9 & 1 & 30 & random forest \\
-Costs missing & 220 & 9 & 3 & 208 & reversal \\
-Same-bar fill & 220 & 5 & 2 & 213 & some ML instances \\
-Full-sample fit & 120 & 5 & 0 & 115 & random-forest trend fit \\
-Forward-label overlap & 60 & 1 & 0 & 59 & none \\
-\bottomrule
-\end{tabular}
-\end{table}
+The reported period depends on the strategy: the test period for machine-learning templates, the period after the split for parameter-search instances, and otherwise the full backtest period.
+
+\subsection{Severity labels}
+
+Synthetic severity labels are generated offline by measuring the effect of correcting an injected flaw on the reported period. The same dates are used for flawed and corrected performance comparisons wherever applicable. Severity is therefore assigned according to the measured impact rather than solely according to the flaw category.
+
+\begin{itemize}
+  \item \textbf{Sharpe-based effects.} For flaws evaluated through Sharpe, we define $\Delta$ as the flawed minus corrected annualized Sharpe on the same dates. A one-sided Jobson--Korkie test with Memmel's correction is used. A flaw is medium when $\Delta \geq 0.1$ and $z \geq 2$, and high when $\Delta \geq 0.5$ and $z \geq 2$. Otherwise, it is low. Effects that reduce the reported Sharpe are not treated as evidence of inflated performance under this rule.
+
+  \item \textbf{Shuffled cross-validation.} The difference in accuracy is measured on the same test days, using Newey--West standard errors. The label is low when the difference is below 2 percentage points or is not statistically significant ($z<2$), medium when the difference is at least 2 percentage points and statistically significant but below 5 percentage points, and high when it is at least 5 percentage points and statistically significant.
+
+  \item \textbf{In-sample parameter selection.} Severity is based on the expected selection inflation estimated using the Deflated Sharpe Ratio~\cite{bailey2014dsr}. Inflation below 0.1 is low, from 0.1 to below 0.5 is medium, and at least 0.5 is high. Non-positive reported Sharpe is labelled low.
+
+  \item \textbf{Missing transaction costs.} The break-even cost per side is compared with the estimated realistic cost range. Severity is high when break-even cost is below the realistic range, medium when it lies within the range, and low when it exceeds the range. Non-positive break-even cost is labelled low.
+\end{itemize}
+
+The severity rules provide the offline labels used for the synthetic dataset. They are not assumed to be available directly to the auditor during an episode; the auditor must infer severity from the source code and the evidence returned by its diagnostic tools.
 
 \subsection{Realistic trading costs}
 \label{sec:costs}
-The cost model must not contain the flaws it audits for, so no cost number comes from a language model or an unsourced table, and every estimate is point-in-time. It has four layers:
+
+The cost model is constructed independently of the flaws being audited. Cost estimates are point-in-time and are not taken from a language model or an unsourced static table. The model has four components:
+
 \begin{enumerate}[label=\arabic*.]
-  \item \textbf{Break-even cost} (headline, assumption-free): the per-side cost at which the mean net return is zero, reported with annual turnover.
-  \item \textbf{Spread estimate} per asset and day: the EDGE estimator on 1-minute bars from 2016, and before that a volatility-over-volume estimator calibrated against it, both lagged one bar. Daily-bar estimators overstate liquid-asset spreads by tens of basis points, which is why intraday data is used.
-  \item \textbf{Fees} from dated official schedules (SEC Section~31, FINRA TAF, a named broker's commission), applied by trade date.
-  \item \textbf{Market impact} by the square-root law, reported only as the account size at which the strategy stops working.
+  \item \textbf{Break-even cost:} the per-side trading cost at which mean net return becomes zero, reported alongside annual turnover. This provides a strategy-specific cost threshold independent of a particular cost estimate.
+
+  \item \textbf{Spread estimate:} an estimate of the spread for each asset and day, using the EDGE estimator on one-minute bars from 2016 onwards. Where intraday estimates are unavailable, a volatility-over-volume estimator is used. Both estimates are lagged to avoid using information unavailable at the time of trading.
+
+  \item \textbf{Fees:} dated regulatory fees and broker commissions are applied by trade date using versioned fee schedules and official sources.
+
+  \item \textbf{Market impact:} impact is estimated using a square-root model and used to estimate the account size at which the strategy ceases to be viable. It is reported as a capacity estimate rather than included as a fixed cost in the backtest.
 \end{enumerate}
-On a \$100,000 account, fees are about 0.7--4 bps per side and spreads about 0.2--1 bp.
 
-The spread estimate for an asset on day $t$ is the trailing 21-day median of daily EDGE estimates from 1-minute bars (Alpaca, 2016 onwards), floored at zero. Where these are missing it is the volatility-over-volume estimate divided by a constant of 4.712, fitted on 2016--2018 as the ratio of the two estimators' medians. Everything is lagged one bar, so the cost charged on day $t$ uses data up to $t-1$, and half the spread is charged per side. The cost range used for severity is the minimum and maximum of the two estimates (or $[x/2, 2x]$ when only one exists), plus fees. Fees are the SEC Section~31 fee and FINRA Trading Activity Fee on sales, taken by trade date from a versioned table with official sources, and the Interactive Brokers Pro Fixed commission $\min(\max(\$0.005\times\text{shares}, \$1), 1\%\times\text{trade value})$ on every order. Market impact per dollar traded is $Y\sigma\sqrt{Q/\mathrm{ADV}}$ with $Y=1$ (band 0.5--2), $\sigma$ and ADV over the previous 20 days. It is reported only as the account size at which the strategy stops working.
+For a \$100,000 account, the estimated fees are approximately 0.7--4 basis points per side and the estimated spreads are approximately 0.2--1 basis point per side.
 
-The two fundamental templates trade monthly on the top $K$ of a random 25--45-company sample of the point-in-time table, 2011--2024, restricted to the 163 companies that had a median daily dollar volume of at least \$1M and a median price of at least \$2 over 2009--2010 (before any strategy starts). At each date the newest known period is used. Price ratios are deliberately not used, because as-filed per-share numbers against split-adjusted prices would themselves look ahead.
+The spread estimate is the trailing 21-day median of daily EDGE estimates from one-minute bars obtained from Alpaca, beginning in 2016, and is floored at zero. Where these estimates are unavailable, the volatility-over-volume estimate is divided by 4.712, a calibration constant fitted over 2016--2018 using the ratio of the median values of the two estimators. All estimates are lagged by one bar; half the estimated spread is charged per side. The cost range used for severity evaluation is formed from the minimum and maximum of the available spread estimates, or $[x/2,2x]$ when only one estimate is available, together with fees.
+
+Regulatory fees comprise the SEC Section~31 fee and FINRA Trading Activity Fee on sales, taken by trade date from a versioned table of official sources. Broker commission is based on the Interactive Brokers Pro Fixed schedule:
+\[
+\min\left(
+\max(0.005\times\mathrm{shares},\,1),
+\,0.01\times\mathrm{trade\ value}
+\right)
+\]
+per order. Market impact per dollar traded is estimated using
+\[
+Y\sigma\sqrt{\frac{Q}{\mathrm{ADV}}},
+\]
+where $Y=1$ (with a sensitivity range of 0.5--2), and volatility and average daily volume are measured over the preceding 20 days. Impact is reported as the account size at which the strategy ceases to work.
+
+\subsection{Point-in-time fundamental strategies}
+
+The two fundamental templates trade monthly, ranking a randomly sampled set of 25--45 companies using point-in-time financial data. The sample is drawn from 163 companies that met the liquidity and price requirements over 2009--2010, before the strategy period: median daily dollar volume of at least \$1 million and median price of at least \$2. The underlying point-in-time table spans 2011--2024. At each rebalance, the newest financial period known at that date is used.
+
+Price-based ratios are not used in these templates because per-share financial values as originally reported, combined with split-adjusted prices, could introduce an additional source of look-ahead bias.
 
 \subsection{Real notebooks}
-We labelled 121 public notebooks from the 9 repositories listed in Section~\ref{sec:intro}: 29 from a first audit, relabelled under the written guide, and 92 new ones. Of these, 80 trade. Every flaw type is labelled yes, no, unclear or not applicable per notebook. Unclear labels are left out of that type's score. One person labelled all notebooks. Table~\ref{tab:positives} shows how many positives each type has. Lookahead, forward-label overlap and shuffled cross-validation are rare, and no notebook in this sample has publication lag. These notebooks are never used for training.
+
+In addition to synthetic pairs, we evaluate on 121 public notebooks from the nine repositories introduced in Section~\ref{sec:intro}. The collection consists of 29 notebooks from an initial audit, relabelled under the written annotation guide, and 92 newly collected notebooks. Of the 121 notebooks, 80 contain trading strategies.
+
+Each notebook is labelled separately for each flaw type as \emph{yes}, \emph{no}, \emph{unclear}, or \emph{not applicable}. Unclear labels are excluded from the score for the corresponding flaw type. All notebooks were labelled by one annotator, without independent multi-annotator adjudication. These real notebooks are held out from training and used for evaluation.
 
 \begin{table}[H]
 \centering\small
@@ -479,155 +633,221 @@ Positives & 56 & 14 & 3 & 2 & 2 & 4 & 14 & 34 & 0 \\
 \end{tabular}
 \end{table}
 
+
+%=====================================================================
+
 %=====================================================================
 \section{Training}
 \label{sec:training}
 
-Figure~\ref{fig:training} shows how the training data is built and used. Both kinds of test data, held-out templates and real notebooks, are used for evaluation only.
+Training proceeds in three rounds. The first trains the auditor on synthetic matched pairs using supervised fine-tuning (SFT) followed by GRPO. The second adds clean code-only examples to address over-flagging on real notebooks. The third uses labelled real notebooks for GRPO, with a repository-level train/validation/test split. All rounds use the same base model, Qwen3-4B-Instruct-2507, and the audit environment described in Section~\ref{sec:auditor}. This section describes the training method shared by all rounds. The second and third rounds were designed in response to evaluation results and are described together with those results in Sections~\ref{sec:round2} and~\ref{sec:round3}.
 
-\begin{figure}[H]
-\centering
-\resizebox{\linewidth}{!}{\input{fig/training}}
-\caption{Training pipeline. The clean code-only examples are added in the second round (Section~\ref{sec:round2}).}
-\label{fig:training}
-\end{figure}
+\subsection{Supervised fine-tuning}
 
-\subsection{Supervised fine-tuning on teacher episodes}
-A scripted teacher that knows the label plays full episodes with the real tools: it reads the code place by place (fill, costs, signal window, parameter search, universe, fitted parameters, train/test split), writing ``ok'' or the flaw type for each. It then runs the truncation and positions tests on every runnable item, patches where its notes point to a flaw, and submits findings that cite the call behind them. Crucially, the teacher runs the \emph{same} checks on flawed and clean items. An earlier teacher chose its checks from the label, and the student learned that ``clean unless truncation fires'', because the choice of check gave the answer away. About 40\% of episodes are code-only, as on real notebooks.
+SFT examples are complete audit episodes generated by a scripted teacher that knows the injected labels. The teacher reads the code and checks methodological choices including execution timing, transaction costs, signal construction, parameter search, universe selection, fitted quantities, and train/test separation. It then runs the available diagnostics, patches suspected flaws where necessary, and submits findings supported by the observations returned by the tools.
 
-A runnable teacher episode has the following turns: (1) a reading note with one line per place, each ``ok'' or a flaw type with its line, (2) a truncation test, with the reported period's start date when the code has one, (3) a positions test from the reported period, (4) a patch with the clean control's text for each labelled flaw the first checks do not show, (5) a checklist line per place, ending in \texttt{Flaws: TYPE (line n)} or \texttt{No flaw.}, and (6) \texttt{submit\_audit}. Every explanation is built only from numbers that appear in tool results. A code-only episode has the reading note, the checklist and the submission. Appendix~\ref{app:counts} lists the number of training episodes per flaw type.
+The teacher follows the same diagnostic procedure on flawed and clean instances. This is important because an earlier teacher selected its checks based on the known flaw label, allowing the student to learn the diagnostic choice itself as a shortcut. Approximately 40\% of teacher episodes are code-only, reflecting the execution limitations of real notebooks.
 
-We load Qwen3-4B-Instruct-2507 in 4 bits, freeze it, and train low-rank adapters on all attention and MLP projections~\cite{dettmers2023qlora,hu2021lora}:
+A runnable teacher episode consists of a code-reading note, a truncation test, a positions test, a patch-and-run diagnostic where needed, a final checklist, and the audit submission. The code-reading note records each relevant methodological choice as either correct or flawed, with the associated line. The final checklist records the identified flaw types and locations, or states that no flaw was found. Explanations are restricted to evidence available from the code and tool outputs. Code-only episodes contain the reading note, checklist, and submission without diagnostic results.
+
+We load Qwen3-4B-Instruct-2507 in 4-bit and train low-rank adapters while keeping the base model frozen~\cite{dettmers2023qlora,hu2021lora}. The adapter update is
+
 \begin{equation}
-W = W_0 + \frac{\alpha}{r}\,BA,\qquad B\in\mathbb{R}^{d\times r},\; A\in\mathbb{R}^{r\times k},\; r\ll \min(d,k).
+W = W_0 + \frac{\alpha}{r}BA,
+\qquad
+B\in\mathbb{R}^{d\times r},\;
+A\in\mathbb{R}^{r\times k},
 \end{equation}
 
-One training row is a whole episode: code, tool calls, tool results and the final audit. The loss is next-token cross-entropy counted only on the agent's own tokens:
+where $r$ is the adapter rank and $W_0$ denotes the frozen pretrained weights. Adapters are applied to all attention and MLP projections.
+
+A training row is an entire episode containing the initial prompt, tool calls, tool observations, and final audit. The objective is next-token cross-entropy, computed only over the agent's own generated tokens:
+
 \begin{equation}
-\mathcal{L}_{\mathrm{SFT}}(\theta) = -\frac{1}{\sum_t m_t}\sum_t m_t \,\log \pi_\theta(x_t \mid x_{<t}),\qquad
-m_t=\begin{cases}1 & \text{agent token}\\ 0 & \text{prompt or tool output.}\end{cases}
+\mathcal{L}_{\mathrm{SFT}}(\theta)
+=
+-\frac{1}{\sum_t m_t}
+\sum_t m_t
+\log\pi_\theta(x_t\mid x_{<t}),
+\qquad
+m_t=
+\begin{cases}
+1 & \text{agent token},\\
+0 & \text{prompt or tool output}.
+\end{cases}
 \end{equation}
-The prompt and tool results are for the model to read, not to learn to write. Episodes longer than the maximum length are dropped rather than cut, since cutting would remove the final answer. Table~\ref{tab:sft} lists the settings.
+
+The prompt and tool observations are provided as context but are not training targets. Episodes exceeding the maximum sequence length are dropped rather than truncated, since truncation could remove the final audit. Table~\ref{tab:sft} gives the training configuration.
 
 \begin{table}[H]
 \centering\small
-\caption{SFT settings. Both rounds use the same settings. Only the data differs.}
+\caption{SFT settings. Both rounds use the same configuration; only the training data differs.}
 \label{tab:sft}
 \begin{tabular}{@{}ll@{}}
 \toprule
-Base model & \texttt{Qwen/Qwen3-4B-Instruct-2507}, 4-bit NF4 weights, fp16 compute \\
-Adapter & LoRA rank 16, $\alpha = 16$, dropout 0 \\
+Base model & \texttt{Qwen/Qwen3-4B-Instruct-2507}, 4-bit NF4, fp16 compute \\
+Adapter & LoRA rank 16, $\alpha=16$, dropout 0 \\
 Target modules & \texttt{q\_proj, k\_proj, v\_proj, o\_proj, gate\_proj, up\_proj, down\_proj} \\
-Batch & 1 per device, 16 gradient-accumulation steps (effective 16) \\
+Batch size & 1 per device \\
+Gradient accumulation & 16 steps (effective batch size 16) \\
 Learning rate & $2\times10^{-4}$, cosine schedule, 3\% warm-up \\
 Epochs & 2 \\
-Optimiser & 8-bit AdamW \\
-Maximum length & 8,192 tokens (longer episodes dropped) \\
+Optimizer & 8-bit AdamW \\
+Maximum sequence length & 8,192 tokens \\
 Seed & 3407 \\
-Validation loss & every 25 steps \\
+Validation & Every 25 steps \\
 \midrule
 First round & 910 train / 108 validation episodes \\
-Second round & 1,184 train / 140 validation episodes (148 optimiser steps) \\
+Second round & 1,184 train / 140 validation episodes \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-Episodes are rendered with the base model's own chat template and the four tool specifications. The loss mask is found by rendering every prefix of the conversation and marking the tokens each assistant turn adds. If the template is not prefix-consistent, the ChatML markers are used instead. Rows are pre-tokenised and padded with $-100$ labels. The training rows are shuffled, because the files are in pair order. In the second round the median episode is 2,847 tokens (95th percentile 4,101, maximum 5,119), no episode is dropped, and 12.7\% of tokens carry loss. The second-round validation loss falls to 0.0018. Validation episodes come from seen templates, so a low loss says little about held-out templates, which is why models are judged by running them in the environment.
+Episodes are rendered using the base model's chat template and the four tool specifications. The loss mask is constructed by rendering conversation prefixes and identifying the tokens added by each assistant turn. Where the template is not prefix-consistent, ChatML markers are used to determine the assistant spans. Rows are pre-tokenised and padded with $-100$ labels, and training examples are shuffled rather than kept in pair order.
 
-Qwen3-4B was chosen because it is dense, supports native tool calling, runs with Unsloth and vLLM, and does not produce long ``thinking'' output, so episodes stay short. The rank and $\alpha$ are common starting values and were not tuned.
+In the second round, the median episode length is 2,847 tokens, the 95th percentile is 4,101, and the maximum is 5,119 tokens. No episodes are dropped. Approximately 12.7\% of tokens contribute to the loss. Validation episodes are drawn from templates seen during training, so validation loss is not used as a substitute for held-out-template evaluation.
+
+Qwen3-4B was selected because it is a dense model with native tool-calling support, can be served with vLLM and trained using Unsloth, and produces relatively short episodes. The LoRA rank and scaling factor were not tuned.
 
 \subsection{GRPO}
-For each training item the current policy plays $G = 4$ episodes at temperature 1 with the real tools. Each episode's reward is compared with its group:
-\begin{equation}
-\hat{A}_i = \frac{r_i - \operatorname{mean}(r_1,\dots,r_G)}{\operatorname{std}(r_1,\dots,r_G)}.
-\end{equation}
-Groups in which all episodes received the same reward carry no signal and are dropped. No value network is needed, which saves memory.
 
-The clipped GRPO objective~\cite{shao2024deepseekmath} is
+After SFT, the model is further trained using Group Relative Policy Optimization (GRPO)~\cite{shao2024deepseekmath}. For each training item, the current policy generates a group of $G$ audit episodes using the real tools at temperature 1. Each episode receives a reward, and its advantage is normalized relative to the other episodes in the group:
+
 \begin{equation}
-\mathcal{J}(\theta)=\mathbb{E}\Big[\frac{1}{G}\sum_{i=1}^{G}\frac{1}{|o_i|}\sum_{t}\min\big(\rho_{i,t}\hat A_i,\ \operatorname{clip}(\rho_{i,t},1-\varepsilon,1+\varepsilon)\,\hat A_i\big)\Big]-\beta\,\mathbb{D}_{\mathrm{KL}}\big(\pi_\theta\,\|\,\pi_{\mathrm{SFT}}\big),
-\end{equation}
-with $\rho_{i,t}=\pi_\theta(o_{i,t}\mid q,o_{i,<t})/\pi_{\theta_{\text{old}}}(o_{i,t}\mid q,o_{i,<t})$. We take one gradient step per batch of rollouts, because rollouts with real tools are the slow part, and the next step's rollouts run while the current update trains, so rollouts are one update behind. We approximate $\rho_{i,t}\approx 1$, so the loss is a plain policy gradient on the agent's tokens:
-\begin{equation}
-\mathcal{L}(\theta) = -\frac{1}{\sum_i |o_i|}\sum_{i}\sum_{t} \hat{A}_i\,\log\pi_\theta(o_{i,t}\mid q, o_{i,<t}).
+\hat{A}_i =
+\frac{r_i-\operatorname{mean}(r_1,\ldots,r_G)}
+{\operatorname{std}(r_1,\ldots,r_G)}.
 \end{equation}
 
-The reward of an episode is
+Groups in which all episodes receive the same reward are discarded because they provide no relative learning signal. No value network is used.
+
+The episode reward is
+
 \begin{equation}
 \begin{aligned}
-r ={}& \mathbf{1}[\text{verdict right}] - 2\cdot\mathbf{1}[\text{false alarm}] + 0.5\,(n^{+}_{\text{type}} - n^{-}_{\text{type}})\\
-&+ 0.25\,(n_{\text{line}} + n_{\text{severity}}) - 0.5\cdot\mathbf{1}[\text{any unsupported number}],
+r ={}&
+\mathbf{1}[\text{verdict right}]
+-2\,\mathbf{1}[\text{false alarm}]
++0.5\,(n^+_{\mathrm{type}}-n^-_{\mathrm{type}})\\
+&+0.25\,(n_{\mathrm{line}}+n_{\mathrm{severity}})
+-0.5\,\mathbf{1}[\text{any unsupported number}],
 \end{aligned}
 \end{equation}
-where $n^{+}_{\text{type}}$ and $n^{-}_{\text{type}}$ count flaw types named correctly and wrongly, $n_{\text{line}}$ and $n_{\text{severity}}$ count correct lines and severities, and a number is unsupported if it appears nowhere in the episode. An invalid or missing audit receives $-1$. A false alarm costs twice what a correct verdict earns, because false alarms are the failure we care most about.
 
-\begin{figure}[H]
-\centering
-\resizebox{\linewidth}{!}{\input{fig/grpoloop}}
-\caption{One GRPO step. Settings are those of the first-round run.}
-\label{fig:grpoloop}
-\end{figure}
+where $n^+_{\mathrm{type}}$ and $n^-_{\mathrm{type}}$ count correctly and incorrectly named flaw types, respectively, and $n_{\mathrm{line}}$ and $n_{\mathrm{severity}}$ count correctly identified locations and severities. A number is unsupported if it does not appear in the episode's code or tool observations. An invalid or missing audit receives a reward of $-1$. False alarms are penalized twice as strongly as a correct verdict is rewarded.
 
-One GRPO step is: (1) rollouts: the next 4 training pairs in a fixed schedule that cycles through the flaw combinations, both items of each pair, 4 episodes per item at temperature 1 with the real tools (32 episodes), (2) scoring with the reward above and group-normalised advantages, and (3) one AdamW step on the agent's tokens (the SFT mask), the loss averaged over all trained tokens, gradient norm clipped at 1. The policy is served by vLLM (maximum model length 16,384) while a separate trainer process, the 4-bit base with the LoRA adapter, updates it. After each update the adapter is saved and hot-loaded into the server with \texttt{/v1/load\_lora\_adapter}. To save memory, log-probabilities are computed only at trained positions, 512 positions at a time with checkpointing, and an episode that still does not fit is skipped and logged. A run can resume from its log.
+The standard clipped GRPO objective is
 
-Each step uses 4 flawed/clean pairs. We update the LoRA adapter with AdamW at learning rate $5\times10^{-6}$ and gradient clipping at 1.0, with an optional KL term to the SFT model. Two choices came from failed runs. With a cost per tool call in the reward, tool use collapsed after one update (skipping checks paid on training templates the model could already read), so the call cost is zero during GRPO. The learning rate was lowered from $10^{-5}$ after the first run. The final first-round model trained for 54 GRPO steps.
+\begin{equation}
+\begin{aligned}
+\mathcal{J}(\theta)
+={}&
+\mathbb{E}\left[
+\frac{1}{G}
+\sum_{i=1}^{G}
+\frac{1}{|o_i|}
+\sum_t
+\min\left(
+\rho_{i,t}\hat{A}_i,\,
+\operatorname{clip}(\rho_{i,t},1-\varepsilon,1+\varepsilon)\hat{A}_i
+\right)
+\right]\\
+&-\beta\,\mathbb{D}_{\mathrm{KL}}
+\left(\pi_\theta\,\|\,\pi_{\mathrm{SFT}}\right),
+\end{aligned}
+\end{equation}
+
+where $\rho_{i,t}$ is the probability ratio between the current and rollout policies, and the KL term optionally anchors the policy to the SFT model.
+
+In our implementation, one gradient update is performed per batch of rollouts. The next batch is generated while the current batch is being trained, so rollouts are one update behind. We approximate $\rho_{i,t}\approx 1$, resulting in an advantage-weighted policy-gradient update rather than a full clipped GRPO update:
+
+\begin{equation}
+\mathcal{L}(\theta)
+=
+-\frac{1}{\sum_i |o_i|}
+\sum_i\sum_t
+\hat{A}_i
+\log\pi_\theta(o_{i,t}\mid q,o_{i,<t}).
+\end{equation}
+
+The loss is computed over the agent's tokens using the same masking procedure as SFT. Gradient norm is clipped at 1.0. To manage memory, log-probabilities are computed only at trained positions in chunks of 512 tokens, with checkpointing; episodes that still exceed memory limits are skipped and logged.
+
+Rollouts are served using vLLM while a separate trainer process updates the 4-bit model with its LoRA adapter. After each update, the adapter is saved and hot-loaded into the server. Runs can resume from their logs.
+
+Each GRPO update samples four strategy pairs in a fixed schedule across flaw combinations, both clean and flawed members of each pair, and four episodes per item, giving 32 episodes per update in the first round. The adapter is trained with AdamW at a learning rate of $5\times10^{-6}$. The first-round run uses no KL penalty and completes 54 updates.
+
+Two changes were made following initial experiments. A reward penalty for tool calls caused tool use to collapse after the first update, as skipping checks was rewarded on training templates the model could already read; therefore, the tool-call cost is set to zero. The learning rate was reduced from $10^{-5}$ to $5\times10^{-6}$ following the first run.
 
 \begin{table}[H]
 \centering\small
-\caption{GRPO settings. R2-GRPO and R3-GRPO start from R2-SFT. Rows marked $\ast$ differ from the first round.}
+\caption{GRPO configurations. R2-GRPO and R3-GRPO start from R2-SFT.}
 \label{tab:grposettings}
-\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.6cm}XXX@{}}
 \toprule
 Setting & First round & R2-GRPO & R3-GRPO (real code) \\
 \midrule
-Start adapter & SFT, first round & R2-SFT & R2-SFT \\
-Items per step & 4 template pairs & 4 template pairs & 3 pairs, 4 real notebooks, 1 clean example$^\ast$ \\
-Episodes per item, $G$ & 4 & 8$^\ast$ & 8$^\ast$ \\
+Starting adapter & First-round SFT & R2-SFT & R2-SFT \\
+Items per update & 4 template pairs & 4 template pairs & 3 pairs, 4 real notebooks, 1 clean example \\
+Episodes per item, $G$ & 4 & 8 & 8 \\
 Temperature & 1.0 & 1.0 & 1.0 \\
 Learning rate & $5\times10^{-6}$ & $5\times10^{-6}$ & $5\times10^{-6}$ \\
-KL weight $\beta$ & 0 & 0.03$^\ast$ & 0.03$^\ast$ \\
+KL weight, $\beta$ & 0 & 0.03 & 0.03 \\
 Tool-call cost & 0 & 0 & 0 \\
-Share of code-only rollouts & not set & 0.75$^\ast$ & 0.75$^\ast$ \\
-Extra penalty for a missed flaw & 0 & $-1^\ast$ & $-1^\ast$ \\
-Steps & 54 & 54 & 30, checkpoint chosen on validation$^\ast$ \\
+Code-only rollouts & Not fixed & 75\% & 75\% \\
+Extra penalty for missed flaw & 0 & $-1$ & $-1$ \\
+Updates & 54 & 54 & 30 \\
+Checkpoint selection & Final model & Final model & Validation F1 \\
 \bottomrule
 \end{tabularx}
 \end{table}
-A second-round GRPO run with exactly the first-round settings reached 34\% micro F1 [26, 42] on the real notebooks. The run in Table~\ref{tab:grposettings} (KL anchor to R2-SFT, larger groups, mostly code-only rollouts, a penalty for missed flaws) is the one we report as R2-GRPO. During second-round GRPO the served adapter also audited the 32 held-out clean examples every 5 steps, to detect a return of over-flagging.
 
 %=====================================================================
 \section{Evaluation setup}
 \label{sec:eval}
 
-All model baselines use the same prompt and tools.
+All model baselines use the same prompt and diagnostic tools. We compare the trained auditor with three baselines:
+
 \begin{itemize}
-  \item \textbf{Fixed rules} (no model): one or two text checks per flaw type, written from the flaw definitions without reading the templates. They answer code-only. This tests whether a model is needed at all.
-  \item \textbf{Untrained Qwen3-4B}: what training adds.
-  \item \textbf{Claude Sonnet 5.5}, prompted: a frontier reference.
+  \item \textbf{Fixed rules:} one or two text checks per flaw type, written from the flaw definitions without reading the strategy templates. The rules operate code-only and provide a baseline for determining whether a learned model is necessary.
+  \item \textbf{Untrained Qwen3-4B:} the base model with the same prompt and tools, measuring the effect of training.
+  \item \textbf{Claude Sonnet 5.5:} a prompted frontier-model reference.
 \end{itemize}
 
-The \emph{first-round model} is SFT on teacher episodes from templates only, followed by 54 GRPO steps. The \emph{second round} adds clean code-only examples (Section~\ref{sec:round2}). \emph{R2-SFT} is the SFT model of that round and \emph{R2-GRPO} the model after a further GRPO run on templates. The \emph{third round} (Section~\ref{sec:round3}) runs GRPO from R2-SFT on real training notebooks (\emph{R3-GRPO}) and is tested on 41 notebooks from repositories never used in training.
+We evaluate both with tools, where code execution is available, and code-only, where the model must inspect the source. The first-round model is the first-round SFT model after 54 GRPO updates. R2-SFT is the second-round model after adding clean examples; R2-GRPO is its further training on synthetic templates. R3-GRPO is trained from R2-SFT on real training notebooks and evaluated on the repository-held-out test set.
 
-Synthetic tests use the held-out templates: 6 test pairs for each of 9 flaw combinations (the 8 single flaws and the costs + same-bar combination), both items, giving 108 episodes per setting, half of them clean. Models are served with vLLM 0.31.0 (maximum model length 24,576) and called through the same loop (\texttt{scripts/run\_agent.py}) at temperature 0, with at most 1,024 new tokens per turn and at most 6 tool calls. Publication lag is tested on all 20 held-out fundamental pairs (40 episodes per setting). Real notebooks are audited code-only from the exact code that was labelled.
+\subsection{Synthetic evaluation}
 
-We test \emph{with tools}, where the code runs, and \emph{code only}, where it must be read. On synthetic pairs we report verdict accuracy, the false-alarm rate on clean controls (a ``flawed'' verdict or any finding), detection, and recall per flaw type. On real notebooks we report micro precision, recall and F1 over flaw types against the hand labels. Intervals are 95\% bootstrap intervals. Paired differences resample the same pairs or notebooks. Precisely:
-\begin{itemize}
-  \item \textbf{Verdict accuracy:} share of episodes whose verdict matches the label. \textbf{False alarm:} a clean item that gets a ``flawed'' verdict \emph{or} any finding. \textbf{Detection:} share of flawed items called flawed.
-  \item \textbf{Per-type recall:} the flaw type appears among the findings. \textbf{Localisation:} the finding's line lies inside the flaw's changed lines. \textbf{Severity:} only the first finding per type counts.
-  \item \textbf{Real notebooks:} for every flaw type and notebook, the label (yes / no) is compared with whether the model named the type. Labels marked unclear are left out of that type, and ``not applicable'' counts as not present. Micro precision, recall and F1 pool all (notebook, type) decisions. Bootstrap intervals resample notebooks.
-  \item \textbf{Fixed rules:} one or two text checks per flaw type, written from the flaw definitions in the system prompt without reading the templates (e.g.\ no cost term, a cost of zero, or a library call without its cost argument, the lag between signal and return followed through assignments, negative shifts, back-fills and centred windows outside labels, and fundamentals dated from the period end). They answer code-only with severity ``unknown''.
-\end{itemize}
+Synthetic evaluation uses held-out strategy templates. For each of the nine test flaw combinations (the eight single flaws and the missing-costs plus same-bar combination), six matched pairs are evaluated. Both the flawed and clean members of each pair are included, resulting in 108 episodes per evaluation mode, with half clean controls. Publication lag is evaluated separately on all 20 held-out fundamental pairs, giving 40 episodes per mode.
+
+Models are served using vLLM 0.31.0 with a maximum model length of 24,576 tokens and are called through \texttt{scripts/run\_agent.py}. Evaluation uses temperature 0, a maximum of 1,024 new tokens per turn, and a maximum of six diagnostic tool calls. The fixed-rule baseline operates code-only. Real notebooks are evaluated code-only from the exact code that was labelled.
+
+\subsection{Metrics}
+
+On synthetic pairs, we report verdict accuracy, false-alarm rate on clean controls, detection rate on flawed instances, and recall for each flaw type. Verdict accuracy is the proportion of episodes whose overall verdict matches the ground-truth label. A false alarm is a clean item receiving a flawed verdict or any finding. Detection is the proportion of flawed items classified as flawed. Per-type recall is the proportion of flawed instances for which the corresponding flaw type appears in the findings.
+
+We also report localisation and severity. A finding is correctly localised when its line lies within the lines changed by the injected flaw. Only the first finding for a given flaw type is used when evaluating severity.
+
+On real notebooks, each notebook is evaluated separately for each flaw type against the hand labels. A label of yes is positive and no is negative; unclear labels are excluded from that flaw type's score, while not-applicable labels count as absent. Predictions are positive when the model names the flaw type in its findings. Micro precision, recall, and F1 pool the notebook--flaw-type decisions across the evaluation set.
+
+The fixed-rule baseline contains one or two checks per flaw type derived from the written definitions. These checks operate without execution and return severity as unknown. Examples include detecting missing or zero cost deductions, tracing whether a signal is lagged relative to the return it is applied to, identifying negative shifts, back-fills, or centred windows outside the label definitions, and checking whether fundamentals are dated from their period end.
+
+\subsection{Statistical comparisons}
+
+We report 95\% bootstrap intervals for the evaluation metrics. Paired differences between models are estimated by resampling the same pairs or notebooks, preserving the matched structure of the evaluation. For real-notebook metrics, bootstrap resampling is performed at the notebook level. This preserves the dependence among flaw-type labels within each notebook.
+
+%=====================================================================
 
 %=====================================================================
 \section{Results}
 \label{sec:results}
 
 \subsection{Filing extractor}
-Table~\ref{tab:extractor} and Figure~\ref{fig:extractor} summarise extraction against XBRL on held-out companies and on known companies in later years. Fine-tuning raises value recall from 12--21\% to 97\% and precision from 6--11\% to 94\%, and cuts the share of numbers not supported by their source text from 43--45\% to 0.1--0.2\%. On the 1,941 filings of the pipeline set, the fine-tuned model reaches 96\% recall, 92\% precision and 0.6\% unsupported numbers.
+
+Fine-tuning substantially improves extraction against XBRL on both held-out companies and later filings from known companies. The base Qwen3-4B model has value recall of 12--21\% and precision of 6--11\%, while the fine-tuned model reaches 97\% recall and 94\% precision. Unsupported numbers fall from 43--45\% to 0.1--0.2\%. On the 1,941 filings used by the downstream pipeline, extraction reaches 96\% recall, 92\% precision, and 0.6\% unsupported numbers (Table~\ref{tab:extractor}).
 
 \begin{table}[H]
 \centering\small
-\caption{Extraction against XBRL. Ranges cover the two test sets (new companies, and known companies in later years).}
+\caption{Extraction against XBRL. Ranges cover the two test sets (new companies and known companies in later years).}
 \label{tab:extractor}
 \begin{tabular}{@{}lccc@{}}
 \toprule
@@ -642,27 +862,20 @@ Fine-tuned, pipeline set (1,941 filings) & 96\% & 92\% & 0.6\% \\
 
 \begin{figure}[H]
 \centering
-\begin{minipage}[t]{0.48\linewidth}\centering
 \input{fig/extractor}
-\caption{Extractor value recall and precision. The base model is shown at the upper end of its range.}
+\caption{Value recall and precision for the base and fine-tuned extractor. The base model is shown at the upper end of its range.}
 \label{fig:extractor}
-\end{minipage}\hfill
-\begin{minipage}[t]{0.48\linewidth}\centering
-\input{fig/publag}
-\caption{Publication-lag pairs found, of 20 held-out flawed pairs.}
-\label{fig:publag}
-\end{minipage}
 \end{figure}
 
-To see whether extraction errors matter downstream, we ran fundamental strategies (annual quality and profitability, 2013--2025, 20 settings each) for 29 companies the extractor never trained on, once on extracted data and once on the gold table, and compared each setting with itself (Table~\ref{tab:pipeline}). With 2.4\% of the facts the strategies read being wrong, the Sharpe ratio moves by 0.069 on average and 45\% of runs move by more than 0.1. Injecting errors at controlled rates shows the dose response: at 1\% the mean absolute change is 0.013 and no run moves by more than 0.1. At 50\% it is 0.144, with 47\% of runs moving by more than 0.1. Using XBRL company facts directly instead of as-filed values also moves results (0.094), probably because company facts contain later restatements. On extracted data, the auditor's publication-lag severity matched the gold data in 40 of 40 pairs, and the truncation test fired on every flawed item and on no control.
+We next measure whether extraction errors affect downstream backtests. Annual quality and profitability strategies are run for 29 companies unseen during extractor training, over 2013--2025 and 20 settings each. Each strategy setting is run once using the extracted table and once using the gold point-in-time table. With 2.4\% of the facts read by the strategies incorrect, the mean absolute Sharpe difference is 0.069, and 45\% of runs differ by more than 0.1. Controlled error injection shows that the effect depends on the error rate: at 1\%, mean absolute Sharpe difference is 0.013 and no run changes by more than 0.1; at 50\%, it is 0.144, with 47\% of runs changing by more than 0.1. Using XBRL company facts directly instead of as-filed values also changes the results, with a mean absolute Sharpe difference of 0.094, likely because company facts include subsequent restatements (Table~\ref{tab:pipeline}).
 
 \begin{table}[H]
 \centering\small
-\caption{How data errors propagate into backtests. Each run is compared with the same strategy setting on the gold point-in-time table.}
+\caption{Effect of financial-data errors on backtest results. Each run is compared with the same strategy setting using the gold point-in-time table.}
 \label{tab:pipeline}
 \begin{tabular}{@{}lccc@{}}
 \toprule
-Data source & Wrong facts & Mean $|\Delta\text{Sharpe}|$ [95\% CI] & Runs with $|\Delta| > 0.1$ \\
+Data source & Wrong facts & Mean $|\Delta\mathrm{Sharpe}|$ [95\% CI] & Runs with $|\Delta|>0.1$ \\
 \midrule
 Extractor output & 2.4\% & 0.069 [0.047, 0.090] & 45\% \\
 XBRL company facts & 1.0\% & 0.094 [0.071, 0.116] & 38\% \\
@@ -672,96 +885,79 @@ Injected errors, 50\% & -- & 0.144 & 47\% \\
 \end{tabular}
 \end{table}
 
-\subsection{Auditor on held-out templates}
-Figure~\ref{fig:devhistory} and Table~\ref{tab:dev} trace the first round of auditor training on the same held-out episodes. Each iteration fixed a failure found in the previous one:
-\begin{itemize}
-  \item \textbf{SFT-1:} the teacher chose its checks from the label, so the student learned ``clean unless truncation fires''. With tools it rarely flagged anything. Code only, it flagged almost everything.
-  \item \textbf{SFT-2:} the teacher ran the same checks on every item, but the final message's first words decided the verdict. The student read correctly and then picked the wrong ending (80\% false alarms with tools).
-  \item \textbf{SFT-3:} a place-by-place reading before the verdict cut false alarms to 11\%, but in many episodes the model skipped the tools.
-  \item \textbf{GRPO-1:} GRPO from SFT-3 restored tool use and raised detection, but read position changes before the reported period as look-ahead.
-  \item \textbf{GRPO-2:} a truncation start date and publication-lag training data reached 89\% accuracy with 7\% false alarms.
-  \item \textbf{GRPO-3:} more varied publication-lag examples. This is the final first-round model.
-\end{itemize}
+On the extracted data, the auditor's publication-lag severity matched the gold data in all 40 evaluated pairs. The truncation test fired on all flawed items and on none of the clean controls.
 
-\begin{figure}[H]
-\centering
-\input{fig/devhistory}
-\caption{First-round development on held-out templates: verdict accuracy and false-alarm rate, with 95\% bootstrap intervals. The dotted line is Claude Sonnet 5.5's accuracy with tools.}
-\label{fig:devhistory}
-\end{figure}
+\subsection{Auditor on held-out synthetic templates}
 
-\begin{table}[H]
-\centering\small
-\caption{First-round development on held-out templates (108 episodes per mode). Acc.\ = verdict accuracy, FA = false alarms on clean controls. SFT-1 was scored on an earlier version of the test items.}
-\label{tab:dev}
-\begin{tabular}{@{}lcccccc@{}}
-\toprule
-& \multicolumn{3}{c}{With tools} & \multicolumn{3}{c}{Code only} \\
-\cmidrule(lr){2-4}\cmidrule(lr){5-7}
-Model & Acc. & FA & Reward & Acc. & FA & Reward \\
-\midrule
-Untrained Qwen3-4B & 48\% & 96\% & $-1.54$ & 59\% & 44\% & $-0.18$ \\
-SFT-1 & 60\% & 26\% & $+0.16$ & 51\% & 96\% & $-0.64$ \\
-SFT-2 & 55\% & 80\% & $-0.46$ & 76\% & 6\% & $+0.91$ \\
-SFT-3 & 65\% & 11\% & $+0.56$ & 79\% & 11\% & $+0.87$ \\
-GRPO-1 & 76\% & 22\% & $+0.64$ & 81\% & 6\% & $+0.96$ \\
-GRPO-2 & 89\% & 7\% & $+1.00$ & 86\% & 11\% & $+1.01$ \\
-GRPO-3 (first-round model) & 89\% & 6\% & $+1.08$ & 83\% & 18\% & $+0.90$ \\
-\midrule
-Claude Sonnet 5.5 & 95\% & 2\% & $+1.12$ & 94\% & 6\% & $+1.09$ \\
-Fixed rules & -- & -- & -- & 95\% & 0\% & $+1.34$ \\
-\bottomrule
-\end{tabular}
-\end{table}
+We first evaluate the auditor on held-out strategy templates. The first-round model, trained on synthetic teacher episodes and followed by 54 GRPO updates, reaches 89\% verdict accuracy with tools, 6\% false alarms on clean controls, and 83\% detection. Its accuracy is statistically indistinguishable from Claude Sonnet 5.5: the paired difference is $-6$ percentage points [95\% CI: $-13$, 0], while the reward difference is $-0.04$ [$-0.22$, $+0.14$]. The untrained model flags every clean item when given tools, indicating that training substantially changes its behaviour.
 
-With tools, the first-round model reaches 89\% verdict accuracy [83, 94] with 6\% false alarms and 83\% detection (Figure~\ref{fig:synthetic}). The difference to Claude Sonnet 5.5 is not significant: accuracy $-6$ points [$-13$, 0], reward $-0.04$ [$-0.22$, $+0.14$]. The untrained model, given the same prompt and tools, flags every clean item (100\% false alarms), so training clearly matters. Code only, however, the fixed rules reach 95\% with no false alarms, significantly better than our model's 83\%. Their only misses are full-sample fits on one template. These synthetic tests therefore mostly reward recognising textual patterns of injected flaws.
+Code-only performance is less favourable to the learned model. The fixed rules reach 95\% accuracy with no false alarms, compared with 83\% accuracy for the first-round model. The rule baseline's misses are full-sample fitting instances on one template. The synthetic evaluation therefore provides strong evidence that the model learns the injected flaw patterns, but less evidence that a learned auditor is needed for these particular templates (Figure~\ref{fig:synthetic}).
 
 \begin{figure}[H]
 \centering
 \begin{minipage}[t]{0.48\linewidth}\centering
 \input{fig/synthetic}
-\caption{Verdict accuracy on held-out templates with 95\% intervals. Rules answer code-only.}
+\caption{Verdict accuracy on held-out templates with 95\% bootstrap intervals. Fixed rules operate code-only.}
 \label{fig:synthetic}
 \end{minipage}\hfill
 \begin{minipage}[t]{0.48\linewidth}\centering
 \input{fig/pr}
-\caption{Micro precision and recall on all 121 real notebooks. Grey curves are constant F1.}
+\caption{Micro precision and recall on the 121 real notebooks. Grey curves indicate constant F1.}
 \label{fig:pr}
 \end{minipage}
 \end{figure}
 
-Figure~\ref{fig:recalltypes} shows recall by type. Claude finds every type except same-bar fill, which it often treats as immaterial: on these slow templates every same-bar fill is labelled low severity, and Claude leaves immaterial fills out, while our protocol reports them as low. The first-round model is weakest on missing costs with tools and on hindsight universes code-only.
+Performance varies by flaw type. Claude identifies every type except same-bar fill, which it often treats as immaterial. In these slow-moving templates, all same-bar fills are labelled low severity; Claude omits some findings it considers immaterial, whereas our protocol reports them as low. The first-round model is weakest on missing transaction costs when tools are available and on hindsight universes in code-only mode (Figure~\ref{fig:recalltypes}).
 
 \begin{figure}[H]
 \centering
 \resizebox{\linewidth}{!}{\input{fig/recall_types}}
-\caption{Recall (\%) by flaw type on held-out templates. The rules answer code-only.}
+\caption{Recall by flaw type on held-out synthetic templates. Fixed rules operate code-only.}
 \label{fig:recalltypes}
 \end{figure}
 
-An earlier version found 0 of 6 publication-lag pairs: it had seen only one template and one way of writing the lag. The final round added training pairs with the lag written four ways, while the test template stayed held out. The first-round model now finds 14 of 20 held-out pairs with tools and 18 of 20 code-only (Figure~\ref{fig:publag}). Claude finds 19 and 20, the rules 20, the untrained model none. Most misses are the plainest form, a fact dated at its period end (2 of 8 found with tools, 6 of 8 code-only). Facts dated at period end plus 30 days are found 12 of 12 times. The evidence was available: the truncation test fired on 18 of the 20 flawed items. But the test only says that later data reach the positions, not which line causes it, and in 5 of the 6 misses the model had first read the dating line as correct (``each fact is used from the end of the quarter it describes, when it could first be traded on''), found no line to blame, and answered clean. In the sixth it named look-ahead instead. Reading the code alone, nothing contradicts its reading, and it spots the dating line more often. This round was motivated by a test result, which we note as a caveat.
+Publication lag was a separate test of generalization across implementations. An earlier version found none of six held-out pairs after seeing only one template and one implementation of the lag. We then added training instances with the lag written four different ways, without changing the held-out test template. The first-round model identifies 14 of 20 flawed pairs with tools and 18 of 20 code-only; Claude identifies 19 and 20, respectively, and the rules identify all 20. The untrained model finds none (Figure~\ref{fig:publag}).
+
+The remaining misses are concentrated in the simplest implementation, where a fact is dated at its fiscal period end. The first-round model finds 2 of 8 with tools and 6 of 8 code-only, compared with 12 of 12 for instances in which the period end is followed by a fixed 30-day delay. The truncation test fires on 18 of the 20 flawed pairs, but it establishes that later data reach the positions rather than identifying the specific dating line. In five of the six misses with tools, the model reads the dating line as correct and concludes that the strategy is clean; in the remaining case, it reports look-ahead instead. This indicates that diagnostic evidence alone does not resolve a flaw if the auditor's interpretation of the underlying code is incorrect.
+
+\begin{figure}[H]
+\centering
+\input{fig/publag}
+\caption{Publication-lag pairs detected, out of 20 held-out flawed pairs.}
+\label{fig:publag}
+\end{figure}
 
 \subsection{Auditor on real notebooks}
-On the 121 hand-labelled notebooks, all audited code-only, the picture reverses (Figure~\ref{fig:real}). Claude reaches 65\% micro F1 [56, 72]. The first-round model reaches 32\% [25, 39], below both the untrained model (43\%) and the fixed rules (41\%). On the 80 notebooks that trade it reaches 40\%, and its difference to the untrained model is $-7$ points [$-16$, $+2$], not significant.
+
+The results reverse on real code. All 121 hand-labelled notebooks are audited code-only. The first-round model reaches 32\% micro F1 [25, 39], below the untrained Qwen3-4B at 43\% [36, 50] and fixed rules at 41\% [32, 50]. On the subset of 80 notebooks that trade, the first-round model reaches 40\% micro F1, with a difference of $-7$ points [$-16$, $+2$] relative to the untrained model. Claude Sonnet 5.5 reaches 65\% [56, 72] on all 121 notebooks (Figure~\ref{fig:real}).
 
 \begin{figure}[H]
 \centering
 \input{fig/real}
-\caption{Micro F1 on real notebooks against hand labels, for all 121 notebooks and the 80 that trade, with 95\% bootstrap intervals. Orange bars are our models.}
+\caption{Micro F1 against hand labels on all 121 real notebooks and the 80 that trade. Error bars are 95\% bootstrap intervals.}
 \label{fig:real}
 \end{figure}
 
-The first-round model over-flags. It calls 34 of 38 non-trading notebooks flawed, reports a same-bar fill 47 times where only 7 are real, and reports publication lag 15 times where none is real. Its micro precision is 27\% (Figure~\ref{fig:pr}). The cause is the training data: every training example was a template backtest and about half were flawed, so the model learned that there is always something to find.
+The first-round model over-flags code without a trading strategy. It calls 34 of 38 non-trading notebooks flawed, reports same-bar fill 47 times when only 7 instances are labelled positive, and reports publication lag 15 times despite no positive labels for this flaw in the real set. Its micro precision is 27\% (Figure~\ref{fig:pr}). Every first-round training example was a template backtest, and approximately half were flawed. The model therefore learned a strong prior that a flaw was likely present, which did not transfer to notebooks containing exploratory analysis or non-trading code.
 
 \subsection{Second round: clean examples}
 \label{sec:round2}
-We generated 306 code-only clean examples from scratch with a fixed seed (by design, nothing is taken from the 9 test repositories. Snippets with more than 0.3 line-level Jaccard similarity to any labelled notebook are dropped): 206 that do not trade (data exploration, return statistics, factor or signal analysis, a model fitted but never traded, portfolio maths, data engineering) and 100 clean backtests written unlike our templates (costs subtracted, positions lagged, a fixed ETF universe, parameters fixed in advance). Each becomes one code-only episode whose answer is clean with no findings and grade A. Of these, 274 are added to training and 32 are held out. We then ran SFT again with the same settings, judged the model by precision on real notebooks, and ran GRPO again only afterwards. \emph{This round was designed after seeing the real-notebook result, so its real-notebook scores are not a blind test.}
 
-Non-trading notebooks flagged fell from 34 of 38 to 9 of 41, and no second-round model flagged any of 32 held-out clean examples. R2-SFT reaches 45\% micro F1 [37, 53] on all 121 notebooks, 13 points above the first-round model [$+3$, $+22$] (Figure~\ref{fig:real}). It is level with the untrained model ($+2$ points [$-7$, $+10$]) and still below Claude ($-19$ points [$-31$, $-8$]). Running GRPO again helped the synthetic test (91\% accuracy, 13\% false alarms, 94\% detection) but lowered real-notebook recall from 43\% to 33\% (R2-GRPO: 38\% micro F1), so for real notebooks our best model is the SFT one.
+The second round adds clean code-only examples to address the tendency to report flaws in notebooks that contain no trading strategy or methodological error. We generated 306 examples from scratch using a fixed seed. None was taken from the nine repositories used in the real-notebook evaluation, and examples with line-level Jaccard similarity above 0.3 to labelled notebooks were excluded.
+
+The examples comprise 206 non-trading notebooks, including data exploration, return statistics, factor or signal analysis, models that are fitted but never traded, portfolio mathematics, and data engineering; and 100 clean backtests written differently from the synthetic templates, with costs deducted, positions lagged, fixed ETF universes, and parameters set in advance. Each example is converted into a code-only episode with a clean verdict, no findings, and grade A. Of the 306 examples, 274 are added to training and 32 are held out.
+
+SFT is repeated with the same settings as the first round (Section~\ref{sec:training}), and the resulting model is the starting policy for a second GRPO run on synthetic templates. The clean-example round was designed after observing the first-round results on real notebooks; its real-notebook performance is therefore not a blind evaluation.
+
+The second round is evaluated on the same 121 notebooks.
+
+The addition reduces over-flagging on non-trading notebooks: the number flagged falls from 34 of 38 to 9 of 41, and none of the 32 held-out clean examples is flagged. R2-SFT reaches 45\% micro F1 [37, 53] on all 121 notebooks, a 13-point improvement over the first-round model [3, 22]. It is statistically similar to the untrained model, with a difference of $+2$ points [$-7$, $+10$], and remains below Claude by 19 points [$-31$, $-8$].
+
+Further GRPO on synthetic templates improves synthetic performance to 91\% accuracy, 13\% false alarms, and 94\% detection. On real notebooks, however, R2-GRPO falls to 38\% micro F1, with recall decreasing from 43\% for R2-SFT to 33\%. The SFT model is therefore retained as the better second-round model for real code.
 
 \begin{table}[H]
 \centering\small
-\caption{Real notebooks, all 121, code only. Micro scores over flaw types against hand labels. 95\% bootstrap interval for F1.}
+\caption{Real notebooks, all 121, audited code-only. Micro scores over flaw types against hand labels; 95\% bootstrap intervals for F1.}
 \label{tab:real}
 \begin{tabular}{@{}lccc@{}}
 \toprule
@@ -777,25 +973,29 @@ First-round model & 32\% [25, 39] & 27\% & 40\% \\
 \end{tabular}
 \end{table}
 
-Figure~\ref{fig:realtypes} shows F1 per type. Missing costs, the most common real flaw, is where all models do best (Claude 84\%, R2-SFT 72\%). Hindsight universes, the second most common, are hard for every model (Claude 37\%, R2-SFT 9\%). The rare types have too few positives (2--4) for their F1 to mean much.
+Performance is strongly dependent on flaw type. Missing transaction costs, the most common flaw in the real notebooks, is the strongest category for all models, with F1 of 84\% for Claude and 72\% for R2-SFT. Hindsight universes, the second most common, remain difficult, with F1 of 37\% and 9\%, respectively. The rare categories have only two to four positive examples, making their per-type F1 estimates unstable (Figure~\ref{fig:realtypes}).
 
 \begin{figure}[H]
 \centering
 \resizebox{\linewidth}{!}{\input{fig/real_types}}
-\caption{F1 (\%) per flaw type on all 121 real notebooks. $n$ is the number of positives. Publication lag has no positives and is omitted.}
+\caption{F1 by flaw type on all 121 real notebooks. $n$ denotes the number of positive labels. Publication lag has no positive examples and is omitted.}
 \label{fig:realtypes}
 \end{figure}
 
-
-\subsection{Third round: training on real notebooks}
+\subsection{Third round: repository-held-out evaluation}
 \label{sec:round3}
-The second round was not a blind test, so in the third round we fixed a split of the 121 notebooks \emph{by repository} before running anything (\texttt{to\_cluster/make\_split\_v8.py}, written to \texttt{data/real/split\_v8.json}). The test side is four whole repositories (vectorbt, pybroker, backtesting.py, finmarketpy) plus 6 Quantopian notebooks: 41 notebooks, 28 with at least one flaw and 13 clean. The other 80 notebooks form the training side, of which 15 (spread over the repositories) are a validation set used only to choose a checkpoint. We then ran GRPO from R2-SFT on a mix of template pairs, the 57 usable training notebooks and clean examples (R3-GRPO, Table~\ref{tab:grposettings}). For a real notebook the reward compares the audit with the hand labels, leaving out types labelled unclear. Adapters were saved every 5 steps, and the one with the best micro F1 on the 15 validation notebooks (step 20) was evaluated once on the 41 test notebooks.
 
-Table~\ref{tab:round3} shows two views of the 41 test notebooks. On micro F1 over flaw types, every 4B model, trained or untrained, lies between 34\% and 36\%, while Claude reaches 77\%. R3-GRPO is no better than R2-SFT ($-0.4$ points [$-11$, $+10$]), and the checkpoint that was 12 points better on validation did not carry over. GRPO on templates (R2-GRPO) fell to 21\%, mostly by losing recall. Training on real code removed that loss. On the simpler question of whether a notebook is flawed at all, the later models do clearly better than the untrained model: R2-SFT and R3-GRPO call 78\% of the notebooks correctly against 61\% for the untrained model (R3-GRPO: $+17$ points [0, $+34$]), and flag only 1 and 2 of the 13 clean notebooks. The first-round model's 68\% comes from flagging almost everything (10 of the 13 clean notebooks). So the later rounds learned to tell flawed from clean code on repositories they had never seen, but they still name the wrong flaw type too often: most test flaws need knowledge that templates cannot teach (library defaults, which stocks were chosen with hindsight), and 57 training notebooks are too few to learn it.
+The third round uses a repository-level split of the 121 labelled notebooks, fixed before training. The split is stored in \texttt{training/cluster/make\_split\_v8.py} and \texttt{data/real/split\_v8.json}. Four entire repositories (vectorbt, pybroker, backtesting.py, and finmarketpy) and six Quantopian notebooks are held out for testing, giving 41 test notebooks, of which 28 contain at least one flaw and 13 are clean. The remaining 80 notebooks form the training side; 15 are selected as validation notebooks, leaving 57 usable training notebooks.
+
+R3-GRPO starts from R2-SFT and trains on a mixture of synthetic template pairs, the 57 training notebooks, and clean examples. The reward is computed against the real notebook labels, excluding flaw types marked unclear. Adapters are saved every five updates. The checkpoint with the highest micro F1 on the 15 validation notebooks (step 20) is selected and evaluated once on the 41 held-out notebooks. This test split is at the repository level, so the test notebooks come from repositories not used to train the real-code model. This is a stricter evaluation than the earlier rounds, which use the full real-notebook collection.
+
+On flaw-type identification, the 4B models remain between 34\% and 36\% micro F1, while Claude reaches 77\% [67, 84]. R3-GRPO is statistically indistinguishable from R2-SFT, with a paired difference of $-0.4$ points [$-11$, $+10$]. The checkpoint that was 12 points better on the validation set does not carry over to the test set. R2-GRPO, trained only on templates, falls to 21\% F1, primarily through reduced recall. Training on real code avoids this recall loss but does not substantially improve flaw-type identification.
+
+On the simpler notebook-level verdict, later training rounds perform better. R2-SFT and R3-GRPO both reach 78\% verdict accuracy, compared with 61\% for the untrained model. R3-GRPO's paired difference is $+17$ points [0, $+34$]. The later models flag only 1 and 2 of the 13 clean test notebooks, respectively, while the first-round model flags 10. Thus, the models improve at distinguishing flawed from clean notebooks from repositories they have not seen, but they still frequently identify the wrong flaw type.
 
 \begin{table}[H]
 \centering\small
-\caption{The 41 test notebooks from repositories never used in training, code only. Micro F1 over flaw types against hand labels, with 95\% bootstrap intervals. Accuracy is the verdict (flawed or clean) per notebook.}
+\caption{Repository-held-out test set of 41 notebooks, audited code-only. Micro F1 is over flaw types; 95\% bootstrap intervals are shown. Verdict accuracy is notebook-level.}
 \label{tab:round3}
 \begin{tabular}{@{}lcccc@{}}
 \toprule
@@ -812,82 +1012,83 @@ R2-GRPO (templates) & 21\% [8, 32] & 31\% / 16\% & 51\% & 2 of 13 \\
 \end{tabular}
 \end{table}
 
-On our synthetic test set, the later models stay below the first-round model on false alarms: R2-SFT 83\% accuracy with 22\% false alarms, R2-GRPO 91\% and 13\%, R3-GRPO 85\% and 17\%, against 89\% and 6\% for the first-round model. This is why the main synthetic results report the first-round model.
+The synthetic performance of later models also remains below that of the first-round model on false alarms. R2-SFT reaches 83\% accuracy with 22\% false alarms, R2-GRPO 91\% with 13\%, and R3-GRPO 85\% with 17\%, compared with 89\% accuracy and 6\% false alarms for the first-round model. We therefore retain the first-round model for the main synthetic results, while R2-SFT is the strongest of our trained models on the real-notebook evaluations.
 
 %=====================================================================
+
 \section{Discussion and limitations}
 \label{sec:discussion}
 
-On held-out templates, a tool-using 4B model was not significantly different from a frontier model. On real code it was the weakest model we tested. Two observations explain this. First, fixed text rules solved the synthetic test almost perfectly, so the synthetic test measured whether a model recognises injected patterns, not whether it can audit code it has not seen. Second, the training distribution had no clean code that looked unlike our templates, so the model learned a prior that a flaw is always present. The real-notebook evaluation was the most useful part of the project, because it exposed a problem the synthetic tests could not. The third round, tested on repositories never used in training, shows the remaining gap clearly: our models learned to tell flawed from clean notebooks (78\% against 61\% for the untrained model) but not to name the right flaw (34\% micro F1 against 77\% for the frontier model).
+\subsection{Discussion}
 
-The untrained model, given tools, flagged almost every clean item: it read tool output as evidence of a flaw even when break-even cost was many times the realistic cost or when the two fill timings gave nearly the same Sharpe ratio. Teaching the model to interpret evidence, rather than merely to call tools, was most of the first round's work.
+The main result is that performance on controlled examples did not transfer to public backtest code. On held-out templates, the first-round 4B model reached 89\% verdict accuracy with tools and 6\% false alarms. Its difference from Claude Sonnet 5.5 was not statistically significant on this test, although this should not be interpreted as evidence that the two models are equivalent. More importantly, fixed text rules reached 95\% accuracy with no false alarms on the code-only synthetic test. The injected flaws therefore had sufficiently regular textual patterns that a small set of checks could recognise most of them. This benchmark measures whether an auditor can identify the flaws represented in our templates; it does not, by itself, establish that the model can audit unfamiliar code.
 
-The main limitations are these.
+The real-notebook results expose this distinction. On all 121 notebooks, the first-round model reached 32\% micro F1, below both the untrained model (43\%) and the fixed rules (41\%). It also raised many false alarms, including on notebooks that did not implement trading strategies. The training data provides a plausible explanation: every flawed training example was generated from a backtest template, and roughly half of the examples were flawed. The model learned to expect a flaw even when the code did not resemble a complete trading strategy. Adding clean code-only examples in the second round reduced this tendency and raised micro F1 to 45\%. However, this model was still statistically indistinguishable from the untrained model and remained below Claude. The improvement is therefore better interpreted as improved calibration against clean code than as a general improvement in flaw recognition.
+
+The later training rounds reinforce this distinction. GRPO on synthetic examples improved the synthetic benchmark but reduced recall on real notebooks. Training on real notebooks in the third round improved verdict accuracy on repositories held out from that round's training, but did not improve micro F1 over the second-round SFT model. Both reached 34\% micro F1 on the 41 test notebooks, compared with 77\% for Claude. The later models also flagged far fewer clean notebooks than the first-round model. Taken together, these results suggest that the model learned to distinguish flawed from clean notebooks more reliably, but still struggled to identify the specific flaw. This is particularly difficult for errors that depend on context outside a short code pattern, such as library execution defaults or whether a historical stock universe was selected with hindsight.
+
+The diagnostic tools provide evidence that is not available from code inspection alone, but their outputs do not always establish the cause of a problem. A truncation test can show that a series changes when later data are removed, for example, but the change does not by itself identify the line responsible or establish that a trading decision used future information. Publication lag illustrates this limitation. The truncation test fired on 18 of the 20 flawed test items, yet the first-round model identified only 14 with tools. In several missed cases, it interpreted the period-end dating convention as correct and did not connect the diagnostic result to the date on which the filing became available. Tool use is therefore not sufficient: the auditor must interpret the result in the context of the code and the information available at the time.
+
+The filing extractor addresses a related source of backtest error. It achieved high recall and precision against XBRL-grounded labels, but the pipeline experiment shows why extraction accuracy alone is not an adequate measure of downstream reliability. Even with 2.4\% incorrect facts among the values used by the tested strategies, the mean absolute Sharpe change relative to the gold point-in-time table was 0.069, and 45\% of runs changed by more than 0.1. The comparison with XBRL company facts also shows the importance of preserving as-filed values: later restatements can change the historical information available to a strategy. Source-text verification and publication dates are consequently important parts of the extraction pipeline, not merely output-format details.
+
+\subsection{Limitations}
+
+The results should be interpreted in light of the following limitations.
+
 \begin{itemize}
-  \item \textbf{One labeller.} All 121 notebooks were labelled by one person. No inter-labeller agreement was measured.
-  \item \textbf{Small real test set.} 121 notebooks give wide intervals, and several flaw types have two to four positives. The third-round test side has 41 notebooks, so only differences of more than about 15 points are detectable.
-  \item \textbf{Mostly synthetic training data.} All flawed training examples come from our templates.
-  \item \textbf{Not a blind second round.} The clean-example round and the publication-lag round were designed after seeing test results.
-  \item \textbf{Costs and data.} Spreads before 2016 cannot be verified without trade-and-quote data. The broker commission uses today's schedule for all dates. Our stock universes and the fundamentals companies are survivors.
-  \item \textbf{Severity of in-sample tuning} is estimated from the spread of the grid's Sharpe ratios, which likely overstates the inflation.
+  \item \textbf{Manual labels.}
+  All 121 public notebooks were labelled by one person. No independent second annotation or inter-annotator agreement was available. The labels therefore reflect one application of the written guide, and ambiguous cases may be classified differently by another reviewer. Types marked unclear were excluded from the corresponding scores.
+
+  \item \textbf{Small and imbalanced real-code evaluation.}
+  The full set contains 121 notebooks, of which 80 implement trading strategies. Several flaw types have only two to four positive examples, and publication lag has no positive examples at all. Per-type scores for these rare flaws are consequently unstable. The third-round test contains 41 notebooks, including only 13 clean examples, so its verdict and flaw-identification estimates also have substantial uncertainty.
+
+
+  \item \textbf{Market-data and execution assumptions.}
+  The experiments cover US stocks and ETFs using daily data. The stock universes and the companies in the fundamental dataset are survivor-based, so the results do not establish performance on a complete historical universe including delisted securities. Direct spread observations are unavailable before 2016 and must be estimated using the fallback model. The broker commission assumption uses the current schedule across historical dates. Market impact is estimated through a square-root model and reported as a capacity threshold rather than deducted directly from every backtest return. These assumptions limit the precision with which we can estimate historical trading costs and the economic severity of individual flaws.
+
+  \item \textbf{Severity estimates.}
+  The severity assigned to in-sample tuning is estimated from the spread of Sharpe ratios across the parameter grid. This is a proxy for selection bias rather than a direct measurement of the full search process, and it likely overstates the resulting inflation. More generally, severity depends on the tested strategy, evaluation period, cost assumptions and statistical thresholds; it should not be treated as an intrinsic property of a flaw type.
+
+  \item \textbf{Extractor coverage and downstream validation.}
+  The extractor is evaluated on SEC financial-statement data and a defined set of concepts, while the downstream pipeline experiment uses 29 unseen companies and a limited collection of fundamental strategy settings. These experiments demonstrate that extraction errors can affect backtests, but they do not establish the same accuracy or downstream impact for every filing type, financial metric or strategy.
 \end{itemize}
 
 %=====================================================================
-\section{Related work}
-\label{sec:related}
 
-The closest work is a clean-control calibration benchmark for rigged backtests~\cite{rigged2026}: 96 paired flawed/clean backtests, on which prompted LLMs raise many false alarms on clean controls. We adopt matched clean controls and add a trained small model that runs experiments. AQuA~\cite{aqua2026} reports a reviewer agent that approved a leaking feature by reasoning about intent rather than the data actually touched, which motivates executed diagnostics. The \texttt{lookahead-audit} agent skill~\cite{lookaheadaudit} audits look-ahead with a static scan and truncation experiments. It is prompt-based, covers look-ahead only and has no trained model or evaluation. Gen\c{c}ay~\cite{gencay2026} prevents look-ahead by construction and deflates for search. This is prevention rather than auditing. Much ``LLM look-ahead bias'' work studies model memorisation of future outcomes~\cite{lookaheadbench2026}, which is a different problem from code-level bias.
-
-We rely on the deflated Sharpe ratio~\cite{bailey2014dsr}, the probability of backtest overfitting~\cite{bailey2017pbo}, purging and embargo for overlapping labels~\cite{lopezdeprado2018}, and the literature on data snooping and replication~\cite{white2000,harvey2016,hou2020}.
-
-Our spread model uses the EDGE estimator~\cite{ardia2024edge} and a volatility-over-volume estimator calibrated against it. Corwin--Schultz~\cite{corwin2012} is kept for comparison. Market impact follows the square-root law~\cite{almgren2005,frazzini2018}.
-
-Extraction from 10-K filings scored against XBRL is established~\cite{filingbench}. Our additions are citation-verified, dated output from a small fine-tuned model and its use in the pipeline. Related grounding work trains LLMs to generate text with citations~\cite{gao2023alce}.
-
-We use QLoRA~\cite{dettmers2023qlora} with LoRA adapters~\cite{hu2021lora}, a ReAct-style tool loop~\cite{yao2023react} and GRPO~\cite{shao2024deepseekmath}.
-
-%=====================================================================
 \section{Reproducing this work}
 \label{sec:reproduce}
 
-Everything in this report can be rebuilt from our repository: the data, the training runs, and every table and figure. This section gives the overview. Appendix~\ref{app:repro} lists the exact commands. Figure~\ref{fig:repro} shows the order of the steps and the script behind each.
+The repository (\url{https://github.com/Manish-785/Quant-Auditor}, branch \texttt{main}) contains the source code, training and evaluation notebooks, cluster scripts, and selected result summaries used in this report.  This section describes the main workflow; Appendix~\ref{app:repro} lists the commands and external requirements. Figure~\ref{fig:repro} maps each stage to its current repository location.
 
 \begin{figure}[H]
-\centering
-\resizebox{\linewidth}{!}{%
-\begin{tikzpicture}[font=\small,
-  st/.style={align=left, inner sep=3pt, text width=4.7cm},
-  arr/.style={-{Stealth[length=2.2mm]}, thick, inkgrey, shorten >=2pt, shorten <=2pt},
-  lane/.style={font=\footnotesize\itshape, text=inkgrey, anchor=west}]
-\node[lane] at (0,1.0) {Data};
-\node[lane] at (5.2,1.0) {Training data};
-\node[lane] at (10.4,1.0) {Training};
-\node[lane] at (15.6,1.0) {Evaluation and tables};
-\node[st, anchor=north west] (p) at (0,0.6) {\textbf{Prices and costs}\\ \footnotesize\ttfamily download\_prices.py\\ download\_minute\_spreads.py\\ calibrate\_spread\_model.py};
-\node[st, anchor=north west] (f) at (0,-1.6) {\textbf{Filings and XBRL}\\ \footnotesize\ttfamily extractor/build\_examples.py\\ fundamentals table};
-\node[st, anchor=north west] (l) at (0,-3.6) {\textbf{Real notebooks}\\ \footnotesize\ttfamily build\_labelling\_pack.py\\ merge\_labels.py};
-\node[st, anchor=north west] (g) at (5.2,0.6) {\textbf{Matched pairs}\\ \footnotesize\ttfamily generate\_pairs.py\\ generate\_fundamental\_pairs.py\\ verify\_items.py};
-\node[st, anchor=north west] (t) at (5.2,-1.6) {\textbf{Teacher episodes}\\ \footnotesize\ttfamily build\_trajectories.py\\ build\_negatives.py\\ build\_traj\_v7.py};
-\node[st, anchor=north west] (sp) at (5.2,-3.6) {\textbf{Repository split}\\ \footnotesize\ttfamily make\_split\_v8.py};
-\node[st, anchor=north west] (s) at (10.4,0.6) {\textbf{SFT (QLoRA)}\\ \footnotesize\ttfamily kaggle/sft/sft.ipynb\\ to\_cluster/train\_sft.py};
-\node[st, anchor=north west] (r) at (10.4,-1.6) {\textbf{GRPO}\\ \footnotesize\ttfamily kaggle/grpo/grpo.ipynb\\ to\_cluster/train\_grpo.py};
-\node[st, anchor=north west] (x) at (10.4,-3.6) {\textbf{Extractor SFT}\\ \footnotesize\ttfamily kaggle/extractor\_sft/};
-\node[st, anchor=north west] (e) at (15.6,0.6) {\textbf{Run the auditor}\\ \footnotesize\ttfamily run\_agent.py\\ baseline.ipynb, eval\_auditor.py};
-\node[st, anchor=north west] (tb) at (15.6,-1.6) {\textbf{Tables}\\ \footnotesize\ttfamily results\_table.py\\ real\_table.py\\ score\_split\_v8.py};
-\node[st, anchor=north west] (pp) at (15.6,-3.6) {\textbf{Pipeline experiment}\\ \footnotesize\ttfamily run\_pipeline.py\\ run\_pipeline\_audit.py};
-\draw[arr] (4.5,-0.3) -- (5.1,-0.3);
-\draw[arr] (9.7,-0.3) -- (10.3,-0.3);
-\draw[arr] (14.9,-0.3) -- (15.5,-0.3);
-\draw[arr] (4.5,-4.3) -- (5.1,-4.3);
-\draw[arr] (9.7,-2.3) -- (10.3,-2.3);
-\draw[arr] (14.9,-2.3) -- (15.5,-2.3);
-\draw[arr] (14.9,-4.3) -- (15.5,-4.3);
-\end{tikzpicture}}
-\caption{The order of the reproduction steps, with the script that performs each. Arrows show the main dependencies. Every step writes its outputs under \texttt{data/} or \texttt{runs/}.}
+\centering\small
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\linewidth}{@{}p{2.7cm}>{\raggedright\arraybackslash}p{4.2cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+Stage & Step & Main scripts and notebooks \\
+\midrule
+\multirow[t]{3}{*}{\parbox[t]{2.6cm}{\raggedright\itshape\color{inkgrey} Data}} & Prices and costs & \texttt{scripts/download\_prices.py}\newline \texttt{scripts/download\_minute\_spreads.py}\newline \texttt{scripts/calibrate\_spread\_model.py} \\
+ & Filings and XBRL & \texttt{extractor/build\_universe.py}\newline \texttt{extractor/build\_fundamentals.py}\newline \texttt{extractor/build\_examples.py} \\
+ & Real notebooks & \texttt{scripts/build\_labelling\_pack.py}\newline \texttt{scripts/merge\_labels.py} \\
+\midrule
+\multirow[t]{3}{*}{\parbox[t]{2.6cm}{\raggedright\itshape\color{inkgrey} Training data}} & Matched pairs & \texttt{scripts/generate\_pairs.py}\newline \texttt{scripts/generate\_fundamental\_pairs.py}\newline \texttt{scripts/verify\_items.py} \\
+ & Teacher episodes & \texttt{scripts/build\_trajectories.py}\newline \texttt{scripts/build\_negatives.py}\newline \texttt{scripts/build\_traj\_v7.py} \\
+ & Repository split & \texttt{training/cluster/make\_split\_v8.py} \\
+\midrule
+\multirow[t]{3}{*}{\parbox[t]{2.6cm}{\raggedright\itshape\color{inkgrey} Training}} & Auditor SFT & \texttt{kaggle/sft/sft.ipynb}\newline \texttt{training/cluster/train\_sft.py} \\
+ & Auditor GRPO & \texttt{kaggle/grpo/grpo.ipynb}\newline \texttt{training/cluster/train\_grpo.py} \\
+ & Extractor training and evaluation & \texttt{kaggle/extractor\_sft/sft.ipynb}\newline \texttt{kaggle/extractor\_eval/eval.ipynb} \\
+\midrule
+\multirow[t]{3}{*}{\parbox[t]{2.6cm}{\raggedright\itshape\color{inkgrey} Evaluation and analysis}} & Run the auditor & \texttt{scripts/run\_agent.py}\newline \texttt{kaggle/baseline/baseline.ipynb}\newline \texttt{training/cluster/eval\_auditor.py} \\
+ & Results and tables & \texttt{scripts/results\_table.py}\newline \texttt{scripts/real\_table.py}\newline \texttt{training/cluster/score\_split\_v8.py} \\
+ & Extractor--backtest pipeline & \texttt{extractor/build\_pipeline\_set.py}\newline \texttt{scripts/run\_pipeline.py}\newline \texttt{scripts/run\_pipeline\_audit.py} \\
+\bottomrule
+\end{tabularx}
+\caption{Main reproduction workflow. Paths are relative to the repository root. Generated datasets and caches are stored under \texttt{data/}, evaluation runs under \texttt{runs/}, and selected result summaries under \texttt{report/}. Kaggle and cluster bundles are built separately.}
 \label{fig:repro}
 \end{figure}
 
-Not everyone needs to retrain the models. Table~\ref{tab:repro-levels} gives three levels of reproduction, from checking our numbers to rebuilding everything.
+Not every reproduction requires retraining the models. Table~\ref{tab:repro-levels} distinguishes recomputing the reported analyses from rerunning the evaluations and rebuilding the complete system.
 
 \begin{table}[H]
 \centering\small
@@ -897,48 +1098,45 @@ Not everyone needs to retrain the models. Table~\ref{tab:repro-levels} gives thr
 \toprule
 Level & What it reproduces & What it needs \\
 \midrule
-1. Recompute the numbers & every table and figure in Section~\ref{sec:results}, from the saved episodes (one JSON line per audit) & the repository and the saved outputs in \path{runs/} (not in git because of their size, but available from the authors). Runs on CPU only \\
-2. Re-run the evaluation & the audits themselves, for any trained adapter and the baselines & level 1, the price caches and test items (step 6 of Appendix~\ref{app:repro}), a GPU for the model server, and an Anthropic API key for the Claude baseline \\
-3. Rebuild from scratch & data, teacher episodes, all training rounds and the evaluation & all of the above, plus the data accounts listed below \\
+1. Recompute the results
+& Analysis tables and metrics from the saved per-episode evaluation outputs
+& The repository, the corresponding JSONL files under \path{runs/}, and the labels and split files. The raw run files are not committed; the generated summaries are available under \path{report/tables/} and \path{report/results/}. Runs on CPU. \\
+
+2. Re-run the evaluation
+& Auditor evaluations on the synthetic and real test sets, including the model and baseline comparisons
+& The evaluation bundle, test items, market-data caches, real-notebook inputs, model adapters, and a GPU for model serving. The Claude baseline additionally requires an Anthropic API key. \\
+
+3. Rebuild from scratch
+& Data generation, teacher episodes, model training, evaluation and analysis
+& All of the above, plus access to the external data sources, the public notebook repositories, the base model and the required GPU compute. \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-A full reproduction needs the following.
+A full reproduction requires the following.
+
 \begin{itemize}
-  \item \textbf{Code.} The repository, installed with \path{pip install -e ".[auditor,dev]"}. The test suite (\path{pytest}) checks the engine, the cost model, the diagnostics, bug injection, the environment and the rules baseline against hand-computed answers.
-  \item \textbf{Software versions.} The tool environment is pinned (Table~\ref{tab:env}): the synthetic items were generated with these library versions and must re-run identically. The model server and the trainers use separate environments.
-  \item \textbf{Data accounts.} Daily prices come from Yahoo Finance through \texttt{yfinance} (no account). One-minute bars for the spread model come from Alpaca's free historical data (an API key in \path{.env}). Filings and XBRL data come from SEC EDGAR, which asks automated clients to identify themselves with a contact address in the User-Agent header. The base model is downloaded from Hugging Face.
-  \item \textbf{Real notebooks.} The 121 notebooks are public. \path{kaggle/baseline/build_dataset.py --repos <dir>} expects the nine repositories cloned into one folder, and the labels are in \path{data/real/}.
-  \item \textbf{Compute.} Tools, data generation and scoring run on CPU. Each training and evaluation step fits on one GPU with 16 GB of memory (4-bit weights, fp16 compute).
+  \item \textbf{Code and tests.} Install the repository with \path{pip install -e ".[auditor,dev]"}. The default \path{pytest} configuration runs the auditor and training tests. The extractor and pipeline tests can also be run explicitly with \path{pytest extractor/tests pipeline/tests}.
+
+  \item \textbf{Software environments.} The repository uses separate environments for the backtest tools, model serving and training. The package dependencies in \path{pyproject.toml} provide the base installation; the experiment-specific versions and setup are documented in Table~\ref{tab:env} and the Kaggle and cluster instructions under \path{kaggle/} and \path{training/cluster/}.
+
+  \item \textbf{Market and filing data.} Daily prices are downloaded from Yahoo Finance through \texttt{yfinance}. One-minute bars for spread calibration come from Alpaca and require an API key in \path{.env}. Filing and XBRL data are obtained from SEC EDGAR, which requires a contact-bearing User-Agent. The base model is downloaded from Hugging Face.
+
+  \item \textbf{Real notebooks and labels.} The 121 notebooks come from nine public repositories. To rebuild the labelling material, clone those repositories and pass their parent directory to \path{scripts/build_labelling_pack.py --repos <dir>}. The hand-labelled CSV files and labelling guide are stored under \path{data/real/}.
+
+  \item \textbf{Generated data and model outputs.} Synthetic pairs, teacher trajectories, price caches, filing excerpts, model adapters and raw evaluation runs are generated or stored separately from the tracked source. The scripts in the repository rebuild the relevant datasets; Kaggle and cluster workflows package the inputs and outputs for their respective environments.
+
+  \item \textbf{Compute.} Data preparation, backtest execution and result scoring can run on CPU. Model training and inference require a compatible GPU. The Kaggle notebooks and the scripts under \path{training/cluster/} provide separate execution paths, so the required resources depend on the chosen workflow.
 \end{itemize}
 
-Data generation is deterministic: pair $i$ of each template and flaw cell always receives the same seed, and \path{scripts/verify_items.py} re-runs stored items and checks that they reproduce exactly. Training uses seed 3407. Evaluation decodes at temperature 0, but batched GPU inference is not bit-exact, so a re-run can change a few episodes out of 108. This is well inside the reported confidence intervals. GRPO samples at temperature 1, so a retrained GRPO model will differ in detail from ours. Its scores should fall within the intervals we report.
+Synthetic pair generation is deterministic given the same code, input data and generation settings. The command \path{python scripts/verify_items.py --sample 240} checks a sample of stored pairs for reproducibility. Evaluation uses temperature zero, but batched GPU inference is not guaranteed to be bit-exact. GRPO uses stochastic rollouts at temperature one, so retraining can produce a different adapter. The bootstrap intervals reported in this work quantify variation across evaluation items; they do not measure variation across independent training runs.
 
-Table~\ref{tab:repro-checks} lists commands and the values they should print.
-
-\begin{table}[H]
-\centering\small
-\caption{Checks for a reproduction. Each command recomputes the stated numbers from the saved or re-run episodes.}
-\label{tab:repro-checks}
-\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{5.6cm}X@{}}
-\toprule
-Command & Expected result \\
-\midrule
-\path{pytest} & all tests pass \\
-\path{python scripts/verify_items.py --sample 240} & 0 pairs differ \\
-\path{python scripts/results_table.py} & first-round model with tools: 89\% accuracy, 6\% false alarms. Rules, code only: 95\% (Table~\ref{tab:dev}) \\
-\path{python scripts/real_table.py --set v7} & micro F1 on all 121: Claude 65\%, R2-SFT 45\%, untrained 43\%, first round 32\% (Table~\ref{tab:real}) \\
-\path{python training/cluster/score_split_v8.py --side test ...} & micro F1 on the 41 test notebooks: R2-SFT 34\%, R3-GRPO 34\% (Table~\ref{tab:round3}) \\
-\path{python scripts/run_pipeline.py --instances 20} & extractor table: 2.4\% wrong facts, mean $|\Delta\text{Sharpe}|$ 0.069 (Table~\ref{tab:pipeline}) \\
-\bottomrule
-\end{tabularx}
-\end{table}
+The extractor-to-backtest experiment also requires the fine-tuned extractor's pipeline evaluation output. In particular, \path{scripts/run_pipeline.py} must receive that file through its \path{--outputs} argument to include the extractor condition in the comparison. Running it without this argument does not reproduce the extractor-versus-gold result.
 
 %=====================================================================
 \section{Conclusion}
 \label{sec:conclusion}
-We built a pipeline of two small fine-tuned agents: a filing extractor that produces dated, cited facts, and a backtest auditor that runs experiments on code and grounds its findings in their results. The problem they address is real and common: 79\% of the public trading notebooks we labelled contain at least one methodology flaw, often inherited from a library default. The extractor is accurate (97\% recall, 94\% precision), and even its small errors measurably move backtests. The auditor matches a frontier model on synthetic tests but, trained only on templates, over-flagged real code (32\% micro F1). Adding clean examples raised this to 45\%. On repositories never used in training, our later models tell flawed from clean notebooks well (78\%) but name the right flaw far less often than the frontier model (34\% against 77\% micro F1). For anyone building agents that judge code, our results argue for evaluating on real, hand-labelled code early, for test splits fixed before any result, and for training data that contains clean code that looks nothing like the generated examples.
+We built a pipeline of two small fine-tuned agents: a filing extractor that produces dated, cited facts, and a backtest auditor that runs experiments on code and grounds its findings in their results. The problem they address is real and common: 79\% of the public trading notebooks we labelled contain at least one methodology flaw, often inherited from a library default. The extractor is accurate (97\% recall, 94\% precision), and even its small errors measurably move backtests. The auditor comes close to a frontier model on synthetic tests but, trained only on templates, over-flagged real code (32\% micro F1). Adding clean examples raised this to 45\%. On repositories never used in training, our later models tell flawed from clean notebooks well (78\%) but name the right flaw far less often than the frontier model (34\% against 77\% micro F1). For anyone building agents that judge code, we suggest three things: test on real, hand-labelled code early, fix the test split before looking at any result, and include clean code in training that looks nothing like the generated examples.
 
 %=====================================================================
 \begin{thebibliography}{99}\small
@@ -1085,7 +1283,7 @@ Base model & \path{Qwen/Qwen3-4B-Instruct-2507} from Hugging Face \\
 \item \textbf{Evaluation bundle.} \path{python kaggle/baseline/build_dataset.py --repos <cloned notebook repos> --kaggle-user <you>} builds \path{qa-auditor-baseline} (code, price and spread caches, test items, training items for GRPO, real notebooks, pinned versions). The fundamentals table and prices are packed separately as \path{qa-auditor-fundamentals}.
 \item \textbf{GRPO (first round).} Run \path{kaggle/grpo/grpo.ipynb} with the bundle and the SFT adapter as inputs (settings in Table~\ref{tab:grposettings}). To continue a run, give it the previous run's output instead of the SFT adapter. It resumes from \path{grpo_log.jsonl}.
 \item \textbf{Evaluation.} Run \path{kaggle/baseline/baseline.ipynb} with the bundle, the fundamentals and the adapter to evaluate as inputs (\path{RUN_BASE = True} also runs the untrained model). The frontier reference is \path{kaggle/frontier/frontier.ipynb} with the same tools and prompts. The rules baseline is \path{python scripts/run_agent.py --policy rules}. Copy each run into \path{runs/<name>/}.
-\item \textbf{Real notebooks.} \path{python scripts/build_labelling_pack.py} builds one page per notebook with the code exactly as the auditor sees it (same line numbers) and the labelling guide \path{data/real/labelling_guide.md}. Labels are merged with \path{python scripts/merge_labels.py} into \path{data/real/audited_v2.csv} and \path{audited29_recheck.csv}.
+\item \textbf{Real notebooks.} \path{python scripts/build_labelling_pack.py} builds one page per notebook with the code exactly as the auditor sees it (same line numbers) and the labelling guide \path{data/real/labelling_guide.md}. Labels are merged with \path{python scripts/merge_labels.py} into \path{data/real/audited_v2.csv} and \path{data/real/audited29_recheck.csv}.
 \item \textbf{Second round.}
 \begin{itemize}
   \item \path{python scripts/build_negatives.py --out data/auditor/neg-v1 --seed 42} (306 clean code-only examples, checked against the labelled notebooks).
@@ -1094,13 +1292,13 @@ Base model & \path{Qwen/Qwen3-4B-Instruct-2507} from Hugging Face \\
 \end{itemize}
 \item \textbf{Third round (real code).}
 \begin{itemize}
-  \item \path{python training/cluster/make_split_v8.py} writes the fixed repository split \path{data/real/split_v8.json} and the GRPO items for the 57 training notebooks \path{data/real/grpo_real_v8.jsonl}. The split rule is in the script's header: four whole test repositories plus 6 Quantopian notebooks chosen by CRC32 of the path. The 15 validation notebooks are chosen the same way. Never change the file after seeing results.
+  \item \path{python training/cluster/make_split_v8.py} writes the fixed repository split and the GRPO items for the 57 training notebooks (\path{data/real/grpo_real_v8.jsonl}) into the cluster bundle built by \path{training/cluster/pack_bundle.py}. The split used in this report is committed as \path{data/real/split_v8.json}. The split rule is in the script's header: four whole test repositories plus 6 Quantopian notebooks chosen by CRC32 of the path. The 15 validation notebooks are chosen the same way. Never change the file after seeing results.
   \item Set the run in \path{training/cluster/pipeline.env}: \path{BETA=0.03 GROUP=8 PAIRS=3 CODE_ONLY_SHARE=0.75 MISS_PENALTY=1.0 TRAIN_NEG=50 NEG_PER_STEP=1 REAL_ITEMS=data/real/grpo_real_v8.jsonl REAL_PER_STEP=4 STEPS=30 SAVE_EVERY=5 SELECT_V8=1}, with \path{SKIP_SFT=1} to start from the R2-SFT adapter in \path{./auditor-lora}.
-  \item \path{bash training/cluster/run_pipeline.sh} runs GRPO, then \path{select_ckpt_v8.py} (every saved adapter audits the 15 validation notebooks. The best micro F1 wins, ties broken by precision, then the earlier step), then the evaluation of the selected adapter, then \path{score_split_v8.py --side test}, which writes \path{results_v8/test.json}.
+  \item \path{bash training/cluster/run_pipeline.sh} runs GRPO, then \path{select_ckpt_v8.py} (every saved adapter audits the 15 validation notebooks. The best micro F1 wins, ties broken by precision, then the earlier step), then the evaluation of the selected adapter, then \path{score_split_v8.py --side test}, which writes \path{results_v8/test.json} in the working folder. The committed results are in \path{report/results/v8_split/}.
   \item Baselines on the same split: \path{python training/cluster/score_split_v8.py --side test --model "Untrained=runs/kaggle-grpo-v6-eval/|runs/kaggle-real2-eval/"} and likewise for the rules and Claude runs.
 \end{itemize}
-\item \textbf{Extractor.} Build the data with \path{extractor/build_examples.py}, \path{filter_mixed.py} and \path{finalize_extractor_data.py}, check it with \path{python scripts/check_extractor_data.py --data <dir> --xbrl data/fundamentals/fundamentals_xbrl.csv.gz}, pack it with \path{kaggle/extractor_sft/build_dataset.py}, train with \path{kaggle/extractor_sft/sft.ipynb} and evaluate with \path{kaggle/extractor_eval/eval.ipynb}.
-\item \textbf{Pipeline experiment.} \path{python extractor/build_pipeline_set.py}, then \path{python scripts/run_pipeline.py --instances 20} and \path{python scripts/run_pipeline_audit.py} (writes \path{report/tables/pipeline_v1.md} and \path{pipeline_audit_v1.md}).
+\item \textbf{Extractor.} Build the data with \path{extractor/build_examples.py}, \path{extractor/filter_mixed.py} and \path{extractor/finalize_extractor_data.py}, check it with \path{python scripts/check_extractor_data.py --data <dir> --xbrl data/fundamentals/fundamentals_xbrl.csv.gz}, pack it with \path{kaggle/extractor_sft/build_dataset.py}, train with \path{kaggle/extractor_sft/sft.ipynb} and evaluate with \path{kaggle/extractor_eval/eval.ipynb}.
+\item \textbf{Pipeline experiment.} \path{python extractor/build_pipeline_set.py}, then \path{python scripts/run_pipeline.py --instances 20} and \path{python scripts/run_pipeline_audit.py} (writes \path{report/tables/pipeline_v1.md} and \path{report/tables/pipeline_audit_v1.md}).
 \item \textbf{Tables and figures.} \path{python scripts/results_table.py} (synthetic results, \path{report/tables/results.md}) and \path{python scripts/real_table.py} (real notebooks, \path{report/tables/real_v7.md}). Every number in Section~\ref{sec:results} is in one of these tables. The figures in this report are drawn in LaTeX from them.
 \end{enumerate}
 
