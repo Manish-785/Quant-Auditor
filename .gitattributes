@@ -1,3 +1,7 @@
+data/real/labelling/** linguist-vendored
+report/demo/** linguist-documentation
+report/final_report/** linguist-documentation
+
 * text=auto eol=lf
 *.ipynb text eol=lf
 *.parquet binary
