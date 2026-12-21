@@ -8,6 +8,7 @@ jobs:
   test:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false  # report every Python version, not just the first to fail
       matrix:
         python-version: ["3.10", "3.12"]
     steps:

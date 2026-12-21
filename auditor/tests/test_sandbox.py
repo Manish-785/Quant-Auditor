@@ -8,7 +8,13 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from auditor.sandbox import network_namespace_available, run_cells, run_code, run_notebook
+from auditor.sandbox import (
+    _DEAD_PROXY,
+    network_namespace_available,
+    run_cells,
+    run_code,
+    run_notebook,
+)
 from auditor.sandbox.notebook import REMOVED, notebook_cells, strip_ipython
 
 POSIX = os.name == "posix"
@@ -106,15 +112,22 @@ def test_environment_working_directory_and_files(tmp_path, monkeypatch):
     code = """
 import os, pathlib
 env_keys = sorted(os.environ)
+proxies = sorted(f"{k}={v}" for k, v in os.environ.items() if k.lower().endswith("_proxy"))
 cwd = os.getcwd()
 home = os.environ["HOME"]
 content = pathlib.Path("data/prices.csv").read_text()
 """
-    r = run_code(code, outputs=["env_keys", "cwd", "home", "content"],
+    r = run_code(code, outputs=["env_keys", "proxies", "cwd", "home", "content"],
                  files={"data/prices.csv": data}, keep_dir=True)  # fmt: skip
     assert r.ok, r.error
     assert "QA_SECRET_FOR_TEST" not in r.outputs["env_keys"]
-    assert not any(k.endswith("_PROXY") or k.endswith("_proxy") for k in r.outputs["env_keys"])
+    # No proxy of ours reaches the code: none at all in a network namespace; without one
+    # (e.g. GitHub runners, where unshare is not allowed) only the dead proxy that blocks pip.
+    proxies = r.outputs["proxies"]
+    if network_namespace_available():
+        assert proxies == []
+    else:
+        assert proxies and {p.split("=", 1)[1] for p in proxies} == {_DEAD_PROXY}
     assert os.path.realpath(r.outputs["cwd"]) == os.path.realpath(r.workdir)
     assert r.outputs["home"] == r.outputs["cwd"] or r.outputs["home"] == r.workdir
     assert r.outputs["content"] == "a,b\n1,2\n"
