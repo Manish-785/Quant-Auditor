@@ -213,7 +213,7 @@ def pnl_lines(lines: list[str]) -> list[int]:
     """Top-level lines (not inside a function) multiplying a position-like variable by a
     return: where the strategy's returns are computed."""
     out = []
-    for i, target, value in assignments(lines):
+    for i, _target, value in assignments(lines):
         if lines[i][:1].isspace():
             continue
         words = set(_WORD.findall(value))
@@ -228,7 +228,7 @@ def pnl_line(lines: list[str]) -> int | None:
     assignment to a returns variable that is not a report statistic), else a P&L line or the
     library backtest call."""
     best = None
-    for i, target, value in assignments(lines):
+    for i, target, _value in assignments(lines):
         if lines[i][:1].isspace() or not re.search(r"ret|pnl", target, re.I):
             continue
         if not re.search(r"report|test|sharpe|total|annual|oos|daily_ret|^ret_|_\d+d$", target,
@@ -357,7 +357,7 @@ def check_lookahead(code: str, lines: list[str], raw: list[str]) -> list[Finding
 
 
 def _forward_label(lines: list[str]) -> int | None:
-    for i, target, value in assignments(lines):
+    for i, _target, value in assignments(lines):
         if _NEG.search(value):
             return i
     return None

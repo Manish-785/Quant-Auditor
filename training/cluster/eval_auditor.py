@@ -42,9 +42,19 @@ import os
 import shutil
 from pathlib import Path
 
-from cluster_common import (HERE, MODEL, bundle_dir, have_fundamentals, lora_rank,
-                            negative_notebooks, negatives_summary, sh, start_vllm, stop,
-                            work_copy)  # fmt: skip
+from cluster_common import (
+    HERE,
+    MODEL,
+    bundle_dir,
+    have_fundamentals,
+    lora_rank,
+    negative_notebooks,
+    negatives_summary,
+    sh,
+    start_vllm,
+    stop,
+    work_copy,
+)
 
 SUITES = ("smoke", "test_tools", "test_code_only", "fund", "fund_pl", "audited", "real2", "neg_val",
           "real")

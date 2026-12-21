@@ -2,10 +2,12 @@
 
     python inspect_pilot.py            # uses QA_DATA / data/extractor/*.jsonl
 """
-import argparse, json, re
+import argparse
+import json
+import re
 from collections import Counter, defaultdict
 
-from common import CONCEPTS, DATA, make_token_counter
+from common import DATA, make_token_counter
 from filings import parse_number
 from labels import HINTS
 

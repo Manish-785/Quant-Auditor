@@ -3,8 +3,13 @@ notebooks and extraction examples from the recorded runs.
 
     python scripts/build_demo_data.py   # writes report/demo/data.json
 """
-import csv, glob, gzip, json, os, re
-from collections import Counter
+import csv
+import glob
+import gzip
+import json
+import os
+import re
+
 os.chdir(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = "report/demo/data.json"
 

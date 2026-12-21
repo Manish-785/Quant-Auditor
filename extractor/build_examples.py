@@ -11,14 +11,35 @@ Splits (by company AND time, the design notes section 7):
 
     SEC_USER_AGENT="Name email@x.com" python build_examples.py [--forms 10-K] [--limit-companies 5] [--workers 6]
 """
-import argparse, datetime, hashlib, json, pathlib, re
+import argparse
+import datetime
+import hashlib
+import json
+import pathlib
+import re
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 
 import pandas as pd
-
-from common import CONCEPTS, CUTOFF_FY, DATA, FY_END, FY_START, SEC, filing_url, list_filings, make_token_counter, pad_cik
-from filings import chunk_from_record, chunk_from_text, chunk_record, extract_statements, split_to_fit
+from common import (
+    CONCEPTS,
+    CUTOFF_FY,
+    DATA,
+    FY_END,
+    FY_START,
+    SEC,
+    filing_url,
+    list_filings,
+    make_token_counter,
+    pad_cik,
+)
+from filings import (
+    chunk_from_record,
+    chunk_from_text,
+    chunk_record,
+    extract_statements,
+    split_to_fit,
+)
 from labels import label_chunk, scale_not_in_excerpt
 from xbrl import extract_facts, fiscal_year
 

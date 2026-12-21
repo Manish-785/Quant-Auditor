@@ -20,7 +20,11 @@ it does not inherit the builder's mistakes.
 
 Exit code 0 = no FAIL.
 """
-import argparse, json, math, re, sys
+import argparse
+import json
+import math
+import re
+import sys
 from collections import Counter, defaultdict
 from datetime import date
 from pathlib import Path
@@ -290,7 +294,7 @@ def check_contract(data, rep):
     labels = defaultdict(set)              # (cik, label, instant?) -> periods
     jan = []
     concept_count = Counter()
-    for s, exs in data.items():
+    for _split, exs in data.items():
         for e in exs:
             tgt = e.get("target", {})
             meta = e.get("meta", {})
@@ -514,7 +518,7 @@ def check_grounding(data, rep, xbrl=None):
                  "balance": set(BALANCE) - {"CashAndCashEquivalentsAtCarryingValue"},
                  "cashflow": set(CASHFLOW)}
     by_period = defaultdict(list)
-    for (cik, c, st_, en, a), rows in xbrl.items():
+    for (cik, c, _start, en, a), rows in xbrl.items():
         if c == "StockholdersEquity" and (cik, a) in main_equity:
             rows = [(v, t) for v, t in rows if t != NCI]
         if rows:

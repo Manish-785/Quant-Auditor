@@ -100,6 +100,9 @@ def fill_slot(params: Mapping[str, Any], knobs: Mapping[str, Any]) -> str:
 
 
 def _call(commission: str | None) -> str:
+    # No finalize_trades=True on purpose: a position still open at the end is marked to market
+    # in the equity curve (which the twin is checked against); only backtesting.py's trade-count
+    # statistics leave it out, and its "Some trades remain open" warning is expected.
     kw = f"commission={commission}, " if commission is not None else ""
     return (f"bt = Backtest(data, TargetPosition, cash={CASH:_}, {kw}"
             "trade_on_close=TRADE_ON_CLOSE)")  # fmt: skip

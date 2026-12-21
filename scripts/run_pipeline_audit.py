@@ -9,7 +9,9 @@ equals gold's, the mean |change| in the measured effect, and how often the trunc
 """
 from __future__ import annotations
 
-import argparse, json, sys, time
+import argparse
+import sys
+import time
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 

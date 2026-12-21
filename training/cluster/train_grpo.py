@@ -49,9 +49,22 @@ import time
 import traceback
 from pathlib import Path
 
-from cluster_common import (CLEAN_ENV, HERE, MODEL, NEGATIVES, bundle_dir, have_fundamentals,
-                            lora, lora_rank, negative_notebooks, negatives_summary, sh,
-                            start_vllm, stop, work_copy)  # fmt: skip
+from cluster_common import (
+    CLEAN_ENV,
+    HERE,
+    MODEL,
+    NEGATIVES,
+    bundle_dir,
+    have_fundamentals,
+    lora,
+    lora_rank,
+    negative_notebooks,
+    negatives_summary,
+    sh,
+    start_vllm,
+    stop,
+    work_copy,
+)
 
 
 def parse_args():

@@ -5,7 +5,6 @@ Writes data/extractor/token_check.md.
 """
 import numpy as np
 import pandas as pd
-
 from common import DATA, SEC, SEED, filing_url, list_filings, make_token_counter
 from filings import extract_statements, render
 

@@ -1,6 +1,5 @@
 """Sanity-check data/fundamentals/fundamentals_xbrl.csv.gz before handing it to Manish (no network)."""
 import pandas as pd
-
 from common import CONCEPTS, DATA
 
 

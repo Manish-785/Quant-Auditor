@@ -1,12 +1,15 @@
-import sys, pathlib
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
-import numpy as np, pandas as pd
+import pathlib
+import sys
 
-from build_universe import assign_splits, price_ok
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+import numpy as np
+import pandas as pd
 from build_examples import split_of
-from filings import extract_statements, parse_number, split_to_fit, render
+from build_universe import assign_splits, price_ok
+from filings import extract_statements, parse_number, render, split_to_fit
 from labels import label_chunk
 from xbrl import annual_coverage, available_from, build_fundamentals, extract_facts, period_label
+
 
 def td(*vals): return "<tr>" + "".join(f"<td>{v}</td>" for v in vals) + "</tr>"
 def ix(name, v, scale=6): return f'<ix:nonFraction name="us-gaap:{name}" contextRef="c1" scale="{scale}">{v}</ix:nonFraction>'
@@ -149,8 +152,8 @@ def test_price_ok_and_splits():
 def test_spaced_parentheses_negative_numbers():
     assert parse_number("( 1,427 )") == (-1427.0, 0) and parse_number("( 26,273)") == (-26273.0, 0)
     assert parse_number("$ (1,234)")[0] == -1234.0 and parse_number("(0.43 )") == (-0.43, 2)
-    from filings import table_rows
     from bs4 import BeautifulSoup
+    from filings import table_rows
     t = BeautifulSoup("<table><tr><td>Net loss</td><td>(<ix:nonfraction>1,427</ix:nonfraction>)</td></tr></table>", "lxml").table
     assert table_rows(t)[0][1] == "(1,427)"          # chunk text itself is normalised
 
@@ -196,9 +199,12 @@ def test_impossible_rows_dropped_before_first_report():
     assert sorted(dropped[0]["reason"]) == ["flow concept without period_start", "period_end after filed_date", "period_start >= period_end"]
 
 
-def test_sec_client_gives_up_cleanly_and_run_survives():
-    import os, tempfile, common, requests as rq
-    os.environ["SEC_USER_AGENT"] = "T t@x.com"
+def test_sec_client_gives_up_cleanly_and_run_survives(monkeypatch):
+    import tempfile
+
+    import common
+    import pytest
+    monkeypatch.setenv("SEC_USER_AGENT", "T t@x.com")
     class R: status_code = 403; content = b""
     class S:
         headers = {}
@@ -206,12 +212,11 @@ def test_sec_client_gives_up_cleanly_and_run_survives():
         def get(self, url, timeout):
             S.n += 1
             return R()
-    common.time.sleep = lambda x: None
+    monkeypatch.setattr(common.time, "sleep", lambda x: None)       # restored after the test
     sec = common.SEC(cache_dir=tempfile.mkdtemp()); sec.s = S()
-    try:
-        sec.get("https://www.sec.gov/x"); assert False
-    except RuntimeError as e:
-        assert "last status: 403" in str(e) and S.n == 8
+    with pytest.raises(RuntimeError, match="last status: 403"):
+        sec.get("https://www.sec.gov/x")
+    assert S.n == 8
     from build_examples import safe_process
     res = safe_process(sec, {"cik": "1", "split": "train"}, {"accession": "A", "report_date": "2020-12-31", "primary_doc": "d.htm",
                        "filed_date": "2021-02-01", "form": "10-K"}, pd.DataFrame({"accn": ["A"]}), lambda t: 1, pathlib.Path(tempfile.mkdtemp()),
@@ -259,6 +264,7 @@ def test_c1_fix_and_finalize_current_period_only():
 
 def test_extractor_eval_and_reward():
     import json as js
+
     from extractor_eval import evaluate, reward, score_example
     prompt = ("Instruction\n\nExcerpt:\n(in millions)\nNet sales | 391,035 | 383,285\nBasic | 6.11 | 6.16\n"
               "Net income | 93,736 | 96,995")
@@ -267,7 +273,6 @@ def test_extractor_eval_and_reward():
          {"concept": "EarningsPerShareBasic", "value": 6.11, "scale": 1, "unit": "USD/shares", "period_end": "2024-09-28",
           "period_start": "2023-10-01", "period_label": "FY2024", "source_span": "Basic | 6.11 | 6.16"}]
     out = lambda facts: js.dumps({"facts": facts})
-    cp = lambda **kw: [dict(f, **kw) for f in g]
     perfect = score_example(prompt, out(g), g)
     assert (perfect["value_ok"], perfect["unit_scale_ok"], perfect["span_ok"], perfect["unsupported"]) == (2, 2, 2, 0)
     assert abs(reward(prompt, out(g), g) - 1.0) < 1e-9

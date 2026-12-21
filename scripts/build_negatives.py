@@ -34,7 +34,6 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-
 # -----------------------------------------------------------------------------
 # Jaccard and Normalization (Matching scripts/build_labelling_pack.py)
 # -----------------------------------------------------------------------------
@@ -296,7 +295,6 @@ def gen_return_statistics(rng: random.Random, idx: int) -> str:
     ])
     var_ret = rng.choice(["rets", "daily_returns", "asset_returns", "p_rets"])
     risk_free = rng.choice([0.01, 0.02, 0.03])
-    rf_daily = f"{risk_free} / 252.0"
 
     code = f"""import matplotlib.pyplot as plt
 import numpy as np

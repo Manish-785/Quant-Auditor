@@ -6,7 +6,8 @@
 HARD checks must pass. WARN checks are reported (known data quirks) but do not fail the run.
 --expect TICKER,concept,period_end,value  checks a value you looked up in the real filing (repeatable).
 """
-import argparse, sys
+import argparse
+import sys
 
 import pandas as pd
 

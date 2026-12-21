@@ -3,10 +3,11 @@
     python sample_for_review.py            # writes data/extractor/review_pack.md  (seeded, stratified by split and kind)
 Reviewer: open each filing link, find the table, confirm the numbers / scale / period in the target.
 """
-import argparse, json, random
+import argparse
+import json
+import random
 
 import pandas as pd
-
 from common import DATA
 
 SPLITS = {"train": 18, "val": 10, "test_main": 11, "test_known_company": 11}

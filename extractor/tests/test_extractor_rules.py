@@ -3,12 +3,13 @@ printed precision, total equity incl. NCI only as a company-level fallback, Jan 
 
     python extractor/tests/test_extractor_rules.py      (or pytest)
 """
-import json, pathlib, sys
+import json
+import pathlib
+import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
 import pandas as pd
-
 from build_examples import split_of
 from extractor_eval import score_example, supported
 from filings import extract_statements
@@ -93,9 +94,10 @@ CASHFLOW_WITH_INCOME_WORDS = [
 
 
 def test_cashflow_statement_with_income_words_is_found():
-    from filings import KIND_PATTERNS, classify, extract_statements, table_rows
     import re
+
     from bs4 import BeautifulSoup
+    from filings import KIND_PATTERNS, classify, extract_statements, table_rows
     # (1) the wider "net change in cash" pattern gives the extra point
     html = _table(CASHFLOW_WITH_INCOME_WORDS)
     assert classify(table_rows(BeautifulSoup(html, "lxml").find("table")))[0::3] == ("cashflow", 2)
@@ -124,6 +126,7 @@ def test_three_sections_without_enough_numbers_still_skipped():
 
 def test_saved_results_reused_only_for_the_same_build_version():
     import tempfile
+
     import build_examples as B
     calls = []
 
@@ -215,8 +218,9 @@ def test_value_pass_needs_one_row_and_three_digits():
 
 
 def test_scale_missing_from_excerpt_is_dropped_and_old_years_too():
-    import build_examples as B
     from collections import Counter
+
+    import build_examples as B
     ch = _chunk(BAL, scale_text=None)                                   # numbers in millions, no scale shown
     assert ch.scale == 1 and ch.scale_line is None
     co = {"cik": "0000000001", "split": "train"}
@@ -231,7 +235,7 @@ def test_scale_missing_from_excerpt_is_dropped_and_old_years_too():
 
 
 def test_chunk_text_round_trip():
-    from filings import chunk_from_text, chunk_record, extract_statements
+    from filings import chunk_from_text, extract_statements
     for c in extract_statements(HTML) + [_chunk(BAL)]:
         c.text = c.text or __import__("filings").render(c.scale_line, c.header_rows, c.body_rows)
         r = chunk_from_text(c.kind, c.text)
@@ -296,8 +300,9 @@ def test_fiscal_periods_from_edgar_metadata():
 
 
 def test_fiscal_year_line_and_period_checks():
-    import build_examples as B
     from collections import Counter
+
+    import build_examples as B
     from filings import extract_statements
     ch = {c.kind: c for c in extract_statements(HTML)}
     co = {"cik": "0000320193", "split": "test"}
