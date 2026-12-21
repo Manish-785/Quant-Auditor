@@ -22,8 +22,13 @@ IE624 course project (IIT Bombay). Two fine-tuned Qwen3-4B models:
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[auditor,dev]"
-pytest
+pytest            # ~900 tests, no network
+ruff check .
 ```
+
+About 110 tests are skipped on a fresh clone: they need price data from Yahoo Finance
+(`python scripts/download_prices.py`) or generated datasets (`scripts/`). Tests that call
+the internet are marked `network` and run only with `pytest -m network`.
 
 Training and evaluation ran on Kaggle (`kaggle/`) and on a GPU cluster (`training/cluster/`).
 Large data, model adapters and raw evaluation runs are not in the repository; the scripts in
@@ -40,6 +45,7 @@ Large data, model adapters and raw evaluation runs are not in the repository; th
 | `kaggle/` | training and evaluation notebooks (SFT, GRPO, baselines, Claude baseline) |
 | `training/cluster/` | cluster versions of SFT, GRPO and evaluation; the v8 repository split |
 | `data/real/` | hand labels for the 121 real notebooks and the labelling guide |
+| `schemas/` | output formats: `auditor_v3.json` (SFT target, constrained decoding), `auditor_v4_draft.json` (audit-environment submissions, evidence citations), `extractor_v3.json` (extractor); `auditor_v2.json` kept for the earlier runs |
 | `report/` | final report, pre-project report, result tables (`tables/`), v7/v8 cluster results (`results/`), replay demo |
 
 ## Team
