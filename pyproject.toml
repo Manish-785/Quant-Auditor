@@ -8,30 +8,38 @@ version = "0.1.0"
 description = "Locally fine-tuned multi-agent system for auditing trading backtests and grounded analysis of financial filings (IE624)"
 requires-python = ">=3.10"
 dependencies = [
-    "numpy>=1.26",
-    "pandas>=2.2",  # resample("ME")
-    "pyyaml>=6.0",
-    "pydantic>=2.5",
-    "jsonschema>=4.20",
+    "numpy>=1.26,<3",
+    "pandas>=2.2,<3",  # resample("ME"); pandas 3 untested (backtesting warns on it)
+    "pyyaml>=6.0,<7",
+    "pydantic>=2.5,<3",
+    "jsonschema>=4.20,<5",
 ]
 
 [project.optional-dependencies]
 # Backtests, cost model and ML templates (CPU; laptop + Kaggle)
 auditor = [
     "yfinance>=0.2.40",
-    "bidask>=2.0",
-    "exchange_calendars>=4.5",
-    "scikit-learn>=1.3",
-    "backtesting>=0.6",  # library-style templates (auditor/templates/library.py)
+    "bidask>=2.0,<3",
+    "exchange_calendars>=4.5,<5",
+    "scikit-learn>=1.3,<2",
+    "backtesting>=0.6,<0.7",  # library-style templates (auditor/templates/library.py)
     "pyarrow>=14",
+    "openpyxl>=3.1",  # labelling pack and label merge (data/real/labelling/*.xlsx)
 ]
-dev = ["pytest>=8.0", "ruff>=0.5", "statsmodels>=0.14"]  # statsmodels: cross-check of Newey-West
+# statsmodels: cross-check of Newey-West; matplotlib: sandbox test of notebooks that plot
+dev = ["pytest>=8.0", "ruff>=0.5", "statsmodels>=0.14", "matplotlib>=3.8"]
 
 [tool.setuptools.packages.find]
-include = ["auditor*", "training*"]
+include = ["auditor*", "training*", "pipeline*"]
 
 [tool.pytest.ini_options]
-testpaths = ["auditor/tests", "auditor/verification", "training/tests"]
+testpaths = [
+    "auditor/tests",
+    "auditor/verification",
+    "training/tests",
+    "extractor/tests",
+    "pipeline/tests",
+]
 addopts = "-q -m 'not network'"
 markers = ["network: needs internet access to Yahoo Finance (run with -m network)"]
 
