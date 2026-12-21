@@ -196,9 +196,12 @@ def test_impossible_rows_dropped_before_first_report():
     assert sorted(dropped[0]["reason"]) == ["flow concept without period_start", "period_end after filed_date", "period_start >= period_end"]
 
 
-def test_sec_client_gives_up_cleanly_and_run_survives():
-    import os, tempfile, common, requests as rq
-    os.environ["SEC_USER_AGENT"] = "T t@x.com"
+def test_sec_client_gives_up_cleanly_and_run_survives(monkeypatch):
+    import tempfile
+
+    import common
+    import pytest
+    monkeypatch.setenv("SEC_USER_AGENT", "T t@x.com")
     class R: status_code = 403; content = b""
     class S:
         headers = {}
@@ -206,12 +209,11 @@ def test_sec_client_gives_up_cleanly_and_run_survives():
         def get(self, url, timeout):
             S.n += 1
             return R()
-    common.time.sleep = lambda x: None
+    monkeypatch.setattr(common.time, "sleep", lambda x: None)       # restored after the test
     sec = common.SEC(cache_dir=tempfile.mkdtemp()); sec.s = S()
-    try:
-        sec.get("https://www.sec.gov/x"); assert False
-    except RuntimeError as e:
-        assert "last status: 403" in str(e) and S.n == 8
+    with pytest.raises(RuntimeError, match="last status: 403"):
+        sec.get("https://www.sec.gov/x")
+    assert S.n == 8
     from build_examples import safe_process
     res = safe_process(sec, {"cik": "1", "split": "train"}, {"accession": "A", "report_date": "2020-12-31", "primary_doc": "d.htm",
                        "filed_date": "2021-02-01", "form": "10-K"}, pd.DataFrame({"accn": ["A"]}), lambda t: 1, pathlib.Path(tempfile.mkdtemp()),
@@ -267,7 +269,6 @@ def test_extractor_eval_and_reward():
          {"concept": "EarningsPerShareBasic", "value": 6.11, "scale": 1, "unit": "USD/shares", "period_end": "2024-09-28",
           "period_start": "2023-10-01", "period_label": "FY2024", "source_span": "Basic | 6.11 | 6.16"}]
     out = lambda facts: js.dumps({"facts": facts})
-    cp = lambda **kw: [dict(f, **kw) for f in g]
     perfect = score_example(prompt, out(g), g)
     assert (perfect["value_ok"], perfect["unit_scale_ok"], perfect["span_ok"], perfect["unsupported"]) == (2, 2, 2, 0)
     assert abs(reward(prompt, out(g), g) - 1.0) < 1e-9
