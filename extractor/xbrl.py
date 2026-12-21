@@ -1,7 +1,14 @@
 """companyfacts -> clean fact table for the 22 concepts, and the point-in-time fundamentals table."""
 import pandas as pd
-
-from common import CONCEPTS, DIFFERENT_QUANTITY_TAGS, FORMS, INSTANT_CONCEPTS, TAGS_FOR, UNIT_OF, pad_cik
+from common import (
+    CONCEPTS,
+    DIFFERENT_QUANTITY_TAGS,
+    FORMS,
+    INSTANT_CONCEPTS,
+    TAGS_FOR,
+    UNIT_OF,
+    pad_cik,
+)
 
 
 def extract_facts(cf: dict, keep_all_tags: bool = False) -> pd.DataFrame:

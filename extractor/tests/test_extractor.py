@@ -1,12 +1,15 @@
-import sys, pathlib
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
-import numpy as np, pandas as pd
+import pathlib
+import sys
 
-from build_universe import assign_splits, price_ok
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+import numpy as np
+import pandas as pd
 from build_examples import split_of
-from filings import extract_statements, parse_number, split_to_fit, render
+from build_universe import assign_splits, price_ok
+from filings import extract_statements, parse_number, render, split_to_fit
 from labels import label_chunk
 from xbrl import annual_coverage, available_from, build_fundamentals, extract_facts, period_label
+
 
 def td(*vals): return "<tr>" + "".join(f"<td>{v}</td>" for v in vals) + "</tr>"
 def ix(name, v, scale=6): return f'<ix:nonFraction name="us-gaap:{name}" contextRef="c1" scale="{scale}">{v}</ix:nonFraction>'
@@ -149,8 +152,8 @@ def test_price_ok_and_splits():
 def test_spaced_parentheses_negative_numbers():
     assert parse_number("( 1,427 )") == (-1427.0, 0) and parse_number("( 26,273)") == (-26273.0, 0)
     assert parse_number("$ (1,234)")[0] == -1234.0 and parse_number("(0.43 )") == (-0.43, 2)
-    from filings import table_rows
     from bs4 import BeautifulSoup
+    from filings import table_rows
     t = BeautifulSoup("<table><tr><td>Net loss</td><td>(<ix:nonfraction>1,427</ix:nonfraction>)</td></tr></table>", "lxml").table
     assert table_rows(t)[0][1] == "(1,427)"          # chunk text itself is normalised
 
@@ -261,6 +264,7 @@ def test_c1_fix_and_finalize_current_period_only():
 
 def test_extractor_eval_and_reward():
     import json as js
+
     from extractor_eval import evaluate, reward, score_example
     prompt = ("Instruction\n\nExcerpt:\n(in millions)\nNet sales | 391,035 | 383,285\nBasic | 6.11 | 6.16\n"
               "Net income | 93,736 | 96,995")

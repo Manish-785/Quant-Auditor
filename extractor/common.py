@@ -3,7 +3,12 @@
 Set SEC_USER_AGENT="Your Name your.email@example.com" before running anything
 that touches sec.gov (SEC blocks requests without a contact User-Agent).
 """
-import hashlib, json, os, pathlib, re, threading, time
+import hashlib
+import json
+import os
+import pathlib
+import threading
+import time
 
 import pandas as pd
 import requests

@@ -3,16 +3,19 @@ test_extractor.py) passes; every check fails on a defect planted on purpose.
 
     python extractor/tests/test_check_extractor_data.py      (or pytest)
 """
-import copy, json, pathlib, sys, tempfile
+import copy
+import json
+import pathlib
+import sys
+import tempfile
 
 HERE = pathlib.Path(__file__).resolve()
 sys.path.insert(0, str(HERE.parents[1]))                 # extractor/
 sys.path.insert(0, str(HERE.parents[2] / "scripts"))     # scripts/
 sys.path.insert(0, str(HERE.parent))                     # extractor/tests/ (synthetic filing)
 
-import pandas as pd
-
 import check_extractor_data as C
+import pandas as pd
 from build_examples import prompt_text
 from filings import extract_statements, split_to_fit
 from finalize_extractor_data import finalize
@@ -34,8 +37,8 @@ def build():
     """Examples exactly as build_examples.process + finalize_extractor_data.finalize write them; XBRL rows to match."""
     data, xbrl_rows = {s: [] for s in C.SPLITS}, []
     for split, cik, acc, back, filed in PLAN:
-        facts = FACTS.assign(start=FACTS["start"].map(lambda x: shift(x, back)),
-                             end=FACTS["end"].map(lambda x: shift(x, back)), accn=acc)
+        facts = FACTS.assign(start=FACTS["start"].map(lambda x, back=back: shift(x, back)),
+                             end=FACTS["end"].map(lambda x, back=back: shift(x, back)), accn=acc)
         for ch in extract_statements(HTML):
             for part in split_to_fit(ch, 4096, lambda t: len(t) // 3):
                 lab = label_chunk(part, facts, "10-K", {})
@@ -336,6 +339,7 @@ def test_scale_line_earliest_mention_wins():
 
 def test_sec_cache_loader():
     import hashlib
+
     from test_extractor import cf_json
     with tempfile.TemporaryDirectory() as d:
         url = "https://data.sec.gov/api/xbrl/companyfacts/CIK0000000042.json"

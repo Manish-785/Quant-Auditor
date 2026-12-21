@@ -13,7 +13,8 @@ Metrics (per fact, gold = verified XBRL-matched fact; match key = (concept, peri
     python extractor_eval.py --split val --predictions preds.jsonl      # preds: {"id": ..., "output": "<model text>"}
     python extractor_eval.py --split val --gold-as-pred                 # sanity check: must score perfectly
 """
-import argparse, json
+import argparse
+import json
 from collections import defaultdict
 
 from common import CONCEPTS, DATA

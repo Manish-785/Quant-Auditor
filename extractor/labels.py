@@ -10,7 +10,6 @@ Two passes (2026-10-30):
 import re
 
 import pandas as pd
-
 from common import INSTANT_CONCEPTS, PER_SHARE, UNIT_OF
 from filings import parse_number
 from xbrl import period_label

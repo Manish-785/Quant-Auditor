@@ -16,7 +16,10 @@ Writes runs/pipeline/<name>/{results.csv,summary.json,fact_errors.json} and repo
 """
 from __future__ import annotations
 
-import argparse, json, sys, time
+import argparse
+import json
+import sys
+import time
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 

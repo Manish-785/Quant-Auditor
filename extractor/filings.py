@@ -1,8 +1,7 @@
 """Filing HTML -> plain-text statement chunks (inline XBRL stripped), one statement per chunk."""
 import re
-from dataclasses import dataclass, field
-
 import warnings
+from dataclasses import dataclass, field
 
 from bs4 import BeautifulSoup, XMLParsedAsHTMLWarning
 

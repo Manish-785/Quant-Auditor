@@ -11,9 +11,7 @@ from __future__ import annotations
 
 import dataclasses
 
-import numpy as np
-
-from pipeline.strategies import PIPELINE_TEMPLATES, fundamentals_table
+from pipeline.strategies import fundamentals_table
 
 
 def restricted(template, universe, start, end):

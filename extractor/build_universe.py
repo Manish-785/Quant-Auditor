@@ -3,12 +3,10 @@ and usable XBRL, assign company splits. Writes data/extractor/companies.csv and 
 
     SEC_USER_AGENT="Name email@x.com" python build_universe.py
 """
-import re
 
 import numpy as np
 import pandas as pd
-
-from common import (DATA, FINANCIAL_SIC, N_COMPANIES, SEED, SEC, SPLIT_COUNTS, list_filings, pad_cik)
+from common import DATA, FINANCIAL_SIC, N_COMPANIES, SEC, SEED, SPLIT_COUNTS, list_filings, pad_cik
 from xbrl import annual_coverage, extract_facts
 
 MIN_CONCEPTS, MIN_YEARS = 12, 8       # >=12 of the 22 concepts, each with >=8 annual periods

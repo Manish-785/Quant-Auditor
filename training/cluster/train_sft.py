@@ -10,7 +10,6 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import glob
 import json
 import os
 import pathlib
@@ -18,7 +17,6 @@ import random
 import shutil
 import sys
 import time
-from typing import Any
 
 import torch
 
@@ -88,12 +86,12 @@ def main():
         from multiturn import IGNORE, load_split, tokenize_split
     except ImportError as e:
         raise SystemExit(f"Could not import multiturn from {data_dir}: {e}\n"
-                         f"Make sure multiturn.py is present in the data folder.")
+                         f"Make sure multiturn.py is present in the data folder.") from e
 
     # Check unsloth availability
     if args.use_unsloth is None:
         try:
-            import unsloth
+            import unsloth  # noqa: F401 - only checks that it is installed
             use_unsloth = True
             print("Auto-detected Unsloth: True")
         except ImportError:

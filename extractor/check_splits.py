@@ -3,7 +3,10 @@
     python check_splits.py            # reads <split>_final.jsonl
     python check_splits.py --suffix _clean
 """
-import argparse, json, re, sys
+import argparse
+import json
+import re
+import sys
 
 from common import CUTOFF_FY, DATA
 

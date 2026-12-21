@@ -2,7 +2,10 @@
 
     python extractor/tests/test_sft_data.py      (or pytest)
 """
-import json, pathlib, sys, tempfile
+import json
+import pathlib
+import sys
+import tempfile
 
 HERE = pathlib.Path(__file__).resolve()
 ROOT = HERE.parents[2]

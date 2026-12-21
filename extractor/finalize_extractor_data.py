@@ -11,7 +11,8 @@
     python finalize_extractor_data.py            # current period only
     python finalize_extractor_data.py --all-periods
 """
-import argparse, json
+import argparse
+import json
 
 from common import DATA, make_token_counter
 from filings import fix_c1

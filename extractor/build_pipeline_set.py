@@ -11,14 +11,23 @@ so their tables are downloaded here (resumable; tables of filings the main build
     SEC_USER_AGENT="Name email" python extractor/build_pipeline_set.py [--workers 6]
 Writes data/extractor/pipeline_final.jsonl (+ pipeline_stats.json); per-filing results in data/extractor/pipeline_work/.
 """
-import argparse, json
+import argparse
+import json
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 
 import pandas as pd
-
 from build_examples import MAX_TOKENS, fiscal_periods, label_filing
-from common import DATA, FY_END, FY_START, SEC, filing_url, list_filings, make_token_counter, pad_cik
+from common import (
+    DATA,
+    FY_END,
+    FY_START,
+    SEC,
+    filing_url,
+    list_filings,
+    make_token_counter,
+    pad_cik,
+)
 from filings import chunk_from_record, chunk_record, extract_statements, split_to_fit
 from filter_mixed import foreign_concepts
 from finalize_extractor_data import finalize

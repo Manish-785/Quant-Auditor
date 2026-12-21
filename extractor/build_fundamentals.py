@@ -4,7 +4,6 @@ Output: data/fundamentals/fundamentals_xbrl.csv.gz  (schema = the design notes s
     SEC_USER_AGENT="Name email@x.com" python build_fundamentals.py
 """
 import pandas as pd
-
 from common import DATA, SEC, pad_cik
 from xbrl import build_fundamentals, extract_facts
 
